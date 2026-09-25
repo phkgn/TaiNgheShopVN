@@ -1,0 +1,351 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
+
+namespace TaiNgheVN.Infrastructure.Data;
+
+public class AppDbContext : IdentityDbContext<AppUser>
+{
+    public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
+
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<Order> Orders => Set<Order>();
+    public DbSet<OrderItem> OrderItems => Set<OrderItem>();
+    public DbSet<OrderLog> OrderLogs => Set<OrderLog>();
+    public DbSet<Coupon> Coupons => Set<Coupon>();
+    public DbSet<WishlistItem> WishlistItems => Set<WishlistItem>();
+    public DbSet<Category> Categories => Set<Category>();
+    public DbSet<Review> Reviews => Set<Review>();
+    public DbSet<ProductImage> ProductImages => Set<ProductImage>();
+    public DbSet<Banner> Banners => Set<Banner>();
+    public DbSet<Subscriber> Subscribers => Set<Subscriber>();
+    public DbSet<UserCart> UserCarts => Set<UserCart>();
+    public DbSet<UserCartItem> UserCartItems => Set<UserCartItem>();
+    public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder); // Required for Identity tables
+
+        // ---------- AppUser ----------
+        modelBuilder.Entity<AppUser>(e =>
+        {
+            e.Property(u => u.FullName).IsRequired().HasMaxLength(100);
+            e.Property(u => u.Address).HasMaxLength(300);
+            e.Property(u => u.MembershipPoints).HasDefaultValue(0);
+            e.Ignore(u => u.MembershipLevel);
+            e.Ignore(u => u.DiscountPercent);
+        });
+
+        // ---------- Category ----------
+        modelBuilder.Entity<Category>(e =>
+        {
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Name).IsRequired().HasMaxLength(100);
+            e.Property(c => c.Description).HasMaxLength(500);
+        });
+
+        // ---------- Product ----------
+        modelBuilder.Entity<Product>(e =>
+        {
+            e.HasKey(p => p.Id);
+            e.Property(p => p.Name).IsRequired().HasMaxLength(200);
+            e.Property(p => p.Brand).HasMaxLength(100);
+            e.Property(p => p.TechSpecsJson).HasColumnType("TEXT");
+            e.Property(p => p.ImageUrl).HasMaxLength(500);
+            e.Property(p => p.ConcurrencyStamp)
+             .IsConcurrencyToken()
+             .HasMaxLength(36);
+            e.Ignore(p => p.CurrentPrice);
+            e.Ignore(p => p.IsOnSale);
+            e.Ignore(p => p.DiscountPercentage);
+            e.Ignore(p => p.MinVariantPrice);
+            e.Ignore(p => p.MaxVariantPrice);
+            e.Ignore(p => p.TotalVariantStock);
+            e.Ignore(p => p.DisplayPrice);
+
+            e.HasOne(p => p.Category)
+             .WithMany(c => c.Products)
+             .HasForeignKey(p => p.CategoryId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ---------- Order ----------
+        modelBuilder.Entity<Order>(e =>
+        {
+            e.HasKey(o => o.Id);
+            e.Property(o => o.Status)
+             .HasConversion<string>()
+             .HasMaxLength(20);
+            e.Property(o => o.PaymentMethod)
+             .HasConversion<string>()
+             .HasMaxLength(20);
+
+            e.Property(o => o.ShippingName).HasMaxLength(100);
+            e.Property(o => o.ShippingAddress).HasMaxLength(300);
+            e.Property(o => o.ShippingPhone).HasMaxLength(20);
+
+            e.Property(o => o.CouponCode).HasMaxLength(50);
+
+            e.HasOne(o => o.User)
+             .WithMany(u => u.Orders)
+             .HasForeignKey(o => o.UserId)
+             .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ---------- OrderItem ----------
+        modelBuilder.Entity<OrderItem>(e =>
+        {
+            e.HasKey(oi => oi.Id);
+
+            e.HasOne(oi => oi.Order)
+             .WithMany(o => o.OrderItems)
+             .HasForeignKey(oi => oi.OrderId);
+
+            e.HasOne(oi => oi.Product)
+             .WithMany(p => p.OrderItems)
+             .HasForeignKey(oi => oi.ProductId)
+             .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ---------- OrderLog ----------
+        modelBuilder.Entity<OrderLog>(e =>
+        {
+            e.HasKey(ol => ol.Id);
+
+            e.HasOne(ol => ol.Order)
+             .WithMany(o => o.OrderLogs)
+             .HasForeignKey(ol => ol.OrderId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.Property(ol => ol.PerformedBy).HasMaxLength(100);
+            e.Property(ol => ol.Note).HasMaxLength(500);
+            e.Property(ol => ol.OldStatus)
+             .HasConversion<string?>()
+             .HasMaxLength(20);
+            e.Property(ol => ol.NewStatus)
+             .HasConversion<string>()
+             .HasMaxLength(20);
+        });
+
+        // ---------- Coupon ----------
+        modelBuilder.Entity<Coupon>(e =>
+        {
+            e.HasKey(c => c.Id);
+            e.Property(c => c.Code).IsRequired().HasMaxLength(50);
+            e.HasIndex(c => c.Code).IsUnique();
+            e.Ignore(c => c.IsValid);
+        });
+
+        // ---------- WishlistItem ----------
+        modelBuilder.Entity<WishlistItem>(e =>
+        {
+            e.HasKey(w => w.Id);
+            e.HasIndex(w => new { w.UserId, w.ProductId }).IsUnique();
+
+            e.HasOne(w => w.User)
+             .WithMany(u => u.WishlistItems)
+             .HasForeignKey(w => w.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(w => w.Product)
+             .WithMany(p => p.WishlistItems)
+             .HasForeignKey(w => w.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- Review ----------
+        modelBuilder.Entity<Review>(e =>
+        {
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Comment).HasMaxLength(1000);
+            e.HasIndex(r => new { r.UserId, r.ProductId }).IsUnique();
+
+            e.HasOne(r => r.User)
+             .WithMany()
+             .HasForeignKey(r => r.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+
+            e.HasOne(r => r.Product)
+             .WithMany(p => p.Reviews)
+             .HasForeignKey(r => r.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- ProductImage ----------
+        modelBuilder.Entity<ProductImage>(e =>
+        {
+            e.HasKey(pi => pi.Id);
+            e.HasOne(pi => pi.Product)
+             .WithMany(p => p.Images)
+             .HasForeignKey(pi => pi.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- Banner ----------
+        modelBuilder.Entity<Banner>(e =>
+        {
+            e.HasKey(b => b.Id);
+            e.Property(b => b.Title).IsRequired().HasMaxLength(200);
+            e.Property(b => b.Subtitle).HasMaxLength(500);
+            e.Property(b => b.LinkUrl).HasMaxLength(500);
+        });
+
+        // ---------- Subscriber ----------
+        modelBuilder.Entity<Subscriber>(e =>
+        {
+            e.HasKey(s => s.Id);
+            e.Property(s => s.Email).IsRequired().HasMaxLength(200);
+            e.HasIndex(s => s.Email).IsUnique();
+        });
+
+        // ---------- ProductVariant ----------
+        modelBuilder.Entity<ProductVariant>(e =>
+        {
+            e.HasKey(v => v.Id);
+            e.Property(v => v.Color).IsRequired().HasMaxLength(50);
+            e.Property(v => v.OptionName).IsRequired().HasMaxLength(100);
+            e.Property(v => v.SKU).IsRequired().HasMaxLength(50);
+            e.HasIndex(v => v.SKU).IsUnique();
+
+            e.HasOne(v => v.Product)
+             .WithMany(p => p.Variants)
+             .HasForeignKey(v => v.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- UserCart ----------
+        modelBuilder.Entity<UserCart>(e =>
+        {
+            e.HasKey(c => c.Id);
+            e.HasIndex(c => c.UserId).IsUnique(); // One cart per user
+            e.HasOne(c => c.User)
+             .WithMany()
+             .HasForeignKey(c => c.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- UserCartItem ----------
+        modelBuilder.Entity<UserCartItem>(e =>
+        {
+            e.HasKey(ci => ci.Id);
+            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId }).IsUnique();
+            e.HasOne(ci => ci.UserCart)
+             .WithMany(c => c.Items)
+             .HasForeignKey(ci => ci.UserCartId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(ci => ci.Product)
+             .WithMany()
+             .HasForeignKey(ci => ci.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ========== SEED DATA ==========
+
+        // Seed Categories
+        modelBuilder.Entity<Category>().HasData(
+            new Category { Id = 1, Name = "Over-ear", Description = "Tai nghe trùm đầu, âm thanh rộng, thoải mái đeo lâu.", SortOrder = 1 },
+            new Category { Id = 2, Name = "In-ear (TWS)", Description = "Tai nghe true wireless nhỏ gọn, tiện lợi di chuyển.", SortOrder = 2 },
+            new Category { Id = 3, Name = "Gaming", Description = "Tai nghe gaming với mic chống ồn, âm thanh vòm.", SortOrder = 3 },
+            new Category { Id = 4, Name = "Sport", Description = "Tai nghe thể thao chống nước, ôm khít tai.", SortOrder = 4 }
+        );
+
+        // Seed Products (updated with CategoryId + Brand + SalePrice)
+        modelBuilder.Entity<Product>().HasData(
+            new Product
+            {
+                Id = 1,
+                Name = "Sony WH-1000XM5",
+                Brand = "Sony",
+                Price = 8_490_000,
+                Stock = 25,
+                CategoryId = 1,
+                TechSpecsJson = """{"Driver":"Dynamic 30mm","Impedance":"48 Ohm","Sensitivity":"102dB","Frequency":"4Hz - 40kHz","Connection":"Bluetooth 5.2 / 3.5mm","ANC":"Có (Auto NC Optimizer)","Battery":"30 giờ (ANC bật)","Weight":"250g","Type":"Over-ear"}"""
+            },
+            new Product
+            {
+                Id = 2,
+                Name = "Apple AirPods Pro 2",
+                Brand = "Apple",
+                Price = 6_190_000,
+                SalePrice = 5_490_000,
+                SaleEndDate = new DateTime(2026, 12, 31),
+                Stock = 40,
+                CategoryId = 2,
+                TechSpecsJson = """{"Driver":"Apple H2 Custom","Impedance":"N/A","Sensitivity":"N/A","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Có (Adaptive Transparency)","Battery":"6 giờ (30 giờ với case)","Weight":"5.3g mỗi bên","Type":"In-ear (TWS)"}"""
+            },
+            new Product
+            {
+                Id = 3,
+                Name = "Samsung Galaxy Buds2 Pro",
+                Brand = "Samsung",
+                Price = 4_490_000,
+                Stock = 30,
+                CategoryId = 2,
+                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"32 Ohm","Sensitivity":"105dB","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Có (Intelligent ANC)","Battery":"5 giờ (18 giờ với case)","Weight":"5.5g mỗi bên","Type":"In-ear (TWS)"}"""
+            },
+            new Product
+            {
+                Id = 4,
+                Name = "SteelSeries Arctis Nova Pro",
+                Brand = "SteelSeries",
+                Price = 7_990_000,
+                SalePrice = 6_990_000,
+                SaleEndDate = new DateTime(2026, 6, 30),
+                Stock = 15,
+                CategoryId = 3,
+                TechSpecsJson = """{"Driver":"Planar Magnetic 40mm","Impedance":"36 Ohm","Sensitivity":"93dB","Frequency":"10Hz - 40kHz","Connection":"2.4GHz / Bluetooth / 3.5mm","ANC":"Có (4 mic ANC)","Battery":"22 giờ","Weight":"338g","Type":"Over-ear Gaming"}"""
+            },
+            new Product
+            {
+                Id = 5,
+                Name = "JBL Endurance Peak 3",
+                Brand = "JBL",
+                Price = 2_990_000,
+                Stock = 50,
+                CategoryId = 4,
+                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"16 Ohm","Sensitivity":"99dB","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Không","Battery":"10 giờ (50 giờ với case)","Weight":"6.2g mỗi bên","Type":"In-ear Sport","WaterResistance":"IP68"}"""
+            },
+            new Product
+            {
+                Id = 6,
+                Name = "Bose QuietComfort Ultra",
+                Brand = "Bose",
+                Price = 9_290_000,
+                Stock = 20,
+                CategoryId = 1,
+                TechSpecsJson = """{"Driver":"TriPort 35mm","Impedance":"N/A","Sensitivity":"N/A","Frequency":"N/A","Connection":"Bluetooth 5.3 / 3.5mm","ANC":"Có (CustomTune)","Battery":"24 giờ","Weight":"250g","Type":"Over-ear"}"""
+            }
+        );
+
+        // Seed ProductVariants (default variant for each product)
+        modelBuilder.Entity<ProductVariant>().HasData(
+            new ProductVariant { Id = 1, ProductId = 1, Color = "Đen", OptionName = "Mặc định", Price = 8_490_000, Stock = 25, SKU = "SONY-XM5-BLK" },
+            new ProductVariant { Id = 2, ProductId = 1, Color = "Bạc", OptionName = "Mặc định", Price = 8_490_000, Stock = 10, SKU = "SONY-XM5-SLV" },
+            new ProductVariant { Id = 3, ProductId = 2, Color = "Trắng", OptionName = "Mặc định", Price = 6_190_000, Stock = 20, SKU = "APP-AIRPOD2-WHT" },
+            new ProductVariant { Id = 4, ProductId = 2, Color = "Đen", OptionName = "Mặc định", Price = 5_490_000, Stock = 20, SKU = "APP-AIRPOD2-BLK" },
+            new ProductVariant { Id = 5, ProductId = 3, Color = "Tím", OptionName = "Mặc định", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-PRP" },
+            new ProductVariant { Id = 6, ProductId = 3, Color = "Đen", OptionName = "Mặc định", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-BLK" },
+            new ProductVariant { Id = 7, ProductId = 4, Color = "Đen", OptionName = "Có Mic - 3.5mm", Price = 7_990_000, Stock = 8, SKU = "STL-NOVA-MIC35" },
+            new ProductVariant { Id = 8, ProductId = 4, Color = "Đen", OptionName = "Có Mic - USB-C", Price = 8_490_000, Stock = 7, SKU = "STL-NOVA-MICUSB" },
+            new ProductVariant { Id = 9, ProductId = 5, Color = "Đen", OptionName = "Mặc định", Price = 2_990_000, Stock = 30, SKU = "JBL-PEAK3-BLK" },
+            new ProductVariant { Id = 10, ProductId = 5, Color = "Xanh", OptionName = "Mặc định", Price = 2_990_000, Stock = 20, SKU = "JBL-PEAK3-BLU" },
+            new ProductVariant { Id = 11, ProductId = 6, Color = "Đen", OptionName = "Mặc định", Price = 9_290_000, Stock = 12, SKU = "BOSE-QCU-BLK" },
+            new ProductVariant { Id = 12, ProductId = 6, Color = "Trắng", OptionName = "Mặc định", Price = 9_290_000, Stock = 8, SKU = "BOSE-QCU-WHT" }
+        );
+
+        // Seed Coupons
+        modelBuilder.Entity<Coupon>().HasData(
+            new Coupon { Id = 1, Code = "WELCOME10", DiscountPercent = 10, MinOrderAmount = 0, MaxUsage = 0, IsActive = true },
+            new Coupon { Id = 2, Code = "VIP20", DiscountPercent = 20, MinOrderAmount = 5_000_000, MaxUsage = 50, IsActive = true },
+            new Coupon { Id = 3, Code = "SALE15", DiscountPercent = 15, MinOrderAmount = 3_000_000, MaxUsage = 100, IsActive = true }
+        );
+
+        // Seed Banners
+        modelBuilder.Entity<Banner>().HasData(
+            new Banner { Id = 1, Title = "Flash Sale Mùa Hè", Subtitle = "Giảm đến 30% tai nghe cao cấp", LinkUrl = "/Products?sort=sale", IsActive = true, SortOrder = 1 },
+            new Banner { Id = 2, Title = "Bộ Sưu Tập Gaming", Subtitle = "Tai nghe gaming đỉnh cao cho game thủ", LinkUrl = "/Products?category=3", IsActive = true, SortOrder = 2 },
+            new Banner { Id = 3, Title = "Thành Viên Vàng", Subtitle = "Đăng ký ngay, nhận ưu đãi 10% mọi đơn hàng", LinkUrl = "/Account/Register", IsActive = true, SortOrder = 3 }
+        );
+    }
+}

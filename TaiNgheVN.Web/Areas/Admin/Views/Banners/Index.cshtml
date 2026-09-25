@@ -1,0 +1,78 @@
+@model IEnumerable<Banner>
+@{ ViewData["Title"] = "Quản lý Banner"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2><i class="bi bi-image"></i> Quản lý Banner</h2>
+        <a asp-action="Create" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Thêm banner</a>
+    </div>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+
+    <div class="card">
+        <div class="card-body table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Hình ảnh</th>
+                        <th>Tiêu đề</th>
+                        <th>Phụ đề</th>
+                        <th>Thứ tự</th>
+                        <th>Trạng thái</th>
+                        <th>Thời gian</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var b in Model)
+                    {
+                        <tr>
+                            <td>
+                                @if (!string.IsNullOrEmpty(b.ImageUrl))
+                                {
+                                    <img src="@b.ImageUrl" alt="@b.Title" style="height:50px;border-radius:4px;">
+                                }
+                            </td>
+                            <td><strong>@b.Title</strong></td>
+                            <td>@b.Subtitle</td>
+                            <td>@b.SortOrder</td>
+                            <td>
+                                <form asp-action="ToggleActive" asp-route-id="@b.Id" method="post" style="display:inline;">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm @(b.IsActive ? "btn-success" : "btn-secondary")">
+                                        @(b.IsActive ? "Đang hiển thị" : "Đã ẩn")
+                                    </button>
+                                </form>
+                            </td>
+                            <td>
+                                @if (b.StartDate.HasValue || b.EndDate.HasValue)
+                                {
+                                    <small>@b.StartDate?.ToString("dd/MM/yyyy") — @b.EndDate?.ToString("dd/MM/yyyy")</small>
+                                }
+                                else
+                                {
+                                    <small class="text-muted">Không giới hạn</small>
+                                }
+                            </td>
+                            <td class="text-end">
+                                <a asp-action="Edit" asp-route-id="@b.Id" class="btn btn-sm btn-outline-primary"><i class="bi bi-pencil"></i></a>
+                                <form asp-action="Delete" asp-route-id="@b.Id" method="post" style="display:inline;"
+                                      onsubmit="return confirm('Xóa banner này?');">
+                                    @Html.AntiForgeryToken()
+                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!Model.Any())
+            {
+                <p class="text-muted text-center py-3">Chưa có banner nào.</p>
+            }
+        </div>
+    </div>
+</div>

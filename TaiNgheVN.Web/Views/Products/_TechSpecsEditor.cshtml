@@ -1,0 +1,130 @@
+@model TaiNgheVN.Core.Entities.Product
+@* ── Dynamic JSON Editor for Product.TechSpecsJson ── *@
+
+<div class="col-12">
+    <label class="form-label fw-semibold">
+        <i class="bi bi-cpu" style="color:var(--primary);"></i> Thông số kỹ thuật
+    </label>
+
+    @* Hidden field carries the actual JSON to the server *@
+    <input type="hidden" asp-for="TechSpecsJson" id="techSpecsHidden" />
+
+    @* Datalist for key suggestions *@
+    <datalist id="specKeySuggestions">
+        <option value="Driver"></option>
+        <option value="Trở kháng"></option>
+        <option value="Độ nhạy"></option>
+        <option value="Pin"></option>
+        <option value="Bluetooth"></option>
+        <option value="Chống ồn"></option>
+        <option value="Tần số"></option>
+        <option value="Trọng lượng"></option>
+        <option value="Kết nối"></option>
+        <option value="Micro"></option>
+    </datalist>
+
+    @* Visual rows container *@
+    <div id="specs-container" class="specs-editor mb-2"></div>
+
+    @* Add button *@
+    <button type="button" id="btnAddSpec" class="btn btn-sm btn-outline-primary btn-icon">
+        <i class="bi bi-plus-circle"></i> Thêm thông số
+    </button>
+
+    <small class="text-muted d-block mt-1">
+        Nhập tên thông số và giá trị. Dữ liệu sẽ được tự động chuyển thành JSON.
+    </small>
+</div>
+
+@* ── JavaScript: load / add / remove / serialize ── *@
+<script>
+(function () {
+    var container = document.getElementById('specs-container');
+    var hidden    = document.getElementById('techSpecsHidden');
+    var addBtn    = document.getElementById('btnAddSpec');
+
+    // ─── Create one spec row ───
+    function createRow(key, value) {
+        var row = document.createElement('div');
+        row.className = 'spec-row input-group input-group-sm mb-2';
+        row.innerHTML =
+            '<input type="text" class="form-control spec-key" placeholder="Tên (VD: Driver)"' +
+            '       list="specKeySuggestions" value="' + escHtml(key || '') + '" />' +
+            '<input type="text" class="form-control spec-value" placeholder="Giá trị (VD: 40mm)"' +
+            '       value="' + escHtml(value || '') + '" />' +
+            '<button type="button" class="btn btn-outline-danger btn-remove-spec" title="Xóa">' +
+            '  <i class="bi bi-x-lg"></i>' +
+            '</button>';
+
+        // Bind remove
+        row.querySelector('.btn-remove-spec').addEventListener('click', function () {
+            row.classList.add('spec-row-removing');
+            setTimeout(function () { row.remove(); }, 200);
+        });
+
+        return row;
+    }
+
+    // ─── HTML-escape helper ───
+    function escHtml(s) {
+        var d = document.createElement('div');
+        d.appendChild(document.createTextNode(s));
+        return d.innerHTML;
+    }
+
+    // ─── Populate rows from existing JSON on load ───
+    function loadFromHidden() {
+        var raw = (hidden.value || '').trim();
+        if (!raw) return;
+        try {
+            var obj = JSON.parse(raw);
+            if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+                var keys = Object.keys(obj);
+                for (var i = 0; i < keys.length; i++) {
+                    container.appendChild(createRow(keys[i], String(obj[keys[i]])));
+                }
+            }
+        } catch (e) {
+            // If JSON is malformed, show it as one row so user can fix
+            console.warn('TechSpecsJson parse error:', e);
+        }
+    }
+
+    // ─── Serialize rows → JSON → hidden input ───
+    function serializeToHidden() {
+        var rows = container.querySelectorAll('.spec-row');
+        var obj = {};
+        rows.forEach(function (r) {
+            var key   = r.querySelector('.spec-key').value.trim();
+            var value = r.querySelector('.spec-value').value.trim();
+            if (key) {
+                obj[key] = value;
+            }
+        });
+        hidden.value = Object.keys(obj).length > 0 ? JSON.stringify(obj) : '';
+    }
+
+    // ─── Intercept form submit ───
+    var form = hidden.closest('form');
+    if (form) {
+        form.addEventListener('submit', function () {
+            serializeToHidden();
+        });
+    }
+
+    // ─── Add button ───
+    addBtn.addEventListener('click', function () {
+        var row = createRow('', '');
+        container.appendChild(row);
+        row.querySelector('.spec-key').focus();
+    });
+
+    // ─── Init ───
+    loadFromHidden();
+
+    // If no rows loaded, add one empty row for convenience
+    if (container.children.length === 0) {
+        container.appendChild(createRow('', ''));
+    }
+})();
+</script>

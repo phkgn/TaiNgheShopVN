@@ -1,0 +1,38 @@
+@{ ViewData["Title"] = "Chính sách vận chuyển"; }
+
+<div class="container py-5">
+    <nav aria-label="breadcrumb" class="breadcrumb-custom">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Trang chủ</a></li>
+            <li class="breadcrumb-item active">Chính sách vận chuyển</li>
+        </ol>
+    </nav>
+
+    <div class="info-page">
+        <h1 class="info-page-title"><i class="bi bi-truck"></i> Chính sách vận chuyển</h1>
+
+        <div class="policy-content mt-4">
+            <h4>1. Phạm vi giao hàng</h4>
+            <p>TaiNgheVN giao hàng toàn quốc 63 tỉnh thành. Miễn phí vận chuyển cho tất cả đơn hàng.</p>
+
+            <h4>2. Thời gian giao hàng</h4>
+            <table class="table table-bordered">
+                <thead class="table-light">
+                    <tr><th>Khu vực</th><th>Thời gian</th></tr>
+                </thead>
+                <tbody>
+                    <tr><td>Nội thành TP.HCM, Hà Nội</td><td>2-4 giờ (giao nhanh)</td></tr>
+                    <tr><td>Ngoại thành TP.HCM, Hà Nội</td><td>1 ngày</td></tr>
+                    <tr><td>Các tỉnh lân cận</td><td>1-2 ngày</td></tr>
+                    <tr><td>Các tỉnh xa</td><td>2-3 ngày</td></tr>
+                </tbody>
+            </table>
+
+            <h4>3. Đối tác vận chuyển</h4>
+            <p>Chúng tôi hợp tác với các đơn vị vận chuyển uy tín: GHN, GHTK, Viettel Post, J&T Express để đảm bảo đơn hàng đến tay bạn an toàn.</p>
+
+            <h4>4. Kiểm tra trước khi nhận</h4>
+            <p>Quý khách được quyền kiểm tra sản phẩm trước khi thanh toán (với đơn COD). Nếu sản phẩm bị hư hỏng hoặc sai, vui lòng từ chối nhận hàng và liên hệ ngay hotline <strong>1900 1234</strong>.</p>
+        </div>
+    </div>
+</div>

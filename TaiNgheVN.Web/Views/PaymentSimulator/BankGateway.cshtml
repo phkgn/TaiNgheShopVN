@@ -1,0 +1,202 @@
+@{
+    Layout = null;
+    var orderId = ViewBag.OrderId;
+    var amount = (long)ViewBag.Amount;
+    var returnUrl = (string)ViewBag.ReturnUrl;
+    var txnId = (string)ViewBag.TransactionId;
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Thanh toán ngân hàng — TaiNgheVN</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: linear-gradient(135deg, #1a237e 0%, #0d47a1 50%, #01579b 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+        }
+        .bank-card {
+            background: #fff;
+            color: #333;
+            border-radius: 16px;
+            box-shadow: 0 20px 60px rgba(0,0,0,.3);
+            max-width: 440px;
+            width: 100%;
+            overflow: hidden;
+        }
+        .bank-header {
+            background: linear-gradient(135deg, #1565c0, #0d47a1);
+            padding: 20px 24px;
+            text-align: center;
+            color: #fff;
+        }
+        .bank-header h1 { font-size: 20px; margin-bottom: 4px; }
+        .bank-header small { opacity: .8; font-size: 13px; }
+        .bank-body { padding: 28px 24px; }
+        .qr-box {
+            width: 180px; height: 180px;
+            margin: 0 auto 20px;
+            background: #f5f5f5;
+            border: 3px solid #1565c0;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+        }
+        .qr-grid { display: grid; grid-template-columns: repeat(9,1fr); gap: 2px; width: 140px; height: 140px; }
+        .qr-cell { border-radius: 2px; }
+        .qr-cell.dark { background: #1a237e; }
+        .qr-cell.light { background: #e8eaf6; }
+        .info-row {
+            display: flex; justify-content: space-between;
+            padding: 10px 0;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+        .info-row:last-child { border-bottom: none; }
+        .info-label { color: #888; }
+        .info-value { font-weight: 600; color: #333; }
+        .amount-big {
+            text-align: center; font-size: 28px; font-weight: 700;
+            color: #1565c0; margin: 16px 0;
+        }
+        .bank-footer {
+            background: #f8f9fa;
+            padding: 16px 24px;
+            text-align: center;
+        }
+        .countdown {
+            font-size: 14px; color: #666; margin-bottom: 8px;
+        }
+        .countdown span { font-weight: 700; color: #1565c0; font-size: 18px; }
+        .progress-bar {
+            height: 4px; background: #e0e0e0; border-radius: 2px; overflow: hidden;
+        }
+        .progress-fill {
+            height: 100%; background: linear-gradient(90deg, #1565c0, #42a5f5);
+            width: 0%; transition: width 3s linear;
+        }
+        .status-badge {
+            display: inline-block; padding: 4px 12px; border-radius: 20px;
+            font-size: 12px; font-weight: 600; margin-top: 8px;
+        }
+        .status-processing { background: #fff3e0; color: #e65100; }
+        .status-success { background: #e8f5e9; color: #2e7d32; }
+        .btn-group { margin-top: 12px; display: flex; gap: 8px; justify-content: center; }
+        .btn-sim {
+            padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer;
+            font-size: 14px; font-weight: 600; transition: all .2s;
+        }
+        .btn-success-sim { background: #4caf50; color: #fff; }
+        .btn-success-sim:hover { background: #388e3c; }
+        .btn-fail-sim { background: #ef5350; color: #fff; }
+        .btn-fail-sim:hover { background: #c62828; }
+        .lock-icon { font-size: 12px; color: #888; margin-top: 12px; }
+    </style>
+</head>
+<body>
+    <div class="bank-card">
+        <div class="bank-header">
+            <h1>🏦 VN Payment Gateway</h1>
+            <small>Cổng thanh toán mô phỏng — TaiNgheVN Dev</small>
+        </div>
+        <div class="bank-body">
+            <div class="qr-box">
+                <div class="qr-grid" id="qrGrid"></div>
+            </div>
+            <div class="amount-big">@amount.ToString("N0") ₫</div>
+            <div class="info-row">
+                <span class="info-label">Mã đơn hàng</span>
+                <span class="info-value">#@orderId</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Mã giao dịch</span>
+                <span class="info-value">@txnId</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Thụ hưởng</span>
+                <span class="info-value">CONG TY TAINGHE VN</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">Ngân hàng</span>
+                <span class="info-value">VN Fake Bank</span>
+            </div>
+            <div style="text-align:center;">
+                <span class="status-badge status-processing" id="statusBadge">⏳ Đang xử lý...</span>
+            </div>
+        </div>
+        <div class="bank-footer">
+            <div class="countdown" id="countdownText">
+                Tự động xác nhận sau <span id="timer">3</span> giây
+            </div>
+            <div class="progress-bar">
+                <div class="progress-fill" id="progressFill"></div>
+            </div>
+            <div class="btn-group">
+                <button class="btn-sim btn-success-sim" onclick="complete('Success')">✅ Thanh toán thành công</button>
+                <button class="btn-sim btn-fail-sim" onclick="complete('Failed')">❌ Huỷ giao dịch</button>
+            </div>
+            <div class="lock-icon">🔒 Kết nối bảo mật SSL (mô phỏng)</div>
+        </div>
+    </div>
+
+    <script>
+        // Generate fake QR grid
+        const grid = document.getElementById('qrGrid');
+        for (let i = 0; i < 81; i++) {
+            const cell = document.createElement('div');
+            cell.className = 'qr-cell ' + (Math.random() > 0.45 ? 'dark' : 'light');
+            grid.appendChild(cell);
+        }
+
+        // Start progress bar animation
+        requestAnimationFrame(() => {
+            document.getElementById('progressFill').style.width = '100%';
+        });
+
+        // Countdown timer
+        let seconds = 3;
+        const timerEl = document.getElementById('timer');
+        const interval = setInterval(() => {
+            seconds--;
+            timerEl.textContent = seconds;
+            if (seconds <= 0) {
+                clearInterval(interval);
+                complete('Success');
+            }
+        }, 1000);
+
+        function complete(status) {
+            clearInterval(interval);
+            const badge = document.getElementById('statusBadge');
+            const countdown = document.getElementById('countdownText');
+
+            if (status === 'Success') {
+                badge.className = 'status-badge status-success';
+                badge.textContent = '✅ Thanh toán thành công!';
+                countdown.innerHTML = 'Đang chuyển hướng về TaiNgheVN...';
+            } else {
+                badge.className = 'status-badge';
+                badge.style.background = '#ffebee';
+                badge.style.color = '#c62828';
+                badge.textContent = '❌ Giao dịch đã huỷ';
+                countdown.innerHTML = 'Đang quay lại...';
+            }
+
+            const returnUrl = '@Html.Raw(returnUrl)';
+            const sep = returnUrl.includes('?') ? '&' : '?';
+            setTimeout(() => {
+                window.location.href = returnUrl + sep + 'status=' + status + '&txnId=@txnId';
+            }, 800);
+        }
+    </script>
+</body>
+</html>

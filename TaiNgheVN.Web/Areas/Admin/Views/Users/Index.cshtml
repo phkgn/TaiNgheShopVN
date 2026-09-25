@@ -1,0 +1,208 @@
+@model UserListViewModel
+@{
+    ViewData["Title"] = "Quản lý người dùng";
+}
+
+<div class="container-fluid px-4 py-4">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h4 class="fw-bold mb-1"><i class="bi bi-people"></i> Quản lý người dùng</h4>
+            <p class="text-muted mb-0">Tổng cộng <strong>@Model.TotalUsers</strong> tài khoản</p>
+        </div>
+        <a asp-action="Create" class="btn btn-primary">
+            <i class="bi bi-person-plus"></i> Thêm tài khoản
+        </a>
+    </div>
+
+    <!-- Success/Error Messages -->
+    @if (TempData["Success"] is string successMsg)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle-fill me-1"></i> @successMsg
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["Error"] is string errorMsg)
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-1"></i> @errorMsg
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Search -->
+    <div class="dash-panel mb-4">
+        <div class="dash-panel-body py-3">
+            <form method="get" asp-action="Index" class="d-flex gap-2">
+                <div class="input-group" style="max-width:400px;">
+                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" value="@Model.SearchQuery" class="form-control"
+                           placeholder="Tìm theo email hoặc tên..." />
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm px-3">Tìm kiếm</button>
+                @if (!string.IsNullOrEmpty(Model.SearchQuery))
+                {
+                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">Xoá lọc</a>
+                }
+            </form>
+        </div>
+    </div>
+
+    <!-- Users Table -->
+    <div class="dash-panel">
+        <div class="dash-panel-header d-flex justify-content-between align-items-center">
+            <h6 class="fw-semibold mb-0"><i class="bi bi-table me-1"></i> Danh sách người dùng</h6>
+        </div>
+        <div class="dash-panel-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th style="width:5%;">#</th>
+                            <th style="width:25%;">Email</th>
+                            <th style="width:20%;">Họ tên</th>
+                            <th style="width:20%;">Vai trò</th>
+                            <th style="width:12%;">Trạng thái</th>
+                            <th style="width:18%;" class="text-center">Thao tác</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (Model.Users.Count == 0)
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">
+                                    <i class="bi bi-inbox fs-3 d-block mb-2 opacity-50"></i>
+                                    Không tìm thấy người dùng nào.
+                                </td>
+                            </tr>
+                        }
+                        @{ int idx = (Model.CurrentPage - 1) * 10; }
+                        @foreach (var user in Model.Users)
+                        {
+                            idx++;
+                            <tr>
+                                <td class="text-muted">@idx</td>
+                                <td>
+                                    <div class="fw-semibold">@user.Email</div>
+                                </td>
+                                <td>@user.FullName</td>
+                                <td>
+                                    @foreach (var role in user.Roles)
+                                    {
+                                        var badgeClass = role switch
+                                        {
+                                            "Admin" => "bg-danger",
+                                            "Manager" => "bg-warning text-dark",
+                                            "Customer" => "bg-info text-dark",
+                                            _ => "bg-secondary"
+                                        };
+                                        <span class="badge @badgeClass me-1">@role</span>
+                                    }
+                                    @if (!user.Roles.Any())
+                                    {
+                                        <span class="text-muted fst-italic">Chưa gán</span>
+                                    }
+                                </td>
+                                <td>
+                                    @if (user.IsLockedOut)
+                                    {
+                                        <span class="badge bg-danger-subtle text-danger">
+                                            <i class="bi bi-lock-fill"></i> Đã khoá
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-success-subtle text-success">
+                                            <i class="bi bi-unlock-fill"></i> Hoạt động
+                                        </span>
+                                    }
+                                </td>
+                                <td class="text-center">
+                                    <div class="d-flex justify-content-center gap-1">
+                                        <a asp-action="EditRole" asp-route-userId="@user.Id"
+                                           class="btn btn-sm btn-outline-primary" title="Phân quyền">
+                                            <i class="bi bi-shield-check"></i>
+                                        </a>
+
+                                        @if (!user.IsSelf)
+                                        {
+                                            <form asp-action="ToggleLock" asp-route-userId="@user.Id" method="post"
+                                                  class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                @if (user.IsLockedOut)
+                                                {
+                                                    <button type="submit" class="btn btn-sm btn-outline-success" title="Mở khoá">
+                                                        <i class="bi bi-unlock"></i>
+                                                    </button>
+                                                }
+                                                else
+                                                {
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Khoá tài khoản"
+                                                            onclick="return confirm('Bạn chắc chắn muốn khoá tài khoản này?')">
+                                                        <i class="bi bi-lock"></i>
+                                                    </button>
+                                                }
+                                            </form>
+
+                                            <form asp-action="Delete" asp-route-userId="@user.Id" method="post"
+                                                  class="d-inline">
+                                                @Html.AntiForgeryToken()
+                                                <button type="submit" class="btn btn-sm btn-outline-danger" title="Xoá tài khoản"
+                                                        onclick="return confirm('Xoá tài khoản này? Hành động không thể hoàn tác!')">
+                                                    <i class="bi bi-trash"></i>
+                                                </button>
+                                            </form>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary ms-1" title="Đây là tài khoản của bạn">
+                                                <i class="bi bi-person-fill"></i> Bạn
+                                            </span>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- Pagination -->
+        @if (Model.TotalPages > 1)
+        {
+            <div class="dash-panel-body border-top d-flex justify-content-between align-items-center py-3">
+                <span class="text-muted small">
+                    Trang @Model.CurrentPage / @Model.TotalPages
+                </span>
+                <nav>
+                    <ul class="pagination pagination-sm mb-0">
+                        <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-page="@(Model.CurrentPage - 1)"
+                               asp-route-q="@Model.SearchQuery">
+                                <i class="bi bi-chevron-left"></i>
+                            </a>
+                        </li>
+                        @for (int p = 1; p <= Model.TotalPages; p++)
+                        {
+                            <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                                <a class="page-link" asp-action="Index"
+                                   asp-route-page="@p"
+                                   asp-route-q="@Model.SearchQuery">@p</a>
+                            </li>
+                        }
+                        <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                            <a class="page-link" asp-action="Index"
+                               asp-route-page="@(Model.CurrentPage + 1)"
+                               asp-route-q="@Model.SearchQuery">
+                                <i class="bi bi-chevron-right"></i>
+                            </a>
+                        </li>
+                    </ul>
+                </nav>
+            </div>
+        }
+    </div>
+</div>

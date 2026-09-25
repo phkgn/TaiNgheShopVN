@@ -1,0 +1,712 @@
+@using System.Text.Json
+@model ProductDetailViewModel
+
+@{
+    ViewData["Title"] = Model.Product.Name;
+    var product = Model.Product;
+
+    var specLabels = new Dictionary<string, (string Label, string Icon)>
+    {
+        ["Driver"]      = ("Driver", "bi-disc"),
+        ["Impedance"]   = ("Trở kháng", "bi-lightning"),
+        ["Sensitivity"] = ("Độ nhạy", "bi-volume-up"),
+        ["Frequency"]   = ("Tần số đáp ứng", "bi-soundwave"),
+        ["Connection"]  = ("Kết nối", "bi-bluetooth"),
+        ["ANC"]         = ("Chống ồn", "bi-shield-check"),
+        ["Battery"]     = ("Pin", "bi-battery-full"),
+        ["Weight"]      = ("Trọng lượng", "bi-feather"),
+        ["Type"]        = ("Kiểu dáng", "bi-earbuds"),
+        ["WaterResistance"] = ("Chống nước", "bi-droplet")
+    };
+
+    Dictionary<string, string>? specs = null;
+    if (!string.IsNullOrEmpty(product.TechSpecsJson))
+    {
+        try { specs = JsonSerializer.Deserialize<Dictionary<string, string>>(product.TechSpecsJson); }
+        catch { }
+    }
+}
+
+<div class="container py-4">
+    <!-- Breadcrumb -->
+    <nav aria-label="breadcrumb" class="breadcrumb-custom">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Trang chủ</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Products" asp-action="Index">Sản phẩm</a></li>
+            @if (product.Category != null)
+            {
+                <li class="breadcrumb-item"><a asp-controller="Products" asp-action="Index" asp-route-category="@product.CategoryId">@product.Category.Name</a></li>
+            }
+            <li class="breadcrumb-item active">@product.Name</li>
+        </ol>
+    </nav>
+
+    <!-- Toast Messages -->
+    @if (TempData["Error"] is string error)
+    {
+        <div class="toast-notification toast-error" id="toastMsg"><i class="bi bi-exclamation-triangle-fill"></i> @error</div>
+    }
+    @if (TempData["Success"] is string success)
+    {
+        <div class="toast-notification toast-success" id="toastMsg"><i class="bi bi-check-circle-fill"></i> @success</div>
+    }
+
+    <div class="card detail-card">
+        <div class="row g-0">
+            <div class="col-md-5">
+                <div class="detail-img">
+                    @{
+                        var galleryList = Model.GalleryImages.ToList();
+                        var totalImages = (string.IsNullOrEmpty(product.ImageUrl) ? 0 : 1) + galleryList.Count;
+                        var maxThumbs = 6;
+                        var thumbsToShow = Math.Min(galleryList.Count, string.IsNullOrEmpty(product.ImageUrl) ? maxThumbs : maxThumbs - 1);
+                        var remainingCount = totalImages - maxThumbs;
+                    }
+                    @if (!string.IsNullOrEmpty(product.ImageUrl))
+                    {
+                        <img src="@product.ImageUrl" alt="@product.Name" id="mainImage" class="main-product-image"
+                             style="cursor:pointer;" onclick="openLightbox(this.src)" />
+                        
+                        @if (totalImages > 1)
+                        {
+                            <button class="gallery-control-prev" onclick="navigateGallery(-1)"><i class="bi bi-chevron-left"></i></button>
+                            <button class="gallery-control-next" onclick="navigateGallery(1)"><i class="bi bi-chevron-right"></i></button>
+                        }
+                    }
+                    else
+                    {
+                        <i class="bi bi-headphones" style="font-size:5rem;color:var(--text-muted);opacity:0.2;"></i>
+                    }
+                </div>
+                <!-- Gallery Thumbnails (max 6, with counter) -->
+                <!-- Reusing thumb calculatioms -->
+                @if (totalImages > 1)
+                {
+                    <div class="gallery-thumbs">
+                        @if (!string.IsNullOrEmpty(product.ImageUrl))
+                        {
+                            <img src="@product.ImageUrl" class="gallery-thumb active" onclick="changeMainImage(this.src)" />
+                        }
+                        @for (int gi = 0; gi < thumbsToShow; gi++)
+                        {
+                            <img src="@galleryList[gi].ImageUrl" class="gallery-thumb" onclick="changeMainImage(this.src)" />
+                        }
+                        @if (remainingCount > 0)
+                        {
+                            <button type="button" class="gallery-thumb-more" onclick="document.getElementById('gallerySection').scrollIntoView({behavior:'smooth'})">
+                                +@remainingCount
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="col-md-7">
+                <div class="card-body p-4">
+                    @if (product.Category != null)
+                    {
+                        <span class="badge mb-2" style="background:var(--primary-subtle);color:var(--primary);">@product.Category.Name</span>
+                    }
+                    @if (product.Brand != null)
+                    {
+                        <span class="badge mb-2" style="background:var(--bg-alt);color:var(--text-secondary);">@product.Brand</span>
+                    }
+                    <h2 class="fw-bold mb-1">@product.Name</h2>
+                    <p class="text-muted small mb-3">Mã sản phẩm: #@product.Id</p>
+
+                    <!-- Rating Summary -->
+                    <div class="mb-3 d-flex align-items-center gap-2">
+                        @for (int i = 1; i <= 5; i++)
+                        {
+                            <i class="bi @(i <= Math.Round(Model.AverageRating) ? "bi-star-fill" : "bi-star") star-icon"></i>
+                        }
+                        <span class="text-muted">(@Model.ReviewCount đánh giá)</span>
+                        @if (Model.IsInWishlist)
+                        {
+                            <span class="badge" style="background:rgba(255,77,79,0.1);color:var(--accent);"><i class="bi bi-heart-fill"></i> Yêu thích</span>
+                        }
+                    </div>
+
+                    <!-- Price -->
+                    <div class="mb-3" id="priceSection">
+                        @if (product.Variants.Any())
+                        {
+                            var minP = product.MinVariantPrice!.Value;
+                            var maxP = product.MaxVariantPrice!.Value;
+                            @if (minP == maxP)
+                            {
+                                <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@minP.ToString("N0")</span>
+                                <span class="text-muted">VND</span>
+                            }
+                            else
+                            {
+                                <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@minP.ToString("N0") - @maxP.ToString("N0")</span>
+                                <span class="text-muted">VND</span>
+                            }
+                        }
+                        else if (product.IsOnSale)
+                        {
+                            <div class="sale-price-detail">
+                                <span class="original-price-lg">@product.Price.ToString("N0")₫</span>
+                                <span class="current-price-lg" id="displayPrice">@product.CurrentPrice.ToString("N0")₫</span>
+                                <span class="badge bg-danger">-@product.DiscountPercentage%</span>
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@product.Price.ToString("N0")</span>
+                            <span class="text-muted">VND</span>
+                        }
+                    </div>
+
+                    <!-- Stock -->
+                    <div class="mb-4" id="stockSection">
+                        @{
+                            var displayStock = product.Variants.Any() ? product.TotalVariantStock : product.Stock;
+                        }
+                        @if (displayStock > 10)
+                        {
+                            <span class="stock-badge in-stock" id="stockBadge"><i class="bi bi-check-circle-fill"></i> Còn hàng (@displayStock)</span>
+                        }
+                        else if (displayStock > 0)
+                        {
+                            <span class="stock-badge low-stock" id="stockBadge"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@displayStock)</span>
+                        }
+                        else
+                        {
+                            <span class="stock-badge out-of-stock" id="stockBadge"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
+                        }
+                    </div>
+
+                    <!-- Variant Selection UI -->
+                    @if (product.Variants.Any())
+                    {
+                        var colors = product.Variants.Select(v => v.Color).Distinct().OrderBy(c => c).ToList();
+                        var options = product.Variants.Select(v => v.OptionName).Distinct().OrderBy(o => o).ToList();
+
+                        <div class="mb-3 variant-selector" id="variantSelector">
+                            <h6 class="fw-bold mb-2"><i class="bi bi-palette" style="color:var(--primary);"></i> Màu sắc</h6>
+                            <div class="d-flex flex-wrap gap-2 mb-3" id="colorOptions">
+                                @foreach (var color in colors)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-secondary variant-color-btn" data-color="@color">@color</button>
+                                }
+                            </div>
+
+                            @if (options.Count > 1 || (options.Count == 1 && options[0] != "Mặc định"))
+                            {
+                                <h6 class="fw-bold mb-2"><i class="bi bi-sliders" style="color:var(--primary);"></i> Tùy chọn</h6>
+                                <div class="d-flex flex-wrap gap-2 mb-3" id="optionOptions">
+                                    @foreach (var opt in options)
+                                    {
+                                        <button type="button" class="btn btn-sm btn-outline-secondary variant-option-btn" data-option="@opt">@opt</button>
+                                    }
+                                </div>
+                            }
+                            <div id="variantInfo" class="small text-muted mb-2" style="display:none;">
+                                <i class="bi bi-info-circle"></i> SKU: <span id="variantSKU"></span>
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Specs -->
+                    @if (specs is not null && specs.Any())
+                    {
+                        <h6 class="fw-bold mb-2"><i class="bi bi-cpu" style="color:var(--primary);"></i> Thông số kỹ thuật</h6>
+                        <table class="table table-sm specs-table mb-3">
+                            <tbody>
+                                @foreach (var kvp in specs)
+                                {
+                                    var label = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Label : kvp.Key;
+                                    var icon = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Icon : "bi-info-circle";
+                                    <tr>
+                                        <td class="specs-label"><i class="bi @icon"></i> @label</td>
+                                        <td class="specs-value">@kvp.Value</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    <hr />
+                    <div class="d-flex flex-wrap gap-2">
+                        @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
+                        {
+                            <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-warning btn-icon">
+                                <i class="bi bi-pencil"></i> Sửa
+                            </a>
+                            <a asp-action="Delete" asp-route-id="@product.Id" class="btn btn-outline-danger btn-icon">
+                                <i class="bi bi-trash"></i> Xóa
+                            </a>
+                        }
+                        <form asp-controller="Compare" asp-action="Add" method="post" class="d-inline">
+                            <input type="hidden" name="id" value="@product.Id" />
+                            <button type="submit" class="btn btn-outline-info btn-icon">
+                                <i class="bi bi-arrow-left-right"></i> So sánh
+                            </button>
+                        </form>
+                        @if (User.Identity?.IsAuthenticated == true)
+                        {
+                            <form asp-controller="Wishlist" asp-action="Toggle" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@product.Id" />
+                                <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
+                                <button type="submit" class="btn @(Model.IsInWishlist ? "btn-danger" : "btn-outline-danger") btn-icon">
+                                    <i class="bi @(Model.IsInWishlist ? "bi-heart-fill" : "bi-heart")"></i> @(Model.IsInWishlist ? "Đã thích" : "Yêu thích")
+                                </button>
+                            </form>
+                        }
+                        @if (product.Variants.Any())
+                        {
+                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto" id="addToCartForm">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@product.Id" />
+                                <input type="hidden" name="variantId" id="selectedVariantId" value="" />
+                                <input type="hidden" name="quantity" value="1" />
+                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg" id="addToCartBtn" disabled>
+                                    <i class="bi bi-cart-plus"></i> Thêm vào giỏ
+                                </button>
+                            </form>
+                            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="d-inline" id="buyNowForm">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@product.Id" />
+                                <input type="hidden" name="variantId" id="buyNowVariantId" value="" />
+                                <input type="hidden" name="quantity" value="1" />
+                                <button type="submit" class="btn btn-primary btn-icon btn-lg" id="buyNowBtn" disabled>
+                                    <i class="bi bi-lightning-fill"></i> Mua ngay
+                                </button>
+                            </form>
+                        }
+                        else if (product.Stock > 0)
+                        {
+                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@product.Id" />
+                                <input type="hidden" name="quantity" value="1" />
+                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg">
+                                    <i class="bi bi-cart-plus"></i> Thêm vào giỏ
+                                </button>
+                            </form>
+                            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="d-inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@product.Id" />
+                                <input type="hidden" name="quantity" value="1" />
+                                <button type="submit" class="btn btn-primary btn-icon btn-lg">
+                                    <i class="bi bi-lightning-fill"></i> Mua ngay
+                                </button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Product Description Section -->
+    @if (!string.IsNullOrWhiteSpace(product.Description))
+    {
+        <div class="card mt-4">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="bi bi-file-text" style="color:var(--primary);"></i> Mô tả sản phẩm</h5>
+            </div>
+            <div class="card-body product-description">
+                @Html.Raw(product.Description)
+            </div>
+        </div>
+    }
+
+    <!-- Product Gallery -->
+    @if (Model.GalleryImages.Any())
+    {
+        <div class="card mt-4" id="gallerySection">
+            <div class="card-header bg-transparent">
+                <h5 class="mb-0"><i class="bi bi-images" style="color:var(--primary);"></i> Hình ảnh sản phẩm (@Model.GalleryImages.Count())</h5>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 gallery-grid">
+                    @foreach (var img in Model.GalleryImages)
+                    {
+                        <div class="col-6 col-md-4 col-lg-3">
+                            <div class="gallery-card-link" onclick="openLightbox(this.querySelector('img').src)">
+                                <img src="@img.ImageUrl" alt="@product.Name" class="img-fluid rounded shadow-sm gallery-detail-img" loading="lazy" />
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    }
+
+    <!-- Lightbox Overlay -->
+    <div id="lightboxOverlay" class="lightbox-overlay" onclick="closeLightbox()">
+        <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
+        <button class="lightbox-nav lightbox-prev" onclick="event.stopPropagation();navigateLightbox(-1)"><i class="bi bi-chevron-left"></i></button>
+        <img id="lightboxImg" class="lightbox-img" onclick="event.stopPropagation()" />
+        <button class="lightbox-nav lightbox-next" onclick="event.stopPropagation();navigateLightbox(1)"><i class="bi bi-chevron-right"></i></button>
+        <div class="lightbox-counter" id="lightboxCounter"></div>
+    </div>
+
+    <!-- Reviews Section -->
+    <div class="card mt-4">
+        <div class="card-header bg-transparent">
+            <h5 class="mb-0"><i class="bi bi-chat-dots"></i> Đánh giá (@Model.ReviewCount)</h5>
+        </div>
+        <div class="card-body">
+            @if (User.Identity?.IsAuthenticated == true && Model.UserCanReview)
+            {
+                <div class="review-form mb-4 p-3" style="background:var(--bg-alt);border-radius:var(--radius);">
+                    <h6><i class="bi bi-pencil-square"></i> Viết đánh giá</h6>
+                    <form asp-action="AddReview" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="productId" value="@product.Id" />
+                        <div class="mb-3">
+                            <label class="form-label">Đánh giá sao</label>
+                            <div class="star-rating-input" id="starRatingInput">
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <i class="bi bi-star star-clickable" data-value="@i"></i>
+                                }
+                            </div>
+                            <input type="hidden" name="rating" id="ratingInput" value="5" required />
+                        </div>
+                        <div class="mb-3">
+                            <textarea name="comment" class="form-control" rows="3" placeholder="Chia sẻ trải nghiệm của bạn..." maxlength="1000"></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-primary btn-icon">
+                            <i class="bi bi-send"></i> Gửi đánh giá
+                        </button>
+                    </form>
+                </div>
+            }
+
+            @if (Model.Reviews.Any())
+            {
+                @foreach (var review in Model.Reviews)
+                {
+                    <div class="review-item">
+                        <div class="d-flex justify-content-between align-items-start">
+                            <div>
+                                <strong>@review.User.FullName</strong>
+                                <div class="review-stars">
+                                    @for (int i = 1; i <= 5; i++)
+                                    {
+                                        <i class="bi @(i <= review.Rating ? "bi-star-fill" : "bi-star") star-icon-sm"></i>
+                                    }
+                                </div>
+                            </div>
+                            <small class="text-muted">@review.CreatedDate.ToString("dd/MM/yyyy")</small>
+                        </div>
+                        @if (!string.IsNullOrEmpty(review.Comment))
+                        {
+                            <p class="mt-2 mb-0">@review.Comment</p>
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <p class="text-muted text-center py-3"><i class="bi bi-chat"></i> Chưa có đánh giá nào. Hãy là người đầu tiên!</p>
+            }
+        </div>
+    </div>
+
+    <!-- Related Products -->
+    @if (Model.RelatedProducts.Any())
+    {
+        <div class="mt-4">
+            <h4 class="section-title"><i class="bi bi-lightbulb"></i> Sản phẩm liên quan</h4>
+            <div class="row g-4">
+                @foreach (var rp in Model.RelatedProducts)
+                {
+                    <div class="col-sm-6 col-lg-3">
+                        <div class="card product-card h-100">
+                            <div class="product-img-wrapper">
+                                @if (!string.IsNullOrEmpty(rp.ImageUrl))
+                                {
+                                    <img src="@rp.ImageUrl" alt="@rp.Name" />
+                                }
+                                else
+                                {
+                                    <i class="bi bi-headphones no-image"></i>
+                                }
+                            </div>
+                            <div class="card-body">
+                                <h6 class="product-name">@rp.Name</h6>
+                                <div class="product-price">@rp.Price.ToString("N0") <small>VND</small></div>
+                            </div>
+                            <div class="card-footer bg-transparent border-0 pt-0 px-3 pb-3">
+                                <a asp-action="Details" asp-route-id="@rp.Id" class="btn btn-primary btn-sm w-100 btn-icon">
+                                    <i class="bi bi-eye"></i> Chi tiết
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    }
+
+    <!-- Recently Viewed (loaded via JS) -->
+    <div class="mt-4" id="recentlyViewedSection" style="display:none;">
+        <h4 class="section-title"><i class="bi bi-clock-history"></i> Đã xem gần đây</h4>
+        <div class="row g-4" id="recentlyViewedGrid"></div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+// ===== Variant Selection Logic =====
+(function() {
+    var productId = @product.Id;
+    var hasVariants = @(product.Variants.Any() ? "true" : "false");
+    if (!hasVariants) return;
+
+    var variants = [];
+    var selectedColor = null;
+    var selectedOption = null;
+    var colorBtns = document.querySelectorAll('.variant-color-btn');
+    var optionBtns = document.querySelectorAll('.variant-option-btn');
+    var priceEl = document.getElementById('displayPrice');
+    var stockSection = document.getElementById('stockSection');
+    var addBtn = document.getElementById('addToCartBtn');
+    var variantIdInput = document.getElementById('selectedVariantId');
+    var variantInfo = document.getElementById('variantInfo');
+    var variantSKU = document.getElementById('variantSKU');
+
+    // Fetch variants from API
+    fetch('/Products/Variants/' + productId)
+        .then(function(r) { return r.json(); })
+        .then(function(data) {
+            variants = data;
+            // Auto-select if only one color
+            if (colorBtns.length === 1) {
+                colorBtns[0].click();
+            }
+        });
+
+    colorBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            selectedColor = this.dataset.color;
+            colorBtns.forEach(function(b) {
+                b.classList.toggle('btn-primary', b.dataset.color === selectedColor);
+                b.classList.toggle('btn-outline-secondary', b.dataset.color !== selectedColor);
+            });
+            // Filter available options for this color
+            var availableOptions = variants.filter(function(v) { return v.color === selectedColor; }).map(function(v) { return v.optionName; });
+            optionBtns.forEach(function(ob) {
+                var isAvailable = availableOptions.indexOf(ob.dataset.option) >= 0;
+                ob.disabled = !isAvailable;
+                ob.style.opacity = isAvailable ? '1' : '0.4';
+            });
+            updateSelection();
+        });
+    });
+
+    optionBtns.forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            selectedOption = this.dataset.option;
+            optionBtns.forEach(function(b) {
+                b.classList.toggle('btn-primary', b.dataset.option === selectedOption);
+                b.classList.toggle('btn-outline-secondary', b.dataset.option !== selectedOption);
+            });
+            updateSelection();
+        });
+    });
+
+    function updateSelection() {
+        if (!selectedColor) return;
+
+        // If no option buttons visible or only "Mặc định", auto-select
+        if (optionBtns.length === 0) {
+            selectedOption = 'Mặc định';
+        } else if (optionBtns.length === 1) {
+            selectedOption = optionBtns[0].dataset.option;
+            optionBtns[0].classList.add('btn-primary');
+            optionBtns[0].classList.remove('btn-outline-secondary');
+        }
+
+        if (!selectedOption) {
+            addBtn.disabled = true;
+            addBtn.innerHTML = '<i class="bi bi-cart-plus"></i> Chọn tùy chọn';
+            return;
+        }
+
+        // Find matching variant
+        var match = variants.find(function(v) {
+            return v.color === selectedColor && v.optionName === selectedOption;
+        });
+
+        if (match) {
+            // Update price
+            priceEl.textContent = Number(match.price).toLocaleString('vi') + '₫';
+            priceEl.style.color = 'var(--primary)';
+
+            // Update stock
+            var stockHtml = '';
+            if (match.stock > 10) {
+                stockHtml = '<span class="stock-badge in-stock"><i class="bi bi-check-circle-fill"></i> Còn hàng (' + match.stock + ')</span>';
+            } else if (match.stock > 0) {
+                stockHtml = '<span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (' + match.stock + ')</span>';
+            } else {
+                stockHtml = '<span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>';
+            }
+            stockSection.innerHTML = stockHtml;
+
+            // Update variant info
+            variantSKU.textContent = match.sku;
+            variantInfo.style.display = '';
+
+            // Enable/disable add to cart
+            variantIdInput.value = match.id;
+            var buyNowVariantInput = document.getElementById('buyNowVariantId');
+            if (buyNowVariantInput) buyNowVariantInput.value = match.id;
+            var buyBtn = document.getElementById('buyNowBtn');
+            
+            if (match.stock > 0) {
+                addBtn.disabled = false;
+                addBtn.innerHTML = '<i class="bi bi-cart-plus"></i> Thêm vào giỏ';
+                addBtn.classList.remove('btn-secondary');
+                addBtn.classList.add('btn-outline-primary');
+                
+                if (buyBtn) {
+                    buyBtn.disabled = false;
+                    buyBtn.classList.remove('btn-secondary');
+                    buyBtn.classList.add('btn-primary');
+                }
+            } else {
+                addBtn.disabled = true;
+                addBtn.innerHTML = '<i class="bi bi-x-circle"></i> Hết hàng';
+                addBtn.classList.remove('btn-outline-primary');
+                addBtn.classList.add('btn-secondary');
+                
+                if (buyBtn) {
+                    buyBtn.disabled = true;
+                    buyBtn.classList.remove('btn-primary');
+                    buyBtn.classList.add('btn-secondary');
+                }
+            }
+        } else {
+            addBtn.disabled = true;
+            addBtn.innerHTML = '<i class="bi bi-cart-plus"></i> Không có sẵn';
+            variantInfo.style.display = 'none';
+        }
+    }
+})();
+
+// Gallery image switch
+var galleryImages = [];
+var currentGalleryIndex = 0;
+
+(function() {
+    var mainImg = document.getElementById('mainImage');
+    if (mainImg && mainImg.src) { galleryImages.push(mainImg.src); }
+    var imgs = document.querySelectorAll('.gallery-grid .gallery-detail-img');
+    imgs.forEach(function(img) {
+        if (galleryImages.indexOf(img.src) < 0) galleryImages.push(img.src);
+    });
+    document.querySelectorAll('.gallery-thumb').forEach(function(t) {
+        if (galleryImages.indexOf(t.src) < 0) galleryImages.push(t.src);
+    });
+})();
+
+function changeMainImage(src) {
+    var img = document.getElementById('mainImage');
+    if (img) { img.src = src; }
+    
+    // Update thumbnail highlights
+    document.querySelectorAll('.gallery-thumb').forEach(function(t) {
+        var isActive = t.src === src;
+        t.classList.toggle('active', isActive);
+        if (isActive) {
+            t.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+        }
+    });
+    
+    currentGalleryIndex = galleryImages.indexOf(src);
+}
+
+function navigateGallery(dir) {
+    if (!galleryImages.length) return;
+    currentGalleryIndex = (currentGalleryIndex + dir + galleryImages.length) % galleryImages.length;
+    changeMainImage(galleryImages[currentGalleryIndex]);
+}
+
+// Lightbox variables (reusing galleryImages)
+var lightboxIndex = 0;
+
+function openLightbox(src) {
+    if (!galleryImages.length) return;
+    lightboxIndex = galleryImages.indexOf(src);
+    if (lightboxIndex < 0) lightboxIndex = 0;
+    showLightboxImage();
+    document.getElementById('lightboxOverlay').classList.add('active');
+    document.body.style.overflow = 'hidden';
+}
+function closeLightbox() {
+    document.getElementById('lightboxOverlay').classList.remove('active');
+    document.body.style.overflow = '';
+}
+function navigateLightbox(dir) {
+    lightboxIndex = (lightboxIndex + dir + galleryImages.length) % galleryImages.length;
+    showLightboxImage();
+}
+function showLightboxImage() {
+    document.getElementById('lightboxImg').src = galleryImages[lightboxIndex];
+    document.getElementById('lightboxCounter').textContent = (lightboxIndex + 1) + ' / ' + galleryImages.length;
+}
+document.addEventListener('keydown', function(e) {
+    var overlay = document.getElementById('lightboxOverlay');
+    if (!overlay || !overlay.classList.contains('active')) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowLeft') navigateLightbox(-1);
+    if (e.key === 'ArrowRight') navigateLightbox(1);
+});
+
+// Star rating input
+(function() {
+    var container = document.getElementById('starRatingInput');
+    if (!container) return;
+    var stars = container.querySelectorAll('.star-clickable');
+    var input = document.getElementById('ratingInput');
+    function update(val) {
+        stars.forEach(function(s, i) {
+            s.className = 'bi ' + (i < val ? 'bi-star-fill' : 'bi-star') + ' star-clickable';
+        });
+        input.value = val;
+    }
+    stars.forEach(function(s) {
+        s.addEventListener('click', function() { update(parseInt(this.dataset.value)); });
+        s.addEventListener('mouseenter', function() {
+            var v = parseInt(this.dataset.value);
+            stars.forEach(function(s2, i) {
+                s2.className = 'bi ' + (i < v ? 'bi-star-fill' : 'bi-star') + ' star-clickable';
+            });
+        });
+    });
+    container.addEventListener('mouseleave', function() { update(parseInt(input.value)); });
+    update(5);
+})();
+
+// Load recently viewed
+(function() {
+    fetch('/Products/RecentlyViewed')
+        .then(function(r) { return r.json(); })
+        .then(function(items) {
+            var current = @product.Id;
+            items = items.filter(function(p) { return p.id !== current; }).slice(0, 4);
+            if (!items.length) return;
+            var grid = document.getElementById('recentlyViewedGrid');
+            items.forEach(function(p) {
+                var isSale = p.salePrice && p.salePrice < p.price && (!p.saleEndDate || new Date(p.saleEndDate) > new Date());
+                var price = isSale
+                    ? '<span class="original-price">' + Number(p.price).toLocaleString('vi') + '₫</span> <span class="current-price">' + Number(p.salePrice).toLocaleString('vi') + '₫</span>'
+                    : Number(p.price).toLocaleString('vi') + ' <small>VND</small>';
+                grid.innerHTML += '<div class="col-sm-6 col-lg-3"><div class="card product-card h-100">' +
+                    '<div class="product-img-wrapper">' + (p.imageUrl ? '<img src="' + p.imageUrl + '" alt="' + p.name + '" />' : '<i class="bi bi-headphones no-image"></i>') + '</div>' +
+                    '<div class="card-body"><h6 class="product-name">' + p.name + '</h6><div class="product-price">' + price + '</div></div>' +
+                    '<div class="card-footer bg-transparent border-0 pt-0 px-3 pb-3"><a href="/Products/Details/' + p.id + '" class="btn btn-primary btn-sm w-100 btn-icon"><i class="bi bi-eye"></i> Chi tiết</a></div></div></div>';
+            });
+            document.getElementById('recentlyViewedSection').style.display = '';
+        });
+})();
+</script>
+}

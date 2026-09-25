@@ -1,0 +1,269 @@
+@model Product
+@{
+    ViewData["Title"] = "Thêm sản phẩm";
+    var categories = ViewBag.Categories as IEnumerable<TaiNgheVN.Core.Entities.Category> ?? Enumerable.Empty<TaiNgheVN.Core.Entities.Category>();
+}
+
+<div class="container py-4">
+    <div class="page-header">
+        <h1><i class="bi bi-plus-circle"></i> Thêm sản phẩm mới</h1>
+        <a asp-action="Index" class="btn btn-secondary btn-icon">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
+    </div>
+
+    <div class="row">
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-body p-4">
+                    <form asp-action="Create" method="post" enctype="multipart/form-data">
+                        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+                        <div class="row g-3">
+                            <div class="col-12">
+                                <label asp-for="Name" class="form-label">Tên sản phẩm *</label>
+                                <input asp-for="Name" class="form-control" placeholder="VD: Sony WH-1000XM5" />
+                                <span asp-validation-for="Name" class="text-danger small"></span>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="CategoryId" class="form-label">Danh mục</label>
+                                <select asp-for="CategoryId" class="form-select">
+                                    <option value="">-- Chọn danh mục --</option>
+                                    @foreach (var c in categories)
+                                    {
+                                        <option value="@c.Id">@c.Name</option>
+                                    }
+                                </select>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="Brand" class="form-label">Thương hiệu</label>
+                                <input asp-for="Brand" class="form-control" placeholder="VD: Sony, Apple, Samsung" />
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="Price" class="form-label">Giá gốc (VND) *</label>
+                                <input asp-for="Price" class="form-control" type="number" step="1000" placeholder="0" id="priceInput" />
+                                <span asp-validation-for="Price" class="text-danger small"></span>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="Stock" class="form-label">Tồn kho</label>
+                                <input asp-for="Stock" class="form-control" type="number" placeholder="0" />
+                                <span asp-validation-for="Stock" class="text-danger small"></span>
+                            </div>
+
+                            <!-- Discount Percentage Selector -->
+                            <div class="col-12">
+                                <label class="form-label">Giảm giá nhanh (%)</label>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <div class="btn-group" role="group">
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="0">0%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="5">5%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="10">10%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="15">15%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="20">20%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="25">25%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="30">30%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="40">40%</button>
+                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="50">50%</button>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <input type="number" id="customDiscPct" class="form-control form-control-sm" style="width:70px" min="0" max="99" placeholder="%" />
+                                        <button type="button" id="applyCustomDisc" class="btn btn-sm btn-primary">Áp dụng</button>
+                                    </div>
+                                </div>
+                                <div id="discountPreview" class="mt-2" style="display:none;">
+                                    <small class="text-success fw-medium">
+                                        <i class="bi bi-tag-fill"></i>
+                                        Giảm <span id="discPctDisplay"></span>% → Giá sale: <span id="discPriceDisplay" class="fw-bold"></span>
+                                        <span id="discRoundNote" class="text-muted"></span>
+                                    </small>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="SalePrice" class="form-label">Giá khuyến mãi (VND)</label>
+                                <input asp-for="SalePrice" class="form-control" type="number" step="1000" placeholder="Để trống nếu không KM" id="salePriceInput" />
+                                <small class="text-muted" id="salePriceHint">Nhập trực tiếp hoặc dùng nút % ở trên</small>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label asp-for="SaleEndDate" class="form-label">KM kết thúc lúc</label>
+                                <input asp-for="SaleEndDate" type="datetime-local" class="form-control" />
+                                <small class="text-muted">Để trống = khuyến mãi không giới hạn</small>
+                            </div>
+
+                            <partial name="_TechSpecsEditor" model="Model" />
+
+                            <div class="col-12">
+                                <label asp-for="Description" class="form-label">Mô tả sản phẩm</label>
+                                <textarea asp-for="Description" class="form-control" rows="6"
+                                          placeholder="Nhập mô tả chi tiết về sản phẩm. Hỗ trợ HTML."></textarea>
+                                <small class="text-muted">Hỗ trợ HTML để định dạng (in đậm, danh sách, ảnh, tiêu đề...)</small>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label">Ảnh sản phẩm</label>
+                                <input type="file" name="imageFile" class="form-control" accept="image/*"
+                                       onchange="previewImage(this)" />
+                                <small class="text-muted">
+                                    Chấp nhận: JPG, PNG, GIF, WebP. Tối đa 5MB.
+                                </small>
+                                <div id="imagePreview" class="mt-2" style="display:none;">
+                                    <img id="previewImg" src="#" alt="Preview"
+                                         style="max-height:200px;border-radius:var(--radius-sm);box-shadow:var(--shadow);" />
+                                </div>
+                            </div>
+
+                            <div class="col-12">
+                                <label class="form-label">Ảnh bộ sưu tập (Gallery)</label>
+                                <input type="file" name="galleryFiles" class="form-control" accept="image/*" multiple
+                                       onchange="previewGalleryFiles(this)" />
+                                <small class="text-muted">Chọn nhiều ảnh cùng lúc cho bộ sưu tập sản phẩm.</small>
+                                <div id="galleryPreview" class="mt-2 d-flex flex-wrap gap-2"></div>
+                            </div>
+                        </div>
+
+                        <hr class="my-4" />
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary btn-icon">
+                                <i class="bi bi-check-lg"></i> Tạo sản phẩm
+                            </button>
+                            <a asp-action="Index" class="btn btn-secondary btn-icon">
+                                <i class="bi bi-x-lg"></i> Hủy
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+    (function () {
+        var priceEl = document.getElementById('priceInput');
+        var saleEl = document.getElementById('salePriceInput');
+        var preview = document.getElementById('discountPreview');
+        var pctDisplay = document.getElementById('discPctDisplay');
+        var priceDisplay = document.getElementById('discPriceDisplay');
+        var roundNote = document.getElementById('discRoundNote');
+        var customInput = document.getElementById('customDiscPct');
+        var applyBtn = document.getElementById('applyCustomDisc');
+
+        function roundPrice(val) {
+            if (val >= 1000000) return Math.round(val / 10000) * 10000;
+            if (val >= 100000)  return Math.round(val / 1000) * 1000;
+            return Math.round(val / 1000) * 1000;
+        }
+
+        function applyDiscount(pct) {
+            var price = parseInt(priceEl.value) || 0;
+            if (price <= 0 || pct <= 0) {
+                saleEl.value = '';
+                preview.style.display = 'none';
+                highlightBtn(0);
+                return;
+            }
+            var raw = price * (1 - pct / 100);
+            var rounded = roundPrice(raw);
+            saleEl.value = rounded;
+            pctDisplay.textContent = pct;
+            priceDisplay.textContent = rounded.toLocaleString('vi') + '₫';
+            roundNote.textContent = (rounded !== Math.round(raw)) ? ' (làm tròn từ ' + Math.round(raw).toLocaleString('vi') + ')' : '';
+            preview.style.display = 'block';
+            highlightBtn(pct);
+        }
+
+        function highlightBtn(pct) {
+            document.querySelectorAll('.disc-btn').forEach(function (b) {
+                var match = parseInt(b.dataset.pct) === pct;
+                b.classList.toggle('btn-primary', match);
+                b.classList.toggle('btn-outline-secondary', !match);
+            });
+        }
+
+        document.querySelectorAll('.disc-btn').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var pct = parseInt(this.dataset.pct);
+                customInput.value = pct > 0 ? pct : '';
+                applyDiscount(pct);
+            });
+        });
+
+        applyBtn.addEventListener('click', function () {
+            var pct = parseInt(customInput.value) || 0;
+            if (pct < 0) pct = 0;
+            if (pct > 99) pct = 99;
+            customInput.value = pct;
+            applyDiscount(pct);
+        });
+
+        customInput.addEventListener('keydown', function (e) {
+            if (e.key === 'Enter') { e.preventDefault(); applyBtn.click(); }
+        });
+
+        var autoMode = false;
+        var salePriceHint = document.getElementById('salePriceHint');
+
+        function enterAutoMode(pct) {
+            autoMode = true;
+            salePriceHint.innerHTML = '<i class="bi bi-calculator"></i> Đang tự động tính từ giảm giá ' + pct + '%';
+            salePriceHint.className = 'text-primary small';
+        }
+
+        function enterManualMode() {
+            autoMode = false;
+            customInput.value = '';
+            highlightBtn(0);
+            salePriceHint.innerHTML = 'Nhập trực tiếp hoặc dùng nút % ở trên';
+            salePriceHint.className = 'text-muted small';
+        }
+
+        var _origApplyDiscount = applyDiscount;
+        applyDiscount = function(pct) {
+            _origApplyDiscount(pct);
+            if (pct > 0) enterAutoMode(pct);
+            else enterManualMode();
+        };
+
+        saleEl.addEventListener('input', function () {
+            if (autoMode) return;
+            enterManualMode();
+            var price = parseInt(priceEl.value) || 0;
+            var sale = parseInt(saleEl.value) || 0;
+            if (price > 0 && sale > 0 && sale < price) {
+                var pct = Math.round((1 - sale / price) * 100);
+                pctDisplay.textContent = pct;
+                priceDisplay.textContent = sale.toLocaleString('vi') + '₫';
+                roundNote.textContent = '';
+                preview.style.display = 'block';
+            } else {
+                preview.style.display = 'none';
+            }
+        });
+
+        priceEl.addEventListener('input', function () {
+            if (autoMode) {
+                var pct = parseInt(customInput.value) || 0;
+                if (pct > 0) _origApplyDiscount(pct);
+            } else {
+                var price = parseInt(priceEl.value) || 0;
+                var sale = parseInt(saleEl.value) || 0;
+                if (price > 0 && sale > 0 && sale < price) {
+                    var pct = Math.round((1 - sale / price) * 100);
+                    pctDisplay.textContent = pct;
+                    priceDisplay.textContent = sale.toLocaleString('vi') + '₫';
+                    roundNote.textContent = '';
+                    preview.style.display = 'block';
+                }
+            }
+        });
+    })();
+    </script>
+}

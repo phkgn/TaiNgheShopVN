@@ -1,0 +1,131 @@
+@model List<TaiNgheVN.Core.Entities.WishlistItem>
+
+@{
+    ViewData["Title"] = "Danh sách yêu thích";
+}
+
+<div class="container py-4">
+    <div class="page-header">
+        <h1><i class="bi bi-heart-fill" style="color:var(--accent);"></i> Danh sách yêu thích</h1>
+    </div>
+
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>@success
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @if (Model.Count == 0)
+    {
+        <div class="text-center py-5">
+            <div style="width:80px;height:80px;border-radius:50%;background:#FDF2F8;color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:2.5rem;margin-bottom:1rem;">
+                <i class="bi bi-heart"></i>
+            </div>
+            <h4 class="fw-bold">Chưa có sản phẩm yêu thích</h4>
+            <p class="text-muted mb-4">Nhấn biểu tượng trái tim trên sản phẩm để thêm vào danh sách!</p>
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
+                <i class="bi bi-headphones"></i> Xem sản phẩm
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="row g-4">
+            @foreach (var item in Model)
+            {
+                <div class="col-sm-6 col-lg-4 col-xl-3">
+                    <div class="card product-card h-100">
+                        <div class="product-img-wrapper position-relative">
+                            @if (!string.IsNullOrEmpty(item.Product.ImageUrl))
+                            {
+                                <img src="@item.Product.ImageUrl" alt="@item.Product.Name" />
+                            }
+                            else
+                            {
+                                <i class="bi bi-headphones no-image"></i>
+                            }
+                            <form asp-controller="Wishlist" asp-action="Remove" method="post"
+                                  class="position-absolute" style="top:8px;right:8px;">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="productId" value="@item.ProductId" />
+                                <button type="submit" class="wishlist-heart-btn active" title="Xóa khỏi yêu thích">
+                                    <i class="bi bi-heart-fill"></i>
+                                </button>
+                            </form>
+                        </div>
+                        <div class="card-body d-flex flex-column">
+                            <h6 class="product-name">@item.Product.Name</h6>
+                            @if (item.Product.Variants?.Any() == true)
+                            {
+                                var wMin = item.Product.MinVariantPrice!.Value;
+                                var wMax = item.Product.MaxVariantPrice!.Value;
+                                <div class="product-price mb-2">
+                                    @if (wMin == wMax)
+                                    {
+                                        @wMin.ToString("N0") <small>VND</small>
+                                    }
+                                    else
+                                    {
+                                        @wMin.ToString("N0") <small>-</small> @wMax.ToString("N0") <small>VND</small>
+                                    }
+                                </div>
+                            }
+                            else if (item.Product.IsOnSale)
+                            {
+                                <div class="product-price sale-price mb-2">
+                                    <span class="original-price">@item.Product.Price.ToString("N0")₫</span>
+                                    <span class="current-price">@item.Product.CurrentPrice.ToString("N0")₫</span>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="product-price mb-2">
+                                    @item.Product.Price.ToString("N0") <small>VND</small>
+                                </div>
+                            }
+                            <div class="mt-auto">
+                                @if (item.Product.Stock > 10)
+                                {
+                                    <span class="stock-badge in-stock">
+                                        <i class="bi bi-check-circle-fill"></i> Còn @item.Product.Stock
+                                    </span>
+                                }
+                                else if (item.Product.Stock > 0)
+                                {
+                                    <span class="stock-badge low-stock">
+                                        <i class="bi bi-exclamation-circle-fill"></i> Còn @item.Product.Stock
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="stock-badge out-of-stock">
+                                        <i class="bi bi-x-circle-fill"></i> Hết hàng
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                        <div class="card-footer bg-transparent border-top px-3 pb-3 pt-2">
+                            <div class="d-flex gap-1">
+                                <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId"
+                                   class="btn btn-sm btn-primary flex-fill btn-icon" title="Chi tiết">
+                                    <i class="bi bi-eye"></i> Chi tiết
+                                </a>
+                                <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline flex-fill">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@item.ProductId" />
+                                    <input type="hidden" name="quantity" value="1" />
+                                    <button type="submit" class="btn btn-sm btn-success w-100 btn-icon" title="Thêm vào giỏ"
+                                            @(item.Product.Stock <= 0 ? "disabled" : "")>
+                                        <i class="bi bi-cart-plus"></i> Mua
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

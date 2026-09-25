@@ -1,0 +1,542 @@
+@model DashboardViewModel
+
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<div class="container-fluid px-4 py-4">
+    <!-- Page Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <h2 class="fw-bold mb-1"><i class="bi bi-grid-1x2"></i> Dashboard</h2>
+            <p class="text-muted mb-0">Tổng quan kinh doanh TaiNgheVN</p>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <button id="btnTestNotif" class="btn btn-outline-primary btn-sm">
+                <i class="bi bi-bell"></i> Test Thông báo
+            </button>
+            <span class="text-muted small">
+                <i class="bi bi-clock"></i> Cập nhật: @DateTime.UtcNow.ToString("dd/MM/yyyy HH:mm") UTC
+            </span>
+        </div>
+    </div>
+
+    <!-- ===== STAT CARDS ===== -->
+    <div class="row g-3 mb-4">
+        <!-- Total Revenue -->
+        <div class="col-xl-3 col-md-6">
+            <div class="dash-card">
+                <div class="dash-card-icon" style="background:linear-gradient(135deg,#6366F1,#4F46E5);">
+                    <i class="bi bi-cash-stack"></i>
+                </div>
+                <div class="dash-card-info">
+                    <span class="dash-card-label">Tổng doanh thu</span>
+                    <span class="dash-card-value">@Model.TotalRevenue.ToString("N0") ₫</span>
+                </div>
+            </div>
+        </div>
+        <!-- Total Orders -->
+        <div class="col-xl-3 col-md-6">
+            <div class="dash-card">
+                <div class="dash-card-icon" style="background:linear-gradient(135deg,#10B981,#059669);">
+                    <i class="bi bi-box-seam"></i>
+                </div>
+                <div class="dash-card-info">
+                    <span class="dash-card-label">Tổng đơn hàng</span>
+                    <span class="dash-card-value">@Model.TotalOrders</span>
+                </div>
+            </div>
+        </div>
+        <!-- Today Orders -->
+        <div class="col-xl-3 col-md-6">
+            <div class="dash-card">
+                <div class="dash-card-icon" style="background:linear-gradient(135deg,#F59E0B,#D97706);">
+                    <i class="bi bi-lightning-charge"></i>
+                </div>
+                <div class="dash-card-info">
+                    <span class="dash-card-label">Đơn hôm nay</span>
+                    <span class="dash-card-value">@Model.TodayOrders</span>
+                    <small class="text-muted">@Model.TodayRevenue.ToString("N0") ₫</small>
+                </div>
+            </div>
+        </div>
+        <!-- Total Customers -->
+        <div class="col-xl-3 col-md-6">
+            <div class="dash-card">
+                <div class="dash-card-icon" style="background:linear-gradient(135deg,#EC4899,#DB2777);">
+                    <i class="bi bi-people"></i>
+                </div>
+                <div class="dash-card-info">
+                    <span class="dash-card-label">Khách hàng</span>
+                    <span class="dash-card-value">@Model.TotalCustomers</span>
+                    <small class="text-muted">@Model.TotalProducts sản phẩm</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== CHARTS ROW ===== -->
+    <div class="row g-3 mb-4">
+        <!-- Revenue Line Chart -->
+        <div class="col-lg-8">
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-graph-up"></i> Doanh thu 30 ngày qua</h6>
+                </div>
+                <div class="dash-panel-body">
+                    <canvas id="revenueChart" height="300"></canvas>
+                </div>
+            </div>
+        </div>
+        <!-- Order Status Doughnut -->
+        <div class="col-lg-4">
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-pie-chart"></i> Trạng thái đơn hàng</h6>
+                </div>
+                <div class="dash-panel-body d-flex align-items-center justify-content-center">
+                    <canvas id="statusChart" height="260"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== BEST SELLERS + LOW STOCK ROW ===== -->
+    <div class="row g-3 mb-4">
+        <!-- Top 5 Best Sellers Bar Chart -->
+        <div class="col-lg-7">
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-trophy"></i> Top 5 sản phẩm bán chạy</h6>
+                </div>
+                <div class="dash-panel-body">
+                    @if (Model.BestSellers.Any())
+                    {
+                        <canvas id="bestSellersChart" height="260"></canvas>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-1 d-block mb-2" style="opacity:0.3;"></i>
+                            Chưa có dữ liệu bán hàng
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+        <!-- Low Stock Alert -->
+        <div class="col-lg-5">
+            <div class="dash-panel">
+                <div class="dash-panel-header">
+                    <h6 class="fw-bold mb-0">
+                        <i class="bi bi-exclamation-triangle text-warning"></i> Sắp hết hàng
+                        @if (Model.LowStockProducts.Any())
+                        {
+                            <span class="badge bg-danger ms-2">@Model.LowStockProducts.Count</span>
+                        }
+                    </h6>
+                </div>
+                <div class="dash-panel-body p-0">
+                    @if (Model.LowStockProducts.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Sản phẩm</th>
+                                        <th class="text-center">Tồn kho</th>
+                                        <th></th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var p in Model.LowStockProducts)
+                                    {
+                                        <tr>
+                                            <td>
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="dash-product-thumb">
+                                                        @if (!string.IsNullOrEmpty(p.ImageUrl))
+                                                        {
+                                                            <img src="@p.ImageUrl" alt="@p.Name" />
+                                                        }
+                                                        else
+                                                        {
+                                                            <i class="bi bi-headphones"></i>
+                                                        }
+                                                    </div>
+                                                    <span class="fw-medium">@p.Name</span>
+                                                </div>
+                                            </td>
+                                            <td class="text-center">
+                                                @if (p.Stock == 0)
+                                                {
+                                                    <span class="badge bg-danger">Hết hàng</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-warning text-dark">@p.Stock</span>
+                                                }
+                                            </td>
+                                            <td class="text-end">
+                                                <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@p.Id"
+                                                   class="btn btn-sm btn-outline-primary">
+                                                    <i class="bi bi-pencil"></i>
+                                                </a>
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center py-4">
+                            <i class="bi bi-check-circle text-success fs-1 d-block mb-2" style="opacity:0.5;"></i>
+                            <span class="text-muted">Tất cả sản phẩm đều còn hàng</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== RECENT ORDERS ===== -->
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="dash-panel">
+                <div class="dash-panel-header d-flex justify-content-between align-items-center">
+                    <h6 class="fw-bold mb-0"><i class="bi bi-clock-history"></i> Đơn hàng gần đây</h6>
+                    <a asp-area="Admin" asp-controller="Orders" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                        Xem tất cả <i class="bi bi-arrow-right"></i>
+                    </a>
+                </div>
+                <div class="dash-panel-body p-0">
+                    @if (Model.RecentOrders.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table table-sm table-hover mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Mã</th>
+                                        <th>Ngày</th>
+                                        <th>Sản phẩm</th>
+                                        <th class="text-end">Thành tiền</th>
+                                        <th class="text-center">Thanh toán</th>
+                                        <th class="text-center">Trạng thái</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var order in Model.RecentOrders)
+                                    {
+                                        <tr>
+                                            <td class="fw-bold">#@order.Id</td>
+                                            <td class="text-muted small">@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
+                                            <td>
+                                                @{
+                                                    var itemSummary = string.Join(", ",
+                                                        order.OrderItems.Select(oi => $"{oi.Product?.Name ?? "?"} x{oi.Quantity}"));
+                                                    if (itemSummary.Length > 60)
+                                                        itemSummary = itemSummary.Substring(0, 57) + "...";
+                                                }
+                                                <span class="small">@itemSummary</span>
+                                            </td>
+                                            <td class="text-end fw-medium" style="color:var(--primary);">
+                                                @order.DiscountedTotal.ToString("N0") ₫
+                                            </td>
+                                            <td class="text-center">
+                                                @if (order.PaymentMethod == PaymentMethod.COD)
+                                                {
+                                                    <span class="badge bg-success-subtle text-success"><i class="bi bi-cash-coin"></i> COD</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="badge bg-primary-subtle text-primary"><i class="bi bi-bank"></i> CK</span>
+                                                }
+                                            </td>
+                                            <td class="text-center">
+                                                @switch (order.Status)
+                                                {
+                                                    case OrderStatus.Pending:
+                                                        <span class="badge bg-warning text-dark">Chờ xử lý</span>
+                                                        break;
+                                                    case OrderStatus.Confirmed:
+                                                        <span class="badge bg-info">Đã xác nhận</span>
+                                                        break;
+                                                    case OrderStatus.Processing:
+                                                        <span class="badge bg-purple">Đang xử lý</span>
+                                                        break;
+                                                    case OrderStatus.Shipped:
+                                                        <span class="badge bg-primary">Đang giao</span>
+                                                        break;
+                                                    case OrderStatus.Delivered:
+                                                        <span class="badge bg-success">Đã giao</span>
+                                                        break;
+                                                    case OrderStatus.Cancelled:
+                                                        <span class="badge bg-danger">Đã hủy</span>
+                                                        break;
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-4">
+                            <i class="bi bi-inbox fs-1 d-block mb-2" style="opacity:0.3;"></i>
+                            Chưa có đơn hàng nào
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    // ===== Color Palette =====
+    const COLORS = {
+        primary: '#6366F1',
+        primaryLight: 'rgba(99, 102, 241, 0.15)',
+        success: '#10B981',
+        warning: '#F59E0B',
+        danger: '#EF4444',
+        info: '#06B6D4',
+        muted: '#94A3B8',
+        accent: '#EC4899'
+    };
+
+    // ===== 1. Revenue Line Chart =====
+    const revenueLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.RevenueChartData.Select(r => r.Date)));
+    const revenueData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.RevenueChartData.Select(r => r.Amount)));
+    const orderCountData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.RevenueChartData.Select(r => r.OrderCount)));
+
+    new Chart(document.getElementById('revenueChart'), {
+        type: 'line',
+        data: {
+            labels: revenueLabels,
+            datasets: [
+                {
+                    label: 'Doanh thu (₫)',
+                    data: revenueData,
+                    borderColor: COLORS.primary,
+                    backgroundColor: COLORS.primaryLight,
+                    fill: true,
+                    tension: 0.4,
+                    borderWidth: 2.5,
+                    pointRadius: 3,
+                    pointHoverRadius: 6,
+                    pointBackgroundColor: COLORS.primary,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Số đơn',
+                    data: orderCountData,
+                    borderColor: COLORS.accent,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2,
+                    borderDash: [5, 5],
+                    pointRadius: 2,
+                    pointHoverRadius: 5,
+                    pointBackgroundColor: COLORS.accent,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { position: 'top', labels: { usePointStyle: true, padding: 16 } },
+                tooltip: {
+                    backgroundColor: '#1E293B',
+                    titleFont: { weight: '600' },
+                    padding: 12,
+                    cornerRadius: 8,
+                    callbacks: {
+                        label: function(ctx) {
+                            if (ctx.datasetIndex === 0)
+                                return ' ' + new Intl.NumberFormat('vi-VN').format(ctx.raw) + ' ₫';
+                            return ' ' + ctx.raw + ' đơn';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    type: 'linear', position: 'left',
+                    ticks: {
+                        callback: v => (v / 1000000).toFixed(1) + 'M',
+                        color: COLORS.muted
+                    },
+                    grid: { color: 'rgba(0,0,0,0.05)' }
+                },
+                y1: {
+                    type: 'linear', position: 'right',
+                    ticks: { stepSize: 1, color: COLORS.muted },
+                    grid: { display: false }
+                },
+                x: {
+                    ticks: { color: COLORS.muted, maxRotation: 45 },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+
+    // ===== 2. Order Status Doughnut =====
+    new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Chờ xử lý', 'Đã xác nhận', 'Đang xử lý', 'Đang giao', 'Đã giao', 'Đã hủy'],
+            datasets: [{
+                data: [@Model.PendingOrders, @Model.ConfirmedOrders, @Model.ProcessingOrders, @Model.ShippedOrders, @Model.DeliveredOrders, @Model.CancelledOrders],
+                backgroundColor: [COLORS.warning, COLORS.info, '#8B5CF6', COLORS.primary, COLORS.success, COLORS.danger],
+                borderWidth: 2,
+                borderColor: '#fff',
+                hoverOffset: 8
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '60%',
+            plugins: {
+                legend: { position: 'bottom', labels: { usePointStyle: true, padding: 12, font: { size: 12 } } },
+                tooltip: {
+                    backgroundColor: '#1E293B',
+                    padding: 10,
+                    cornerRadius: 8
+                }
+            }
+        }
+    });
+
+    // ===== 3. Best Sellers Bar Chart =====
+    @if (Model.BestSellers.Any())
+    {
+        var bsLabels = Model.BestSellers.Select(b => b.ProductName.Length > 20 ? b.ProductName.Substring(0, 17) + "..." : b.ProductName);
+        var bsQty = Model.BestSellers.Select(b => b.TotalQuantity);
+        var bsRevenue = Model.BestSellers.Select(b => b.TotalRevenue);
+        <text>
+    const bsLabels = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(bsLabels));
+    const bsQtyData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(bsQty));
+    const bsRevenueData = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(bsRevenue));
+
+    new Chart(document.getElementById('bestSellersChart'), {
+        type: 'bar',
+        data: {
+            labels: bsLabels,
+            datasets: [
+                {
+                    label: 'Số lượng bán',
+                    data: bsQtyData,
+                    backgroundColor: [
+                        'rgba(99, 102, 241, 0.8)',
+                        'rgba(236, 72, 153, 0.8)',
+                        'rgba(16, 185, 129, 0.8)',
+                        'rgba(245, 158, 11, 0.8)',
+                        'rgba(6, 182, 212, 0.8)'
+                    ],
+                    borderRadius: 8,
+                    barPercentage: 0.6,
+                    yAxisID: 'y'
+                },
+                {
+                    label: 'Doanh thu (₫)',
+                    data: bsRevenueData,
+                    type: 'line',
+                    borderColor: COLORS.accent,
+                    backgroundColor: 'transparent',
+                    borderWidth: 2.5,
+                    pointRadius: 4,
+                    pointBackgroundColor: COLORS.accent,
+                    tension: 0.3,
+                    yAxisID: 'y1'
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: { position: 'top', labels: { usePointStyle: true, padding: 16 } },
+                tooltip: {
+                    backgroundColor: '#1E293B',
+                    padding: 10,
+                    cornerRadius: 8,
+                    callbacks: {
+                        label: function (ctx) {
+                            if (ctx.datasetIndex === 1)
+                                return ' ' + new Intl.NumberFormat('vi-VN').format(ctx.raw) + ' ₫';
+                            return ' ' + ctx.raw + ' sản phẩm';
+                        }
+                    }
+                }
+            },
+            scales: {
+                y: {
+                    ticks: { stepSize: 1, color: COLORS.muted },
+                    grid: { color: 'rgba(0,0,0,0.05)' }
+                },
+                y1: {
+                    position: 'right',
+                    ticks: {
+                        callback: v => (v / 1000000).toFixed(1) + 'M',
+                        color: COLORS.muted
+                    },
+                    grid: { display: false }
+                },
+                x: {
+                    ticks: { color: COLORS.muted },
+                    grid: { display: false }
+                }
+            }
+        }
+    });
+        </text>
+    }
+
+    // Test notification button - AJAX call (no page reload)
+    document.getElementById('btnTestNotif')?.addEventListener('click', async function() {
+        const btn = this;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Đang gửi...';
+        
+        try {
+            const response = await fetch('@Url.Action("TestNotification")', {
+                method: 'POST',
+                headers: {
+                    'RequestVerificationToken': '@Html.AntiForgeryToken()'.match(/value="([^"]+)"/)?.[1] || ''
+                }
+            });
+            
+            if (response.ok) {
+                btn.innerHTML = '<i class="bi bi-check-circle"></i> Đã gửi!';
+                btn.classList.remove('btn-outline-primary');
+                btn.classList.add('btn-success');
+                setTimeout(() => {
+                    btn.innerHTML = '<i class="bi bi-bell"></i> Test Thông báo';
+                    btn.classList.remove('btn-success');
+                    btn.classList.add('btn-outline-primary');
+                    btn.disabled = false;
+                }, 2000);
+            } else {
+                btn.innerHTML = '<i class="bi bi-x-circle"></i> Lỗi!';
+                btn.classList.add('btn-danger');
+                btn.disabled = false;
+            }
+        } catch (e) {
+            console.error('Test notification error:', e);
+            btn.innerHTML = '<i class="bi bi-x-circle"></i> Lỗi!';
+            btn.classList.add('btn-danger');
+            btn.disabled = false;
+        }
+    });
+</script>
+}

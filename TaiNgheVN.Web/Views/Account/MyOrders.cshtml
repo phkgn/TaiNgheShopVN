@@ -1,0 +1,165 @@
+@model List<TaiNgheVN.Core.Entities.Order>
+@{
+    ViewData["Title"] = "Đơn hàng của tôi";
+}
+
+<section class="py-4">
+    <div class="container">
+        <div class="page-header">
+            <h1><i class="bi bi-box-seam"></i> Đơn hàng của tôi</h1>
+        </div>
+
+        @if (TempData["Success"] is string success)
+        {
+            <div class="alert alert-success alert-dismissible fade show" role="alert">
+                <i class="bi bi-check-circle-fill me-2"></i>@success
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        }
+
+        @if (Model.Count == 0)
+        {
+            <div class="text-center py-5">
+                <div style="width:80px;height:80px;border-radius:50%;background:#EEF2FF;color:var(--primary);display:inline-flex;align-items:center;justify-content:center;font-size:2.5rem;margin-bottom:1rem;">
+                    <i class="bi bi-inbox"></i>
+                </div>
+                <h4 class="fw-bold">Bạn chưa có đơn hàng nào</h4>
+                <p class="text-muted mb-4">Hãy khám phá các sản phẩm tai nghe chất lượng cao!</p>
+                <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
+                    <i class="bi bi-headphones"></i> Mua sắm ngay
+                </a>
+            </div>
+        }
+        else
+        {
+            <!-- Summary Stats -->
+            <div class="row g-3 mb-4">
+                <div class="col-sm-4">
+                    <div class="card-custom p-3 text-center">
+                        <div class="h4 fw-bold mb-0" style="color:var(--primary);">@Model.Count</div>
+                        <small class="text-muted">Tổng đơn hàng</small>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="card-custom p-3 text-center">
+                        <div class="h4 fw-bold mb-0" style="color:var(--success);">@Model.Count(o => o.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered)</div>
+                        <small class="text-muted">Đã giao thành công</small>
+                    </div>
+                </div>
+                <div class="col-sm-4">
+                    <div class="card-custom p-3 text-center">
+                        <div class="h4 fw-bold mb-0" style="color:var(--warning);">@Model.Count(o => o.Status != TaiNgheVN.Core.Entities.OrderStatus.Delivered && o.Status != TaiNgheVN.Core.Entities.OrderStatus.Cancelled)</div>
+                        <small class="text-muted">Đang xử lý</small>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders List -->
+            @foreach (var order in Model)
+            {
+                var statusName = order.Status switch
+                {
+                    TaiNgheVN.Core.Entities.OrderStatus.Pending => "Chờ xử lý",
+                    TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "Đã xác nhận",
+                    TaiNgheVN.Core.Entities.OrderStatus.Processing => "Đang xử lý",
+                    TaiNgheVN.Core.Entities.OrderStatus.Shipped => "Đang giao hàng",
+                    TaiNgheVN.Core.Entities.OrderStatus.Delivered => "Đã giao",
+                    TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "Đã hủy",
+                    _ => order.Status.ToString()
+                };
+                var badgeClass = order.Status switch
+                {
+                    TaiNgheVN.Core.Entities.OrderStatus.Pending => "bg-warning text-dark",
+                    TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "bg-info text-dark",
+                    TaiNgheVN.Core.Entities.OrderStatus.Processing => "bg-primary",
+                    TaiNgheVN.Core.Entities.OrderStatus.Shipped => "bg-purple",
+                    TaiNgheVN.Core.Entities.OrderStatus.Delivered => "bg-success",
+                    TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "bg-danger",
+                    _ => "bg-secondary"
+                };
+                var statusIcon = order.Status switch
+                {
+                    TaiNgheVN.Core.Entities.OrderStatus.Pending => "bi-hourglass-split",
+                    TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "bi-check-circle",
+                    TaiNgheVN.Core.Entities.OrderStatus.Processing => "bi-gear",
+                    TaiNgheVN.Core.Entities.OrderStatus.Shipped => "bi-truck",
+                    TaiNgheVN.Core.Entities.OrderStatus.Delivered => "bi-house-check",
+                    TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "bi-x-circle",
+                    _ => "bi-question-circle"
+                };
+
+                <div class="card-custom p-0 mb-3 order-card-customer">
+                    <div class="order-card-header">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                <span class="fw-bold">#@order.Id</span>
+                                <span class="text-muted ms-2 small">
+                                    <i class="bi bi-calendar3"></i> @order.OrderDate.ToString("dd/MM/yyyy HH:mm")
+                                </span>
+                            </div>
+                            <span class="badge @badgeClass">
+                                <i class="bi @statusIcon me-1"></i>@statusName
+                            </span>
+                        </div>
+                    </div>
+                    <div class="order-card-body">
+                        @foreach (var item in order.OrderItems.Take(3))
+                        {
+                            <div class="d-flex align-items-center gap-3 py-2 @(item != order.OrderItems.First() ? "border-top" : "")">
+                                <div class="order-item-thumb">
+                                    @if (!string.IsNullOrEmpty(item.Product?.ImageUrl))
+                                    {
+                                        <img src="@item.Product.ImageUrl" alt="@item.Product?.Name" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-headphones"></i>
+                                    }
+                                </div>
+                                <div class="flex-grow-1">
+                                    <div class="fw-medium small">@(item.Product?.Name ?? "N/A")</div>
+                                    <small class="text-muted">@item.UnitPrice.ToString("N0")₫ × @item.Quantity</small>
+                                </div>
+                                <div class="fw-semibold small">@((item.UnitPrice * item.Quantity).ToString("N0"))₫</div>
+                            </div>
+                        }
+                        @if (order.OrderItems.Count > 3)
+                        {
+                            <div class="text-muted small text-center py-1 border-top">
+                                +@(order.OrderItems.Count - 3) sản phẩm khác
+                            </div>
+                        }
+                    </div>
+                    <div class="order-card-footer">
+                        <div class="d-flex justify-content-between align-items-center">
+                            <div>
+                                @if (order.CouponCode is not null)
+                                {
+                                    <span class="badge bg-light text-dark me-1">
+                                        <i class="bi bi-tag-fill" style="color:var(--accent);"></i> @order.CouponCode
+                                    </span>
+                                }
+                                @if (order.DiscountPercent > 0)
+                                {
+                                    <span class="badge bg-light text-success">
+                                        <i class="bi bi-award-fill"></i> -@order.DiscountPercent%
+                                    </span>
+                                }
+                            </div>
+                            <div class="d-flex align-items-center gap-3">
+                                <div class="text-end">
+                                    <small class="text-muted d-block">Tổng cộng</small>
+                                    <span class="fw-bold fs-5" style="color:var(--primary);">@order.DiscountedTotal.ToString("N0")₫</span>
+                                </div>
+                                <a asp-action="OrderDetails" asp-route-id="@order.Id"
+                                   class="btn btn-outline-primary btn-sm btn-icon">
+                                    <i class="bi bi-eye"></i> Chi tiết
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</section>

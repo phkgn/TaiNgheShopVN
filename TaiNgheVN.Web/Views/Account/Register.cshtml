@@ -1,0 +1,135 @@
+@model TaiNgheVN.Web.Models.RegisterViewModel
+@{
+    ViewData["Title"] = "Đăng ký tài khoản";
+}
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-6">
+                <div class="card-custom p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <div class="auth-icon mb-3">
+                            <i class="bi bi-person-plus"></i>
+                        </div>
+                        <h2 class="fw-bold">Đăng ký tài khoản</h2>
+                        <p class="text-muted">Tham gia TaiNgheVN để nhận ưu đãi thành viên</p>
+                    </div>
+
+                    <div asp-validation-summary="All" class="alert alert-danger" role="alert" style="display:none;"></div>
+
+                    <form asp-action="Register" method="post">
+                        <input type="hidden" asp-for="ReturnUrl" />
+
+                        <div class="mb-3">
+                            <label asp-for="FullName" class="form-label fw-semibold">
+                                <i class="bi bi-person"></i> Họ và tên
+                            </label>
+                            <input asp-for="FullName" class="form-control form-control-lg" placeholder="Nguyễn Văn A" autofocus />
+                            <span asp-validation-for="FullName" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Email" class="form-label fw-semibold">
+                                <i class="bi bi-envelope"></i> Email
+                            </label>
+                            <input asp-for="Email" class="form-control form-control-lg" placeholder="email@example.com" />
+                            <span asp-validation-for="Email" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Address" class="form-label fw-semibold">
+                                <i class="bi bi-geo-alt"></i> Địa chỉ
+                            </label>
+                            <input asp-for="Address" class="form-control form-control-lg" placeholder="Số nhà, đường, quận/huyện, TP" />
+                            <span asp-validation-for="Address" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="PhoneNumber" class="form-label fw-semibold">
+                                <i class="bi bi-telephone"></i> Số điện thoại
+                            </label>
+                            <input asp-for="PhoneNumber" class="form-control form-control-lg" placeholder="0912 345 678" />
+                            <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                        </div>
+
+                        <div class="row mb-3">
+                            <div class="col-md-6 mb-3 mb-md-0">
+                                <label asp-for="Password" class="form-label fw-semibold">
+                                    <i class="bi bi-lock"></i> Mật khẩu
+                                </label>
+                                <input asp-for="Password" class="form-control form-control-lg" placeholder="••••••" />
+                                <span asp-validation-for="Password" class="text-danger small"></span>
+                            </div>
+                            <div class="col-md-6">
+                                <label asp-for="ConfirmPassword" class="form-label fw-semibold">
+                                    <i class="bi bi-lock-fill"></i> Xác nhận
+                                </label>
+                                <input asp-for="ConfirmPassword" class="form-control form-control-lg" placeholder="••••••" />
+                                <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                            </div>
+                        </div>
+
+                        <div class="mb-4 p-3 rounded" style="background: var(--bg);">
+                            <small class="text-muted">
+                                <i class="bi bi-info-circle"></i> Mật khẩu cần ít nhất 6 ký tự gồm: chữ hoa, chữ thường, số và ký tự đặc biệt.
+                            </small>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary-custom btn-lg w-100 mb-3">
+                            <i class="bi bi-person-check"></i> Tạo tài khoản
+                        </button>
+                    </form>
+
+                    <div class="text-center">
+                        <span class="text-muted">Đã có tài khoản?</span>
+                        <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" class="fw-semibold text-decoration-none">
+                            Đăng nhập
+                        </a>
+                    </div>
+
+                    <!-- Membership info -->
+                    <hr class="my-4" />
+                    <div class="text-center">
+                        <h6 class="fw-bold mb-3"><i class="bi bi-trophy"></i> Chương trình thành viên</h6>
+                        <div class="row g-2">
+                            <div class="col-4">
+                                <div class="p-2 rounded membership-bronze-bg">
+                                    <i class="bi bi-award"></i><br />
+                                    <small class="fw-bold">Đồng</small><br />
+                                    <small>0% giảm</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded membership-silver-bg">
+                                    <i class="bi bi-award-fill"></i><br />
+                                    <small class="fw-bold">Bạc</small><br />
+                                    <small>5% giảm</small>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="p-2 rounded membership-gold-bg">
+                                    <i class="bi bi-gem"></i><br />
+                                    <small class="fw-bold">Vàng</small><br />
+                                    <small>10% giảm</small>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            const summary = document.querySelector('[data-valmsg-summary]');
+            if (summary && summary.querySelector('li')) {
+                summary.style.display = 'block';
+            }
+        });
+    </script>
+}

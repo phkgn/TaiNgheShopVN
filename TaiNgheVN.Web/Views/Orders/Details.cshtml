@@ -1,0 +1,142 @@
+@model Order
+
+@{
+    ViewData["Title"] = $"Đơn hàng #{Model.Id}";
+}
+
+<div class="container py-4">
+    <a asp-action="Index" class="btn btn-secondary btn-sm btn-icon mb-3">
+        <i class="bi bi-arrow-left"></i> Quay lại
+    </a>
+
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-body p-4">
+                    <h5 class="fw-bold mb-3">
+                        <i class="bi bi-box-seam" style="color:var(--primary);"></i> Đơn hàng #@Model.Id
+                    </h5>
+                    <dl class="mb-0">
+                        <dt class="text-muted small">Ngày đặt</dt>
+                        <dd class="mb-3">@Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</dd>
+
+                        <dt class="text-muted small">Trạng thái</dt>
+                        <dd class="mb-3">
+                            @{
+                                var (badgeClass, badgeText) = Model.Status switch
+                                {
+                                    OrderStatus.Pending   => ("bg-warning text-dark", "Chờ xác nhận"),
+                                    OrderStatus.Confirmed => ("bg-info", "Đã xác nhận"),
+                                    OrderStatus.Shipped   => ("bg-primary", "Đang giao"),
+                                    OrderStatus.Delivered => ("bg-success", "Đã giao"),
+                                    OrderStatus.Cancelled => ("bg-danger", "Đã hủy"),
+                                    _ => ("bg-secondary", Model.Status.ToString())
+                                };
+                            }
+                            <span class="badge @badgeClass">@badgeText</span>
+                        </dd>
+
+                        <dt class="text-muted small">Tổng tiền</dt>
+                        <dd class="mb-3">
+                            @Model.Total.ToString("N0") ₫
+                        </dd>
+
+                        @if (Model.DiscountPercent > 0)
+                        {
+                            <dt class="text-muted small">Giảm giá thành viên</dt>
+                            <dd class="mb-3 text-success">
+                                -@Model.DiscountPercent% (-@((Model.Total - Model.DiscountedTotal).ToString("N0")) ₫)
+                            </dd>
+                        }
+
+                        <dt class="text-muted small">Thành tiền</dt>
+                        <dd class="h4 fw-bold mb-3" style="color:var(--primary);">
+                            @Model.DiscountedTotal.ToString("N0") ₫
+                        </dd>
+
+                        @if (Model.PointsEarned > 0)
+                        {
+                            <dt class="text-muted small">Điểm tích lũy</dt>
+                            <dd class="mb-0">
+                                <span class="badge bg-warning text-dark">+@Model.PointsEarned điểm</span>
+                            </dd>
+                        }
+                    </dl>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="card">
+                <div class="card-header bg-transparent fw-bold py-3">
+                    <i class="bi bi-cart3" style="color:var(--primary);"></i> Chi tiết sản phẩm
+                </div>
+                <div class="card-body p-0">
+                    @if (Model.OrderItems.Any())
+                    {
+                        <div class="table-responsive">
+                            <table class="table mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Sản phẩm</th>
+                                        <th class="text-end">Đơn giá</th>
+                                        <th class="text-center">SL</th>
+                                        <th class="text-end">Thành tiền</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @foreach (var item in Model.OrderItems)
+                                    {
+                                        <tr>
+                                            <td class="fw-medium">
+                                                @(item.Product?.Name ?? $"Sản phẩm #{item.ProductId}")
+                                                @if (!string.IsNullOrEmpty(item.VariantInfo))
+                                                {
+                                                    <br /><small class="text-muted"><i class="bi bi-palette"></i> @item.VariantInfo</small>
+                                                }
+                                            </td>
+                                            <td class="text-end">@item.UnitPrice.ToString("N0") ₫</td>
+                                            <td class="text-center">@item.Quantity</td>
+                                            <td class="text-end fw-bold">
+                                                @((item.UnitPrice * item.Quantity).ToString("N0")) ₫
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                                <tfoot class="table-light">
+                                    <tr>
+                                        <td colspan="3" class="text-end fw-bold">Tạm tính:</td>
+                                        <td class="text-end fw-bold">
+                                            @Model.Total.ToString("N0") ₫
+                                        </td>
+                                    </tr>
+                                    @if (Model.DiscountPercent > 0)
+                                    {
+                                        <tr>
+                                            <td colspan="3" class="text-end text-success">Giảm @Model.DiscountPercent%:</td>
+                                            <td class="text-end text-success">
+                                                -@((Model.Total - Model.DiscountedTotal).ToString("N0")) ₫
+                                            </td>
+                                        </tr>
+                                    }
+                                    <tr>
+                                        <td colspan="3" class="text-end fw-bold">Thành tiền:</td>
+                                        <td class="text-end fw-bold h5 mb-0" style="color:var(--primary);">
+                                            @Model.DiscountedTotal.ToString("N0") ₫
+                                        </td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="text-center text-muted py-4">
+                            Không có sản phẩm trong đơn hàng.
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

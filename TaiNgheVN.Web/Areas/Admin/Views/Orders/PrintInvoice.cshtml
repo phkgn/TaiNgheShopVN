@@ -1,0 +1,369 @@
+@model TaiNgheVN.Core.Entities.Order
+@using TaiNgheVN.Web.Areas.Admin.Controllers
+@{
+    Layout = null; // Standalone page for printing
+    var taxRate = 0.10m; // 10% VAT
+    var subtotalBeforeTax = Model.DiscountedTotal / (1 + taxRate);
+    var taxAmount = Model.DiscountedTotal - subtotalBeforeTax;
+}
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hoá đơn #@Model.Id - TaiNgheVN</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            font-size: 13px;
+            color: #1a1a1a;
+            background: #f5f5f5;
+            line-height: 1.5;
+        }
+
+        .invoice-wrapper {
+            max-width: 210mm;
+            margin: 20px auto;
+            background: #fff;
+            padding: 40px 50px;
+            box-shadow: 0 2px 20px rgba(0,0,0,0.08);
+        }
+
+        /* Header */
+        .invoice-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 2px solid #6366F1;
+        }
+        .invoice-brand h1 {
+            font-size: 1.8rem;
+            color: #6366F1;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .invoice-brand p {
+            color: #6b7280;
+            font-size: 0.85rem;
+            margin-top: 4px;
+        }
+        .invoice-title {
+            text-align: right;
+        }
+        .invoice-title h2 {
+            font-size: 1.5rem;
+            color: #1a1a1a;
+            font-weight: 700;
+        }
+        .invoice-title .invoice-number {
+            color: #6366F1;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        .invoice-title .invoice-date {
+            color: #6b7280;
+            font-size: 0.85rem;
+        }
+
+        /* Info Sections */
+        .invoice-info {
+            display: flex;
+            justify-content: space-between;
+            gap: 30px;
+            margin-bottom: 30px;
+        }
+        .invoice-info-block {
+            flex: 1;
+        }
+        .invoice-info-block h3 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #6b7280;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        .invoice-info-block p {
+            margin: 2px 0;
+            font-size: 0.9rem;
+        }
+        .invoice-info-block .name {
+            font-weight: 600;
+            font-size: 1rem;
+        }
+
+        /* Status Badge */
+        .status-badge {
+            display: inline-block;
+            padding: 3px 12px;
+            border-radius: 20px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: #fff;
+        }
+        .status-pending { background: #f59e0b; color: #000; }
+        .status-confirmed { background: #06b6d4; color: #000; }
+        .status-processing { background: #6366F1; }
+        .status-shipped { background: #8b5cf6; }
+        .status-delivered { background: #10b981; }
+        .status-cancelled { background: #ef4444; }
+
+        /* Table */
+        .invoice-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 24px;
+        }
+        .invoice-table th {
+            background: #f9fafb;
+            padding: 10px 12px;
+            text-align: left;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: #6b7280;
+            border-bottom: 2px solid #e5e7eb;
+        }
+        .invoice-table td {
+            padding: 10px 12px;
+            border-bottom: 1px solid #f3f4f6;
+            vertical-align: middle;
+        }
+        .invoice-table .text-right { text-align: right; }
+        .invoice-table .text-center { text-align: center; }
+
+        /* Totals */
+        .invoice-totals {
+            display: flex;
+            justify-content: flex-end;
+            margin-bottom: 30px;
+        }
+        .invoice-totals table {
+            width: 300px;
+            border-collapse: collapse;
+        }
+        .invoice-totals td {
+            padding: 6px 0;
+            font-size: 0.9rem;
+        }
+        .invoice-totals .total-label { color: #6b7280; }
+        .invoice-totals .total-value { text-align: right; font-weight: 600; }
+        .invoice-totals .grand-total td {
+            padding-top: 10px;
+            border-top: 2px solid #1a1a1a;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #6366F1;
+        }
+
+        /* Footer */
+        .invoice-footer {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #e5e7eb;
+            text-align: center;
+            color: #9ca3af;
+            font-size: 0.8rem;
+        }
+        .invoice-footer strong { color: #6b7280; }
+
+        /* Print button */
+        .print-actions {
+            text-align: center;
+            padding: 16px;
+            background: #fff;
+            max-width: 210mm;
+            margin: 0 auto 20px;
+        }
+        .btn-print {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 28px;
+            background: #6366F1;
+            color: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-print:hover { background: #4f46e5; }
+        .btn-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 10px 28px;
+            background: #fff;
+            color: #374151;
+            border: 1px solid #d1d5db;
+            border-radius: 8px;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            margin-left: 8px;
+        }
+        .btn-back:hover { background: #f9fafb; }
+
+        /* Print styles */
+        @@media print {
+            body { background: #fff; }
+            .invoice-wrapper { box-shadow: none; margin: 0; padding: 20px 30px; }
+            .print-actions { display: none !important; }
+            .no-print { display: none !important; }
+        }
+
+        @@page {
+            size: A4;
+            margin: 15mm;
+        }
+    </style>
+</head>
+<body>
+    <div class="print-actions no-print">
+        <button class="btn-print" onclick="window.print()">
+            &#128424; In hoá đơn
+        </button>
+        <a href="@Url.Action("Details", "Orders", new { area = "Admin", id = Model.Id })" class="btn-back">
+            &#8592; Chi tiết đơn
+        </a>
+        <a href="@Url.Action("Index", "Orders", new { area = "Admin" })" class="btn-back">
+            &#128203; Danh sách đơn
+        </a>
+    </div>
+
+    <div class="invoice-wrapper">
+        <!-- Header -->
+        <div class="invoice-header">
+            <div class="invoice-brand">
+                <h1>&#127911; TaiNgheVN</h1>
+                <p>Chuyên tai nghe chính hãng cao cấp</p>
+                <p>123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh</p>
+                <p>Hotline: 1900 1234 &bull; Email: contact&#64;tainghe.vn</p>
+            </div>
+            <div class="invoice-title">
+                <h2>HOÁ ĐƠN</h2>
+                <div class="invoice-number">#@Model.Id.ToString("D6")</div>
+                <div class="invoice-date">@Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</div>
+                <div style="margin-top:8px;">
+                    @{
+                        var statusCss = Model.Status switch
+                        {
+                            TaiNgheVN.Core.Entities.OrderStatus.Pending => "status-pending",
+                            TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "status-confirmed",
+                            TaiNgheVN.Core.Entities.OrderStatus.Processing => "status-processing",
+                            TaiNgheVN.Core.Entities.OrderStatus.Shipped => "status-shipped",
+                            TaiNgheVN.Core.Entities.OrderStatus.Delivered => "status-delivered",
+                            TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "status-cancelled",
+                            _ => ""
+                        };
+                    }
+                    <span class="status-badge @statusCss">@OrdersController.GetStatusName(Model.Status)</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Customer + Payment Info -->
+        <div class="invoice-info">
+            <div class="invoice-info-block">
+                <h3>Khách hàng</h3>
+                <p class="name">@Model.ShippingName</p>
+                <p>@Model.ShippingPhone</p>
+                <p>@Model.ShippingAddress</p>
+                @if (Model.User is not null)
+                {
+                    <p>@Model.User.Email</p>
+                }
+            </div>
+            <div class="invoice-info-block">
+                <h3>Thanh toán</h3>
+                @{
+                    var payLabel = Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD
+                        ? "Thanh toán khi nhận hàng (COD)"
+                        : "Chuyển khoản ngân hàng";
+                }
+                <p class="name">@payLabel</p>
+                @if (Model.DiscountPercent > 0)
+                {
+                    <p>Giảm giá thành viên: @Model.DiscountPercent%</p>
+                }
+            </div>
+        </div>
+
+        <!-- Items Table -->
+        <table class="invoice-table">
+            <thead>
+                <tr>
+                    <th style="width:5%;">#</th>
+                    <th style="width:45%;">Sản phẩm</th>
+                    <th class="text-center" style="width:12%;">SL</th>
+                    <th class="text-right" style="width:19%;">Đơn giá</th>
+                    <th class="text-right" style="width:19%;">Thành tiền</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int idx = 0; }
+                @foreach (var item in Model.OrderItems)
+                {
+                    idx++;
+                    <tr>
+                        <td>@idx</td>
+                        <td>
+                            @(item.Product?.Name ?? $"Sản phẩm #{item.ProductId}")
+                            @if (!string.IsNullOrEmpty(item.VariantInfo))
+                            {
+                                <br /><small style="color:#666;">@item.VariantInfo</small>
+                            }
+                        </td>
+                        <td class="text-center">@item.Quantity</td>
+                        <td class="text-right">@item.UnitPrice.ToString("N0")đ</td>
+                        <td class="text-right">@((item.UnitPrice * item.Quantity).ToString("N0"))đ</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        <!-- Totals -->
+        <div class="invoice-totals">
+            <table>
+                <tr>
+                    <td class="total-label">Tạm tính:</td>
+                    <td class="total-value">@Model.Total.ToString("N0")đ</td>
+                </tr>
+                @if (Model.DiscountPercent > 0)
+                {
+                    <tr>
+                        <td class="total-label">Giảm giá (@Model.DiscountPercent%):</td>
+                        <td class="total-value" style="color: #10b981;">-@((Model.Total - Model.DiscountedTotal).ToString("N0"))đ</td>
+                    </tr>
+                }
+                <tr>
+                    <td class="total-label">Sau giảm giá:</td>
+                    <td class="total-value">@Model.DiscountedTotal.ToString("N0")đ</td>
+                </tr>
+                <tr>
+                    <td class="total-label">Thuế VAT (10%):</td>
+                    <td class="total-value">@taxAmount.ToString("N0")đ</td>
+                </tr>
+                <tr class="grand-total">
+                    <td>Tổng thanh toán:</td>
+                    <td class="total-value">@Model.DiscountedTotal.ToString("N0")đ</td>
+                </tr>
+            </table>
+        </div>
+
+        <!-- Footer -->
+        <div class="invoice-footer">
+            <p><strong>Cảm ơn quý khách đã mua hàng tại TaiNgheVN!</strong></p>
+            <p>Mọi thắc mắc xin liên hệ: 1900 1234 &bull; contact&#64;tainghe.vn</p>
+            <p style="margin-top:8px;">Hoá đơn được tạo tự động bởi hệ thống TaiNgheVN &copy; 2026</p>
+        </div>
+    </div>
+</body>
+</html>

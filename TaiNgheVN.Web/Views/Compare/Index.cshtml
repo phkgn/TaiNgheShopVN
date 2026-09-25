@@ -1,0 +1,215 @@
+@using System.Text.Json
+@model List<Product>
+
+@{
+    ViewData["Title"] = "So sánh sản phẩm";
+    var specKeys = ViewBag.SpecKeys as List<string> ?? new List<string>();
+    var isEmpty = ViewBag.Empty == true || !Model.Any();
+
+    // Vietnamese labels for spec keys
+    var specLabels = new Dictionary<string, (string Label, string Icon)>
+    {
+        ["Driver"]      = ("Driver", "bi-disc"),
+        ["Impedance"]   = ("Trở kháng", "bi-lightning"),
+        ["Sensitivity"] = ("Độ nhạy", "bi-volume-up"),
+        ["Frequency"]   = ("Tần số đáp ứng", "bi-soundwave"),
+        ["Connection"]  = ("Kết nối", "bi-bluetooth"),
+        ["ANC"]         = ("Chống ồn", "bi-shield-check"),
+        ["Battery"]     = ("Pin", "bi-battery-full"),
+        ["Weight"]      = ("Trọng lượng", "bi-feather"),
+        ["Type"]        = ("Kiểu dáng", "bi-earbuds")
+    };
+}
+
+<div class="container py-4">
+    <div class="page-header">
+        <h1><i class="bi bi-arrow-left-right"></i> So sánh sản phẩm</h1>
+        <div class="d-flex gap-2">
+            <a asp-controller="Products" asp-action="Index" class="btn btn-outline-secondary btn-icon">
+                <i class="bi bi-arrow-left"></i> Sản phẩm
+            </a>
+            @if (!isEmpty)
+            {
+                <form asp-action="Clear" method="post" class="d-inline">
+                    <button type="submit" class="btn btn-outline-danger btn-icon">
+                        <i class="bi bi-trash"></i> Xóa tất cả
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+
+    @if (TempData["Success"] is string success)
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>@success
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@error
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    @if (isEmpty)
+    {
+        <div class="empty-state">
+            <i class="bi bi-arrow-left-right"></i>
+            <h3>Chưa có sản phẩm nào để so sánh</h3>
+            <p class="mb-3">Thêm sản phẩm vào danh sách so sánh từ trang sản phẩm (tối đa 3)</p>
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
+                <i class="bi bi-headphones"></i> Xem sản phẩm
+            </a>
+        </div>
+    }
+    else
+    {
+        <div class="compare-table-wrapper">
+            <table class="table compare-table">
+                <!-- Header: product images & names -->
+                <thead>
+                    <tr>
+                        <th class="compare-label-col">Sản phẩm</th>
+                        @foreach (var p in Model)
+                        {
+                            <th class="compare-product-col text-center">
+                                <div class="compare-product-header">
+                                    <div class="compare-product-img">
+                                        @if (!string.IsNullOrEmpty(p.ImageUrl))
+                                        {
+                                            <img src="@p.ImageUrl" alt="@p.Name" />
+                                        }
+                                        else
+                                        {
+                                            <i class="bi bi-headphones"></i>
+                                        }
+                                    </div>
+                                    <h6 class="fw-bold mt-2 mb-1">@p.Name</h6>
+                                    <div class="compare-price">@p.Price.ToString("N0") ₫</div>
+                                    <div class="mt-2 d-flex gap-1 justify-content-center flex-wrap">
+                                        <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id"
+                                           class="btn btn-sm btn-outline-primary btn-icon">
+                                            <i class="bi bi-eye"></i>
+                                        </a>
+                                        <a asp-controller="Checkout" asp-action="Index"
+                                           class="btn btn-sm btn-success btn-icon">
+                                            <i class="bi bi-cart-plus"></i>
+                                        </a>
+                                        <form asp-action="Remove" method="post" class="d-inline">
+                                            <input type="hidden" name="id" value="@p.Id" />
+                                            <button type="submit" class="btn btn-sm btn-outline-danger btn-icon" title="Xóa khỏi so sánh">
+                                                <i class="bi bi-x-lg"></i>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </div>
+                            </th>
+                        }
+                        @for (int i = Model.Count; i < 3; i++)
+                        {
+                            <th class="compare-product-col text-center">
+                                <div class="compare-empty-slot">
+                                    <i class="bi bi-plus-circle" style="font-size:2rem;color:var(--text-muted);"></i>
+                                    <p class="text-muted small mt-2 mb-0">Trống</p>
+                                </div>
+                            </th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    <!-- Price row -->
+                    <tr>
+                        <td class="compare-label"><i class="bi bi-tag"></i> Giá</td>
+                        @{
+                            var prices = Model.Select(p => p.Price).ToList();
+                            var minPrice = prices.Min();
+                        }
+                        @foreach (var p in Model)
+                        {
+                            var isLowest = p.Price == minPrice && prices.Count(x => x == minPrice) < Model.Count;
+                            <td class="text-center @(isLowest ? "compare-highlight" : "")">
+                                <span class="fw-bold">@p.Price.ToString("N0") ₫</span>
+                                @if (isLowest)
+                                {
+                                    <br /><span class="badge bg-success mt-1"><i class="bi bi-check"></i> Rẻ nhất</span>
+                                }
+                            </td>
+                        }
+                        @for (int i = Model.Count; i < 3; i++)
+                        {
+                            <td class="text-center text-muted">—</td>
+                        }
+                    </tr>
+                    <!-- Stock row -->
+                    <tr>
+                        <td class="compare-label"><i class="bi bi-box-seam"></i> Tồn kho</td>
+                        @foreach (var p in Model)
+                        {
+                            <td class="text-center">
+                                @if (p.Stock > 10)
+                                {
+                                    <span class="stock-badge in-stock"><i class="bi bi-check-circle-fill"></i> @p.Stock</span>
+                                }
+                                else if (p.Stock > 0)
+                                {
+                                    <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> @p.Stock</span>
+                                }
+                                else
+                                {
+                                    <span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết</span>
+                                }
+                            </td>
+                        }
+                        @for (int i = Model.Count; i < 3; i++)
+                        {
+                            <td class="text-center text-muted">—</td>
+                        }
+                    </tr>
+                    <!-- Tech spec rows -->
+                    @foreach (var key in specKeys)
+                    {
+                        var label = specLabels.ContainsKey(key) ? specLabels[key].Label : key;
+                        var icon = specLabels.ContainsKey(key) ? specLabels[key].Icon : "bi-info-circle";
+
+                        // Get values for this spec across products
+                        var values = new List<string>();
+                        foreach (var p in Model)
+                        {
+                            var val = "—";
+                            if (!string.IsNullOrEmpty(p.TechSpecsJson))
+                            {
+                                try
+                                {
+                                    var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(p.TechSpecsJson);
+                                    if (dict is not null && dict.TryGetValue(key, out var v))
+                                        val = v;
+                                }
+                                catch { }
+                            }
+                            values.Add(val);
+                        }
+
+                        var allSame = values.Distinct().Count() <= 1;
+
+                        <tr class="@(!allSame && values.Count > 1 ? "compare-diff-row" : "")">
+                            <td class="compare-label"><i class="bi @icon"></i> @label</td>
+                            @foreach (var val in values)
+                            {
+                                <td class="text-center @(!allSame && values.Count > 1 ? "compare-diff-cell" : "")">
+                                    @val
+                                </td>
+                            }
+                            @for (int i = Model.Count; i < 3; i++)
+                            {
+                                <td class="text-center text-muted">—</td>
+                            }
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>

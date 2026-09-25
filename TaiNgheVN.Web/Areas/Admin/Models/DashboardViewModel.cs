@@ -1,0 +1,50 @@
+using TaiNgheVN.Core.Entities;
+
+namespace TaiNgheVN.Web.Areas.Admin.Models;
+
+public class DashboardViewModel
+{
+    // ---- Quick Stats Cards ----
+    public long TotalRevenue { get; set; }
+    public int TotalOrders { get; set; }
+    public int TodayOrders { get; set; }
+    public long TodayRevenue { get; set; }
+    public int TotalProducts { get; set; }
+    public int TotalCustomers { get; set; }
+
+    // ---- Low Stock Alert ----
+    public List<Product> LowStockProducts { get; set; } = new();
+
+    // ---- Revenue Chart (last 30 days) ----
+    public List<RevenueDataPoint> RevenueChartData { get; set; } = new();
+
+    // ---- Top 5 Best Sellers ----
+    public List<BestSellerItem> BestSellers { get; set; } = new();
+
+    // ---- Recent Orders ----
+    public List<Order> RecentOrders { get; set; } = new();
+
+    // ---- Order Status Breakdown ----
+    public int PendingOrders { get; set; }
+    public int ConfirmedOrders { get; set; }
+    public int ProcessingOrders { get; set; }
+    public int ShippedOrders { get; set; }
+    public int DeliveredOrders { get; set; }
+    public int CancelledOrders { get; set; }
+}
+
+public class RevenueDataPoint
+{
+    public string Date { get; set; } = string.Empty;
+    public long Amount { get; set; }
+    public int OrderCount { get; set; }
+}
+
+public class BestSellerItem
+{
+    public int ProductId { get; set; }
+    public string ProductName { get; set; } = string.Empty;
+    public string? ImageUrl { get; set; }
+    public int TotalQuantity { get; set; }
+    public long TotalRevenue { get; set; }
+}

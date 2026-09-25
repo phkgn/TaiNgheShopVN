@@ -1,0 +1,95 @@
+@model List<TaiNgheVN.Core.Entities.Review>
+@{
+    ViewData["Title"] = "Quản lý Đánh giá";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var reviews = Model ?? new();
+    var keyword = ViewBag.Search as string ?? "";
+    var currentPage = (int)(ViewBag.CurrentPage ?? 1);
+    var totalPages = (int)(ViewBag.TotalPages ?? 1);
+}
+
+<div class="container-fluid py-4">
+    <h2><i class="bi bi-star"></i> Quản lý Đánh giá</h2>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success alert-dismissible fade show">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+    }
+
+    <form method="get" class="row g-2 mb-3" style="max-width:400px;">
+        <div class="col">
+            <input type="text" name="search" value="@keyword" class="form-control" placeholder="Tìm theo sản phẩm, nội dung..." />
+        </div>
+        <div class="col-auto">
+            <button class="btn btn-primary"><i class="bi bi-search"></i></button>
+        </div>
+    </form>
+
+    <div class="card">
+        <div class="card-body table-responsive">
+            <table class="table table-hover align-middle">
+                <thead class="table-dark">
+                    <tr>
+                        <th>Sản phẩm</th>
+                        <th>Người đánh giá</th>
+                        <th>Điểm</th>
+                        <th>Nội dung</th>
+                        <th>Ngày</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var r in reviews)
+                    {
+                        <tr>
+                            <td>@(r.Product?.Name ?? "N/A")</td>
+                            <td>@(r.User?.FullName ?? r.UserId)</td>
+                            <td>
+                                @for (int i = 1; i <= 5; i++)
+                                {
+                                    <i class="bi @(i <= r.Rating ? "bi-star-fill text-warning" : "bi-star text-muted")" style="font-size:.85rem;"></i>
+                                }
+                            </td>
+                            <td style="max-width:250px;">@(r.Comment?.Length > 80 ? r.Comment.Substring(0,80) + "..." : r.Comment)</td>
+                            <td><small>@r.CreatedDate.ToString("dd/MM/yyyy HH:mm")</small></td>
+                            <td>
+                                <form asp-action="ToggleApprove" asp-route-id="@r.Id" method="post" style="display:inline;">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-sm @(r.IsApproved ? "btn-success" : "btn-warning")">
+                                        @(r.IsApproved ? "Đã duyệt" : "Chờ duyệt")
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                <form asp-action="Delete" asp-route-id="@r.Id" method="post" style="display:inline;"
+                                      onsubmit="return confirm('Xóa đánh giá này?');">
+                                    @Html.AntiForgeryToken()
+                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                </form>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!reviews.Any())
+            {
+                <p class="text-muted text-center py-3">Chưa có đánh giá nào.</p>
+            }
+        </div>
+    </div>
+
+    @if (totalPages > 1)
+    {
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                @for (int p = 1; p <= totalPages; p++)
+                {
+                    <li class="page-item @(p == currentPage ? "active" : "")">
+                        <a class="page-link" href="?search=@keyword&page=@p">@p</a>
+                    </li>
+                }
+            </ul>
+        </nav>
+    }
+</div>

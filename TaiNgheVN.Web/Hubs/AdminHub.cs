@@ -1,0 +1,24 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.SignalR;
+
+namespace TaiNgheVN.Web.Hubs;
+
+/// <summary>
+/// SignalR hub for real-time admin notifications (new orders, status changes).
+/// Admins and Managers can connect to this hub.
+/// </summary>
+[Authorize(Roles = "Admin,Manager")]
+public class AdminHub : Hub
+{
+    public override async Task OnConnectedAsync()
+    {
+        await Groups.AddToGroupAsync(Context.ConnectionId, "Admins");
+        await base.OnConnectedAsync();
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "Admins");
+        await base.OnDisconnectedAsync(exception);
+    }
+}

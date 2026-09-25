@@ -1,0 +1,334 @@
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Models;
+using TaiNgheVN.Infrastructure.Data;
+
+namespace TaiNgheVN.Web.Services;
+
+/// <summary>
+/// Shopping cart that persists in the database for authenticated users
+/// and falls back to session storage for anonymous visitors.
+/// </summary>
+public class DbCartService : ICartService
+{
+    private const string SessionCartKey = "ShoppingCart";
+    private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly AppDbContext _db;
+
+    public DbCartService(IHttpContextAccessor httpContextAccessor, AppDbContext db)
+    {
+        _httpContextAccessor = httpContextAccessor;
+        _db = db;
+    }
+
+    private HttpContext Http => _httpContextAccessor.HttpContext!;
+    private ISession Session => Http.Session;
+
+    private bool IsAuthenticated => Http.User.Identity?.IsAuthenticated == true;
+
+    private string? GetUserId()
+    {
+        return Http.User.FindFirstValue(ClaimTypes.NameIdentifier);
+    }
+
+    // ───────────── Public API ─────────────
+
+    public List<CartItem> GetCart()
+    {
+        if (IsAuthenticated)
+            return GetDbCart();
+        return GetSessionCart();
+    }
+
+    public void AddItem(int productId, string productName, long unitPrice, string? imageUrl, int quantity = 1, int variantId = 0, string? variantInfo = null)
+    {
+        if (IsAuthenticated)
+            AddItemDb(productId, productName, unitPrice, imageUrl, quantity, variantId, variantInfo);
+        else
+            AddItemSession(productId, productName, unitPrice, imageUrl, quantity, variantId, variantInfo);
+    }
+
+    public void RemoveItem(int productId, int variantId = 0)
+    {
+        if (IsAuthenticated)
+            RemoveItemDb(productId, variantId);
+        else
+            RemoveItemSession(productId, variantId);
+    }
+
+    public void UpdateQuantity(int productId, int quantity, int variantId = 0)
+    {
+        if (quantity <= 0)
+        {
+            RemoveItem(productId, variantId);
+            return;
+        }
+
+        if (IsAuthenticated)
+            UpdateQuantityDb(productId, quantity, variantId);
+        else
+            UpdateQuantitySession(productId, quantity, variantId);
+    }
+
+    public void ClearCart()
+    {
+        if (IsAuthenticated)
+            ClearCartDb();
+        else
+            Session.Remove(SessionCartKey);
+    }
+
+    public int GetItemCount() => GetCart().Sum(c => c.Quantity);
+
+    public long GetTotal() => GetCart().Sum(c => c.Subtotal);
+
+    // ───────────── Merge: call after login to move session → DB ─────────────
+
+    /// <summary>
+    /// Merges any items in the anonymous session cart into the authenticated
+    /// user's persistent DB cart. Items already in DB have their quantity increased.
+    /// Session cart is cleared afterwards.
+    /// </summary>
+    public void MergeSessionCartIntoDb()
+    {
+        var userId = GetUserId();
+        if (string.IsNullOrEmpty(userId)) return;
+
+        var sessionItems = GetSessionCart();
+        if (sessionItems.Count == 0) return;
+
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+            .FirstOrDefault(c => c.UserId == userId);
+
+        if (cart is null)
+        {
+            cart = new UserCart { UserId = userId, UpdatedDate = DateTime.UtcNow };
+            _db.UserCarts.Add(cart);
+        }
+
+        foreach (var sessionItem in sessionItems)
+        {
+            var existing = cart.Items.FirstOrDefault(i => i.ProductId == sessionItem.ProductId && i.VariantId == sessionItem.VariantId);
+            if (existing is not null)
+            {
+                existing.Quantity += sessionItem.Quantity;
+            }
+            else
+            {
+                cart.Items.Add(new UserCartItem
+                {
+                    ProductId = sessionItem.ProductId,
+                    VariantId = sessionItem.VariantId,
+                    Quantity = sessionItem.Quantity,
+                    AddedDate = DateTime.UtcNow
+                });
+            }
+        }
+
+        cart.UpdatedDate = DateTime.UtcNow;
+        _db.SaveChanges();
+
+        // Clear session cart after merge
+        Session.Remove(SessionCartKey);
+    }
+
+    // ───────────── DB-backed methods (authenticated) ─────────────
+
+    private UserCart GetOrCreateDbCart()
+    {
+        var userId = GetUserId()!;
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Product)
+            .FirstOrDefault(c => c.UserId == userId);
+
+        if (cart is null)
+        {
+            cart = new UserCart { UserId = userId, UpdatedDate = DateTime.UtcNow };
+            _db.UserCarts.Add(cart);
+            _db.SaveChanges();
+        }
+
+        return cart;
+    }
+
+    private List<CartItem> GetDbCart()
+    {
+        var userId = GetUserId();
+        if (string.IsNullOrEmpty(userId)) return new List<CartItem>();
+
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Product)
+                    .ThenInclude(p => p!.Variants)
+            .AsNoTracking()
+            .FirstOrDefault(c => c.UserId == userId);
+
+        if (cart is null) return new List<CartItem>();
+
+        return cart.Items.Select(i =>
+        {
+            var variant = i.VariantId > 0 ? i.Product?.Variants?.FirstOrDefault(v => v.Id == i.VariantId) : null;
+            var effectivePrice = variant != null
+                ? (variant.PriceType switch
+                {
+                    "base" => i.Product?.CurrentPrice ?? 0,
+                    "extra" => (i.Product?.CurrentPrice ?? 0) + variant.ExtraPrice,
+                    _ => variant.Price
+                })
+                : i.Product?.CurrentPrice ?? 0;
+            var variantInfo = variant != null ? $"{variant.Color} - {variant.OptionName}" : null;
+
+            return new CartItem
+            {
+                ProductId = i.ProductId,
+                VariantId = i.VariantId,
+                ProductName = i.Product?.Name ?? "Sản phẩm không tồn tại",
+                VariantInfo = variantInfo,
+                UnitPrice = effectivePrice,
+                Quantity = i.Quantity,
+                ImageUrl = i.Product?.ImageUrl
+            };
+        }).ToList();
+    }
+
+    private void AddItemDb(int productId, string productName, long unitPrice, string? imageUrl, int quantity, int variantId = 0, string? variantInfo = null)
+    {
+        var cart = GetOrCreateDbCart();
+        var existing = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+
+        if (existing is not null)
+        {
+            existing.Quantity += quantity;
+        }
+        else
+        {
+            cart.Items.Add(new UserCartItem
+            {
+                ProductId = productId,
+                VariantId = variantId,
+                Quantity = quantity,
+                AddedDate = DateTime.UtcNow
+            });
+        }
+
+        cart.UpdatedDate = DateTime.UtcNow;
+        _db.SaveChanges();
+    }
+
+    private void RemoveItemDb(int productId, int variantId = 0)
+    {
+        var userId = GetUserId();
+        if (string.IsNullOrEmpty(userId)) return;
+
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+            .FirstOrDefault(c => c.UserId == userId);
+        if (cart is null) return;
+
+        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+        if (item is not null)
+        {
+            _db.UserCartItems.Remove(item);
+            cart.UpdatedDate = DateTime.UtcNow;
+            _db.SaveChanges();
+        }
+    }
+
+    private void UpdateQuantityDb(int productId, int quantity, int variantId = 0)
+    {
+        var userId = GetUserId();
+        if (string.IsNullOrEmpty(userId)) return;
+
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+            .FirstOrDefault(c => c.UserId == userId);
+        if (cart is null) return;
+
+        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+        if (item is not null)
+        {
+            item.Quantity = quantity;
+            cart.UpdatedDate = DateTime.UtcNow;
+            _db.SaveChanges();
+        }
+    }
+
+    private void ClearCartDb()
+    {
+        var userId = GetUserId();
+        if (string.IsNullOrEmpty(userId)) return;
+
+        var cart = _db.UserCarts
+            .Include(c => c.Items)
+            .FirstOrDefault(c => c.UserId == userId);
+        if (cart is null) return;
+
+        _db.UserCartItems.RemoveRange(cart.Items);
+        cart.UpdatedDate = DateTime.UtcNow;
+        _db.SaveChanges();
+    }
+
+    // ───────────── Session-backed methods (anonymous) ─────────────
+
+    private List<CartItem> GetSessionCart()
+    {
+        var json = Session.GetString(SessionCartKey);
+        if (string.IsNullOrEmpty(json)) return new List<CartItem>();
+        return JsonSerializer.Deserialize<List<CartItem>>(json) ?? new List<CartItem>();
+    }
+
+    private void SaveSessionCart(List<CartItem> cart)
+    {
+        Session.SetString(SessionCartKey, JsonSerializer.Serialize(cart));
+    }
+
+    private void AddItemSession(int productId, string productName, long unitPrice, string? imageUrl, int quantity, int variantId = 0, string? variantInfo = null)
+    {
+        var cart = GetSessionCart();
+        var existing = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId);
+
+        if (existing is not null)
+        {
+            existing.Quantity += quantity;
+        }
+        else
+        {
+            cart.Add(new CartItem
+            {
+                ProductId = productId,
+                VariantId = variantId,
+                ProductName = productName,
+                VariantInfo = variantInfo,
+                UnitPrice = unitPrice,
+                ImageUrl = imageUrl,
+                Quantity = quantity
+            });
+        }
+
+        SaveSessionCart(cart);
+    }
+
+    private void RemoveItemSession(int productId, int variantId = 0)
+    {
+        var cart = GetSessionCart();
+        cart.RemoveAll(c => c.ProductId == productId && c.VariantId == variantId);
+        SaveSessionCart(cart);
+    }
+
+    private void UpdateQuantitySession(int productId, int quantity, int variantId = 0)
+    {
+        var cart = GetSessionCart();
+        var item = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId);
+        if (item is not null)
+        {
+            item.Quantity = quantity;
+            SaveSessionCart(cart);
+        }
+    }
+}

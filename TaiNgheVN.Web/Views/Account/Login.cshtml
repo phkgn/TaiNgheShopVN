@@ -1,0 +1,125 @@
+@model TaiNgheVN.Web.Models.LoginViewModel
+@{
+    ViewData["Title"] = "Đăng nhập";
+}
+
+<section class="py-5">
+    <div class="container">
+        <div class="row justify-content-center">
+            <div class="col-md-5">
+                <div class="card-custom p-4 p-md-5">
+                    <div class="text-center mb-4">
+                        <div class="auth-icon mb-3">
+                            <i class="bi bi-person-circle"></i>
+                        </div>
+                        <h2 class="fw-bold">Đăng nhập</h2>
+                        <p class="text-muted">Chào mừng bạn trở lại TaiNgheVN</p>
+                    </div>
+
+                    <div asp-validation-summary="All" class="alert alert-danger alert-dismissible fade show" role="alert" style="display:none;"></div>
+
+                    <form asp-action="Login" method="post" id="loginForm">
+                        <input type="hidden" asp-for="ReturnUrl" />
+
+                        <div class="mb-3">
+                            <label asp-for="Email" class="form-label fw-semibold">
+                                <i class="bi bi-envelope"></i> Email
+                            </label>
+                            <input asp-for="Email" class="form-control form-control-lg" placeholder="email@example.com" autofocus />
+                            <span asp-validation-for="Email" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-3">
+                            <label asp-for="Password" class="form-label fw-semibold">
+                                <i class="bi bi-lock"></i> Mật khẩu
+                            </label>
+                            <div class="input-group">
+                                <input asp-for="Password" class="form-control form-control-lg" placeholder="••••••" id="passwordInput" />
+                                <button class="btn btn-outline-secondary" type="button" id="togglePassword" title="Hiện/ẩn mật khẩu">
+                                    <i class="bi bi-eye" id="toggleIcon"></i>
+                                </button>
+                            </div>
+                            <span asp-validation-for="Password" class="text-danger small"></span>
+                        </div>
+
+                        <div class="mb-4 form-check">
+                            <input asp-for="RememberMe" class="form-check-input" />
+                            <label asp-for="RememberMe" class="form-check-label">Ghi nhớ đăng nhập</label>
+                        </div>
+
+                        <button type="submit" class="btn btn-primary-custom btn-lg w-100 mb-3">
+                            <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
+                        </button>
+                    </form>
+
+                    <div class="text-center">
+                        <span class="text-muted">Chưa có tài khoản?</span>
+                        <a asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl" class="fw-semibold text-decoration-none">
+                            Đăng ký ngay
+                        </a>
+                    </div>
+
+                    <hr class="my-4" />
+
+                    <!-- Demo Credentials Quick-Fill -->
+                    <div class="demo-credentials-section">
+                        <p class="small text-muted text-center mb-3">
+                            <i class="bi bi-lightning-fill text-warning"></i> <strong>Đăng nhập nhanh (Demo)</strong>
+                        </p>
+                        <div class="d-flex gap-2">
+                            <button type="button" class="btn btn-outline-primary flex-fill demo-fill-btn"
+                                    onclick="fillCredentials('admin@@tainghe.vn', 'Admin@@123')">
+                                <i class="bi bi-shield-check"></i>
+                                <span class="d-block small fw-bold">Admin</span>
+                            </button>
+                            <button type="button" class="btn btn-outline-success flex-fill demo-fill-btn"
+                                    onclick="fillCredentials('khach@@tainghe.vn', 'User@@123')">
+                                <i class="bi bi-person"></i>
+                                <span class="d-block small fw-bold">Khách hàng</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+    <script>
+        // Show validation summary only if it has errors
+        document.addEventListener('DOMContentLoaded', function () {
+            const summary = document.querySelector('[data-valmsg-summary]');
+            if (summary && summary.querySelector('li')) {
+                summary.style.display = 'block';
+            }
+        });
+
+        // Toggle password visibility
+        document.getElementById('togglePassword').addEventListener('click', function () {
+            const input = document.getElementById('passwordInput');
+            const icon = document.getElementById('toggleIcon');
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.classList.replace('bi-eye', 'bi-eye-slash');
+            } else {
+                input.type = 'password';
+                icon.classList.replace('bi-eye-slash', 'bi-eye');
+            }
+        });
+
+        // Quick-fill demo credentials
+        function fillCredentials(email, password) {
+            document.getElementById('Email').value = email;
+            document.getElementById('passwordInput').value = password;
+            // Visual feedback
+            document.getElementById('Email').classList.add('border-success');
+            document.getElementById('passwordInput').classList.add('border-success');
+            setTimeout(function () {
+                document.getElementById('Email').classList.remove('border-success');
+                document.getElementById('passwordInput').classList.remove('border-success');
+            }, 1500);
+        }
+    </script>
+}

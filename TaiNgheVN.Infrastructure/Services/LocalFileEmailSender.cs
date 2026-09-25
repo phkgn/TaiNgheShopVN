@@ -1,0 +1,52 @@
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Logging;
+using TaiNgheVN.Core.Interfaces;
+
+namespace TaiNgheVN.Infrastructure.Services;
+
+/// <summary>
+/// Offline-first email sender that saves HTML emails as files
+/// to wwwroot/sent-emails/ for local development & testing.
+/// </summary>
+public class LocalFileEmailSender : IEmailSender
+{
+    private readonly string _outputDir;
+    private readonly ILogger<LocalFileEmailSender> _logger;
+
+    public LocalFileEmailSender(IWebHostEnvironment env, ILogger<LocalFileEmailSender> logger)
+    {
+        _outputDir = Path.Combine(env.WebRootPath, "sent-emails");
+        _logger = logger;
+    }
+
+    public async Task SendEmailAsync(string toEmail, string subject, string htmlBody)
+    {
+        Directory.CreateDirectory(_outputDir);
+
+        var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+        var safeSubject = string.Join("_", subject.Split(Path.GetInvalidFileNameChars()));
+        var fileName = $"{timestamp}_{safeSubject}.html";
+        var filePath = Path.Combine(_outputDir, fileName);
+
+        var fullHtml = "<!DOCTYPE html>\n<html lang=\"vi\">\n<head>\n" +
+            "<meta charset=\"UTF-8\" />\n" +
+            $"<title>{subject}</title>\n" +
+            "<style>\n" +
+            "body { font-family: 'Segoe UI', sans-serif; margin: 20px; background: #f8f9fa; }\n" +
+            ".email-meta { background: #fff3cd; border: 1px solid #ffc107; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }\n" +
+            ".email-meta strong { color: #856404; }\n" +
+            ".email-body { background: #fff; border: 1px solid #dee2e6; padding: 24px; border-radius: 8px; }\n" +
+            "</style>\n</head>\n<body>\n" +
+            "<div class=\"email-meta\">\n" +
+            "<strong>📧 Local Email (không gửi thật)</strong><br/>\n" +
+            $"<strong>To:</strong> {toEmail}<br/>\n" +
+            $"<strong>Subject:</strong> {subject}<br/>\n" +
+            $"<strong>Sent at:</strong> {DateTime.Now:dd/MM/yyyy HH:mm:ss}\n" +
+            "</div>\n" +
+            $"<div class=\"email-body\">\n{htmlBody}\n</div>\n" +
+            "</body>\n</html>";
+
+        await File.WriteAllTextAsync(filePath, fullHtml);
+        _logger.LogInformation("📧 Email saved to: /sent-emails/{FileName}", fileName);
+    }
+}

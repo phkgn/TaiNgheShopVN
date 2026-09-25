@@ -1,0 +1,201 @@
+@model TaiNgheVN.Web.Models.CheckoutViewModel
+
+@{
+    ViewData["Title"] = "Đặt hàng";
+}
+
+<div class="container py-4">
+    <div class="page-header">
+        <h1><i class="bi bi-credit-card"></i> Đặt hàng</h1>
+    </div>
+
+    @if (TempData["Error"] is string error)
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-triangle-fill me-2"></i>@error
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    }
+
+    <!-- Membership Discount Banner -->
+    @if (Model.DiscountPercent > 0)
+    {
+        <div class="alert membership-discount-banner @Model.MembershipBadgeClass mb-4" role="alert">
+            <div class="d-flex align-items-center gap-2">
+                <i class="bi bi-tag-fill fs-4"></i>
+                <div>
+                    <strong>Thành viên @Model.MembershipLevel</strong> — Bạn được giảm <strong>@Model.DiscountPercent%</strong> cho đơn hàng này!
+                </div>
+            </div>
+        </div>
+    }
+
+    <form asp-action="PlaceOrder" method="post">
+        @Html.AntiForgeryToken()
+
+        <div class="row g-4">
+            <!-- Left Column: Steps -->
+            <div class="col-lg-7">
+
+                <!-- STEP 1: Review Cart -->
+                <div class="checkout-step-card">
+                    <div class="checkout-step-header">
+                        <span class="checkout-step-number">1</span>
+                        <h5 class="mb-0">Xem lại giỏ hàng</h5>
+                    </div>
+                    <div class="checkout-step-body">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Sản phẩm</th>
+                                    <th class="text-center">SL</th>
+                                    <th class="text-end">Thành tiền</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var item in Model.Items)
+                                {
+                                    <tr>
+                                        <td>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="checkout-item-img">
+                                                    @if (!string.IsNullOrEmpty(item.ImageUrl))
+                                                    {
+                                                        <img src="@item.ImageUrl" alt="@item.ProductName" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <i class="bi bi-headphones"></i>
+                                                    }
+                                                </div>
+                                                <div>
+                                                    <div class="fw-medium">@item.ProductName</div>
+                                                    <small class="text-muted">@item.UnitPrice.ToString("N0") ₫</small>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td class="text-center">x@(item.Quantity)</td>
+                                        <td class="text-end fw-bold">@item.Subtotal.ToString("N0") ₫</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                        <div class="text-end mt-2">
+                            <a asp-controller="Cart" asp-action="Index" class="btn btn-sm btn-outline-primary btn-icon">
+                                <i class="bi bi-pencil"></i> Chỉnh sửa
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STEP 2: Shipping Info -->
+                <div class="checkout-step-card">
+                    <div class="checkout-step-header">
+                        <span class="checkout-step-number">2</span>
+                        <h5 class="mb-0">Thông tin giao hàng</h5>
+                    </div>
+                    <div class="checkout-step-body">
+                        <div class="mb-3">
+                            <label asp-for="ShippingName" class="form-label"></label>
+                            <input asp-for="ShippingName" class="form-control" placeholder="Nguyễn Văn A" />
+                            <span asp-validation-for="ShippingName" class="text-danger small"></span>
+                        </div>
+                        <div class="mb-3">
+                            <label asp-for="ShippingAddress" class="form-label"></label>
+                            <textarea asp-for="ShippingAddress" class="form-control" rows="2"
+                                      placeholder="123 Nguyễn Huệ, Q.1, TP.HCM"></textarea>
+                            <span asp-validation-for="ShippingAddress" class="text-danger small"></span>
+                        </div>
+                        <div class="mb-0">
+                            <label asp-for="ShippingPhone" class="form-label"></label>
+                            <input asp-for="ShippingPhone" class="form-control" placeholder="0901234567" />
+                            <span asp-validation-for="ShippingPhone" class="text-danger small"></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- STEP 3: Payment Method -->
+                <div class="checkout-step-card">
+                    <div class="checkout-step-header">
+                        <span class="checkout-step-number">3</span>
+                        <h5 class="mb-0">Phương thức thanh toán</h5>
+                    </div>
+                    <div class="checkout-step-body">
+                        <div class="payment-option">
+                            <input type="radio" asp-for="PaymentMethod" value="COD" id="payCOD" class="form-check-input" />
+                            <label for="payCOD" class="payment-option-label">
+                                <i class="bi bi-cash-coin fs-4 text-success"></i>
+                                <div>
+                                    <strong>Thanh toán khi nhận hàng (COD)</strong>
+                                    <small class="d-block text-muted">Trả tiền mặt cho shipper khi nhận hàng</small>
+                                </div>
+                            </label>
+                        </div>
+                        <div class="payment-option">
+                            <input type="radio" asp-for="PaymentMethod" value="BankTransfer" id="payBank" class="form-check-input" />
+                            <label for="payBank" class="payment-option-label">
+                                <i class="bi bi-bank fs-4" style="color:var(--primary);"></i>
+                                <div>
+                                    <strong>Chuyển khoản ngân hàng</strong>
+                                    <small class="d-block text-muted">Chuyển khoản trước, xác nhận tự động</small>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Order Summary -->
+            <div class="col-lg-5">
+                <div class="checkout-summary-card sticky-top" style="top:1.5rem;">
+                    <h5 class="fw-bold mb-3"><i class="bi bi-receipt"></i> Tóm tắt đơn hàng</h5>
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Tạm tính (@Model.Items.Sum(i => i.Quantity) sản phẩm)</span>
+                        <span>@Model.Subtotal.ToString("N0") ₫</span>
+                    </div>
+
+                    @if (Model.DiscountPercent > 0)
+                    {
+                        <div class="d-flex justify-content-between mb-2 text-success">
+                            <span>Giảm thành viên (@Model.DiscountPercent%)</span>
+                            <span>-@Model.DiscountAmount.ToString("N0") ₫</span>
+                        </div>
+                    }
+
+                    @if (Model.CouponDiscountPercent > 0)
+                    {
+                        <div class="d-flex justify-content-between mb-2" style="color:var(--accent);">
+                            <span><i class="bi bi-tag-fill"></i> Coupon @Model.CouponCode (@Model.CouponDiscountPercent%)</span>
+                            <span>-@Model.CouponDiscountAmount.ToString("N0") ₫</span>
+                        </div>
+                    }
+
+                    <div class="d-flex justify-content-between mb-2">
+                        <span class="text-muted">Phí vận chuyển</span>
+                        <span class="text-success fw-medium">Miễn phí</span>
+                    </div>
+
+                    <hr />
+
+                    <div class="d-flex justify-content-between mb-4">
+                        <span class="fs-5 fw-bold">Tổng cộng</span>
+                        <span class="fs-4 fw-bold" style="color:var(--primary);">@Model.GrandTotal.ToString("N0") ₫</span>
+                    </div>
+
+                    <button type="submit" class="btn btn-success btn-lg w-100 btn-icon">
+                        <i class="bi bi-bag-check"></i> Đặt hàng
+                    </button>
+
+                    <p class="text-muted small text-center mt-3 mb-0">
+                        <i class="bi bi-shield-check"></i> Thanh toán an toàn & bảo mật
+                    </p>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

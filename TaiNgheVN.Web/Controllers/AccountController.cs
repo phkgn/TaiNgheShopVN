@@ -1,0 +1,268 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Models;
+using TaiNgheVN.Web.Services;
+
+namespace TaiNgheVN.Web.Controllers;
+
+public class AccountController : Controller
+{
+    private readonly UserManager<AppUser> _userManager;
+    private readonly SignInManager<AppUser> _signInManager;
+    private readonly AppDbContext _db;
+    private readonly DbCartService _cartService;
+
+    public AccountController(
+        UserManager<AppUser> userManager,
+        SignInManager<AppUser> signInManager,
+        AppDbContext db,
+        DbCartService cartService)
+    {
+        _userManager = userManager;
+        _signInManager = signInManager;
+        _db = db;
+        _cartService = cartService;
+    }
+
+    // ===== LOGIN =====
+    [HttpGet]
+    public IActionResult Login(string? returnUrl = null)
+    {
+        if (User.Identity?.IsAuthenticated == true)
+            return RedirectToAction("Index", "Products");
+
+        return View(new LoginViewModel { ReturnUrl = returnUrl });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Login(LoginViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var result = await _signInManager.PasswordSignInAsync(
+            model.Email, model.Password, model.RememberMe, lockoutOnFailure: true);
+
+        if (result.Succeeded)
+        {
+            // Merge anonymous session cart into the authenticated user's DB cart
+            _cartService.MergeSessionCartIntoDb();
+
+            TempData["Success"] = "Đăng nhập thành công!";
+            if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
+                return Redirect(model.ReturnUrl);
+            return RedirectToAction("Index", "Products");
+        }
+
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError(string.Empty,
+                "Tài khoản đã bị khóa tạm thời do đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 5 phút.");
+        }
+        else
+        {
+            ModelState.AddModelError(string.Empty, "Email hoặc mật khẩu không đúng.");
+        }
+
+        return View(model);
+    }
+
+    // ===== REGISTER =====
+    [HttpGet]
+    public IActionResult Register(string? returnUrl = null)
+    {
+        if (User.Identity?.IsAuthenticated == true)
+            return RedirectToAction("Index", "Products");
+
+        return View(new RegisterViewModel { ReturnUrl = returnUrl });
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Register(RegisterViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = new AppUser
+        {
+            UserName = model.Email,
+            Email = model.Email,
+            FullName = model.FullName,
+            Address = model.Address,
+            PhoneNumber = model.PhoneNumber,
+            MembershipPoints = 0,
+            EmailConfirmed = true // Skip email confirmation for simplicity
+        };
+
+        var result = await _userManager.CreateAsync(user, model.Password);
+
+        if (result.Succeeded)
+        {
+            await _userManager.AddToRoleAsync(user, "Customer");
+            await _signInManager.SignInAsync(user, isPersistent: false);
+
+            // Merge anonymous session cart into the new user's DB cart
+            _cartService.MergeSessionCartIntoDb();
+
+            TempData["Success"] = $"Chào mừng {model.FullName}! Tài khoản đã được tạo thành công.";
+
+            if (!string.IsNullOrEmpty(model.ReturnUrl) && Url.IsLocalUrl(model.ReturnUrl))
+                return Redirect(model.ReturnUrl);
+            return RedirectToAction("Index", "Products");
+        }
+
+        foreach (var error in result.Errors)
+        {
+            var msg = error.Code switch
+            {
+                "DuplicateEmail" or "DuplicateUserName" => "Email này đã được sử dụng.",
+                "PasswordTooShort" => "Mật khẩu phải có ít nhất 6 ký tự.",
+                "PasswordRequiresDigit" => "Mật khẩu phải có ít nhất 1 chữ số.",
+                "PasswordRequiresLower" => "Mật khẩu phải có ít nhất 1 chữ thường.",
+                "PasswordRequiresUpper" => "Mật khẩu phải có ít nhất 1 chữ hoa.",
+                "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải có ít nhất 1 ký tự đặc biệt (!@#$...).",
+                _ => error.Description
+            };
+            ModelState.AddModelError(string.Empty, msg);
+        }
+
+        return View(model);
+    }
+
+    // ===== LOGOUT =====
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Logout()
+    {
+        await _signInManager.SignOutAsync();
+        TempData["Success"] = "Đã đăng xuất thành công.";
+        return RedirectToAction("Index", "Products");
+    }
+
+    // ===== PROFILE =====
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> Profile()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        var orders = await _db.Orders
+            .Where(o => o.UserId == user.Id)
+            .Include(o => o.OrderItems)
+            .ThenInclude(oi => oi.Product)
+            .OrderByDescending(o => o.OrderDate)
+            .ToListAsync();
+
+        var model = new ProfileViewModel
+        {
+            FullName = user.FullName,
+            Email = user.Email ?? string.Empty,
+            Address = user.Address,
+            PhoneNumber = user.PhoneNumber,
+            MembershipPoints = user.MembershipPoints,
+            MembershipLevelName = MembershipHelper.GetDisplayName(user.MembershipLevel),
+            MembershipBadgeClass = MembershipHelper.GetBadgeClass(user.MembershipLevel),
+            DiscountPercent = user.DiscountPercent,
+            PointsToNextLevel = MembershipHelper.PointsToNextLevel(user.MembershipPoints),
+            TotalOrders = orders.Count,
+            TotalSpent = orders.Sum(o => o.DiscountedTotal),
+            RecentOrders = orders
+        };
+
+        return View(model);
+    }
+
+    [Authorize]
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Profile(ProfileViewModel model)
+    {
+        // Remove read-only fields from validation
+        ModelState.Remove(nameof(model.Email));
+        ModelState.Remove(nameof(model.MembershipPoints));
+        ModelState.Remove(nameof(model.MembershipLevelName));
+        ModelState.Remove(nameof(model.MembershipBadgeClass));
+        ModelState.Remove(nameof(model.DiscountPercent));
+        ModelState.Remove(nameof(model.PointsToNextLevel));
+        ModelState.Remove(nameof(model.TotalOrders));
+        ModelState.Remove(nameof(model.TotalSpent));
+        ModelState.Remove(nameof(model.RecentOrders));
+
+        if (!ModelState.IsValid)
+        {
+            // Re-populate read-only fields
+            var currentUser = await _userManager.GetUserAsync(User);
+            if (currentUser != null)
+            {
+                model.Email = currentUser.Email ?? string.Empty;
+                model.MembershipPoints = currentUser.MembershipPoints;
+                model.MembershipLevelName = MembershipHelper.GetDisplayName(currentUser.MembershipLevel);
+                model.MembershipBadgeClass = MembershipHelper.GetBadgeClass(currentUser.MembershipLevel);
+                model.DiscountPercent = currentUser.DiscountPercent;
+                model.PointsToNextLevel = MembershipHelper.PointsToNextLevel(currentUser.MembershipPoints);
+            }
+            return View(model);
+        }
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        user.FullName = model.FullName;
+        user.Address = model.Address;
+        user.PhoneNumber = model.PhoneNumber;
+
+        var result = await _userManager.UpdateAsync(user);
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Thông tin cá nhân đã được cập nhật.";
+        }
+        else
+        {
+            TempData["Error"] = "Không thể cập nhật thông tin. Vui lòng thử lại.";
+        }
+
+        return RedirectToAction(nameof(Profile));
+    }
+
+    // ===== MY ORDERS =====
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> MyOrders()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        var orders = await _db.Orders
+            .Where(o => o.UserId == user.Id)
+            .Include(o => o.OrderItems)
+            .ThenInclude(oi => oi.Product)
+            .OrderByDescending(o => o.OrderDate)
+            .ToListAsync();
+
+        return View(orders);
+    }
+
+    // ===== ACCESS DENIED =====
+    [HttpGet]
+    public IActionResult AccessDenied()
+    {
+        return View();
+    }
+
+    // ===== ORDER DETAILS (Customer View) =====
+    [Authorize]
+    [HttpGet]
+    public async Task<IActionResult> OrderDetails(int id)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        var order = await _db.Orders
+            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
+            .FirstOrDefaultAsync(o => o.Id == id && o.UserId == user.Id);
+
+        if (order is null) return NotFound();
+        return View(order);
+    }
+}
