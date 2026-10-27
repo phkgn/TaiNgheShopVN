@@ -14,7 +14,7 @@
                 <strong>@a.ReceiverName</strong> @if (a.IsDefault) { <span class="badge bg-primary">Mặc định</span> }
                 <div>@a.Phone</div><div class="text-muted">@a.FullAddress</div>
                 <div class="mt-2 d-flex gap-1 flex-wrap">
-                    <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-warning">Sửa</a>
+                    <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-outline-secondary">Sửa</a>
                     @if (!a.IsDefault) { <form asp-action="SetDefault" asp-route-id="@a.Id" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-primary">Đặt mặc định</button></form> }
                     <form asp-action="Delete" asp-route-id="@a.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa địa chỉ này?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Xóa</button></form>
                 </div>

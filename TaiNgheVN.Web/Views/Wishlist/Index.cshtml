@@ -5,28 +5,25 @@
 }
 
 <div class="container py-4">
-    <div class="page-header">
-        <h1><i class="bi bi-heart-fill" style="color:var(--accent);"></i> Danh sách yêu thích</h1>
-    </div>
+    <h1 class="page-title">Danh sách yêu thích</h1>
+    <p class="page-subtitle">@Model.Count sản phẩm bạn đã lưu.</p>
 
     @if (TempData["Success"] is string success)
     {
         <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>@success
+            @success
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     }
 
     @if (Model.Count == 0)
     {
-        <div class="text-center py-5">
-            <div style="width:80px;height:80px;border-radius:50%;background:#FDF2F8;color:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-size:2.5rem;margin-bottom:1rem;">
-                <i class="bi bi-heart"></i>
-            </div>
-            <h4 class="fw-bold">Chưa có sản phẩm yêu thích</h4>
-            <p class="text-muted mb-4">Nhấn biểu tượng trái tim trên sản phẩm để thêm vào danh sách!</p>
-            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
-                <i class="bi bi-headphones"></i> Xem sản phẩm
+        <div class="empty-state">
+            <i class="bi bi-heart"></i>
+            <h3>Chưa có sản phẩm yêu thích</h3>
+            <p class="mb-3">Nhấn biểu tượng trái tim trên sản phẩm để lưu lại.</p>
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
+                Xem sản phẩm
             </a>
         </div>
     }
@@ -115,18 +112,20 @@
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="productId" value="@item.ProductId" />
                                         <input type="hidden" name="quantity" value="1" />
-                                        <button type="submit" class="btn btn-sm btn-success w-100 btn-icon" title="Thêm vào giỏ">
-                                            <i class="bi bi-cart-plus"></i> Mua
+                                        <button type="submit" class="btn btn-sm btn-primary w-100 btn-icon" title="Thêm vào giỏ">
+                                            <i class="bi bi-cart-plus"></i> Thêm vào giỏ
                                         </button>
                                     </form>
                                 }
                                 else if (wStock > 0)
                                 {
-                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-sm btn-success flex-fill btn-icon"><i class="bi bi-cart-plus"></i> Chọn</a>
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-sm btn-primary flex-fill btn-icon">
+                                        <i class="bi bi-cart-plus"></i> Chọn biến thể
+                                    </a>
                                 }
                                 else
                                 {
-                                    <button class="btn btn-sm btn-secondary flex-fill" disabled>Hết hàng</button>
+                                    <button class="btn btn-sm btn-outline-secondary flex-fill" disabled>Hết hàng</button>
                                 }
                             </div>
                         </div>

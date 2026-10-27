@@ -22,18 +22,17 @@
 }
 
 <div class="container py-4">
-    <div class="page-header">
-        <h1><i class="bi bi-arrow-left-right"></i> So sánh sản phẩm</h1>
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="page-title" style="font-size:1.5rem;margin-bottom:0;">So sánh sản phẩm</h1>
+            <p class="small text-muted mb-0">So sánh tối đa 3 sản phẩm cùng lúc.</p>
+        </div>
         <div class="d-flex gap-2">
-            <a asp-controller="Products" asp-action="Index" class="btn btn-outline-secondary btn-icon">
-                <i class="bi bi-arrow-left"></i> Sản phẩm
-            </a>
+            <a asp-controller="Products" asp-action="Index" class="btn btn-outline-secondary btn-sm">Sản phẩm</a>
             @if (!isEmpty)
             {
                 <form asp-action="Clear" method="post" class="d-inline">
-                    <button type="submit" class="btn btn-outline-danger btn-icon">
-                        <i class="bi bi-trash"></i> Xóa tất cả
-                    </button>
+                    <button type="submit" class="btn btn-outline-danger btn-sm">Xóa tất cả</button>
                 </form>
             }
         </div>
@@ -42,14 +41,14 @@
     @if (TempData["Success"] is string success)
     {
         <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="bi bi-check-circle-fill me-2"></i>@success
+            @success
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     }
     @if (TempData["Error"] is string error)
     {
         <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            <i class="bi bi-exclamation-triangle-fill me-2"></i>@error
+            @error
             <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
         </div>
     }
@@ -59,9 +58,9 @@
         <div class="empty-state">
             <i class="bi bi-arrow-left-right"></i>
             <h3>Chưa có sản phẩm nào để so sánh</h3>
-            <p class="mb-3">Thêm sản phẩm vào danh sách so sánh từ trang sản phẩm (tối đa 3)</p>
-            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
-                <i class="bi bi-headphones"></i> Xem sản phẩm
+            <p class="mb-3">Thêm sản phẩm vào danh sách so sánh từ trang sản phẩm (tối đa 3).</p>
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
+                Xem sản phẩm
             </a>
         </div>
     }
