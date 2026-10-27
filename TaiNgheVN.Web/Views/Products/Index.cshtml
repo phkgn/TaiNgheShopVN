@@ -386,6 +386,7 @@ function bindAjaxCardButtons() {
                 if (data.success) {
                     btn.classList.toggle('active', data.added);
                     btn.querySelector('i').className = 'bi ' + (data.added ? 'bi-heart-fill' : 'bi-heart');
+                    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
                     if (window.showToast) showToast(data.message, 'success'); else alert(data.message);
                 } else if (window.showToast) showToast(data.message, 'error');
             } catch { if (window.showToast) showToast('Lỗi kết nối.', 'error'); }
@@ -405,8 +406,21 @@ function bindAjaxCardButtons() {
                 const data = await res.json();
                 if (data.success) {
                     if (window.showToast) showToast(data.message, 'success');
+                    var link = document.getElementById('cartNavLink');
+                    var badge = document.querySelector('#cartNavLink .cart-badge-nav');
+                    var qty = parseInt(fd.get('quantity'), 10) || 1;
+                    if (!badge && link) {
+                        badge = document.createElement('span');
+                        badge.className = 'cart-badge-nav';
+                        badge.textContent = '0';
+                        link.appendChild(badge);
+                    }
+                    if (badge) {
+                        var n = parseInt(badge.textContent, 10);
+                        badge.textContent = (isNaN(n) ? 0 : n) + qty;
+                        badge.classList.remove('bump'); void badge.offsetWidth; badge.classList.add('bump');
+                    }
                     if (data.cart) {
-                        const badge = document.querySelector('#cartNavLink .cart-count, #cartNavLink + .cart-count, .cart-badge');
                         const totalEl = document.getElementById('minicartTotal');
                         if (totalEl && data.cart.finalTotalFormatted) totalEl.innerText = data.cart.finalTotalFormatted;
                     }

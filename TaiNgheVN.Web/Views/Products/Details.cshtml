@@ -694,7 +694,16 @@ var currentGalleryIndex = 0;
 
 function changeMainImage(src) {
     var img = document.getElementById('mainImage');
-    if (img) { img.src = src; }
+    if (img) {
+        if (img.src === src) return;
+        img.classList.add('img-fade', 'fading');
+        var swap = function () {
+            img.src = src;
+            img.onload = function () { img.classList.remove('fading'); };
+            setTimeout(function () { img.classList.remove('fading'); }, 400);
+        };
+        setTimeout(swap, 120);
+    }
     
     // Update thumbnail highlights
     document.querySelectorAll('.gallery-thumb').forEach(function(t) {

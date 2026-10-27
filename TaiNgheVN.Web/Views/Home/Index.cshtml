@@ -33,7 +33,7 @@
         <div class="tw-hidden lg:tw-flex tw-items-center tw-justify-center tw-bg-white tw-border tw-rounded-lg tw-p-6" style="border-color:var(--border);">
             @if (!string.IsNullOrEmpty(hero?.ImageUrl))
             {
-                <img src="@hero.ImageUrl" alt="@hero.Title" width="560" height="440" fetchpriority="high" decoding="async" class="tw-w-full tw-max-h-[440px] tw-object-contain" />
+                <img src="@hero.ImageUrl" alt="@hero.Title" width="560" height="440" fetchpriority="high" decoding="async" class="tw-w-full tw-max-h-[440px] tw-object-contain kenburns" />
             }
             else
             {
@@ -159,15 +159,21 @@
     </div>
 </section>
 
-<!-- BRANDS -->
+<!-- BRANDS (marquee) -->
 @if (((IEnumerable<string>)(ViewBag.Brands ?? new List<string>())).Any())
 {
-    <section class="tw-py-10">
+    var brands = ((IEnumerable<string>)ViewBag.Brands).Take(8).ToList();
+    <section class="tw-py-10 marquee" aria-label="Thương hiệu">
         <div class="container">
-            <div class="tw-flex tw-flex-wrap tw-items-center tw-gap-6 tw-justify-center tw-opacity-70">
-                @foreach (var b in ((IEnumerable<string>)(ViewBag.Brands ?? new List<string>())).Take(6))
+            <div class="marquee-track">
+                @for (int rep = 0; rep < 2; rep++)
                 {
-                    <a asp-controller="Products" asp-action="Index" asp-route-brand="@b" class="tw-no-underline tw-font-bold tw-text-lg" style="color:var(--text-muted);">@b</a>
+                    <div class="tw-flex tw-items-center tw-gap-14 tw-pr-14" aria-hidden="@(rep == 1 ? "true" : "false")">
+                        @foreach (var b in brands)
+                        {
+                            <a asp-controller="Products" asp-action="Index" asp-route-brand="@b" class="tw-no-underline tw-font-bold tw-text-xl tw-whitespace-nowrap" style="color:var(--text-muted);">@b</a>
+                        }
+                    </div>
                 }
             </div>
         </div>

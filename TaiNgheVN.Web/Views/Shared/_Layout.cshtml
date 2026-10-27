@@ -353,10 +353,12 @@
             syncIcon();
             var btn = document.getElementById('themeToggle');
             if (btn) btn.addEventListener('click', function () {
+                root.classList.add('theme-anim');
                 var dark = root.getAttribute('data-theme') === 'dark';
                 if (dark) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', 'dark');
                 try { localStorage.setItem('tainghevn-theme', dark ? 'light' : 'dark'); } catch (e) {}
                 syncIcon();
+                setTimeout(function () { root.classList.remove('theme-anim'); }, 350);
             });
         });
     })();
