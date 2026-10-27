@@ -1,0 +1,16 @@
+@{ ViewData["Title"] = "Bật xác thực 2 bước"; }
+<div class="container py-4" style="max-width:520px;">
+    <h1 class="page-title">Quét mã QR</h1>
+    <p class="page-subtitle">Mở app Authenticator → thêm tài khoản → quét mã dưới đây.</p>
+    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
+    <div class="card"><div class="card-body text-center">
+        <img src="@ViewBag.QrDataUri" alt="QR 2FA" width="220" height="220" />
+        <p class="mt-2 small text-muted">Không quét được? Nhập tay key:</p>
+        <code class="d-block mb-3" style="word-break:break-all;">@ViewBag.SharedKey</code>
+        <form asp-action="EnableAuthenticator" method="post" class="d-flex gap-2 justify-content-center">
+            @Html.AntiForgeryToken()
+            <input name="code" class="form-control" style="max-width:200px;" placeholder="Mã 6 số" maxlength="10" required autocomplete="one-time-code" />
+            <button class="btn btn-primary">Xác nhận</button>
+        </form>
+    </div></div>
+</div>

@@ -1,0 +1,11 @@
+@{ ViewData["Title"] = "Mã recovery"; var codes = (string[])ViewBag.Codes; }
+<div class="container py-4" style="max-width:520px;">
+    <h1 class="page-title">Lưu mã recovery</h1>
+    <p class="page-subtitle">Mỗi mã dùng 1 lần khi mất điện thoại. Chụp màn hình hoặc ghi ra giấy.</p>
+    <div class="card"><div class="card-body">
+        <div class="row g-2">
+            @foreach (var c in codes) { <div class="col-6"><code class="d-block p-2 text-center" style="background:var(--bg-alt);border:1px solid var(--border);border-radius:6px;">@c</code></div> }
+        </div>
+        <a asp-action="TwoFactor" class="btn btn-primary mt-3">Đã lưu xong</a>
+    </div></div>
+</div>

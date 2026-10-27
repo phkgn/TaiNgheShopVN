@@ -60,6 +60,12 @@ public class AccountController : Controller
             return RedirectToAction("Index", "Products");
         }
 
+        if (result.RequiresTwoFactor)
+        {
+            return RedirectToAction(nameof(LoginWith2fa),
+                new { returnUrl = model.ReturnUrl, rememberMe = model.RememberMe });
+        }
+
         if (result.IsLockedOut)
         {
             ModelState.AddModelError(string.Empty,
@@ -316,5 +322,122 @@ public class AccountController : Controller
         }
         TempData["Success"] = added > 0 ? $"Đã thêm {added} món từ đơn #{id} vào giỏ." : "Sản phẩm trong đơn đã hết hàng.";
         return RedirectToAction("Index", "Cart");
+    }
+
+    // ===== TWO-FACTOR (authenticator app, không cần key ngoài) =====
+    [Authorize, HttpGet]
+    public async Task<IActionResult> TwoFactor()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+        ViewBag.IsEnabled = await _userManager.GetTwoFactorEnabledAsync(user);
+        ViewBag.RecoveryLeft = await _userManager.CountRecoveryCodesAsync(user);
+        return View();
+    }
+
+    [Authorize, HttpGet]
+    public async Task<IActionResult> EnableAuthenticator()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+        await _userManager.ResetAuthenticatorKeyAsync(user);
+        var key = await _userManager.GetAuthenticatorKeyAsync(user);
+        var uri = $"otpauth://totp/TaiNgheVN:{user.Email}?secret={key}&issuer=TaiNgheVN&digits=6";
+        using var qrGen = new QRCoder.QRCodeGenerator();
+        var qrData = qrGen.CreateQrCode(uri, QRCoder.QRCodeGenerator.ECCLevel.Q);
+        var png = new QRCoder.PngByteQrCode(qrData).GetGraphic(pixelsPerModule: 6);
+        ViewBag.QrDataUri = "data:image/png;base64," + Convert.ToBase64String(png);
+        ViewBag.SharedKey = key;
+        return View();
+    }
+
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EnableAuthenticator(string code)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+        var valid = await _userManager.VerifyTwoFactorTokenAsync(user, _userManager.Options.Tokens.AuthenticatorTokenProvider, code?.Replace(" ", "") ?? "");
+        if (!valid)
+        {
+            TempData["Error"] = "Mã xác thực sai. Thử lại.";
+            return RedirectToAction(nameof(EnableAuthenticator));
+        }
+        await _userManager.SetTwoFactorEnabledAsync(user, true);
+        var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
+        TempData["Success"] = "Đã bật xác thực 2 bước!";
+        return RedirectToAction(nameof(ShowRecoveryCodes));
+    }
+
+    [Authorize, HttpGet]
+    public IActionResult ShowRecoveryCodes()
+    {
+        if (TempData["RecoveryCodes"] is not string codes) return RedirectToAction(nameof(TwoFactor));
+        ViewBag.Codes = codes.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return View();
+    }
+
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> DisableTwoFactor()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is not null) await _userManager.SetTwoFactorEnabledAsync(user, false);
+        TempData["Success"] = "Đã tắt xác thực 2 bước.";
+        return RedirectToAction(nameof(TwoFactor));
+    }
+
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ResetRecoveryCodes()
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+        var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
+        return RedirectToAction(nameof(ShowRecoveryCodes));
+    }
+
+    // ===== LOGIN bước 2 =====
+    [HttpGet]
+    public async Task<IActionResult> LoginWith2fa(string? returnUrl, bool rememberMe = false)
+    {
+        var user = await _signInManager.GetTwoFactorAuthenticationUserAsync();
+        if (user is null) return RedirectToAction(nameof(Login));
+        ViewBag.ReturnUrl = returnUrl;
+        ViewBag.RememberMe = rememberMe;
+        return View();
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> LoginWith2fa(string code, bool rememberMe, string? returnUrl, bool rememberMachine = false)
+    {
+        var user = await _signInManager.GetTwoFactorAuthenticationUserAsync();
+        if (user is null) return RedirectToAction(nameof(Login));
+        code = (code ?? "").Replace(" ", "");
+        var result = await _signInManager.TwoFactorAuthenticatorSignInAsync(code, rememberMe, rememberMachine);
+        if (result.Succeeded)
+        {
+            _cartService.MergeSessionCartIntoDb();
+            TempData["Success"] = "Đăng nhập thành công!";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return RedirectToAction("Index", "Products");
+        }
+        if (result.IsLockedOut)
+        {
+            ModelState.AddModelError(string.Empty, "Sai quá nhiều lần — tài khoản tạm khóa 5 phút.");
+            return View();
+        }
+        // Thử mã recovery
+        var recovery = await _signInManager.TwoFactorRecoveryCodeSignInAsync(code);
+        if (recovery.Succeeded)
+        {
+            _cartService.MergeSessionCartIntoDb();
+            TempData["Success"] = "Đăng nhập bằng mã recovery. Hãy tạo mã mới trong Bảo mật.";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
+            return RedirectToAction("Index", "Products");
+        }
+        ModelState.AddModelError(string.Empty, "Mã xác thực không đúng.");
+        ViewBag.ReturnUrl = returnUrl;
+        ViewBag.RememberMe = rememberMe;
+        return View();
     }
 }

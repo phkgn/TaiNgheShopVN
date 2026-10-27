@@ -1,0 +1,18 @@
+@{ ViewData["Title"] = "Xác thực 2 bước"; }
+<div class="container py-5" style="max-width:440px;">
+    <h1 class="page-title">Nhập mã xác thực</h1>
+    <p class="page-subtitle">Mở app Authenticator lấy mã 6 số (hoặc dùng mã recovery).</p>
+    <div asp-validation-summary="All" class="text-danger mb-2"></div>
+    <form asp-action="LoginWith2fa" method="post">
+        <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+        <input type="hidden" name="rememberMe" value="@(ViewBag.RememberMe == true ? "true" : "false")" />
+        <div class="mb-3">
+            <input name="code" class="form-control form-control-lg text-center" placeholder="123 456" autocomplete="one-time-code" autofocus style="letter-spacing:0.3em;" />
+        </div>
+        <div class="form-check mb-3">
+            <input type="checkbox" name="rememberMachine" value="true" class="form-check-input" id="rm" />
+            <label class="form-check-label small" for="rm">Tin thiết bị này (bỏ qua 2FA lần sau)</label>
+        </div>
+        <button class="btn btn-primary btn-lg w-100">Xác nhận</button>
+    </form>
+</div>

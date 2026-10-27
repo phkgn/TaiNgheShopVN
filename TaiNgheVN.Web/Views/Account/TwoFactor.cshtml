@@ -1,0 +1,22 @@
+@{ ViewData["Title"] = "Bảo mật 2 lớp"; }
+<div class="container py-4" style="max-width:640px;">
+    <h1 class="page-title">Xác thực 2 bước</h1>
+    <p class="page-subtitle">Dùng app Authenticator (Google/Microsoft Authenticator) quét mã khi đăng nhập.</p>
+    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
+    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
+    <div class="card"><div class="card-body">
+        <p>Trạng thái: <strong>@((bool)ViewBag.IsEnabled ? "ĐANG BẬT" : "đang tắt")</strong> · Mã recovery còn lại: <strong>@ViewBag.RecoveryLeft</strong></p>
+        @if ((bool)ViewBag.IsEnabled)
+        {
+            <div class="d-flex gap-2 flex-wrap">
+                <form asp-action="ResetRecoveryCodes" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-primary">Tạo lại mã recovery</button></form>
+                <form asp-action="DisableTwoFactor" method="post" class="d-inline" onsubmit="return confirm('Tắt xác thực 2 bước?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Tắt 2FA</button></form>
+            </div>
+        }
+        else
+        {
+            <a asp-action="EnableAuthenticator" class="btn btn-primary">Bật xác thực 2 bước</a>
+        }
+    </div></div>
+    <a asp-controller="Account" asp-action="Profile" class="btn btn-link mt-2">← Về hồ sơ</a>
+</div>
