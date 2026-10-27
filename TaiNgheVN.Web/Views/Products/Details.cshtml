@@ -128,17 +128,19 @@
                 }
             </div>
             <div class="col-md-7">
-                <div class="card-body p-4">
-                    @if (product.Category != null)
-                    {
-                        <span class="badge mb-2" style="background:var(--primary-subtle);color:var(--primary);">@product.Category.Name</span>
-                    }
-                    @if (product.Brand != null)
-                    {
-                        <span class="badge mb-2" style="background:var(--bg-alt);color:var(--text-secondary);">@product.Brand</span>
-                    }
-                    <h2 class="fw-bold mb-1">@product.Name</h2>
-                    <p class="text-muted small mb-3">Mã sản phẩm: #@product.Id</p>
+                <div class="card-body p-4 buy-box">
+                    <div class="d-flex flex-wrap gap-2 mb-2">
+                        @if (product.Category != null)
+                        {
+                            <span class="category-badge" style="position:static;">@product.Category.Name</span>
+                        }
+                        @if (product.Brand != null)
+                        {
+                            <span class="brand-label align-self-center">@product.Brand</span>
+                        }
+                    </div>
+                    <h2 class="fw-bold mb-1" style="letter-spacing:-0.02em;">@product.Name</h2>
+                    <p class="text-muted small mb-2">Mã sản phẩm: #@product.Id</p>
 
                     <!-- Rating Summary -->
                     <div class="mb-3 d-flex align-items-center gap-2">
@@ -146,61 +148,51 @@
                         {
                             <i class="bi @(i <= Math.Round(Model.AverageRating) ? "bi-star-fill" : "bi-star") star-icon"></i>
                         }
-                        <span class="text-muted">(@Model.ReviewCount đánh giá)</span>
-                        @if (Model.IsInWishlist)
-                        {
-                            <span class="badge" style="background:rgba(255,77,79,0.1);color:var(--accent);"><i class="bi bi-heart-fill"></i> Yêu thích</span>
-                        }
+                        <span class="text-muted small">@Model.AverageRating.ToString("0.0") · @Model.ReviewCount đánh giá</span>
                     </div>
 
-                    <!-- Price (default variant price server-rendered, JS updates on select) -->
-                    <div class="mb-3" id="priceSection">
+                    <!-- Price -->
+                    <div class="mb-2" id="priceSection">
                         @if (product.Variants.Any())
                         {
-                            <div class="sale-price-detail">
-                                <span class="current-price-lg" id="displayPrice">@defaultPrice.ToString("N0")₫</span>
-                                @if (product.IsOnSale)
-                                {
-                                    <span class="badge bg-danger">-@product.DiscountPercentage%</span>
-                                }
-                                <small class="text-muted d-block">Giá mặc định: @(defaultVariant != null ? $"{defaultVariant.Color} - {defaultVariant.OptionName}" : "") — chọn biến thể để cập nhật</small>
-                            </div>
+                            <span class="buy-price" id="displayPrice">@defaultPrice.ToString("N0")₫</span>
+                            @if (product.IsOnSale)
+                            {
+                                <span class="sale-flag ms-1">-@product.DiscountPercentage%</span>
+                            }
                         }
                         else if (product.IsOnSale)
                         {
-                            <div class="sale-price-detail">
-                                <span class="original-price-lg">@product.Price.ToString("N0")₫</span>
-                                <span class="current-price-lg" id="displayPrice">@product.CurrentPrice.ToString("N0")₫</span>
-                                <span class="badge bg-danger">-@product.DiscountPercentage%</span>
-                            </div>
+                            <span class="buy-price-old me-1">@product.Price.ToString("N0")₫</span>
+                            <span class="buy-price" id="displayPrice">@product.CurrentPrice.ToString("N0")₫</span>
+                            <span class="sale-flag ms-1">-@product.DiscountPercentage%</span>
                         }
                         else
                         {
-                            <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@product.Price.ToString("N0")</span>
-                            <span class="text-muted">VND</span>
+                            <span class="buy-price" id="displayPrice">@product.Price.ToString("N0")₫</span>
                         }
                     </div>
 
                     <!-- Stock -->
-                    <div class="mb-4" id="stockSection">
+                    <div class="mb-3" id="stockSection">
                         @{
                             var displayStock = product.Variants.Any() ? product.TotalVariantStock : product.Stock;
                         }
                         @if (displayStock > 10)
                         {
-                            <span class="stock-badge in-stock" id="stockBadge"><i class="bi bi-check-circle-fill"></i> Còn hàng (@displayStock)</span>
+                            <span class="stock-badge in-stock" id="stockBadge">Còn hàng (@displayStock)</span>
                         }
                         else if (displayStock > 0)
                         {
-                            <span class="stock-badge low-stock" id="stockBadge"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@displayStock)</span>
+                            <span class="stock-badge low-stock" id="stockBadge">Chỉ còn @displayStock</span>
                         }
                         else
                         {
-                            <span class="stock-badge out-of-stock" id="stockBadge"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
+                            <span class="stock-badge out-of-stock" id="stockBadge">Hết hàng</span>
                         }
                     </div>
 
-                    <!-- Variant Selection UI (server default selected, no disabled state) -->
+                    <!-- Variant Selection -->
                     @if (product.Variants.Any())
                     {
                         var colors = product.Variants.Select(v => v.Color).Distinct().OrderBy(c => c).ToList();
@@ -217,18 +209,18 @@
                         }
 
                         <div class="mb-3 variant-selector" id="variantSelector">
-                            <h6 class="fw-bold mb-2"><i class="bi bi-palette" style="color:var(--primary);"></i> Màu sắc</h6>
+                            <div class="filter-label mb-2">Màu sắc</div>
                             <div class="d-flex flex-wrap gap-2 mb-3" id="colorOptions" role="radiogroup" aria-label="Màu sắc">
                                 @foreach (var color in colors)
                                 {
                                     var isDef = defaultVariant != null && defaultVariant.Color == color;
-                                    <button type="button" class="btn btn-sm @(isDef ? "btn-primary" : "btn-outline-secondary") variant-color-btn" data-color="@color" aria-pressed="@(isDef ? "true" : "false")"><span class="d-inline-block rounded-circle me-1" style="width:12px;height:12px;background:@ColorDot(color);border:1px solid #CBD5E1;vertical-align:-1px;"></span>@color</button>
+                                    <button type="button" class="btn btn-sm @(isDef ? "btn-primary" : "btn-outline-secondary") variant-color-btn" data-color="@color" aria-pressed="@(isDef ? "true" : "false")"><span class="d-inline-block rounded-circle me-1" style="width:12px;height:12px;background:@ColorDot(color);border:1px solid var(--border-strong);vertical-align:-1px;"></span>@color</button>
                                 }
                             </div>
 
                             @if (options.Count > 1 || (options.Count == 1 && options[0] != "Mặc định"))
                             {
-                                <h6 class="fw-bold mb-2"><i class="bi bi-sliders" style="color:var(--primary);"></i> Tùy chọn</h6>
+                                <div class="filter-label mb-2">Tùy chọn</div>
                                 <div class="d-flex flex-wrap gap-2 mb-3" id="optionOptions" role="radiogroup" aria-label="Tùy chọn">
                                     @foreach (var opt in options)
                                     {
@@ -238,99 +230,88 @@
                                 </div>
                             }
                             <div id="variantInfo" class="small text-muted mb-2">
-                                <i class="bi bi-info-circle"></i> SKU: <span id="variantSKU">@(defaultVariant?.SKU ?? "")</span>
+                                SKU: <span id="variantSKU">@(defaultVariant?.SKU ?? "")</span>
                             </div>
                         </div>
                     }
 
-                    <!-- Specs -->
-                    @if (specs is not null && specs.Any())
-                    {
-                        <h6 class="fw-bold mb-2"><i class="bi bi-cpu" style="color:var(--primary);"></i> Thông số kỹ thuật</h6>
-                        <table class="table table-sm specs-table mb-3">
-                            <tbody>
-                                @foreach (var kvp in specs)
-                                {
-                                    var label = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Label : kvp.Key;
-                                    var icon = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Icon : "bi-info-circle";
-                                    <tr>
-                                        <td class="specs-label"><i class="bi @icon"></i> @label</td>
-                                        <td class="specs-value">@kvp.Value</td>
-                                    </tr>
-                                }
-                            </tbody>
-                        </table>
-                    }
-
-                    <hr />
-                    <div class="d-flex flex-wrap gap-2">
-                        @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
+                    <!-- CTA block: one clear action -->
+                    <div class="mb-3">
+                        @if (product.Variants.Any())
                         {
-                            <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-warning btn-icon">
-                                <i class="bi bi-pencil"></i> Sửa
-                            </a>
-                            <a asp-action="Delete" asp-route-id="@product.Id" class="btn btn-outline-danger btn-icon">
-                                <i class="bi bi-trash"></i> Xóa
-                            </a>
+                            var btnDisabled = defaultStock <= 0 ? "disabled" : "";
+                            <div class="d-flex gap-2">
+                                <form asp-controller="Cart" asp-action="Add" method="post" class="flex-grow-1 js-add-cart-form" id="addToCartForm">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@product.Id" />
+                                    <input type="hidden" name="variantId" id="selectedVariantId" value="@(defaultVariant?.Id ?? 0)" />
+                                    <input type="hidden" name="quantity" value="1" />
+                                    <button type="submit" class="btn btn-primary btn-lg buy-cta" id="addToCartBtn" @btnDisabled>
+                                        Thêm vào giỏ
+                                    </button>
+                                </form>
+                                <form asp-controller="Cart" asp-action="BuyNow" method="post" id="buyNowForm">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@product.Id" />
+                                    <input type="hidden" name="variantId" id="buyNowVariantId" value="@(defaultVariant?.Id ?? 0)" />
+                                    <input type="hidden" name="quantity" value="1" />
+                                    <button type="submit" class="btn btn-outline-primary btn-lg" id="buyNowBtn" @btnDisabled>
+                                        Mua ngay
+                                    </button>
+                                </form>
+                            </div>
                         }
-                        <form asp-controller="Compare" asp-action="Add" method="post" class="d-inline">
-                            <input type="hidden" name="id" value="@product.Id" />
-                            <button type="submit" class="btn btn-outline-info btn-icon">
-                                <i class="bi bi-arrow-left-right"></i> So sánh
-                            </button>
-                        </form>
+                        else if (product.Stock > 0)
+                        {
+                            <div class="d-flex gap-2">
+                                <form asp-controller="Cart" asp-action="Add" method="post" class="flex-grow-1">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@product.Id" />
+                                    <input type="hidden" name="quantity" value="1" />
+                                    <button type="submit" class="btn btn-primary btn-lg buy-cta">
+                                        Thêm vào giỏ
+                                    </button>
+                                </form>
+                                <form asp-controller="Cart" asp-action="BuyNow" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@product.Id" />
+                                    <input type="hidden" name="quantity" value="1" />
+                                    <button type="submit" class="btn btn-outline-primary btn-lg">
+                                        Mua ngay
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+
+                    <!-- Secondary actions (quiet) -->
+                    <div class="d-flex flex-wrap gap-2 align-items-center buy-meta">
                         @if (User.Identity?.IsAuthenticated == true)
                         {
                             <form asp-controller="Wishlist" asp-action="Toggle" method="post" class="d-inline">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="productId" value="@product.Id" />
                                 <input type="hidden" name="returnUrl" value="@Context.Request.Path" />
-                                <button type="submit" class="btn @(Model.IsInWishlist ? "btn-danger" : "btn-outline-danger") btn-icon">
+                                <button type="submit" class="btn btn-sm btn-outline-secondary btn-icon">
                                     <i class="bi @(Model.IsInWishlist ? "bi-heart-fill" : "bi-heart")"></i> @(Model.IsInWishlist ? "Đã thích" : "Yêu thích")
                                 </button>
                             </form>
                         }
-                        @if (product.Variants.Any())
+                        <form asp-controller="Compare" asp-action="Add" method="post" class="d-inline">
+                            <input type="hidden" name="id" value="@product.Id" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary btn-icon">
+                                <i class="bi bi-arrow-left-right"></i> So sánh
+                            </button>
+                        </form>
+                        @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
                         {
-                            var btnDisabled = defaultStock <= 0 ? "disabled" : "";
-                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto js-add-cart-form" id="addToCartForm">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="variantId" id="selectedVariantId" value="@(defaultVariant?.Id ?? 0)" />
-                                <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg" id="addToCartBtn" @btnDisabled>
-                                    <i class="bi bi-cart-plus"></i> Thêm vào giỏ
-                                </button>
-                            </form>
-                            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="d-inline" id="buyNowForm">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="variantId" id="buyNowVariantId" value="@(defaultVariant?.Id ?? 0)" />
-                                <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-primary btn-icon btn-lg" id="buyNowBtn" @btnDisabled>
-                                    <i class="bi bi-lightning-fill"></i> Mua ngay
-                                </button>
-                            </form>
+                            <a asp-action="Edit" asp-route-id="@product.Id" class="btn btn-sm btn-outline-secondary btn-icon">
+                                <i class="bi bi-pencil"></i> Sửa
+                            </a>
                         }
-                        else if (product.Stock > 0)
-                        {
-                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg">
-                                    <i class="bi bi-cart-plus"></i> Thêm vào giỏ
-                                </button>
-                            </form>
-                            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="d-inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-primary btn-icon btn-lg">
-                                    <i class="bi bi-lightning-fill"></i> Mua ngay
-                                </button>
-                            </form>
-                        }
+                        <span class="ms-auto small" style="color:var(--text-muted);">
+                            <i class="bi bi-shield-check"></i> Chính hãng · <i class="bi bi-arrow-repeat"></i> Đổi trả 7 ngày
+                        </span>
                     </div>
                 </div>
             </div>
@@ -528,32 +509,12 @@
     @if (Model.RelatedProducts.Any())
     {
         <div class="mt-4">
-            <h4 class="section-title"><i class="bi bi-lightbulb"></i> Sản phẩm liên quan</h4>
+            <h4 class="page-title" style="font-size:1.3rem;">Sản phẩm liên quan</h4>
             <div class="row g-4">
                 @foreach (var rp in Model.RelatedProducts)
                 {
-                    <div class="col-sm-6 col-lg-3">
-                        <div class="card product-card h-100">
-                            <div class="product-img-wrapper">
-                                @if (!string.IsNullOrEmpty(rp.ImageUrl))
-                                {
-                                    <img src="@rp.ImageUrl" alt="@rp.Name" />
-                                }
-                                else
-                                {
-                                    <i class="bi bi-headphones no-image"></i>
-                                }
-                            </div>
-                            <div class="card-body">
-                                <h6 class="product-name">@rp.Name</h6>
-                                <div class="product-price">@rp.DisplayPrice.ToString("N0") <small>VND</small></div>
-                            </div>
-                            <div class="card-footer bg-transparent border-0 pt-0 px-3 pb-3">
-                                <a asp-action="Details" asp-route-id="@rp.Id" class="btn btn-primary btn-sm w-100 btn-icon">
-                                    <i class="bi bi-eye"></i> Chi tiết
-                                </a>
-                            </div>
-                        </div>
+                    <div class="col-6 col-lg-3">
+                        <partial name="_ProductCard" model="rp" />
                     </div>
                 }
             </div>
@@ -823,7 +784,7 @@ document.addEventListener('keydown', function(e) {
                 var price = isSale
                     ? '<span class="original-price">' + Number(p.price).toLocaleString('vi') + '₫</span> <span class="current-price">' + Number(p.salePrice).toLocaleString('vi') + '₫</span>'
                     : Number(p.price).toLocaleString('vi') + ' <small>VND</small>';
-                grid.innerHTML += '<div class="col-sm-6 col-lg-3"><div class="card product-card h-100">' +
+                grid.innerHTML += '<div class="col-6 col-lg-3"><div class="card product-card h-100">' +
                     '<div class="product-img-wrapper">' + (p.imageUrl ? '<img src="' + p.imageUrl + '" alt="' + p.name + '" />' : '<i class="bi bi-headphones no-image"></i>') + '</div>' +
                     '<div class="card-body"><h6 class="product-name">' + p.name + '</h6><div class="product-price">' + price + '</div></div>' +
                     '<div class="card-footer bg-transparent border-0 pt-0 px-3 pb-3"><a href="/Products/Details/' + p.id + '" class="btn btn-primary btn-sm w-100 btn-icon"><i class="bi bi-eye"></i> Chi tiết</a></div></div></div>';

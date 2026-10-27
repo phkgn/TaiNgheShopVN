@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Sản phẩm";
     ViewData["Canonical"] = Url.Action("Index", "Products", new { keyword = Model.Keyword, category = Model.CategoryId, brand = Model.Brand, sort = Model.Sort, page = Model.CurrentPage }, Context.Request.Scheme);
+    ViewData["WishlistIds"] = Model.WishlistIds;
 }
 
 <div class="container py-4">
@@ -167,134 +168,8 @@
                 <div class="row g-4" id="productGrid">
                     @foreach (var item in Model.Products)
                     {
-                        var itemStock = item.Variants?.Any() == true ? item.TotalVariantStock : item.Stock;
                         <div class="col-6 col-md-4 col-lg-4">
-                            <div class="card product-card h-100">
-                                <div class="product-img-wrapper position-relative">
-                                    @if (item.IsOnSale)
-                                    {
-                                        <div class="sale-badge">-@item.DiscountPercentage%</div>
-                                    }
-                                    <a asp-action="Details" asp-route-id="@item.Id" aria-label="@item.Name">
-                                        @if (!string.IsNullOrEmpty(item.ImageUrl))
-                                        {
-                                            <img src="@item.ImageUrl" alt="@item.Name" loading="lazy" width="400" height="300" />
-                                        }
-                                        else
-                                        {
-                                            <i class="bi bi-headphones no-image"></i>
-                                        }
-                                    </a>
-                                    @if (User.Identity?.IsAuthenticated == true)
-                                    {
-                                        var inWishlist = Model.WishlistIds.Contains(item.Id);
-                                        <button type="button" class="wishlist-heart-btn js-wishlist-toggle position-absolute @(inWishlist ? "active" : "")" data-product-id="@item.Id" style="top:8px;right:8px;z-index:2;" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @item.Name">
-                                            <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")"></i>
-                                        </button>
-                                    }
-                                    <button type="button" class="btn-quick-view shadow-sm" data-quickview-url="/Products/QuickView?id=@item.Id"><i class="bi bi-eye"></i> Xem nhanh</button>
-                                </div>
-                                <div class="card-body d-flex flex-column">
-                                    @if (item.Category != null)
-                                    {
-                                        <span class="badge mb-1" style="font-size:0.7rem;background:var(--primary-subtle);color:var(--primary);">@item.Category.Name</span>
-                                    }
-                                    <h6 class="product-name" title="@item.Name">@item.Name</h6>
-                                    @if (item.Brand != null)
-                                    {
-                                        <small class="text-muted mb-1">@item.Brand</small>
-                                    }
-                                    @if (item.Variants?.Any() == true)
-                                    {
-                                        var vMin = item.MinVariantPrice!.Value;
-                                        var vMax = item.MaxVariantPrice!.Value;
-                                        <div class="product-price mb-2">
-                                            @if (vMin == vMax)
-                                            {
-                                                @vMin.ToString("N0") <small>VND</small>
-                                            }
-                                            else
-                                            {
-                                                @vMin.ToString("N0") <small>-</small> @vMax.ToString("N0") <small>VND</small>
-                                            }
-                                        </div>
-                                    }
-                                    else if (item.IsOnSale)
-                                    {
-                                        <div class="product-price sale-price">
-                                            <span class="original-price">@item.Price.ToString("N0")₫</span>
-                                            <span class="current-price">@item.CurrentPrice.ToString("N0")₫</span>
-                                        </div>
-                                    }
-                                    else
-                                    {
-                                        <div class="product-price mb-2">
-                                            @item.Price.ToString("N0") <small>VND</small>
-                                        </div>
-                                    }
-                                    @{
-                                        var reviews = item.Reviews?.Where(r => r.IsApproved).ToList();
-                                        var avgRating = reviews?.Any() == true ? reviews.Average(r => r.Rating) : 0;
-                                        var reviewCount = reviews?.Count ?? 0;
-                                    }
-                                    @if (reviewCount > 0)
-                                    {
-                                        <div class="product-rating mb-2">
-                                            @for (int i = 1; i <= 5; i++)
-                                            {
-                                                <i class="bi @(i <= Math.Round(avgRating) ? "bi-star-fill" : "bi-star") star-icon"></i>
-                                            }
-                                            <small class="text-muted">(@reviewCount)</small>
-                                        </div>
-                                    }
-                                    <div class="mt-auto">
-                                        @if (itemStock <= 0)
-                                        {
-                                            <span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
-                                        }
-                                        else if (itemStock < 10)
-                                        {
-                                            <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@itemStock)</span>
-                                        }
-                                    </div>
-                                </div>
-                                <div class="card-footer bg-transparent border-top px-3 pb-3 pt-2">
-                                    <div class="d-grid gap-1">
-                                        <div class="d-flex gap-1">
-                                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-primary flex-fill btn-icon">
-                                                <i class="bi bi-eye"></i> <span>Chi tiết</span>
-                                            </a>
-                                            <form asp-controller="Compare" asp-action="Add" method="post" title="So sánh">
-                                                <input type="hidden" name="id" value="@item.Id" />
-                                                <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="So sánh @item.Name"><i class="bi bi-arrow-left-right"></i></button>
-                                            </form>
-                                        </div>
-                                        @if (itemStock > 0 && item.Variants?.Any() != true)
-                                        {
-                                            <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="productId" value="@item.Id" />
-                                                <input type="hidden" name="quantity" value="1" />
-                                                <button type="submit" class="btn btn-sm btn-outline-primary w-100 btn-icon">
-                                                    <i class="bi bi-cart-plus"></i> <span>Thêm vào giỏ</span>
-                                                </button>
-                                            </form>
-                                        }
-                                        else if (itemStock > 0)
-                                        {
-                                            <a asp-action="Details" asp-route-id="@item.Id" class="btn btn-sm btn-outline-primary w-100 btn-icon">
-                                                <i class="bi bi-cart-plus"></i> <span>Chọn biến thể</span>
-                                            </a>
-                                        }
-                                        @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
-                                        {
-                                            <a asp-action="Edit" asp-route-id="@item.Id" class="btn btn-sm btn-warning w-100 btn-icon">
-                                                <i class="bi bi-pencil"></i> <span>Sửa</span>
-                                            </a>
-                                        }
-                                    </div>
-                                </div>
-                            </div>
+                            <partial name="_ProductCard" model="item" />
                         </div>
                     }
                 </div>
