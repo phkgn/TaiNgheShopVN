@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="800" viewBox="0 0 800 800">
+<rect width="800" height="800" fill="#f4f4f2"/>
+<rect width="800" height="14" fill="#1d4ed8"/>
+<circle cx="400" cy="300" r="130" fill="none" stroke="#171713" stroke-width="12"/>
+<path d="M270 300 a130 130 0 0 1 260 0" fill="none" stroke="#171713" stroke-width="12"/>
+<rect x="238" y="290" width="52" height="110" rx="26" fill="#171713"/>
+<rect x="510" y="290" width="52" height="110" rx="26" fill="#171713"/>
+<text x="400" y="505" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="30" font-weight="600" letter-spacing="6" fill="#8a8781">MOONDROP</text>
+<text x="400" y="560" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="44" font-weight="700" fill="#171713">Moondrop Dawn Pro</text>
+<text x="400" y="740" text-anchor="middle" font-family="Inter,Segoe UI,Arial,sans-serif" font-size="26" letter-spacing="4" fill="#8a8781">DAC &amp; AMP • TAINGHEVN</text>
+</svg>

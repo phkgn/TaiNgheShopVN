@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
@@ -262,12 +263,12 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
     await SeedExtendedCatalogAsync(db);
 
     // ──── Migrate AppUser.Address cũ → UserAddresses mặc định (idempotent) ────
-    var usersWithAddr = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Users);
+    var usersWithAddr = await db.Users.ToListAsync();
     bool addrChanged = false;
     foreach (var u in usersWithAddr)
     {
         if (string.IsNullOrWhiteSpace(u.Address)) continue;
-        bool hasAddr = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.UserAddresses, a => a.UserId == u.Id);
+        bool hasAddr = await db.UserAddresses.AnyAsync(a => a.UserId == u.Id);
         if (hasAddr) continue;
         db.UserAddresses.Add(new TaiNgheVN.Core.Entities.UserAddress
         {
@@ -283,12 +284,111 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
 
     // ──── Auto-assign uploaded images to products without ImageUrl ────
     await SeedProductImagesAsync(db, serviceProvider);
+
+    // ──── Log mẫu cho từng tác vụ admin (idempotent) ────
+    await SeedSampleAdminLogsAsync(db);
 }
 
 /// <summary>
-/// Gán ảnh thật trong wwwroot/user-uploads/products/real/ cho từng sản phẩm theo tên.
-/// Chỉ gán khi file tồn tại; bỏ qua Tanchjim Kara (đã có ảnh đúng).
+/// Seed log mẫu cho từng tác vụ admin: nhập kho (PO), biến động kho,
+/// kiểm toán giá/kho/trạng thái đơn. Idempotent — chỉ chạy khi chưa có log nào.
 /// </summary>
+static async Task SeedSampleAdminLogsAsync(AppDbContext db)
+{
+        var now = DateTime.UtcNow;
+    var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
+    var adminName = admin?.FullName ?? "Quản Trị Viên";
+    var adminId = admin?.Id;
+
+    async Task<TaiNgheVN.Core.Entities.Product?> FindProduct(string name)
+        => await db.Products.FirstOrDefaultAsync(p => p.Name == name);
+
+    var k11 = await FindProduct("Fiio K11 DAC/AMP Để Bàn");
+    var spinfit = await FindProduct("SpinFit CP100 Eartips");
+    var xm5 = await FindProduct("Sony WH-1000XM5");
+    var chu2 = await FindProduct("Moondrop Chu 2");
+
+    // 1. Phiếu nhập (chỉ seed khi chưa có PO nào — runtime không tự tạo PO nên an toàn)
+    if (!await db.PurchaseOrders.AnyAsync() && k11 is not null && spinfit is not null)
+    {
+        var po = new TaiNgheVN.Core.Entities.PurchaseOrder
+        {
+            SupplierName = "Fiio Việt Nam", Note = "Đợt nhập DAC/AMP + phụ kiện tháng này",
+            Status = TaiNgheVN.Core.Entities.PurchaseOrderStatus.Completed,
+            TotalQty = 60, TotalCost = 10 * 2_400_000L + 50 * 180_000L,
+            CreatedBy = adminName, CreatedById = adminId,
+            CreatedAt = now.AddDays(-5), CompletedAt = now.AddDays(-5).AddHours(3),
+        };
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = k11.Id, Quantity = 10, CostPrice = 2_400_000 });
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = spinfit.Id, Quantity = 50, CostPrice = 180_000 });
+        db.PurchaseOrders.Add(po);
+        await db.SaveChangesAsync();
+        db.StockLogs.Add(new TaiNgheVN.Core.Entities.StockLog
+        {
+            ProductId = k11.Id, ChangeQty = 10, OldStock = k11.Stock, NewStock = k11.Stock + 10,
+            Type = TaiNgheVN.Core.Entities.StockChangeType.Import, ReferenceId = $"PO#{po.Id}",
+            PerformedBy = adminName, UserId = adminId, Note = "Nhập NCC Fiio Việt Nam", CreatedAt = po.CompletedAt!.Value
+        });
+        db.AuditLogs.Add(new TaiNgheVN.Core.Entities.AuditLog
+        {
+            Action = "Import", EntityName = "PurchaseOrder", EntityId = po.Id.ToString(),
+            NewValuesJson = """{"Supplier":"Fiio Việt Nam","TotalQty":60}""",
+            UserId = adminId, UserName = adminName, Timestamp = po.CompletedAt!.Value
+        });
+
+        if (chu2 is not null)
+        {
+            var draft = new TaiNgheVN.Core.Entities.PurchaseOrder
+            {
+                SupplierName = "Moondrop Official", Note = "Chờ Admin duyệt",
+                Status = TaiNgheVN.Core.Entities.PurchaseOrderStatus.Draft,
+                TotalQty = 40, TotalCost = 40 * 380_000L,
+                CreatedBy = adminName, CreatedById = adminId, CreatedAt = now.AddDays(-1),
+            };
+            draft.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = chu2.Id, Quantity = 40, CostPrice = 380_000 });
+            db.PurchaseOrders.Add(draft);
+        }
+        await db.SaveChangesAsync();
+    }
+
+    // 2. Log kiểm kê mẫu (chỉ khi chưa có log Adjust nào)
+    if (xm5 is not null && !await db.StockLogs.Where(s => s.Type == TaiNgheVN.Core.Entities.StockChangeType.Adjust).AnyAsync())
+    {
+        db.StockLogs.Add(new TaiNgheVN.Core.Entities.StockLog
+        {
+            ProductId = xm5.Id, ChangeQty = -1, OldStock = xm5.Stock, NewStock = xm5.Stock - 1,
+            Type = TaiNgheVN.Core.Entities.StockChangeType.Adjust,
+            PerformedBy = adminName, UserId = adminId, Note = "Kiểm kê: 1 chiếc trưng bày xước", CreatedAt = now.AddDays(-2)
+        });
+        await db.SaveChangesAsync();
+    }
+
+    // 3. Audit mẫu theo từng tác vụ (seed từng loại còn thiếu — runtime có thật thì thôi)
+    if (xm5 is not null && !await db.AuditLogs.Where(a => a.Action == "Update" && a.EntityName == "Product").AnyAsync())
+    {
+        db.AuditLogs.Add(new TaiNgheVN.Core.Entities.AuditLog
+        {
+            Action = "Update", EntityName = "Product", EntityId = xm5.Id.ToString(),
+            OldValuesJson = """{"Price":8490000,"Stock":26}""",
+            NewValuesJson = """{"Price":8490000,"Stock":25}""",
+            UserId = adminId, UserName = adminName, Timestamp = now.AddDays(-2)
+        });
+        await db.SaveChangesAsync();
+    }
+    if (!await db.AuditLogs.Where(a => a.Action == "StatusChange").AnyAsync())
+    {
+        var latestOrder = await db.Orders.OrderByDescending(o => o.Id).FirstOrDefaultAsync();
+        if (latestOrder is not null)
+            db.AuditLogs.Add(new TaiNgheVN.Core.Entities.AuditLog
+            {
+                Action = "StatusChange", EntityName = "Order", EntityId = latestOrder.Id.ToString(),
+                OldValuesJson = """{"Status":"Pending"}""",
+                NewValuesJson = """{"Status":"Confirmed"}""",
+                UserId = adminId, UserName = adminName, Timestamp = now.AddDays(-1)
+            });
+        await db.SaveChangesAsync();
+    }
+}
 static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider sp)
 {
     var env = sp.GetRequiredService<IWebHostEnvironment>();
@@ -298,11 +398,11 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Apple AirPods Pro 2"] = "p02-airpods-pro2.jpg",
         ["Samsung Galaxy Buds2 Pro"] = "p03-buds2pro.png",
         ["SteelSeries Arctis Nova Pro"] = "p04-steelseries-nova.jpg",
-        ["JBL Endurance Peak 3"] = "p05-jbl-peak3.webp",
-        ["Bose QuietComfort Ultra"] = "p06-bose-qcultra.jpg",
+        ["JBL Endurance Peak 3"] = "p05-jbl-peak3.png",
+        ["Bose QuietComfort Ultra"] = "p06-bose-qcultra.png",
         ["Sony WH-1000XM6"] = "p08-sony-xm6.webp",
         ["Sennheiser Momentum 4 Wireless"] = "p09-sennheiser-m4.jpg",
-        ["Bose QuietComfort Ultra Gen 2"] = "p10-bose-qcgen2.jpg",
+        ["Bose QuietComfort Ultra Gen 2"] = "p10-bose-qcgen2.avif",
         ["Marshall Monitor III ANC"] = "p11-marshall-m3.jpg",
         ["JBL Live 770NC"] = "p12-jbl-770nc.jpg",
         ["Audio-Technica ATH-M50xBT2"] = "p13-ath-m50xbt2.jpg",
@@ -310,7 +410,7 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Apple AirPods Max USB-C"] = "p15-airpods-max.png",
         ["Sony WF-1000XM5"] = "p16-sony-wf5.webp",
         ["Technics EAH-AZ100"] = "p17-technics-az100.jpg",
-        ["Bose QuietComfort Earbuds II"] = "p18-bose-qcbuds.jpg",
+        ["Bose QuietComfort Earbuds II"] = "p18-bose-qcbuds.png",
         ["Samsung Galaxy Buds3 Pro"] = "p19-buds3pro.png",
         ["Soundcore Liberty 4 Pro"] = "p20-soundcore-l4p.png",
         ["EarFun Air Pro 4"] = "p21-earfun-ap4.jpg",
@@ -328,11 +428,31 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Logitech G Pro X 2 Lightspeed"] = "p33-logitech-gpx2.png",
         ["Razer BlackShark V2 Pro 2024"] = "p34-razer-bsv2.jpg",
         ["Corsair Virtuoso RGB XT"] = "p35-corsair-virtuoso.webp",
-        ["Shokz OpenRun Pro 2"] = "p36-shokz-orpro2.webp",
+        ["Shokz OpenRun Pro 2"] = "p36-shokz-orpro2.png",
         ["JBL Reflect Aero"] = "p37-jbl-aero.webp",
+        ["Fiio K11 DAC/AMP Để Bàn"] = "p39-fiio-k11.svg",
+        ["Fiio KA11 Dongle DAC"] = "p40-fiio-ka11.svg",
+        ["Moondrop Dawn Pro"] = "p41-moondrop-dawnpro.svg",
+        ["Shanling UA2 Plus"] = "p42-shanling-ua2p.svg",
+        ["Fiio BTR15 Bluetooth DAC/AMP"] = "p43-fiio-btr15.svg",
+        ["iFi Zen DAC V3"] = "p44-ifi-zenv3.svg",
+        ["HiBy R3 II"] = "p45-hiby-r3ii.svg",
+        ["Shanling M1s"] = "p46-shanling-m1s.svg",
+        ["Sony NW-A306 Walkman"] = "p47-sony-a306.svg",
+        ["Fiio M11s"] = "p48-fiio-m11s.svg",
+        ["SpinFit CP100 Eartips"] = "p49-spinfit-cp100.svg",
+        ["Final Audio Type E Eartips"] = "p50-final-typee.svg",
+        ["Comply Foam Tips T-500"] = "p51-comply-t500.svg",
+        ["Dekoni Elite Velour Pads"] = "p52-dekoni-velour.svg",
+        ["Brainwavz HM5 Pleather Pads"] = "p53-brainwavz-hm5.svg",
+        ["Hộp Đựng Tai Nghe Chống Sốc"] = "p54-tnv-case.svg",
+        ["Dây IEM Tripowin Zonie 0.78mm"] = "p55-tripowin-zonie.svg",
+        ["Fiio UTWS5 APTX Module Bluetooth"] = "p56-fiio-utws5.svg",
+        ["Bộ Vệ Sinh Tai Nghe 5 Món"] = "p57-tnv-clean.svg",
+        ["Giá Treo Tai Nghe New Bee"] = "p58-newbee-stand.svg",
     };
 
-    var products = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Products);
+    var products = await db.Products.ToListAsync();
     var changed = false;
     foreach (var p in products)
     {
@@ -359,19 +479,19 @@ static async Task SeedExtendedCatalogAsync(AppDbContext db)
 {
     foreach (var cat in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.ExtraCategories)
     {
-        if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Categories, c => c.Id == cat.Id || c.Name == cat.Name))
+        if (!await db.Categories.AnyAsync(c => c.Id == cat.Id || c.Name == cat.Name))
             db.Categories.Add(new TaiNgheVN.Core.Entities.Category { Name = cat.Name, Description = cat.Description, SortOrder = cat.SortOrder });
     }
     await db.SaveChangesAsync();
 
     // Map tên category -> Id thật (phòng khi Id tự tăng khác)
-    var catIds = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToDictionaryAsync(db.Categories, c => c.Name, c => c.Id);
+    var catIds = await db.Categories.ToDictionaryAsync(c => c.Name, c => c.Id);
 
     foreach (var (p, variants) in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.Catalog)
     {
-        if (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Products, x => x.Name == p.Name))
+        if (await db.Products.AnyAsync(x => x.Name == p.Name))
             continue;
-        var catName = p.CategoryId switch { 1 => "Over-ear", 2 => "In-ear (TWS)", 3 => "Gaming", 4 => "Sport", _ => "IEM Có dây" };
+        var catName = p.CategoryId switch { 1 => "Over-ear", 2 => "In-ear (TWS)", 3 => "Gaming", 4 => "Sport", 6 => "DAC & AMP", 7 => "Máy nghe nhạc", 8 => "Phụ kiện", _ => "IEM Có dây" };
         var entity = new TaiNgheVN.Core.Entities.Product
         {
             Name = p.Name, Brand = p.Brand, Price = p.Price, SalePrice = p.SalePrice, SaleEndDate = p.SaleEndDate,
@@ -384,7 +504,7 @@ static async Task SeedExtendedCatalogAsync(AppDbContext db)
         foreach (var (color, option, price, stock, sku) in variants)
         {
             var safeSku = sku;
-            if (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.ProductVariants, v => v.SKU == safeSku))
+            if (await db.ProductVariants.AnyAsync(v => v.SKU == safeSku))
                 safeSku += "-" + entity.Id;
             db.ProductVariants.Add(new TaiNgheVN.Core.Entities.ProductVariant
             {
@@ -436,3 +556,6 @@ static async Task SeedProductImagesAsync(AppDbContext db, IServiceProvider sp)
 
     await db.SaveChangesAsync();
 }
+
+
+

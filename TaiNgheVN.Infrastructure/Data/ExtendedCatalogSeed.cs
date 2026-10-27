@@ -12,6 +12,9 @@ public static class ExtendedCatalogSeed
     public static List<Category> ExtraCategories => new()
     {
         new Category { Id = 5, Name = "IEM Có dây", Description = "Tai nghe in-ear có dây Hi-Fi cho audiophile, dễ nâng cấp dây.", SortOrder = 5 },
+        new Category { Id = 6, Name = "DAC & AMP", Description = "DAC/AMP để bàn và di động: dongle, Bluetooth, giải mã Hi-Res.", SortOrder = 6 },
+        new Category { Id = 7, Name = "Máy nghe nhạc", Description = "Máy nghe nhạc lossless (DAP) cho audiophile di động.", SortOrder = 7 },
+        new Category { Id = 8, Name = "Phụ kiện", Description = "Eartip, foam, pad thay thế, hộp đựng, dây nâng cấp, giá treo.", SortOrder = 8 },
     };
 
     public sealed class SeedVariant
@@ -269,6 +272,157 @@ public static class ExtendedCatalogSeed
                 TechSpecsJson = """{"Driver":"Dynamic 6.8mm","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Có (True Adaptive)","Battery":"8 giờ (24 giờ với case)","Weight":"6.5g mỗi bên","Type":"In-ear Sport","WaterResistance":"IP68"}"""
             },
             Variants = new() { new SeedVariant("Đen", "Mặc định", null, 18, "JBL-AERO-BLK"), new SeedVariant("Trắng", "Mặc định", null, 12, "JBL-AERO-WHT") }
+        },
+
+        // ---------- DAC & AMP (Cat 6) ----------
+        new SeedItem { Product = new Product {
+                Name = "Fiio K11 DAC/AMP Để Bàn", Brand = "Fiio", Price = 3_290_000, SalePrice = 2_990_000,
+                SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 6,
+                Description = "DAC/AMP để bàn quốc dân: chip CS43198 kép, công suất 1400mW, màn hình LCD, ngõ 4.4/6.35/RCA, nuôi tốt IEM lẫn over-ear.",
+                TechSpecsJson = """{"DAC":"2x CS43198","Output":"1400mW @ 32 Ohm","Inputs":"USB-C / Optical / Coaxial","Outputs":"4.4mm balanced / 6.35mm / RCA","PCM":"32bit/384kHz","DSD":"DSD256","Type":"DAC/AMP để bàn"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "FIO-K11-BLK"), new SeedVariant("Bạc", "Mặc định", null, 8, "FIO-K11-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio KA11 Dongle DAC", Brand = "Fiio", Price = 690_000, Stock = 60, CategoryId = 6,
+                Description = "Dongle DAC siêu gọn cho điện thoại: chip CS43131, công suất 245mW, chip khuếch đại kép, dây bện chống nhiễu.",
+                TechSpecsJson = """{"DAC":"CS43131","Output":"245mW @ 16 Ohm","Inputs":"USB-C","Outputs":"3.5mm","PCM":"32bit/384kHz","DSD":"DSD128","Type":"Dongle DAC"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "USB-C", null, 35, "FIO-KA11-USBC"), new SeedVariant("Đen", "Lightning", null, 25, "FIO-KA11-LTN") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Moondrop Dawn Pro", Brand = "Moondrop", Price = 990_000, Stock = 45, CategoryId = 6,
+                Description = "Dongle 2 chip CS43131, ngõ balanced 4.4mm + 3.5mm, nền đen sạch, hợp IEM khó kéo, có app chỉnh gain.",
+                TechSpecsJson = """{"DAC":"2x CS43131","Output":"240mW @ 32 Ohm (4.4mm)","Inputs":"USB-C","Outputs":"4.4mm + 3.5mm","PCM":"32bit/384kHz","DSD":"DSD256","Type":"Dongle DAC"}"""
+            },
+            Variants = new() { new SeedVariant("Bạc", "Mặc định", null, 45, "MOO-DAWNPRO-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Shanling UA2 Plus", Brand = "Shanling", Price = 1_490_000, Stock = 30, CategoryId = 6,
+                Description = "Dongle chip ES9219C, công suất 195mW, màn hình OLED hiển thị sample rate, vỏ nhôm CNC, hợp IEM cao cấp.",
+                TechSpecsJson = """{"DAC":"ES9219C","Output":"195mW @ 32 Ohm","Inputs":"USB-C","Outputs":"3.5mm","PCM":"32bit/384kHz","DSD":"DSD128","Type":"Dongle DAC"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 18, "SHA-UA2P-BLK"), new SeedVariant("Xanh", "Mặc định", null, 12, "SHA-UA2P-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio BTR15 Bluetooth DAC/AMP", Brand = "Fiio", Price = 2_490_000, SalePrice = 2_190_000,
+                SaleEndDate = new DateTime(2027, 2, 28), Stock = 25, CategoryId = 6,
+                Description = "Kẹp áo Bluetooth + USB DAC: chip QCC5125 + 2x ES9219MQ, LDAC/aptX Adaptive, 3.5 + 2.5 balanced, pin 8 giờ.",
+                TechSpecsJson = """{"DAC":"2x ES9219MQ","Output":"340mW @ 32 Ohm","Inputs":"Bluetooth 5.1 / USB-C","Outputs":"3.5mm + 2.5mm","PCM":"32bit/384kHz","Battery":"8 giờ","Type":"Bluetooth DAC/AMP"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 15, "FIO-BTR15-BLK"), new SeedVariant("Xanh", "Mặc định", null, 10, "FIO-BTR15-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "iFi Zen DAC V3", Brand = "iFi", Price = 5_490_000, Stock = 12, CategoryId = 6,
+                Description = "DAC/AMP để bàn Anh Quốc: chip Burr-Brown, mạch XBass+ và PowerMatch, ngõ 4.4 Pentaconn, âm ấm analog.",
+                TechSpecsJson = """{"DAC":"Burr-Brown 16-core","Output":"390mW @ 64 Ohm","Inputs":"USB-C","Outputs":"4.4mm + 6.3mm + RCA","PCM":"32bit/384kHz","DSD":"DSD256","Type":"DAC/AMP để bàn"}"""
+            },
+            Variants = new() { new SeedVariant("Xám", "Mặc định", null, 12, "IFI-ZENV3-GRY") }
+        },
+
+        // ---------- MÁY NGHE NHẠC (Cat 7) ----------
+        new SeedItem { Product = new Product {
+                Name = "HiBy R3 II", Brand = "HiBy", Price = 4_490_000, Stock = 18, CategoryId = 7,
+                Description = "DAP nhỏ gọn bỏ túi: 2x ES9219C, MQA 16x, Bluetooth 2 chiều LDAC, màn hình cảm ứng 3.2 inch, pin 20 giờ.",
+                TechSpecsJson = """{"DAC":"2x ES9219C","Output":"260mW @ 32 Ohm","Storage":"MicroSD 2TB","Outputs":"3.5mm + 4.4mm","PCM":"32bit/384kHz","Battery":"20 giờ","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "HIBY-R3II-BLK"), new SeedVariant("Xanh", "Mặc định", null, 8, "HIBY-R3II-GRN") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Shanling M1s", Brand = "Shanling", Price = 5_990_000, SalePrice = 5_490_000,
+                SaleEndDate = new DateTime(2027, 3, 15), Stock = 14, CategoryId = 7,
+                Description = "DAP chip ES9038Q2M, hệ điều hành MTouch mượt, USB DAC + Bluetooth receiver, ngõ 2.5/3.5/4.4, pin 12 giờ.",
+                TechSpecsJson = """{"DAC":"ES9038Q2M","Output":"650mW @ 32 Ohm (balanced)","Storage":"MicroSD 2TB","Outputs":"2.5 + 3.5 + 4.4mm","PCM":"32bit/768kHz","Battery":"12 giờ","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "SHA-M1S-BLK"), new SeedVariant("Xanh", "Mặc định", null, 6, "SHA-M1S-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sony NW-A306 Walkman", Brand = "Sony", Price = 8_990_000, Stock = 10, CategoryId = 7,
+                Description = "Walkman Android: chip S-Master HX, DSEE Ultimate upscale, pin 36 giờ (FLAC), Wi-Fi stream nhạc số, nhẹ 113g.",
+                TechSpecsJson = """{"DAC":"S-Master HX","Output":"35mW + 35mW","Storage":"32GB + MicroSD","Outputs":"3.5mm","PCM":"32bit/384kHz","Battery":"36 giờ","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 6, "SONY-A306-BLK"), new SeedVariant("Xám", "Mặc định", null, 4, "SONY-A306-GRY") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio M11s", Brand = "Fiio", Price = 12_990_000, Stock = 8, CategoryId = 7,
+                Description = "DAP Android Snapdragon 660: 2x ES9038Q2M, công suất 670mW balanced, màn 5 inch, Roon Ready, pin 14 giờ.",
+                TechSpecsJson = """{"DAC":"2x ES9038Q2M","Output":"670mW @ 32 Ohm (balanced)","Storage":"32GB + MicroSD","Outputs":"2.5 + 3.5 + 4.4mm","PCM":"32bit/384kHz","Battery":"14 giờ","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "FIO-M11S-BLK") }
+        },
+
+        // ---------- PHỤ KIỆN (Cat 8) ----------
+        new SeedItem { Product = new Product {
+                Name = "SpinFit CP100 Eartips", Brand = "SpinFit", Price = 249_000, Stock = 120, CategoryId = 8,
+                Description = "Nút tai xoay 360 độ ôm khít ống tai: tăng cách âm, giữ bass, có đủ size S/M/L, hợp hầu hết IEM nozzle 4-5.5mm.",
+                TechSpecsJson = """{"Chất liệu":"Silicone y tế","Size":"S / M / L","Nozzle":"4 - 5.5mm","Số lượng":"2 cặp","Type":"Eartip silicone"}"""
+            },
+            Variants = new() { new SeedVariant("Trong suốt", "Size S", null, 40, "SPF-CP100-S"), new SeedVariant("Trong suốt", "Size M", null, 50, "SPF-CP100-M"), new SeedVariant("Trong suốt", "Size L", null, 30, "SPF-CP100-L") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Final Audio Type E Eartips", Brand = "Final Audio", Price = 329_000, Stock = 90, CategoryId = 8,
+                Description = "Eartip Nhật Bản: silicone 2 độ cứng, âm ấm vocal dày, chống tuột khi vận động, size SS/S/M/L/LL.",
+                TechSpecsJson = """{"Chất liệu":"Silicone 2 lớp","Size":"SS / S / M / L / LL","Nozzle":"4 - 6mm","Số lượng":"5 cặp","Type":"Eartip silicone"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Full size (5 cặp)", null, 50, "FIN-TYPEE-BLK"), new SeedVariant("Trắng", "Full size (5 cặp)", null, 40, "FIN-TYPEE-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Comply Foam Tips T-500", Brand = "Comply", Price = 449_000, Stock = 75, CategoryId = 8,
+                Description = "Mút bọt biển memory foam: cách âm tốt nhất, êm tai đeo lâu, hợp IEM nozzle lớn (Sony, Campfire...), 3 cặp.",
+                TechSpecsJson = """{"Chất liệu":"Memory foam","Size":"S / M / L","Nozzle":"5 - 6.5mm","Số lượng":"3 cặp","Type":"Foam eartip"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Size M (3 cặp)", null, 45, "CMP-T500-M"), new SeedVariant("Đen", "Size L (3 cặp)", null, 30, "CMP-T500-L") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Dekoni Elite Velour Pads", Brand = "Dekoni", Price = 1_190_000, Stock = 25, CategoryId = 8,
+                Description = "Pad nhung thay thế cho Sony XM4/XM5, Bose QC: thoáng mát, giữ nguyên soundstage, memory foam mật độ cao.",
+                TechSpecsJson = """{"Chất liệu":"Velour + Memory foam","Tương thích":"Sony WH-1000XM4/XM5, Bose QC","Số lượng":"1 cặp","Type":"Pad thay thế"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Cho Sony XM4/XM5", null, 15, "DEK-VEL-XM5"), new SeedVariant("Đen", "Cho Bose QC", null, 10, "DEK-VEL-BOSE") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Brainwavz HM5 Pleather Pads", Brand = "Brainwavz", Price = 690_000, Stock = 35, CategoryId = 8,
+                Description = "Pad da protein dày 30mm: tăng cách âm và bass, hợp over-ear oval lớn (ATH-M50x, HyperX, Takstar...).",
+                TechSpecsJson = """{"Chất liệu":"Protein leather + Memory foam","Kích thước":"110 x 90mm","Số lượng":"1 cặp","Type":"Pad thay thế"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 35, "BRW-HM5-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Hộp Đựng Tai Nghe Chống Sốc", Brand = "TaiNgheVN", Price = 349_000, SalePrice = 290_000,
+                SaleEndDate = new DateTime(2027, 4, 30), Stock = 80, CategoryId = 8,
+                Description = "Hộp EVA cứng chống sốc, chống nước nhẹ, lưới đựng dây + eartip, vừa over-ear gập gọn và full-size IEM + DAC.",
+                TechSpecsJson = """{"Chất liệu":"EVA + Vải ballistic","Kích thước":"22 x 19 x 9cm","Chống nước":"IPX4","Type":"Hộp đựng"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 50, "TNV-CASE-BLK"), new SeedVariant("Xám", "Mặc định", null, 30, "TNV-CASE-GRY") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Dây IEM Tripowin Zonie 0.78mm", Brand = "Tripowin", Price = 549_000, Stock = 55, CategoryId = 8,
+                Description = "Dây đồng OFC mạ bạc 16 lõi: âm sáng chi tiết hơn dây stock, jack 3.5mm, có bản balanced 2.5/4.4mm.",
+                TechSpecsJson = """{"Chất liệu":"OFC mạ bạc 16 lõi","Chuẩn cắm":"0.78mm 2-pin","Jack":"3.5mm / 2.5mm / 4.4mm","Chiều dài":"1.2m","Type":"Dây nâng cấp"}"""
+            },
+            Variants = new() { new SeedVariant("Xám", "Jack 3.5mm", null, 30, "TRI-ZONIE-35"), new SeedVariant("Xám", "Jack 4.4mm balanced", null, 25, "TRI-ZONIE-44") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio UTWS5 APTX Module Bluetooth", Brand = "Fiio", Price = 2_990_000, Stock = 15, CategoryId = 8,
+                Description = "Biến IEM có dây thành TWS: chip QCC5141, aptX Adaptive, 2x AK4332, sạc không dây, pin 8+24 giờ, app EQ.",
+                TechSpecsJson = """{"Chip":"QCC5141 + 2x AK4332","Chuẩn cắm":"MMCX / 0.78mm","Bluetooth":"5.2 aptX Adaptive","Battery":"8 giờ (32 giờ với case)","Type":"Module Bluetooth"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Chuẩn MMCX", null, 8, "FIO-UTWS5-MMCX"), new SeedVariant("Đen", "Chuẩn 0.78mm", null, 7, "FIO-UTWS5-078") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Bộ Vệ Sinh Tai Nghe 5 Món", Brand = "TaiNgheVN", Price = 149_000, Stock = 150, CategoryId = 8,
+                Description = "Cọ lông mềm, que lấy ráy silicone, khăn microfiber, bóng thổi bụi, hộp đựng mini — giữ tai nghe luôn như mới.",
+                TechSpecsJson = """{"Số món":"5","Dùng cho":"In-ear / Over-ear / Earbud","Type":"Bộ vệ sinh"}"""
+            },
+            Variants = new() { new SeedVariant("Trắng", "Mặc định", null, 150, "TNV-CLEAN-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Giá Treo Tai Nghe New Bee", Brand = "New Bee", Price = 290_000, SalePrice = 249_000,
+                SaleEndDate = new DateTime(2027, 5, 31), Stock = 65, CategoryId = 8,
+                Description = "Giá treo để bàn hợp kim nhôm: đệm silicone chống xước headband, đế chống trượt, chịu tải 1kg, lắp không cần vít.",
+                TechSpecsJson = """{"Chất liệu":"Hợp kim nhôm","Chiều cao":"28cm","Tải trọng":"1kg","Type":"Giá treo"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 40, "NWB-STAND-BLK"), new SeedVariant("Bạc", "Mặc định", null, 25, "NWB-STAND-SLV") }
         },
     };
 }
