@@ -586,3 +586,32 @@ hr { border-color:var(--border); opacity:1; }
 /* ===== BOOTSTRAP WARNING harmonize (dung mau vang m hardcoded) ===== */
 .btn-warning { background: var(--bg-alt); border: 1px solid var(--border-strong); color: var(--text); }
 .btn-warning:hover, .btn-warning:focus { background: var(--bg-alt); border-color: var(--primary); color: var(--primary); }
+.btn-success { background: var(--success); border-color: var(--success); color: #fff; }
+.btn-success:hover { filter: brightness(0.92); background: var(--success); border-color: var(--success); color: #fff; }
+.btn-outline-danger { border: 1px solid var(--border-strong); color: var(--danger); background: transparent; }
+.btn-outline-danger:hover { border-color: var(--danger); background: var(--bg-alt); color: var(--danger); }
+.btn-outline-secondary { border: 1px solid var(--border-strong); color: var(--text-secondary); background: transparent; }
+.btn-outline-secondary:hover { border-color: var(--text); color: var(--text); background: var(--bg-alt); }
+
+/* ===== PAGE TITLES (flat) ===== */
+.page-title { font-size: 1.75rem; font-weight: 800; letter-spacing: -0.03em; color: var(--text); margin-bottom: 0.25rem; }
+.page-subtitle { color: var(--text-muted); margin-bottom: 1.5rem; font-size: 0.95rem; }
+
+/* ===== CART LAYOUT (2 cột, summary sticky) ===== */
+.cart-layout { display: grid; grid-template-columns: 1fr 360px; gap: 1.5rem; align-items: start; }
+@media (max-width: 991px) { .cart-layout { grid-template-columns: 1fr; } }
+.cart-summary-sticky { position: sticky; top: 84px; }
+.cart-summary-sticky .cart-summary { margin-top: 0; }
+@media (max-width: 991px) { .cart-summary-sticky { position: static; } }
+.freeship-meter { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; }
+.freeship-meter > span { display: block; height: 100%; background: var(--success); }
+
+/* ===== BUY BOX (product detail) ===== */
+.buy-box { position: sticky; top: 84px; }
+@media (max-width: 991px) { .buy-box { position: static; } }
+.buy-price { font-size: 2rem; font-weight: 800; letter-spacing: -0.03em; color: var(--text); font-variant-numeric: tabular-nums; }
+.buy-price-old { font-size: 1rem; color: var(--text-muted); text-decoration: line-through; font-weight: 400; }
+.buy-cta { width: 100%; padding: 0.9rem 1rem; font-size: 1rem; }
+.buy-meta { font-size: 0.85rem; color: var(--text-secondary); }
+.buy-meta dt { color: var(--text-muted); font-weight: 600; font-size: 0.75rem; letter-spacing: 0.05em; }
+.buy-meta dd { margin-bottom: 0.5rem; }
