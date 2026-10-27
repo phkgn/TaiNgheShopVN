@@ -6,92 +6,62 @@
 
 @if (Model.Banners.Any())
 {
-    <!-- Dynamic Hero Carousel -->
-    <section class="tw-relative tw-h-[60vh] tw-min-h-[480px] tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
-        <div id="heroCarousel" class="carousel slide h-100" data-bs-ride="carousel">
-            <div class="carousel-indicators tw-z-20">
-                @for (int i = 0; i < Model.Banners.Count(); i++)
+    var hero = Model.Banners.First();
+    <!-- Static editorial hero (no autoplay): one message, one CTA -->
+    <section class="hero-static">
+        <div class="tw-max-w-7xl tw-mx-auto tw-px-6 tw-py-16 lg:tw-py-24 tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center">
+            <div>
+                <span class="hero-kicker">TaiNgheVN — Chính hãng</span>
+                <h1 class="tw-mt-4">@hero.Title</h1>
+                @if (!string.IsNullOrEmpty(hero.Subtitle))
                 {
-                    <button type="button" data-bs-target="#heroCarousel" data-bs-slide-to="@i" class="@(i == 0 ? "active" : "")" aria-current="@(i == 0 ? "true" : "")" aria-label="Slide @(i + 1)"></button>
+                    <p class="tw-mt-4 tw-text-lg tw-max-w-lg" style="color:var(--text-secondary);">@hero.Subtitle</p>
                 }
-            </div>
-            <div class="carousel-inner h-100">
-                @{ int bIdx = 0; }
-                @foreach (var banner in Model.Banners)
+                <div class="tw-mt-8 tw-flex tw-items-center tw-gap-4">
+                    @if (!string.IsNullOrEmpty(hero.LinkUrl))
+                    {
+                        <a href="@hero.LinkUrl" class="btn btn-primary btn-lg tw-px-8 tw-py-3 tw-no-underline">Khám phá ngay</a>
+                    }
+                    <a asp-controller="Products" asp-action="Index" class="btn btn-outline-primary btn-lg tw-px-8 tw-py-3 tw-no-underline">Tất cả sản phẩm</a>
+                </div>
+                @if (Model.Banners.Count() > 1)
                 {
-                    <div class="carousel-item h-100 @(bIdx == 0 ? "active" : "")">
-                        <div class="tw-absolute tw-inset-0 hero-gradient tw-z-0"></div>
-                        <div class="tw-relative tw-z-10 tw-max-w-7xl tw-mx-auto tw-px-8 tw-h-full tw-flex tw-items-center">
-                            <div class="tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center tw-w-full">
-                                <div class="tw-space-y-8" style="animation: fadeInUp 0.8s ease both;">
-                                    <span class="tw-inline-block tw-px-4 tw-py-1.5 tw-bg-white/10 tw-backdrop-blur-md tw-rounded-full tw-text-white tw-text-sm tw-font-semibold tw-tracking-wider tw-uppercase">
-                                        Premium Showcase
-                                    </span>
-                                    <h1 class="tw-text-5xl md:tw-text-7xl tw-font-headline tw-font-extrabold tw-text-white tw-leading-tight tw-tracking-tighter">
-                                        @banner.Title
-                                    </h1>
-                                    @if (!string.IsNullOrEmpty(banner.Subtitle))
-                                    {
-                                        <p class="tw-text-xl tw-text-indigo-100 tw-max-w-lg tw-leading-relaxed">
-                                            @banner.Subtitle
-                                        </p>
-                                    }
-                                    <div class="tw-flex tw-items-center tw-gap-6">
-                                        @if (!string.IsNullOrEmpty(banner.LinkUrl))
-                                        {
-                                            <a href="@banner.LinkUrl" class="tw-bg-brand-500 hover:tw-bg-brand-400 tw-text-white tw-px-10 tw-py-5 tw-rounded-md tw-font-bold tw-text-lg tw-shadow-xl active:tw-scale-95 tw-transition-all tw-no-underline">
-                                                Khám phá ngay
-                                            </a>
-                                        }
-                                        <a asp-controller="Home" asp-action="About" class="tw-text-white tw-flex tw-items-center tw-gap-2 tw-font-semibold hover:tw-translate-x-1 tw-transition-transform tw-no-underline">
-                                            Tìm hiểu thêm <span class="material-symbols-outlined">arrow_forward</span>
-                                        </a>
-                                    </div>
-                                </div>
-                                <div class="tw-relative tw-group tw-hidden lg:tw-block" style="animation: fadeInUp 1s ease 0.2s both;">
-                                    @if (!string.IsNullOrEmpty(banner.ImageUrl))
-                                    {
-                                        <img src="@banner.ImageUrl" alt="@banner.Title" width="600" height="500" @(bIdx == 0 ? "fetchpriority=high" : "loading=lazy") decoding="async" class="tw-relative tw-z-10 tw-w-full tw-max-h-[500px] tw-object-contain tw-drop-shadow-[0_20px_20px_rgba(0,0,0,0.3)] tw-transition-transform tw-duration-700 hover:tw-scale-105" />
-                                    }
-                                </div>
-
-                            </div>
-                        </div>
+                    <div class="tw-mt-8 tw-flex tw-flex-col tw-gap-2">
+                        @foreach (var b in Model.Banners.Skip(1).Take(2))
+                        {
+                            <a href="@(string.IsNullOrEmpty(b.LinkUrl) ? "/Products" : b.LinkUrl)" class="tw-no-underline tw-text-sm tw-flex tw-items-center tw-gap-2" style="color:var(--text-secondary);">
+                                <i class="bi bi-arrow-right" style="color:var(--primary);"></i> @b.Title
+                            </a>
+                        }
                     </div>
-                    bIdx++;
                 }
             </div>
-            <button class="carousel-control-prev tw-w-[5%] tw-z-30" type="button" data-bs-target="#heroCarousel" data-bs-slide="prev">
-                <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-                <span class="visually-hidden">Previous</span>
-            </button>
-            <button class="carousel-control-next tw-w-[5%] tw-z-30" type="button" data-bs-target="#heroCarousel" data-bs-slide="next">
-                <span class="carousel-control-next-icon" aria-hidden="true"></span>
-                <span class="visually-hidden">Next</span>
-            </button>
+            <div class="tw-hidden lg:tw-flex tw-items-center tw-justify-center tw-bg-white tw-border tw-rounded-lg tw-p-8" style="border-color:var(--border);">
+                @if (!string.IsNullOrEmpty(hero.ImageUrl))
+                {
+                    <img src="@hero.ImageUrl" alt="@hero.Title" width="560" height="440" fetchpriority="high" decoding="async" class="tw-w-full tw-max-h-[440px] tw-object-contain" />
+                }
+                else
+                {
+                    <i class="bi bi-headphones" style="font-size:6rem;color:var(--border-strong);"></i>
+                }
+            </div>
         </div>
     </section>
 }
 else
 {
-    <!-- Fallback Hero Section (Minimalist) -->
-    <section class="tw-relative tw-h-[60vh] tw-min-h-[480px] tw-flex tw-items-center tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
-        <div class="tw-absolute tw-inset-0 hero-gradient tw-z-0"></div>
-        <div class="tw-relative tw-z-10 tw-max-w-7xl tw-mx-auto tw-px-8 tw-w-full tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center">
-            <div class="tw-space-y-8" style="animation: fadeInUp 0.8s ease both;">
-                <span class="tw-inline-block tw-px-4 tw-py-1.5 tw-bg-white/10 tw-backdrop-blur-md tw-rounded-full tw-text-white tw-text-sm tw-font-semibold tw-tracking-wider tw-uppercase">
-                    Kỹ thuật âm học đỉnh cao
-                </span>
-                <h1 class="tw-text-5xl md:tw-text-7xl tw-font-headline tw-font-extrabold tw-text-white tw-leading-tight tw-tracking-tighter">
-                    Âm thanh trong hình thái nguyên bản.
-                </h1>
-                <p class="tw-text-xl tw-text-indigo-100 tw-max-w-lg tw-leading-relaxed">
-                    Khám phá sự giao thoa hoàn hảo giữa thiết kế công thái học và độ trung thực âm thanh tuyệt đối.
+    <!-- Fallback Hero (static) -->
+    <section class="hero-static">
+        <div class="tw-max-w-7xl tw-mx-auto tw-px-6 tw-py-16 lg:tw-py-24 tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center">
+            <div>
+                <span class="hero-kicker">Kỹ thuật âm học</span>
+                <h1 class="tw-mt-4">Âm thanh trong hình thái nguyên bản.</h1>
+                <p class="tw-mt-4 tw-text-lg tw-max-w-lg" style="color:var(--text-secondary);">
+                    Công thái học và độ trung thực tuyệt đối — tuyển chọn từ Sony, Apple, Bose, Sennheiser.
                 </p>
-                <div class="tw-flex tw-items-center tw-gap-6">
-                    <a asp-controller="Products" asp-action="Index" class="tw-bg-brand-500 hover:tw-bg-brand-400 tw-text-white tw-px-10 tw-py-5 tw-rounded-md tw-font-bold tw-text-lg tw-shadow-xl active:tw-scale-95 tw-transition-all tw-no-underline">
-                        Mua ngay
-                    </a>
+                <div class="tw-mt-8">
+                    <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-lg tw-px-8 tw-py-3 tw-no-underline">Mua ngay</a>
                 </div>
             </div>
         </div>
@@ -115,8 +85,8 @@ else
                 {
                     var cnt = (ViewBag.CategoryCounts as Dictionary<int,int>)?.TryGetValue(cat.Id, out var c) == true ? c : 0;
                     <a asp-controller="Products" asp-action="Index" asp-route-category="@cat.Id"
-                       class="tw-group tw-bg-surface-container-low tw-p-8 tw-rounded-xl tw-text-center tw-transition-all tw-duration-300 hover:tw-bg-brand-500 hover:tw--translate-y-2 tw-no-underline">
-                        <div class="tw-w-16 tw-h-16 tw-bg-white tw-rounded-full tw-flex tw-items-center tw-justify-center tw-mx-auto tw-mb-4 tw-shadow-sm group-hover:tw-scale-110 tw-transition-transform tw-overflow-hidden">
+                       class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg tw-text-left tw-no-underline" style="border-color:var(--border);">
+                        <div class="tw-w-14 tw-h-14 tw-rounded-md tw-flex tw-items-center tw-justify-center tw-mb-4 tw-overflow-hidden" style="background:var(--bg-alt);border:1px solid var(--border);">
                             @if (!string.IsNullOrEmpty(cat.ImageUrl))
                             {
                                 <img src="@cat.ImageUrl" alt="@cat.Name" loading="lazy" width="64" height="64" class="tw-w-full tw-h-full tw-object-cover" />
@@ -126,8 +96,8 @@ else
                                 <i class="bi bi-headphones tw-text-brand-500 tw-text-2xl"></i>
                             }
                         </div>
-                        <h6 class="tw-text-ink tw-font-bold tw-mb-1 group-hover:tw-text-white tw-transition-colors">@cat.Name</h6>
-                        <small class="tw-text-ink-muted group-hover:tw-text-white/80">@cnt sản phẩm</small>
+                        <h6 class="tw-font-bold tw-mb-1" style="color:var(--text);">@cat.Name</h6>
+                        <small style="color:var(--text-muted);">@cnt sản phẩm</small>
                     </a>
                 }
             </div>
@@ -163,14 +133,14 @@ else
             {
                 var revs = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
                 var avgR = revs.Any() ? revs.Average(r => r.Rating) : 0;
-                <div class="tw-group tw-bg-surface-container-lowest tw-p-6 tw-rounded-xl hover:tw-bg-surface-container-high tw-transition-all tw-duration-300 hover:tw-scale-[1.02] tw-relative">
-                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
-                        <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-accent/10 tw-text-accent tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">
+                <div class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg tw-relative" style="border-color:var(--border);">
+                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden" style="background:var(--bg-alt);">
+                        <div class="sale-flag tw-absolute tw-top-2 tw-left-2 tw-z-20">
                             Sale -@p.DiscountPercentage%
                         </div>
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain" />
                         }
                         else
                         {
@@ -232,19 +202,19 @@ else
                 var revs2 = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
                 var avg2 = revs2.Any() ? revs2.Average(r => r.Rating) : 0;
                 var stk = p.Variants?.Any() == true ? p.TotalVariantStock : p.Stock;
-                <div class="tw-group tw-bg-surface-container-low tw-p-6 tw-rounded-xl hover:tw-bg-surface-container-high tw-transition-all tw-duration-300 hover:tw-scale-[1.02]">
-                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
+                <div class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg" style="border-color:var(--border);">
+                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden" style="background:var(--bg-alt);">
                         @if (stk <= 0)
                         {
-                            <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-red-100 tw-text-red-700 tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">Hết hàng</div>
+                            <div class="sale-flag tw-absolute tw-top-2 tw-left-2 tw-z-20">Hết hàng</div>
                         }
                         else if (stk < 10)
                         {
-                            <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-amber-100 tw-text-amber-700 tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">Sắp hết</div>
+                            <div class="sale-flag tw-absolute tw-top-2 tw-left-2 tw-z-20">Sắp hết</div>
                         }
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain" />
                         }
                         else
                         {
@@ -295,76 +265,31 @@ else
 }
 
 
-<!-- Membership Section -->
-<section class="tw-py-24 tw-bg-surface-container-low tw-px-8 tw--mx-4">
+<!-- Membership Section (flat tiers) -->
+<section class="tw-py-16 tw-px-6" style="border-top:1px solid var(--border);">
     <div class="tw-max-w-7xl tw-mx-auto">
-        <div class="tw-text-center tw-mb-16">
-            <h2 class="tw-text-4xl tw-font-headline tw-font-bold tw-text-on-surface tw-tracking-tight tw-mb-4">Đặc quyền Hội viên TaiNgheVN</h2>
-            <p class="tw-text-on-surface-variant tw-max-w-2xl tw-mx-auto">Gia nhập cộng đồng tinh hoa để tận hưởng những ưu đãi độc quyền và dịch vụ chăm sóc âm thanh chuyên nghiệp.</p>
+        <div class="tw-mb-8">
+            <h2 class="tw-text-3xl tw-font-bold tw-tracking-tight" style="color:var(--text);">Hạng thành viên</h2>
+            <p style="color:var(--text-muted);">Tích 1 điểm / 10.000₫. Giảm giá áp dụng tự động.</p>
         </div>
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-8">
-            <!-- Bronze Card -->
-            <div class="bronze-gradient tw-p-8 tw-rounded-xl tw-h-[400px] tw-flex tw-flex-col tw-justify-between tw-shadow-xl tw-relative tw-overflow-hidden tw-group">
-                <div class="tw-absolute tw-top-0 tw-right-0 tw-opacity-10 tw-transform tw-translate-x-10 tw--translate-y-10 group-hover:tw-translate-x-5 group-hover:tw--translate-y-5 tw-transition-transform tw-duration-700">
-                    <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">stars</span>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Đồng — Bronze</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 0 – 999 pts</p>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <ul class="tw-space-y-3 tw-mb-8">
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Giá niêm yết, tích 1 điểm / 10.000₫
-                        </li>
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Freeship toàn quốc
-                        </li>
-                    </ul>
-                    <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/20 hover:tw-bg-white/30 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
-                </div>
+        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
+            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:1px solid var(--border);">
+                <div class="tw-text-xs tw-font-semibold tw-uppercase" style="letter-spacing:0.1em;color:var(--text-muted);">Đồng — Bronze</div>
+                <div class="tw-text-2xl tw-font-extrabold tw-mt-1" style="color:var(--text);">0%</div>
+                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">0 – 999 điểm · Giá niêm yết · Freeship</p>
+                <a href="/Account/Register" class="btn btn-outline-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
             </div>
-            <!-- Silver Card -->
-            <div class="silver-gradient tw-p-8 tw-rounded-xl tw-h-[400px] tw-flex tw-flex-col tw-justify-between tw-shadow-xl tw-relative tw-overflow-hidden tw-group tw-scale-105 tw-z-10 tw-border-4 tw-border-white/20">
-                <div class="tw-absolute tw-top-0 tw-right-0 tw-opacity-10 tw-transform tw-translate-x-10 tw--translate-y-10 group-hover:tw-translate-x-5 group-hover:tw--translate-y-5 tw-transition-transform tw-duration-700">
-                    <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">workspace_premium</span>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Bạc — Silver</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 1.000 – 4.999 pts</p>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <ul class="tw-space-y-3 tw-mb-8">
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Giảm 5% mọi đơn hàng
-                        </li>
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Ưu tiên bảo hành 24h
-                        </li>
-                    </ul>
-                    <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/30 hover:tw-bg-white/40 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
-                </div>
+            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:2px solid var(--primary);">
+                <div class="tw-text-xs tw-font-semibold tw-uppercase" style="letter-spacing:0.1em;color:var(--primary);">Bạc — Silver · Phổ biến</div>
+                <div class="tw-text-2xl tw-font-extrabold tw-mt-1" style="color:var(--text);">−5%</div>
+                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">1.000 – 4.999 điểm · Ưu tiên bảo hành 24h</p>
+                <a href="/Account/Register" class="btn btn-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
             </div>
-            <!-- Gold Card -->
-            <div class="gold-gradient tw-p-8 tw-rounded-xl tw-h-[400px] tw-flex tw-flex-col tw-justify-between tw-shadow-xl tw-relative tw-overflow-hidden tw-group">
-                <div class="tw-absolute tw-top-0 tw-right-0 tw-opacity-10 tw-transform tw-translate-x-10 tw--translate-y-10 group-hover:tw-translate-x-5 group-hover:tw--translate-y-5 tw-transition-transform tw-duration-700">
-                    <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">military_tech</span>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Vàng — Gold</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 5.000+ pts</p>
-                </div>
-                <div class="tw-relative tw-z-10">
-                    <ul class="tw-space-y-3 tw-mb-8">
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Giảm 10% mọi đơn hàng
-                        </li>
-                        <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <i class="bi bi-check-circle"></i> Hotline VIP 24/7
-                        </li>
-                    </ul>
-                    <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/20 hover:tw-bg-white/30 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
-                </div>
+            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:1px solid var(--border);">
+                <div class="tw-text-xs tw-font-semibold tw-uppercase" style="letter-spacing:0.1em;color:var(--text-muted);">Vàng — Gold</div>
+                <div class="tw-text-2xl tw-font-extrabold tw-mt-1" style="color:var(--text);">−10%</div>
+                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">5.000+ điểm · Hotline VIP 24/7</p>
+                <a href="/Account/Register" class="btn btn-outline-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
             </div>
         </div>
     </div>
@@ -472,7 +397,7 @@ else
             <form asp-action="Subscribe" method="post" class="tw-flex tw-flex-col sm:tw-flex-row tw-gap-4 tw-max-w-xl tw-mx-auto">
                 @Html.AntiForgeryToken()
                 <input type="email" name="email" class="tw-flex-grow tw-bg-white/5 tw-border-0 tw-rounded-lg tw-px-6 tw-py-4 focus:tw-ring-2 focus:tw-ring-brand-500 tw-text-white tw-placeholder:tw-text-slate-500 tw-transition-all" placeholder="Địa chỉ email của bạn" required />
-                <button type="submit" class="tw-bg-brand-500 hover:tw-bg-brand-400 tw-text-white tw-px-8 tw-py-4 tw-rounded-lg tw-font-bold tw-transition-all active:tw-scale-95">Tham gia ngay</button>
+                <button type="submit" class="tw-bg-brand-500 hover:tw-bg-brand-600 tw-text-white tw-px-8 tw-py-4 tw-rounded-lg tw-font-bold">Tham gia ngay</button>
             </form>
         }
     </div>

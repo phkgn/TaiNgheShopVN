@@ -19,18 +19,18 @@
                 extend: {
                     colors: {
                         brand: {
-                            50:  '#E6EEFF',
-                            100: '#CCDDFF',
-                            200: '#99BBFF',
-                            300: '#6699FF',
-                            400: '#3377FF',
-                            500: '#0044CC',
-                            600: '#003399',
-                            700: '#002266',
-                            800: '#001133',
-                            900: '#000A1A',
+                            50:  '#EEF4FF',
+                            100: '#DBE7FD',
+                            200: '#BFD3FE',
+                            300: '#93B4FD',
+                            400: '#5B8CFF',
+                            500: '#1D4ED8',
+                            600: '#1E40AF',
+                            700: '#1E3A8A',
+                            800: '#172F6B',
+                            900: '#14264F',
                         },
-                        accent: '#FF4D4F',
+                        accent: '#B3402A',
                         surface: '#FFFFFF',
                         bgalt: '#F5F7FA',
                         ink: {
@@ -67,7 +67,7 @@
 </head>
 <body class="tw-font-sans tw-bg-bgalt tw-text-ink-secondary tw-antialiased tw-min-h-screen tw-flex tw-flex-col" style="line-height:1.7;">
     <!-- Admin Top Bar -->
-    <nav class="navbar navbar-expand-lg tw-bg-slate-900 tw-py-2 tw-border-0 tw-shadow-md admin-navbar" id="adminNavbar">
+    <nav class="navbar navbar-expand-lg admin-navbar tw-py-2 tw-border-0" id="adminNavbar">
         <div class="container-fluid tw-px-4 lg:tw-px-6">
             <a class="navbar-brand tw-text-white tw-font-bold tw-text-lg tw-flex tw-items-center tw-gap-2" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
                 <i class="bi bi-speedometer2 tw-text-brand-400"></i> Admin Panel
@@ -190,9 +190,9 @@
     <!-- Toast container for admin notifications -->
     <div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:9999;"></div>
 
-    <footer class="tw-bg-slate-900 tw-text-white/50 tw-py-3 tw-text-sm tw-border-t tw-border-slate-800">
+    <footer class="tw-py-3 tw-text-sm" style="background:var(--text);color:var(--bg);opacity:0.92;">
         <div class="container-fluid tw-px-4">
-            <i class="bi bi-headphones"></i> <strong class="tw-text-white/70">TaiNgheVN</strong> Admin &mdash; &copy; 2026
+            <i class="bi bi-headphones"></i> <strong>TaiNgheVN</strong> Admin &mdash; &copy; 2026
         </div>
     </footer>
 
