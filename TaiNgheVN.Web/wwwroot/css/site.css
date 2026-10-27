@@ -144,7 +144,7 @@ html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--bo
 .star-rating-input { display:inline-flex; gap:2px; }
 
 /* Category badge on card */
-.category-badge { position:absolute; top:10px; right:10px; background:var(--surface); color:var(--text-secondary); border:1px solid var(--border); padding:0.15rem 0.5rem; border-radius:var(--radius-sm); font-size:0.7rem; font-weight:600; z-index:2; }
+.category-badge { position:absolute; bottom:8px; left:8px; background:var(--surface); color:var(--text-secondary); border:1px solid var(--border); padding:0.15rem 0.5rem; border-radius:var(--radius-sm); font-size:0.7rem; font-weight:600; z-index:2; }
 .brand-label { font-size:0.7rem; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.08em; font-weight:600; }
 
 /* ===== BUTTONS (single cobalt accent) ===== */
@@ -555,12 +555,34 @@ hr { border-color:var(--border); opacity:1; }
 #pageSizeSelector { min-width:80px; border-radius:var(--radius-sm); }
 .cursor-pointer { cursor:pointer; }
 
-/* ===== FOOTER ===== */
-.footer-custom { background:var(--text); color:var(--bg); }
-.footer-custom a { color:var(--bg); opacity:0.65; }
-.footer-custom a:hover { opacity:1; color:var(--bg); }
-.footer-custom h6, .footer-custom h5 { color:var(--bg); }
+/* ===== FOOTER (luon nen toi ca 2 theme) ===== */
+.footer-custom { background: #141412; color: #f4f4f2; border-top: 1px solid #26262a; }
+.footer-custom a { color: #f4f4f2; opacity: 0.65; }
+.footer-custom a:hover { opacity: 1; color: #fff; }
+.footer-custom h6, .footer-custom h5 { color: #fff; }
 
 /* ===== THEME TOGGLE ===== */
 .theme-toggle { width:36px; height:36px; border-radius:50%; border:1px solid var(--border-strong); background:var(--surface); color:var(--text); display:inline-flex; align-items:center; justify-content:center; cursor:pointer; }
 .theme-toggle:hover { border-color:var(--primary); color:var(--primary); }
+
+/* ===== DARK-MODE REMAP cho Tailwind utilities (views dung mau chu) =====
+   Trong light mode cac gia tri nay == config goc nen khong can override. */
+[data-theme="dark"] .tw-bg-white { background-color: var(--surface) !important; }
+[data-theme="dark"] .tw-text-ink { color: var(--text) !important; }
+[data-theme="dark"] .tw-text-ink-secondary { color: var(--text-secondary) !important; }
+[data-theme="dark"] .tw-text-ink-muted { color: var(--text-muted) !important; }
+[data-theme="dark"] .tw-bg-surface-container-low { background-color: var(--bg-alt) !important; }
+[data-theme="dark"] .tw-bg-surface-container-high,
+[data-theme="dark"] .tw-bg-surface-container-highest { background-color: var(--border) !important; }
+[data-theme="dark"] .tw-text-brand-500,
+[data-theme="dark"] .tw-text-brand-400 { color: #8db1ff !important; }
+[data-theme="dark"] .tw-border-brand-500 { border-color: var(--primary) !important; }
+[data-theme="dark"] .tw-bg-brand-50 { background-color: var(--primary-subtle) !important; }
+[data-theme="dark"] .hover\:tw-bg-brand-50:hover { background-color: var(--primary-subtle) !important; }
+[data-theme="dark"] .tw-text-on-surface { color: var(--text) !important; }
+[data-theme="dark"] .tw-text-on-surface-variant { color: var(--text-secondary) !important; }
+[data-theme="dark"] .tw-bg-surface-container-lowest { background-color: var(--surface) !important; }
+
+/* ===== BOOTSTRAP WARNING harmonize (dung mau vang m hardcoded) ===== */
+.btn-warning { background: var(--bg-alt); border: 1px solid var(--border-strong); color: var(--text); }
+.btn-warning:hover, .btn-warning:focus { background: var(--bg-alt); border-color: var(--primary); color: var(--primary); }

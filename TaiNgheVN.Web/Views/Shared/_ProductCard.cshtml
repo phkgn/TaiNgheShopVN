@@ -6,6 +6,9 @@
     var avgRating = reviews?.Any() == true ? reviews.Average(r => r.Rating) : 0;
     var reviewCount = reviews?.Count ?? 0;
     var cardStock = Model.Variants?.Any() == true ? Model.TotalVariantStock : Model.Stock;
+    var wishlistIds = ViewData["WishlistIds"] as List<int>;
+    var inWishlist = wishlistIds?.Contains(Model.Id) == true;
+    var canEdit = User.IsInRole("Admin") || User.IsInRole("Manager");
 }
 
 <div class="card product-card h-100">
@@ -17,6 +20,12 @@
         @if (Model.Category != null)
         {
             <span class="category-badge">@Model.Category.Name</span>
+        }
+        @if (User.Identity?.IsAuthenticated == true && wishlistIds != null)
+        {
+            <button type="button" class="wishlist-heart-btn js-wishlist-toggle position-absolute @(inWishlist ? "active" : "")" data-product-id="@Model.Id" style="top:8px;right:8px;z-index:4;" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @Model.Name">
+                <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")"></i>
+            </button>
         }
         <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" aria-label="@Model.Name" class="tw-block tw-w-full tw-h-full tw-flex tw-items-center tw-justify-center">
             @if (!string.IsNullOrEmpty(Model.ImageUrl))
@@ -107,6 +116,12 @@
         {
             <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-sm @(cardStock > 0 ? "btn-primary" : "btn-outline-primary") w-100 btn-icon">
                 <span>@(cardStock > 0 ? "Chọn biến thể" : "Xem chi tiết")</span>
+            </a>
+        }
+        @if (canEdit)
+        {
+            <a asp-controller="Products" asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-secondary w-100 btn-icon mt-1">
+                <i class="bi bi-pencil"></i> <span>Sửa</span>
             </a>
         }
     </div>

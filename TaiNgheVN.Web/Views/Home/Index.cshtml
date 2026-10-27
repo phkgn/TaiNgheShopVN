@@ -85,19 +85,21 @@ else
                 {
                     var cnt = (ViewBag.CategoryCounts as Dictionary<int,int>)?.TryGetValue(cat.Id, out var c) == true ? c : 0;
                     <a asp-controller="Products" asp-action="Index" asp-route-category="@cat.Id"
-                       class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg tw-text-left tw-no-underline" style="border-color:var(--border);">
-                        <div class="tw-w-14 tw-h-14 tw-rounded-md tw-flex tw-items-center tw-justify-center tw-mb-4 tw-overflow-hidden" style="background:var(--bg-alt);border:1px solid var(--border);">
+                       class="tw-group tw-bg-white tw-border tw-p-4 tw-rounded-lg tw-no-underline tw-flex tw-items-center tw-gap-4" style="border-color:var(--border);">
+                        <div class="tw-w-16 tw-h-16 tw-rounded-md tw-flex tw-items-center tw-justify-center tw-overflow-hidden tw-flex-shrink-0" style="background:var(--bg-alt);border:1px solid var(--border);">
                             @if (!string.IsNullOrEmpty(cat.ImageUrl))
                             {
                                 <img src="@cat.ImageUrl" alt="@cat.Name" loading="lazy" width="64" height="64" class="tw-w-full tw-h-full tw-object-cover" />
                             }
                             else
                             {
-                                <i class="bi bi-headphones tw-text-brand-500 tw-text-2xl"></i>
+                                <i class="bi bi-headphones tw-text-3xl" style="color:var(--text-muted);"></i>
                             }
                         </div>
+                        <div>
                         <h6 class="tw-font-bold tw-mb-1" style="color:var(--text);">@cat.Name</h6>
                         <small style="color:var(--text-muted);">@cnt sản phẩm</small>
+                        </div>
                     </a>
                 }
             </div>
@@ -134,13 +136,13 @@ else
                 var revs = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
                 var avgR = revs.Any() ? revs.Average(r => r.Rating) : 0;
                 <div class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg tw-relative" style="border-color:var(--border);">
-                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden" style="background:var(--bg-alt);">
+                    <div class="tw-relative tw-mb-4 tw-flex tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-md" style="background:var(--bg-alt);aspect-ratio:1/1;">
                         <div class="sale-flag tw-absolute tw-top-2 tw-left-2 tw-z-20">
                             Sale -@p.DiscountPercentage%
                         </div>
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-w-full tw-h-full tw-object-cover" />
                         }
                         else
                         {
@@ -202,8 +204,8 @@ else
                 var revs2 = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
                 var avg2 = revs2.Any() ? revs2.Average(r => r.Rating) : 0;
                 var stk = p.Variants?.Any() == true ? p.TotalVariantStock : p.Stock;
-                <div class="tw-group tw-bg-white tw-border tw-p-6 tw-rounded-lg" style="border-color:var(--border);">
-                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden" style="background:var(--bg-alt);">
+                <div class="tw-group tw-bg-white tw-border tw-p-4 tw-rounded-lg" style="border-color:var(--border);">
+                    <div class="tw-relative tw-mb-4 tw-flex tw-items-center tw-justify-center tw-overflow-hidden tw-rounded-md" style="background:var(--bg-alt);aspect-ratio:1/1;">
                         @if (stk <= 0)
                         {
                             <div class="sale-flag tw-absolute tw-top-2 tw-left-2 tw-z-20">Hết hàng</div>
@@ -214,7 +216,7 @@ else
                         }
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-w-full tw-h-full tw-object-cover" />
                         }
                         else
                         {
