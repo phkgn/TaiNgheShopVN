@@ -33,14 +33,7 @@
 
                     <dt class="col-sm-5 text-muted">Thanh toán</dt>
                     <dd class="col-sm-7">
-                        @if (Model.PaymentMethod == PaymentMethod.COD)
-                        {
-                            <span class="badge bg-success"><i class="bi bi-cash-coin"></i> COD</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-primary"><i class="bi bi-bank"></i> Chuyển khoản</span>
-                        }
+                        @(Model.PaymentMethod == PaymentMethod.COD ? "COD (trả khi nhận hàng)" : "Chuyển khoản ngân hàng")
                     </dd>
 
                     <dt class="col-sm-5 text-muted">Tạm tính</dt>
@@ -49,14 +42,14 @@
                     @if (Model.DiscountPercent > 0)
                     {
                         <dt class="col-sm-5 text-muted">Giảm giá thành viên</dt>
-                        <dd class="col-sm-7 text-success">-@Model.DiscountPercent% (-@((Model.Total - Model.DiscountedTotal).ToString("N0")) ₫)</dd>
+                        <dd class="col-sm-7">-@Model.DiscountPercent% (-@((Model.Total - Model.DiscountedTotal).ToString("N0")) ₫)</dd>
                     }
 
                     <dt class="col-sm-5 text-muted">Thành tiền</dt>
-                    <dd class="col-sm-7 fw-bold" style="color:var(--primary);">@Model.DiscountedTotal.ToString("N0") ₫</dd>
+                    <dd class="col-sm-7 fw-bold" style="font-variant-numeric:tabular-nums;font-size:1.15rem;">@Model.DiscountedTotal.ToString("N0") ₫</dd>
 
                     <dt class="col-sm-5 text-muted">Trạng thái</dt>
-                    <dd class="col-sm-7"><span class="badge bg-info">Đã xác nhận</span></dd>
+                    <dd class="col-sm-7">Đã xác nhận</dd>
 
                     <dt class="col-sm-5 text-muted">Ngày đặt</dt>
                     <dd class="col-sm-7">@Model.OrderDate.ToString("dd/MM/yyyy HH:mm")</dd>
@@ -80,7 +73,6 @@
                 {
                     <hr />
                     <div class="p-3 rounded text-center" style="background:var(--bg-alt);border:1px solid var(--border-strong);">
-                        <i class="bi bi-star-fill text-warning"></i>
                         <strong>+@pointsEarned điểm tích lũy!</strong>
                         <br />
                         <small class="text-muted">
