@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
@@ -12,45 +13,60 @@ public class HomeController : Controller
 {
     private readonly IProductRepository _productRepo;
     private readonly AppDbContext _db;
+    private readonly IMemoryCache _cache;
+    private const string HomeCacheKey = "home:index:v1";
 
-    public HomeController(IProductRepository productRepo, AppDbContext db)
+    public HomeController(IProductRepository productRepo, AppDbContext db, IMemoryCache cache)
     {
         _productRepo = productRepo;
         _db = db;
+        _cache = cache;
     }
 
     public async Task<IActionResult> Index()
     {
-        var featured = (await _productRepo.GetInStockAsync()).Take(8).ToList();
-        // Attach approved reviews for real ratings (avoid N+1 by single query)
-        var featIds = featured.Select(p => p.Id).ToList();
-        var featReviews = await _db.Reviews.Where(r => featIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
-        foreach (var p in featured)
-            p.Reviews = featReviews.Where(r => r.ProductId == p.Id).ToList();
-
-        var sales = (await _productRepo.GetOnSaleAsync(4)).ToList();
-        var saleIds = sales.Select(p => p.Id).ToList();
-        var saleReviews = await _db.Reviews.Where(r => saleIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
-        foreach (var p in sales)
-            p.Reviews = saleReviews.Where(r => r.ProductId == p.Id).ToList();
-
-        var categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-        var counts = await _db.Products.Where(p => p.Stock > 0 && p.CategoryId != null)
-            .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
-        ViewBag.CategoryCounts = counts.ToDictionary(x => x.id!.Value, x => x.c);
-        ViewBag.Brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
-
-        var vm = new HomeViewModel
+        // Cache trang chủ 5 phút (chỉ đọc). Muốn dùng Redis: đổi IMemoryCache
+        // thành IDistributedCache (đã đăng ký sẵn trong Program.cs) + serialize.
+        if (!_cache.TryGetValue(HomeCacheKey, out (HomeViewModel vm, Dictionary<int, int> counts, List<string> brands)? cached) || cached is null)
         {
-            FeaturedProducts = featured,
-            SaleProducts = sales,
-            Banners = await _db.Banners
+            var featured = (await _productRepo.GetInStockAsync()).Take(8).ToList();
+            var featIds = featured.Select(p => p.Id).ToList();
+            var featReviews = await _db.Reviews.Where(r => featIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
+            foreach (var p in featured)
+                p.Reviews = featReviews.Where(r => r.ProductId == p.Id).ToList();
+
+            var sales = (await _productRepo.GetOnSaleAsync(4)).ToList();
+            var saleIds = sales.Select(p => p.Id).ToList();
+            var saleReviews = await _db.Reviews.Where(r => saleIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
+            foreach (var p in sales)
+                p.Reviews = saleReviews.Where(r => r.ProductId == p.Id).ToList();
+
+            var categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+            var counts = await _db.Products.Where(p => p.Stock > 0 && p.CategoryId != null)
+                .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
+            var brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
+            var banners = await _db.Banners
                 .Where(b => b.IsActive && (b.StartDate == null || b.StartDate <= DateTime.UtcNow) && (b.EndDate == null || b.EndDate > DateTime.UtcNow))
                 .OrderBy(b => b.SortOrder)
-                .ToListAsync(),
-            Categories = categories
-        };
-        return View(vm);
+                .ToListAsync();
+
+            // Detach để cache an toàn qua nhiều request (tránh giữ DbContext tracking)
+            foreach (var e in featured.Cast<object>().Concat(sales).Concat<object>(categories).Concat(banners))
+                _db.Entry(e).State = EntityState.Detached;
+
+            cached = (new HomeViewModel
+            {
+                FeaturedProducts = featured,
+                SaleProducts = sales,
+                Banners = banners,
+                Categories = categories
+            }, counts.ToDictionary(x => x.id!.Value, x => x.c), brands);
+            _cache.Set(HomeCacheKey, cached, TimeSpan.FromMinutes(5));
+        }
+
+        ViewBag.CategoryCounts = cached.Value.counts;
+        ViewBag.Brands = cached.Value.brands;
+        return View(cached.Value.vm);
     }
 
     // POST: Home/Subscribe

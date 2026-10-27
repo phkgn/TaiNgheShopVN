@@ -18,6 +18,11 @@
     }
     <script type="application/ld+json">{"@@context":"https://schema.org","@@type":"Organization","name":"TaiNgheVN","url":"https://tainghe.vn","logo":"/favicon.ico","contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
+    <link rel="manifest" href="~/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="~/icons/icon-192.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
@@ -333,6 +338,13 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/sw.js').catch(function () {});
+        });
+    }
+    </script>
     <script>
     // Theme: light default, persist choice, respect OS
     (function () {
