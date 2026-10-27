@@ -3,272 +3,151 @@
     ViewData["Title"] = "Hồ sơ cá nhân";
 }
 
-<section class="py-5">
-    <div class="container">
-        <div class="row g-4">
-            <!-- Membership Card -->
-            <div class="col-lg-4">
-                <div class="card-custom p-4 text-center membership-card @Model.MembershipBadgeClass">
-                    <div class="mb-3">
-                        @if (Model.MembershipBadgeClass == "membership-gold")
-                        {
-                            <i class="bi bi-gem" style="font-size: 3rem;"></i>
-                        }
-                        else if (Model.MembershipBadgeClass == "membership-silver")
-                        {
-                            <i class="bi bi-award-fill" style="font-size: 3rem;"></i>
-                        }
-                        else
-                        {
-                            <i class="bi bi-award" style="font-size: 3rem;"></i>
-                        }
-                    </div>
-                    <h4 class="fw-bold mb-1">Thành viên @Model.MembershipLevelName</h4>
-                    <p class="mb-0 opacity-75">@Model.FullName</p>
+<div class="container py-4">
+    <h1 class="page-title">Hồ sơ của bạn</h1>
+    <p class="page-subtitle">Quản lý thông tin cá nhân và hạng thành viên.</p>
 
-                    <div class="my-4">
-                        <div class="display-5 fw-bold">@Model.MembershipPoints.ToString("N0")</div>
-                        <small>điểm tích lũy</small>
-                    </div>
-
-                    @if (Model.DiscountPercent > 0)
-                    {
-                        <div class="badge-discount mb-3">
-                            <i class="bi bi-tag-fill"></i> Giảm @Model.DiscountPercent% mỗi đơn hàng
-                        </div>
-                    }
-
-                    @if (Model.PointsToNextLevel > 0)
-                    {
-                        <div class="progress-section">
-                            <small class="d-block mb-2">
-                                Còn <strong>@Model.PointsToNextLevel.ToString("N0")</strong> điểm đến hạng tiếp theo
-                            </small>
-                            @{
-                                int progressMax = Model.MembershipBadgeClass == "membership-bronze" ? 1000 : 5000;
-                                int progressPercent = (int)((double)Model.MembershipPoints / progressMax * 100);
-                                progressPercent = Math.Min(progressPercent, 100);
-                            }
-                            <div class="progress" style="height: 8px;">
-                                <div class="progress-bar" role="progressbar"
-                                     style="width: @(progressPercent)%; background: rgba(255,255,255,0.8);"
-                                     aria-valuenow="@progressPercent" aria-valuemin="0" aria-valuemax="100">
-                                </div>
-                            </div>
-                        </div>
-                    }
-                    else
-                    {
-                        <div>
-                            <i class="bi bi-stars"></i> Bạn đã đạt hạng cao nhất!
-                        </div>
-                    }
+    <div class="row g-4">
+        <!-- LEFT: membership + stats -->
+        <div class="col-lg-4">
+            <div class="membership-card @Model.MembershipBadgeClass p-4">
+                <div class="small" style="opacity:0.75;letter-spacing:0.08em;">THÀNH VIÊN</div>
+                <div class="fw-bold fs-4">@Model.MembershipLevelName</div>
+                <div class="mt-3">
+                    <span class="display-6 fw-bold" style="font-variant-numeric:tabular-nums;">@Model.MembershipPoints.ToString("N0")</span>
+                    <span class="small" style="opacity:0.75;">điểm</span>
                 </div>
-
-                <!-- Stats -->
-                <div class="card-custom p-4 mt-3">
-                    <h6 class="fw-bold mb-3"><i class="bi bi-bar-chart"></i> Thống kê</h6>
-                    <div class="row g-3 text-center">
-                        <div class="col-6">
-                            <div class="p-3 rounded" style="background: var(--bg);">
-                                <div class="h4 fw-bold mb-0" style="color: var(--primary);">@Model.TotalOrders</div>
-                                <small class="text-muted">Đơn hàng</small>
-                            </div>
-                        </div>
-                        <div class="col-6">
-                            <div class="p-3 rounded" style="background: var(--bg);">
-                                <div class="h4 fw-bold mb-0" style="color: var(--primary);">@Model.TotalSpent.ToString("N0")đ</div>
-                                <small class="text-muted">Tổng chi tiêu</small>
-                            </div>
+                @if (Model.DiscountPercent > 0)
+                {
+                    <div class="badge-discount mt-3">Giảm @Model.DiscountPercent% mỗi đơn</div>
+                }
+                @if (Model.PointsToNextLevel > 0)
+                {
+                    var progressMax = Model.MembershipBadgeClass == "membership-bronze" ? 1000 : 5000;
+                    var progressPercent = Math.Min((int)((double)Model.MembershipPoints / progressMax * 100), 100);
+                    <div class="progress-section mt-3">
+                        <small class="d-block mb-1" style="opacity:0.8;">Còn @Model.PointsToNextLevel.ToString("N0") điểm lên hạng</small>
+                        <div class="progress" style="height:6px;">
+                            <div class="progress-bar" role="progressbar" style="width:@(progressPercent)%;background:rgba(255,255,255,0.85);"></div>
                         </div>
                     </div>
-                </div>
+                }
+            </div>
 
-                <!-- Membership Tiers Info -->
-                <div class="card-custom p-4 mt-3">
-                    <h6 class="fw-bold mb-3"><i class="bi bi-trophy"></i> Bảng hạng thành viên</h6>
-                    <div class="list-group list-group-flush">
-                        <div class="list-group-item d-flex justify-content-between align-items-center px-0 @(Model.MembershipBadgeClass == "membership-bronze" ? "fw-bold" : "")">
-                            <span><i class="bi bi-award" style="color: #CD7F32;"></i> Đồng (0 - 999)</span>
-                            <span class="text-muted">0%</span>
-                        </div>
-                        <div class="list-group-item d-flex justify-content-between align-items-center px-0 @(Model.MembershipBadgeClass == "membership-silver" ? "fw-bold" : "")">
-                            <span><i class="bi bi-award-fill" style="color: #C0C0C0;"></i> Bạc (1,000 - 4,999)</span>
-                            <span class="text-muted">5%</span>
-                        </div>
-                        <div class="list-group-item d-flex justify-content-between align-items-center px-0 @(Model.MembershipBadgeClass == "membership-gold" ? "fw-bold" : "")">
-                            <span><i class="bi bi-gem" style="color: #FFD700;"></i> Vàng (5,000+)</span>
-                            <span class="text-muted">10%</span>
-                        </div>
+            <div class="card p-3 mt-3">
+                <div class="row g-3 text-center">
+                    <div class="col-6">
+                        <div class="fw-bold fs-4" style="font-variant-numeric:tabular-nums;">@Model.TotalOrders</div>
+                        <small class="text-muted">Đơn hàng</small>
                     </div>
-                    <small class="text-muted mt-2 d-block">
-                        <i class="bi bi-info-circle"></i> Nhận 1 điểm cho mỗi 10,000đ chi tiêu.
-                    </small>
+                    <div class="col-6">
+                        <div class="fw-bold fs-4" style="font-variant-numeric:tabular-nums;">@Model.TotalSpent.ToString("N0")₫</div>
+                        <small class="text-muted">Tổng chi tiêu</small>
+                    </div>
                 </div>
             </div>
 
-            <!-- Profile Form -->
-            <div class="col-lg-8">
-                <div class="card-custom p-4">
-                    <h3 class="fw-bold mb-4">
-                        <i class="bi bi-person-gear"></i> Thông tin cá nhân
-                    </h3>
+            <div class="card p-3 mt-3 small">
+                <div class="d-flex justify-content-between @(Model.MembershipBadgeClass == "membership-bronze" ? "fw-bold" : "")"><span>Đồng (0–999)</span><span class="text-muted">0%</span></div>
+                <hr class="my-2" />
+                <div class="d-flex justify-content-between @(Model.MembershipBadgeClass == "membership-silver" ? "fw-bold" : "")"><span>Bạc (1.000–4.999)</span><span class="text-muted">−5%</span></div>
+                <hr class="my-2" />
+                <div class="d-flex justify-content-between @(Model.MembershipBadgeClass == "membership-gold" ? "fw-bold" : "")"><span>Vàng (5.000+)</span><span class="text-muted">−10%</span></div>
+            </div>
 
-                    <form asp-action="Profile" method="post">
-                        <div class="mb-3">
-                            <label class="form-label fw-semibold">
-                                <i class="bi bi-envelope"></i> Email
-                            </label>
-                            <input type="email" class="form-control form-control-lg" value="@Model.Email" disabled />
-                            <small class="text-muted">Email không thể thay đổi.</small>
-                        </div>
+            <a asp-controller="Addresses" asp-action="Index" class="btn btn-outline-primary w-100 mt-3">
+                Quản lý sổ địa chỉ
+            </a>
+        </div>
 
-                        <div class="mb-3">
-                            <label asp-for="FullName" class="form-label fw-semibold">
-                                <i class="bi bi-person"></i> Họ và tên
-                            </label>
-                            <input asp-for="FullName" class="form-control form-control-lg" />
-                            <span asp-validation-for="FullName" class="text-danger small"></span>
-                        </div>
-
-                        <div class="mb-3">
-                            <label asp-for="Address" class="form-label fw-semibold">
-                                <i class="bi bi-geo-alt"></i> Địa chỉ
-                            </label>
-                            <input asp-for="Address" class="form-control form-control-lg" placeholder="Số nhà, đường, quận/huyện, TP" />
+        <!-- RIGHT: form + orders -->
+        <div class="col-lg-8">
+            <div class="card p-4">
+                <h5 class="fw-bold mb-3">Thông tin cá nhân</h5>
+                <form asp-action="Profile" method="post">
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" value="@Model.Email" disabled />
+                    </div>
+                    <div class="mb-3">
+                        <label asp-for="FullName" class="form-label">Họ và tên</label>
+                        <input asp-for="FullName" class="form-control" />
+                        <span asp-validation-for="FullName" class="text-danger small"></span>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        <div class="col-md-7">
+                            <label asp-for="Address" class="form-label">Địa chỉ</label>
+                            <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện, TP" />
                             <span asp-validation-for="Address" class="text-danger small"></span>
                         </div>
-
-                        <div class="mb-4">
-                            <label asp-for="PhoneNumber" class="form-label fw-semibold">
-                                <i class="bi bi-telephone"></i> Số điện thoại
-                            </label>
-                            <input asp-for="PhoneNumber" class="form-control form-control-lg" placeholder="0901234567" />
+                        <div class="col-md-5">
+                            <label asp-for="PhoneNumber" class="form-label">Số điện thoại</label>
+                            <input asp-for="PhoneNumber" class="form-control" placeholder="0901234567" />
                             <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
                         </div>
-
-                        <button type="submit" class="btn btn-primary-custom btn-lg">
-                            <i class="bi bi-check-circle"></i> Cập nhật thông tin
-                        </button>
-                    </form>
-                </div>
-
-                <!-- Recent Membership Activity -->
-                <div class="card-custom p-4 mt-3">
-                    <h5 class="fw-bold mb-3">
-                        <i class="bi bi-clock-history"></i> Cách tích điểm
-                    </h5>
-                    <div class="row g-3">
-                        <div class="col-md-4">
-                            <div class="text-center p-3 rounded" style="background: var(--bg);">
-                                <i class="bi bi-cart-check" style="font-size: 2rem; color: var(--primary);"></i>
-                                <h6 class="fw-bold mt-2">Mua hàng</h6>
-                                <small class="text-muted">1 điểm / 10,000đ</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="text-center p-3 rounded" style="background: var(--bg);">
-                                <i class="bi bi-arrow-up-circle" style="font-size: 2rem; color: var(--success);"></i>
-                                <h6 class="fw-bold mt-2">Lên hạng Bạc</h6>
-                                <small class="text-muted">Từ 1,000 điểm • Giảm 5%</small>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="text-center p-3 rounded" style="background: var(--bg);">
-                                <i class="bi bi-star-fill" style="font-size: 2rem; color: var(--warning);"></i>
-                                <h6 class="fw-bold mt-2">Lên hạng Vàng</h6>
-                                <small class="text-muted">Từ 5,000 điểm • Giảm 10%</small>
-                            </div>
-                        </div>
                     </div>
-                </div>
+                    <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+                </form>
+            </div>
 
-                <!-- Order History -->
-                <div class="card-custom p-4 mt-3">
-                    <div class="d-flex justify-content-between align-items-center mb-3">
-                        <h5 class="fw-bold mb-0">
-                            <i class="bi bi-bag-check"></i> Đơn hàng gần đây
-                        </h5>
-                        <a asp-action="MyOrders" class="btn btn-sm btn-outline-primary btn-icon">
-                            <i class="bi bi-box-seam"></i> Xem tất cả
-                        </a>
+            <div class="card p-4 mt-3">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0">Đơn hàng gần đây</h5>
+                    <a asp-action="MyOrders" class="btn btn-sm btn-outline-primary">Xem tất cả</a>
+                </div>
+                @if (Model.RecentOrders.Count == 0)
+                {
+                    <div class="empty-state py-4">
+                        <p class="mb-3">Bạn chưa có đơn hàng nào.</p>
+                        <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-sm">Mua sắm ngay</a>
                     </div>
-                    @if (Model.RecentOrders.Count == 0)
-                    {
-                        <div class="text-center text-muted py-4">
-                            <i class="bi bi-inbox display-6 d-block mb-2 opacity-50"></i>
-                            <p>Bạn chưa có đơn hàng nào.</p>
-                            <a asp-controller="Products" asp-action="Index" class="btn btn-primary-custom btn-sm">
-                                <i class="bi bi-headphones"></i> Mua sắm ngay
-                            </a>
-                        </div>
-                    }
-                    else
-                    {
-                        <div class="table-responsive">
-                            <table class="table table-hover align-middle mb-0">
-                                <thead class="table-light">
+                }
+                else
+                {
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Mã</th>
+                                    <th>Ngày đặt</th>
+                                    <th>Sản phẩm</th>
+                                    <th class="text-end">Tổng tiền</th>
+                                    <th>Trạng thái</th>
+                                    <th></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var order in Model.RecentOrders.Take(5))
+                                {
+                                    var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(order.Status);
+                                    var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(order.Status);
                                     <tr>
-                                        <th>Mã</th>
-                                        <th>Ngày đặt</th>
-                                        <th>Sản phẩm</th>
-                                        <th class="text-end">Tổng tiền</th>
-                                        <th>Trạng thái</th>
-                                        <th class="text-center">Chi tiết</th>
+                                        <td class="fw-semibold">#@order.Id</td>
+                                        <td class="text-muted small">@order.OrderDate.ToString("dd/MM/yyyy")</td>
+                                        <td>
+                                            @{
+                                                var itemNames = order.OrderItems.Select(oi => oi.Product?.Name ?? "N/A").Take(2);
+                                                var extra = order.OrderItems.Count > 2 ? $" +{order.OrderItems.Count - 2}" : "";
+                                            }
+                                            <span class="small">@string.Join(", ", itemNames)@extra</span>
+                                        </td>
+                                        <td class="text-end fw-semibold" style="font-variant-numeric:tabular-nums;">@order.DiscountedTotal.ToString("N0")₫</td>
+                                        <td><span class="badge @badgeClass">@statusName</span></td>
+                                        <td class="text-end">
+                                            <a asp-action="OrderDetails" asp-route-id="@order.Id" class="btn btn-sm btn-outline-primary" aria-label="Chi tiết đơn #@order.Id">
+                                                <i class="bi bi-eye"></i>
+                                            </a>
+                                        </td>
                                     </tr>
-                                </thead>
-                                <tbody>
-                                    @foreach (var order in Model.RecentOrders.Take(5))
-                                    {
-                                        var statusName = order.Status switch
-                                        {
-                                            TaiNgheVN.Core.Entities.OrderStatus.Pending => "Chờ xử lý",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "Đã xác nhận",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Processing => "Đang xử lý",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Shipped => "Đang giao",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Delivered => "Đã giao",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "Đã huỷ",
-                                            _ => order.Status.ToString()
-                                        };
-                                        var badgeClass = order.Status switch
-                                        {
-                                            TaiNgheVN.Core.Entities.OrderStatus.Pending => "bg-warning text-dark",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "bg-info text-dark",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Processing => "bg-primary",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Shipped => "bg-purple",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Delivered => "bg-success",
-                                            TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "bg-danger",
-                                            _ => "bg-secondary"
-                                        };
-                                        <tr>
-                                            <td class="fw-semibold">#@order.Id</td>
-                                            <td class="text-muted small">@order.OrderDate.ToString("dd/MM/yyyy")</td>
-                                            <td>
-                                                @{
-                                                    var itemNames = order.OrderItems.Select(oi => oi.Product?.Name ?? "N/A").Take(2);
-                                                    var extra = order.OrderItems.Count > 2 ? $" +{order.OrderItems.Count - 2}" : "";
-                                                }
-                                                <span class="small">@string.Join(", ", itemNames)@extra</span>
-                                            </td>
-                                            <td class="text-end fw-semibold">@order.DiscountedTotal.ToString("N0")đ</td>
-                                            <td><span class="badge @badgeClass">@statusName</span></td>
-                                            <td class="text-center">
-                                                <a asp-action="OrderDetails" asp-route-id="@order.Id"
-                                                   class="btn btn-sm btn-outline-primary">
-                                                    <i class="bi bi-eye"></i>
-                                                </a>
-                                            </td>
-                                        </tr>
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                    }
-                </div>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                }
             </div>
         </div>
     </div>
-</section>
+</div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

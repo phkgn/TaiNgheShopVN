@@ -2,26 +2,8 @@
 @{
     ViewData["Title"] = $"Chi tiết đơn hàng #{Model.Id}";
 
-    var statusName = Model.Status switch
-    {
-        TaiNgheVN.Core.Entities.OrderStatus.Pending => "Chờ xử lý",
-        TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "Đã xác nhận",
-        TaiNgheVN.Core.Entities.OrderStatus.Processing => "Đang xử lý",
-        TaiNgheVN.Core.Entities.OrderStatus.Shipped => "Đang giao",
-        TaiNgheVN.Core.Entities.OrderStatus.Delivered => "Đã giao",
-        TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "Đã huỷ",
-        _ => Model.Status.ToString()
-    };
-    var badgeClass = Model.Status switch
-    {
-        TaiNgheVN.Core.Entities.OrderStatus.Pending => "bg-warning text-dark",
-        TaiNgheVN.Core.Entities.OrderStatus.Confirmed => "bg-info text-dark",
-        TaiNgheVN.Core.Entities.OrderStatus.Processing => "bg-primary",
-        TaiNgheVN.Core.Entities.OrderStatus.Shipped => "bg-purple",
-        TaiNgheVN.Core.Entities.OrderStatus.Delivered => "bg-success",
-        TaiNgheVN.Core.Entities.OrderStatus.Cancelled => "bg-danger",
-        _ => "bg-secondary"
-    };
+    var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status);
+    var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(Model.Status);
 
     // Status timeline steps
     var steps = new[]
@@ -160,21 +142,21 @@
                 </div>
                 @if (Model.DiscountPercent > 0)
                 {
-                    <div class="d-flex justify-content-between mb-1 text-success">
+                    <div class="d-flex justify-content-between mb-1">
                         <span>Giảm giá thành viên (@Model.DiscountPercent%):</span>
                         <span>-@((Model.Total * Model.DiscountPercent / 100).ToString("N0"))đ</span>
                     </div>
                 }
                 @if (!string.IsNullOrEmpty(Model.CouponCode))
                 {
-                    <div class="d-flex justify-content-between mb-1" style="color:var(--accent);">
-                        <span><i class="bi bi-tag-fill"></i> Coupon @Model.CouponCode (@Model.CouponDiscountPercent%):</span>
+                    <div class="d-flex justify-content-between mb-1">
+                        <span>Coupon @Model.CouponCode (@Model.CouponDiscountPercent%):</span>
                         <span>-@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0"))đ</span>
                     </div>
                 }
-                <div class="d-flex justify-content-between fw-bold fs-5 pt-2 border-top mt-2">
+                <div class="d-flex justify-content-between fw-bold fs-5 pt-2 mt-2" style="border-top:2px solid var(--text);">
                     <span>Tổng:</span>
-                    <span style="color: var(--primary);">@Model.DiscountedTotal.ToString("N0")đ</span>
+                    <span style="font-variant-numeric:tabular-nums;">@Model.DiscountedTotal.ToString("N0")đ</span>
                 </div>
             </div>
         </div>
