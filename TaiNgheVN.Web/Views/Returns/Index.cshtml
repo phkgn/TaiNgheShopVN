@@ -1,0 +1,29 @@
+@model List<TaiNgheVN.Core.Entities.ReturnRequest>
+@using TaiNgheVN.Core.Entities
+@{ ViewData["Title"] = "Yêu cầu đổi trả"; }
+<div class="container py-4">
+    <h1 class="page-title">Đổi trả của tôi</h1>
+    <p class="page-subtitle">Theo dõi các yêu cầu đổi trả / hoàn tiền.</p>
+    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
+    @if (!Model.Any()) { <div class="empty-state"><i class="bi bi-arrow-repeat"></i><h3>Chưa có yêu cầu nào</h3><p class="mb-3">Đơn đã giao trong 7 ngày có thể yêu cầu đổi trả.</p><a asp-controller="Account" asp-action="MyOrders" class="btn btn-primary btn-sm">Xem đơn hàng</a></div> }
+    else
+    {
+        <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
+            <thead><tr><th>#</th><th>Đơn</th><th>Lý do</th><th>Hoàn tiền</th><th>Trạng thái</th><th>Ngày gửi</th></tr></thead>
+            <tbody>
+            @foreach (var r in Model)
+            {
+                <tr>
+                    <td><strong>#@r.Id</strong></td>
+                    <td><a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@r.OrderId">#@r.OrderId</a></td>
+                    <td style="max-width:280px;">@r.Reason</td>
+                    <td>@(r.RefundAmount > 0 ? r.RefundAmount.ToString("N0") + "₫" : "—")</td>
+                    <td><span class="badge @(r.Status == ReturnStatus.Completed ? "bg-success" : r.Status == ReturnStatus.Approved ? "bg-primary" : r.Status == ReturnStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">@r.Status</span></td>
+                    <td class="text-muted small">@r.RequestedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
+                </tr>
+                @if (!string.IsNullOrEmpty(r.AdminNote)) { <tr><td></td><td colspan="5" class="small text-muted">Phản hồi shop: @r.AdminNote</td></tr> }
+            }
+            </tbody>
+        </table></div></div>
+    }
+</div>

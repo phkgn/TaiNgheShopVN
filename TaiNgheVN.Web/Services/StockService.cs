@@ -71,8 +71,7 @@ public class StockService
 
     /// <summary>Hoàn kho khi hủy đơn. Tự ghi StockLog Type=CancelReturn.</summary>
     public async Task ReturnOnCancelAsync(Order order, string performedBy, string? userId)
-    {
-        foreach (var oi in order.OrderItems)
+    {        foreach (var oi in order.OrderItems)
         {
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == oi.ProductId);
             if (p is null) continue;
@@ -118,6 +117,30 @@ public class StockService
                 var old = p.Stock; p.Stock += item.Quantity;
                 AddLog(p.Id, null, item.Quantity, old, p.Stock, StockChangeType.Import, $"PO#{po.Id}", performedBy, userId, $"Nhập NCC {po.SupplierName}");
             }
+        }
+    }
+
+    /// <summary>Hoàn kho 1 dòng hàng (đổi trả duyệt). Ghi StockLog Type=CancelReturn.</summary>
+    public async Task ReturnItemsAsync(int productId, int variantId, int qty, string reference, string note, string performedBy, string? userId)
+    {
+        var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
+        if (p is null || qty <= 0) return;
+        if (variantId > 0)
+        {
+            var v = p.Variants.FirstOrDefault(x => x.Id == variantId);
+            if (v is not null)
+            {
+                var oldV = v.Stock; v.Stock += qty;
+                AddLog(p.Id, v.Id, qty, oldV, v.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
+            }
+            var oldP = p.Stock;
+            p.Stock = p.Variants.Sum(x => x.Stock);
+            AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, "Sync từ variant");
+        }
+        else
+        {
+            var old = p.Stock; p.Stock += qty;
+            AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
         }
     }
 

@@ -1,0 +1,38 @@
+@model TaiNgheVN.Core.Entities.Order
+@{ ViewData["Title"] = "Yêu cầu đổi trả"; }
+<div class="container py-4" style="max-width:720px;">
+    <h1 class="page-title">Đổi trả đơn #@Model.Id</h1>
+    <p class="page-subtitle">Chọn món + số lượng cần đổi trả. Shop phản hồi trong 24h.</p>
+    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
+    <form asp-action="Create" asp-route-orderId="@Model.Id" method="post">
+        @Html.AntiForgeryToken()
+        <div class="card mb-3"><div class="table-responsive"><table class="table mb-0">
+            <thead><tr><th></th><th>Sản phẩm</th><th>Đã mua</th><th>Trả lại</th></tr></thead>
+            <tbody>
+            @foreach (var oi in Model.OrderItems)
+            {
+                <tr>
+                    <td><input type="checkbox" class="form-check-input js-ret-check" data-max="@oi.Quantity" /></td>
+                    <td>@(oi.Product?.Name ?? "SP")<br /><small class="text-muted">@oi.UnitPrice.ToString("N0")₫</small></td>
+                    <td>x@oi.Quantity</td>
+                    <td><input type="number" name="qty[@oi.Id]" value="0" min="0" max="@oi.Quantity" class="form-control form-control-sm js-ret-qty" style="width:80px;" /></td>
+                </tr>
+            }
+            </tbody>
+        </table></div></div>
+        <div class="mb-3">
+            <label class="form-label" for="reason">Lý do đổi trả (tối thiểu 10 ký tự)</label>
+            <textarea name="reason" id="reason" rows="3" class="form-control" placeholder="VD: Tai trái rè khi mở max volume..." required></textarea>
+        </div>
+        <button class="btn btn-primary">Gửi yêu cầu</button>
+        <a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@Model.Id" class="btn btn-secondary ms-2">Quay lại</a>
+    </form>
+</div>
+<script>
+document.querySelectorAll('.js-ret-check').forEach(function (cb) {
+  cb.addEventListener('change', function () {
+    var qty = this.closest('tr').querySelector('.js-ret-qty');
+    qty.value = this.checked ? this.dataset.max : 0;
+  });
+});
+</script>

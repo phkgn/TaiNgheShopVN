@@ -162,8 +162,16 @@
         </div>
 
         <!-- Back -->
-        <a asp-action="MyOrders" class="btn btn-outline-primary">
-            <i class="bi bi-arrow-left"></i> Quay lại đơn hàng
-        </a>
+        <div class="d-flex gap-2 flex-wrap">
+            <a asp-action="MyOrders" class="btn btn-outline-primary">
+                <i class="bi bi-arrow-left"></i> Quay lại đơn hàng
+            </a>
+            @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered && (DateTime.UtcNow - Model.OrderDate).TotalDays <= 7)
+            {
+                <a asp-controller="Returns" asp-action="Create" asp-route-orderId="@Model.Id" class="btn btn-outline-secondary">
+                    Yêu cầu đổi trả
+                </a>
+            }
+        </div>
     </div>
 </section>
