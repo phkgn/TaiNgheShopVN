@@ -1,0 +1,65 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Infrastructure.Data;
+
+namespace TaiNgheVN.Web.Controllers.Api;
+
+[ApiController]
+[Route("api/orders")]
+[Authorize(AuthenticationSchemes = "Bearer")]
+public class OrdersApiController : ControllerBase
+{
+    private readonly IOrderRepository _orders;
+    private readonly AppDbContext _db;
+
+    public OrdersApiController(IOrderRepository orders, AppDbContext db)
+    {
+        _orders = orders; _db = db;
+    }
+
+    private string UserId() => User.FindFirstValue(ClaimTypes.NameIdentifier)
+        ?? User.FindFirstValue("sub") ?? "";
+
+    /// <summary>Đơn hàng của tôi (cần Bearer token).</summary>
+    [HttpGet]
+    public async Task<IActionResult> Mine()
+    {
+        var uid = UserId();
+        var list = await _db.Orders
+            .Include(o => o.OrderItems).ThenInclude(i => i.Product)
+            .Where(o => o.UserId == uid)
+            .OrderByDescending(o => o.Id)
+            .ToListAsync();
+        return Ok(list.Select(o => new
+        {
+            o.Id, o.OrderDate, o.Total, o.DiscountedTotal, o.CouponCode,
+            status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
+            items = o.OrderItems.Select(i => new
+            {
+                i.ProductId, name = i.Product?.Name, i.VariantInfo, i.Quantity, i.UnitPrice
+            })
+        }));
+    }
+
+    /// <summary>Chi tiết 1 đơn của tôi.</summary>
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> Details(int id)
+    {
+        var o = await _orders.GetByIdWithItemsAsync(id);
+        if (o is null || o.UserId != UserId()) return NotFound(new { message = "Không tìm thấy đơn." });
+        return Ok(new
+        {
+            o.Id, o.OrderDate, o.Total, o.DiscountedTotal, o.DiscountPercent,
+            o.CouponCode, o.CouponDiscountPercent, o.PointsEarned,
+            status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
+            o.ShippingName, o.ShippingAddress, o.ShippingPhone,
+            items = o.OrderItems.Select(i => new
+            {
+                i.ProductId, name = i.Product?.Name, i.VariantId, i.VariantInfo, i.Quantity, i.UnitPrice
+            })
+        });
+    }
+}

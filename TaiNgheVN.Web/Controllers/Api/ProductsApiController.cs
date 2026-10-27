@@ -1,0 +1,74 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
+
+namespace TaiNgheVN.Web.Controllers.Api;
+
+[ApiController]
+[Route("api/products")]
+public class ProductsApiController : ControllerBase
+{
+    private readonly IProductRepository _repo;
+    private readonly AppDbContext _db;
+    private readonly SemanticSuggestService _suggest;
+
+    public ProductsApiController(IProductRepository repo, AppDbContext db, SemanticSuggestService suggest)
+    {
+        _repo = repo; _db = db; _suggest = suggest;
+    }
+
+    /// <summary>Danh sách sản phẩm (tìm kiếm + phân trang).</summary>
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] string? keyword, [FromQuery] int? category,
+        [FromQuery] long? minPrice, [FromQuery] long? maxPrice, [FromQuery] string? brand,
+        [FromQuery] string? sort, [FromQuery] int page = 1, [FromQuery] int pageSize = 12)
+    {
+        pageSize = Math.Clamp(pageSize, 1, 50);
+        var total = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand);
+        var items = await _repo.SearchAsync(keyword, category, minPrice, maxPrice, brand, sort, page, pageSize);
+        return Ok(new
+        {
+            total,
+            page,
+            pageSize,
+            items = items.Select(p => new
+            {
+                p.Id, p.Name, p.Brand, p.ImageUrl, p.CategoryId,
+                category = p.Category?.Name,
+                price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
+                p.IsOnSale, p.DiscountPercentage, p.Stock
+            })
+        });
+    }
+
+    /// <summary>Chi tiết 1 sản phẩm.</summary>
+    [HttpGet("{id:int}")]
+    public async Task<IActionResult> Details(int id)
+    {
+        var p = await _db.Products
+            .Include(x => x.Category)
+            .Include(x => x.Variants)
+            .Include(x => x.Images)
+            .FirstOrDefaultAsync(x => x.Id == id);
+        if (p is null) return NotFound(new { message = "Không tìm thấy sản phẩm." });
+        return Ok(new
+        {
+            p.Id, p.Name, p.Brand, p.Description, p.ImageUrl, p.CategoryId,
+            price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
+            p.IsOnSale, p.Stock,
+            specs = p.TechSpecsJson,
+            variants = p.Variants.Select(v => new { v.Id, v.Color, v.OptionName, v.PriceType, v.Price, v.ExtraPrice, v.Stock, v.SKU, effectivePrice = v.EffectivePrice }),
+            images = p.Images.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl)
+        });
+    }
+
+    /// <summary>Gợi ý ngữ nghĩa (dùng chung service với web).</summary>
+    [HttpGet("suggest")]
+    public async Task<IActionResult> Suggest([FromQuery] string q, [FromQuery] int limit = 8)
+    {
+        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, 12));
+        return Ok(items.Select(x => new { x.Id, x.Name, x.Brand, x.ImageUrl, price = x.Price, x.IsOnSale, x.Stock, x.Score }));
+    }
+}

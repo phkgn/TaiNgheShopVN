@@ -114,6 +114,57 @@ builder.Services.AddScoped<TaiNgheVN.Web.Services.AuditLogger>();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.SemanticSuggestService>();
+builder.Services.AddSingleton<TaiNgheVN.Web.Services.JwtService>();
+
+// ----- JWT Bearer cho Mobile API (không đụng cookie MVC) -----
+// Deploy: đặt env Jwt__Key (≥32 ký tự). Dev thiếu key → dùng key dev-only.
+var jwtKey = builder.Configuration["Jwt:Key"];
+if (string.IsNullOrEmpty(jwtKey) && builder.Environment.IsDevelopment())
+{
+    jwtKey = "DEV-ONLY-TaiNgheVN-local-jwt-key-32chars!!";
+    builder.Configuration["Jwt:Key"] = jwtKey;
+}
+if (!string.IsNullOrEmpty(jwtKey) && jwtKey.Length >= 32)
+{
+    builder.Services.AddAuthentication()
+        .AddJwtBearer("Bearer", options =>
+        {
+            options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+            {
+                ValidateIssuerSigningKey = true,
+                IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtKey)),
+                ValidateIssuer = true,
+                ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "TaiNgheVN",
+                ValidateAudience = true,
+                ValidAudience = builder.Configuration["Jwt:Audience"] ?? "TaiNgheVN-Mobile",
+                ClockSkew = TimeSpan.FromMinutes(2)
+            };
+        });
+}
+else
+{
+    Console.WriteLine("[WARN] Jwt:Key thiếu/ngắn — /api/auth/token trả 503. Đặt env Jwt__Key khi deploy.");
+}
+
+// ----- Swagger (chỉ Development) -----
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(options =>
+{
+    options.SwaggerDoc("v1", new Microsoft.OpenApi.Models.OpenApiInfo { Title = "TaiNgheVN API", Version = "v1" });
+    options.AddSecurityDefinition("Bearer", new Microsoft.OpenApi.Models.OpenApiSecurityScheme
+    {
+        Name = "Authorization",
+        Type = Microsoft.OpenApi.Models.SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
+        In = Microsoft.OpenApi.Models.ParameterLocation.Header,
+        Description = "Dán JWT: Bearer {token}"
+    });
+    options.AddSecurityRequirement(new Microsoft.OpenApi.Models.OpenApiSecurityRequirement
+    {
+        { new Microsoft.OpenApi.Models.OpenApiSecurityScheme { Reference = new Microsoft.OpenApi.Models.OpenApiReference { Type = Microsoft.OpenApi.Models.ReferenceType.SecurityScheme, Id = "Bearer" } }, Array.Empty<string>() }
+    });
+});
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
@@ -136,6 +187,11 @@ if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
+}
+else
+{
+    app.UseSwagger();
+    app.UseSwaggerUI();
 }
 
 app.UseHttpsRedirection();
