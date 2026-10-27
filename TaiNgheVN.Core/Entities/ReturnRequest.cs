@@ -1,0 +1,38 @@
+namespace TaiNgheVN.Core.Entities;
+
+public enum ReturnStatus
+{
+    Pending = 0,
+    Approved = 1,
+    Rejected = 2,
+    Completed = 3
+}
+
+/// <summary>Yêu cầu đổi trả/hoàn tiền của khách (RMA).</summary>
+public class ReturnRequest
+{
+    public int Id { get; set; }
+
+    public int OrderId { get; set; }
+    public Order? Order { get; set; }
+
+    public string UserId { get; set; } = string.Empty;
+    public AppUser? User { get; set; }
+
+    /// <summary>JSON [{OrderItemId, Quantity}] — món nào + bao nhiêu.</summary>
+    public string ItemsJson { get; set; } = "[]";
+
+    public string Reason { get; set; } = string.Empty;
+
+    /// <summary>Số tiền hoàn dự tính (VND, snapshot lúc duyệt).</summary>
+    public long RefundAmount { get; set; }
+
+    public ReturnStatus Status { get; set; } = ReturnStatus.Pending;
+
+    /// <summary>Ghi chú của admin khi duyệt/từ chối.</summary>
+    public string? AdminNote { get; set; }
+    public string? ResolvedBy { get; set; }
+
+    public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ResolvedAt { get; set; }
+}

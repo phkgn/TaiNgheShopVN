@@ -27,6 +27,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
+    public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -297,6 +299,29 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(a => a.Phone).IsRequired().HasMaxLength(20);
             e.Property(a => a.Detail).IsRequired().HasMaxLength(300);
             e.HasOne(a => a.User).WithMany(u => u.Addresses).HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- ReturnRequest (RMA) ----------
+        modelBuilder.Entity<ReturnRequest>(e =>
+        {
+            e.HasKey(r => r.Id);
+            e.HasIndex(r => r.OrderId);
+            e.HasIndex(r => r.UserId);
+            e.Property(r => r.Reason).IsRequired().HasMaxLength(500);
+            e.Property(r => r.AdminNote).HasMaxLength(500);
+            e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(r => r.Order).WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- ChatMessage ----------
+        modelBuilder.Entity<ChatMessage>(e =>
+        {
+            e.HasKey(m => m.Id);
+            e.HasIndex(m => m.RoomId);
+            e.Property(m => m.RoomId).IsRequired().HasMaxLength(100);
+            e.Property(m => m.SenderName).HasMaxLength(100);
+            e.Property(m => m.Message).IsRequired().HasMaxLength(2000);
         });
 
         // ========== SEED DATA ==========
