@@ -4,7 +4,7 @@
     <p class="page-subtitle">Mở app Authenticator → thêm tài khoản → quét mã dưới đây.</p>
     @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
     <div class="card"><div class="card-body text-center">
-        <img src="@ViewBag.QrDataUri" alt="QR 2FA" width="220" height="220" />
+        <img src="@ViewBag.QrDataUri" alt="QR 2FA" width="220" height="220" style="background:#fff;border-radius:8px;" />
         <p class="mt-2 small text-muted">Không quét được? Nhập tay key:</p>
         <code class="d-block mb-3" style="word-break:break-all;">@ViewBag.SharedKey</code>
         <form asp-action="EnableAuthenticator" method="post" class="d-flex gap-2 justify-content-center">

@@ -345,8 +345,8 @@ public class AccountController : Controller
         var uri = $"otpauth://totp/TaiNgheVN:{user.Email}?secret={key}&issuer=TaiNgheVN&digits=6";
         using var qrGen = new QRCoder.QRCodeGenerator();
         var qrData = qrGen.CreateQrCode(uri, QRCoder.QRCodeGenerator.ECCLevel.Q);
-        var png = new QRCoder.PngByteQrCode(qrData).GetGraphic(pixelsPerModule: 6);
-        ViewBag.QrDataUri = "data:image/png;base64," + Convert.ToBase64String(png);
+        var svg = new QRCoder.SvgQRCode(qrData).GetGraphic(pixelsPerModule: 6);
+        ViewBag.QrDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
         ViewBag.SharedKey = key;
         return View();
     }
