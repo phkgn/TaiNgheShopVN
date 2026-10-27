@@ -1,0 +1,11 @@
+bin/
+obj/
+out/
+*.db
+*.db-shm
+*.db-wal
+TaiNgheVN.Web/wwwroot/user-uploads/
+TaiNgheVN.Web/wwwroot/sent-emails/
+.vs/
+.idea/
+*.user

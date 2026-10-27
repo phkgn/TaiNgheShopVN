@@ -1,0 +1,25 @@
+services:
+  web:
+    build: .
+    ports:
+      - "5037:8080"
+    environment:
+      - DatabaseProvider=Sqlite
+      - ConnectionStrings__DefaultConnection=Data Source=/app/TaiNgheVN.db
+    volumes:
+      - sqlite-data:/app/TaiNgheVN.db
+      - user-uploads:/app/wwwroot/user-uploads
+    restart: unless-stopped
+    # Redis (khi cần cache phân tán): mở comment 2 khối dưới + đổi
+    # IDistributedCache sang Redis trong Program.cs
+    #redis:
+    #  image: redis:7-alpine
+    #  ports:
+    #    - "6379:6379"
+    #  volumes:
+    #    - redis-data:/data
+
+volumes:
+  sqlite-data:
+  user-uploads:
+  #redis-data:
