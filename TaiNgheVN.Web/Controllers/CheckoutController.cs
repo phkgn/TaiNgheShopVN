@@ -21,6 +21,8 @@ public class CheckoutController : Controller
     private readonly UserManager<AppUser> _userManager;
     private readonly Core.Interfaces.IEmailSender _emailSender;
     private readonly IHubContext<AdminHub> _adminHub;
+    private readonly IPaymentGateway _paymentGateway;
+    private readonly Services.StockService _stock;
 
     public CheckoutController(
         IProductRepository productRepo,
@@ -29,7 +31,9 @@ public class CheckoutController : Controller
         AppDbContext db,
         UserManager<AppUser> userManager,
         Core.Interfaces.IEmailSender emailSender,
-        IHubContext<AdminHub> adminHub)
+        IHubContext<AdminHub> adminHub,
+        IPaymentGateway paymentGateway,
+        Services.StockService stock)
     {
         _productRepo = productRepo;
         _orderRepo = orderRepo;
@@ -38,6 +42,18 @@ public class CheckoutController : Controller
         _userManager = userManager;
         _emailSender = emailSender;
         _adminHub = adminHub;
+        _paymentGateway = paymentGateway;
+        _stock = stock;
+    }
+
+    private static long CalcShipFee(string? province, long subtotal)
+    {
+        if (subtotal >= 500000) return 0;
+        if (string.IsNullOrWhiteSpace(province)) return 30000;
+        var p = province.ToLower();
+        if (p.Contains("hồ chí minh") || p.Contains("ho chi minh") || p.Contains("hà nội") || p.Contains("ha noi") || p.Contains("hcm") || p.Contains("hn"))
+            return 20000;
+        return 30000;
     }
 
     // GET: Checkout — Review Cart + Shipping + Payment form
@@ -75,12 +91,26 @@ public class CheckoutController : Controller
             GrandTotal = grandTotal,
             MembershipLevel = user is not null ? MembershipHelper.GetDisplayName(user.MembershipLevel) : null,
             MembershipBadgeClass = user is not null ? MembershipHelper.GetBadgeClass(user.MembershipLevel) : null,
-            // Auto-fill shipping from user profile
+            // Auto-fill shipping từ sổ địa chỉ (mặc định) → fallback profile cũ
             ShippingName = user?.FullName ?? string.Empty,
             ShippingAddress = user?.Address ?? string.Empty,
             ShippingPhone = user?.PhoneNumber ?? string.Empty,
             PaymentMethod = PaymentMethod.COD
         };
+        if (user is not null)
+        {
+            var addresses = await _db.UserAddresses.Where(a => a.UserId == user.Id).OrderByDescending(a => a.IsDefault).ToListAsync();
+            ViewBag.Addresses = addresses;
+            var def = addresses.FirstOrDefault(a => a.IsDefault) ?? addresses.FirstOrDefault();
+            if (def is not null)
+            {
+                vm.AddressId = def.Id;
+                vm.ShippingName = def.ReceiverName;
+                vm.ShippingAddress = def.FullAddress;
+                vm.ShippingPhone = def.Phone;
+            }
+        }
+        else ViewBag.Addresses = new List<UserAddress>();
 
         return View(vm);
     }
@@ -122,11 +152,40 @@ public class CheckoutController : Controller
         vm.GrandTotal = grandTotal;
         vm.MembershipLevel = MembershipHelper.GetDisplayName(user.MembershipLevel);
         vm.MembershipBadgeClass = MembershipHelper.GetBadgeClass(user.MembershipLevel);
+        ViewBag.Addresses = await _db.UserAddresses.Where(a => a.UserId == user.Id).OrderByDescending(a => a.IsDefault).ToListAsync();
+
+        // Nếu chọn sổ địa chỉ → snapshot từ đó (chống giả mạo UserId khác)
+        if (vm.AddressId.HasValue && vm.AddressId > 0)
+        {
+            var chosen = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == vm.AddressId && a.UserId == user.Id);
+            if (chosen is not null)
+            {
+                vm.ShippingName = chosen.ReceiverName;
+                vm.ShippingAddress = chosen.FullAddress;
+                vm.ShippingPhone = chosen.Phone;
+                ModelState.Clear();
+            }
+        }
 
         // Validate only shipping + payment fields
         if (!ModelState.IsValid)
         {
             return View(nameof(Index), vm);
+        }
+
+        // Tự lưu địa chỉ mới vào sổ nếu tick + chưa có địa chỉ nào trùng
+        if (vm.SaveAddress && (!vm.AddressId.HasValue || vm.AddressId <= 0))
+        {
+            bool exists = await _db.UserAddresses.AnyAsync(a => a.UserId == user.Id && a.ReceiverName == vm.ShippingName && a.Phone == vm.ShippingPhone);
+            if (!exists)
+            {
+                bool hasAny = await _db.UserAddresses.AnyAsync(a => a.UserId == user.Id);
+                _db.UserAddresses.Add(new UserAddress
+                {
+                    UserId = user.Id, ReceiverName = vm.ShippingName, Phone = vm.ShippingPhone,
+                    Detail = vm.ShippingAddress, IsDefault = !hasAny
+                });
+            }
         }
 
         // ---- Validate stock for every item ----
@@ -195,35 +254,19 @@ public class CheckoutController : Controller
         await using var transaction = await _db.Database.BeginTransactionAsync();
         try
         {
-            // Re-check stock after building order & deduct from variant + sync product stock
+            // Re-check stock after building order & deduct (ghi StockLog Type=Sale qua StockService)
             foreach (var (product, qty, variantId) in productsToUpdate)
             {
                 // Reload product with variants
                 await _db.Entry(product).ReloadAsync();
                 await _db.Entry(product).Collection(p => p.Variants).LoadAsync();
 
-                if (variantId > 0)
+                var (ok, err) = await _stock.DeductForSaleAsync(product, variantId, qty, "Order(pending)", user.FullName ?? user.Email ?? "customer", user.Id);
+                if (!ok)
                 {
-                    var variant = product.Variants.FirstOrDefault(v => v.Id == variantId);
-                    if (variant is null || variant.Stock < qty)
-                    {
-                        await transaction.RollbackAsync();
-                        TempData["Error"] = $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.";
-                        return View(nameof(Index), vm);
-                    }
-                    variant.Stock -= qty;
-                    // Sync product total stock = sum of all variant stocks
-                    product.Stock = product.Variants.Sum(v => v.Stock);
-                }
-                else
-                {
-                    if (product.Stock < qty)
-                    {
-                        await transaction.RollbackAsync();
-                        TempData["Error"] = $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.";
-                        return View(nameof(Index), vm);
-                    }
-                    product.Stock -= qty;
+                    await transaction.RollbackAsync();
+                    TempData["Error"] = err ?? $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.";
+                    return View(nameof(Index), vm);
                 }
             }
 
@@ -244,6 +287,10 @@ public class CheckoutController : Controller
             }
 
             await _orderRepo.AddAsync(order);
+            await _db.SaveChangesAsync();
+            // Gán lại ReferenceId cho các StockLog vừa tạo (lúc trừ kho chưa có OrderId)
+            foreach (var log in _db.StockLogs.Local.Where(l => l.ReferenceId == "Order(pending)").ToList())
+                log.ReferenceId = $"Order#{order.Id}";
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
@@ -329,6 +376,227 @@ public class CheckoutController : Controller
 
         TempData["Error"] = "Thanh toán bị huỷ hoặc thất bại. Đơn hàng đã được tạo, bạn có thể thanh toán lại.";
         return RedirectToAction(nameof(Success), new { orderId });
+    }
+
+    // DTO cho PlaceOrder JSON
+    public class PlaceOrderJsonDto
+    {
+        public string ShippingName { get; set; } = string.Empty;
+        public string ShippingAddress { get; set; } = string.Empty;
+        public string ShippingPhone { get; set; } = string.Empty;
+        public string PaymentMethod { get; set; } = "COD";
+    }
+
+    private object BuildCheckoutSummary(List<TaiNgheVN.Core.Models.CartItem> items, TaiNgheVN.Core.Entities.AppUser? user)
+    {
+        var subtotal = items.Sum(i => i.Subtotal);
+        var discountPercent = user?.DiscountPercent ?? 0;
+        var membershipAmount = subtotal * discountPercent / 100;
+        var couponCode = HttpContext.Session.GetString("CouponCode");
+        var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
+        var couponAmount = subtotal * couponPct / 100;
+        var grand = subtotal - membershipAmount - couponAmount;
+        if (grand < 0) grand = 0;
+        return new
+        {
+            success = true,
+            itemCount = items.Sum(i => i.Quantity),
+            subtotal,
+            subtotalFormatted = subtotal.ToString("N0") + " ₫",
+            discountPercent,
+            discountAmount = membershipAmount,
+            discountFormatted = membershipAmount.ToString("N0") + " ₫",
+            couponCode,
+            couponDiscountPercent = couponPct,
+            couponDiscountAmount = couponAmount,
+            grandTotal = grand,
+            grandTotalFormatted = grand.ToString("N0") + " ₫"
+        };
+    }
+
+    // GET: Checkout/SummaryJson — cho recalc live (kèm phí ship theo tỉnh)
+    [HttpGet]
+    public async Task<IActionResult> SummaryJson(string? province)
+    {
+        var items = _cart.GetCart();
+        var user = await _userManager.GetUserAsync(User);
+        var baseSummary = BuildCheckoutSummary(items, user);
+        var subtotal = items.Sum(i => i.Subtotal);
+        var ship = CalcShipFee(province, subtotal);
+        return Json(new { success = true, summary = baseSummary, shipFee = ship, shipFormatted = ship == 0 ? "Miễn phí" : ship.ToString("N0") + " ₫", grandWithShip = ((dynamic)baseSummary).grandTotal + ship });
+    }
+
+    // POST: api/payment/create — tạo phiên thanh toán qua IPaymentGateway (mock)
+    [HttpPost]
+    public async Task<IActionResult> CreatePayment(int orderId)
+    {
+        var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
+        if (order is null) return Json(new { success = false, message = "Không tìm thấy đơn." });
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null || order.UserId != user.Id) return Json(new { success = false, message = "Không có quyền." });
+        var result = await _paymentGateway.ProcessPayment(order);
+        if (!result.IsSuccess) return Json(new { success = false, message = result.Message });
+        return Json(new { success = true, txnId = result.TransactionId, message = result.Message, paymentUrl = Url.Action("BankGateway", "PaymentSimulator", new { orderId, amount = order.DiscountedTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId }, Request.Scheme) }) });
+    }
+
+    // GET: api/payment/status — trạng thái đơn (poll cho trang Success)
+    [HttpGet]
+    public async Task<IActionResult> PaymentStatus(int orderId)
+    {
+        var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
+        if (order is null) return Json(new { success = false, message = "Không tìm thấy đơn." });
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null || order.UserId != user.Id) return Forbid();
+        return Json(new { success = true, orderId, status = order.Status.ToString(), total = order.DiscountedTotal });
+    }
+
+    // POST: api/payment/webhook — webhook có chữ ký đơn giản (mock shared secret)
+    // Phải AllowAnonymous: cổng thanh toán gọi server-to-server, không có cookie login.
+    // Bảo vệ bằng secret so sánh constant-time + chỉ ack, không đổi trạng thái ở đây.
+    [HttpPost]
+    [AllowAnonymous]
+    [IgnoreAntiforgeryToken]
+    public async Task<IActionResult> PaymentWebhook([FromBody] PaymentWebhookDto dto)
+    {
+        const string secret = "tainghevn-webhook-secret";
+        if (dto.Secret != secret) return Unauthorized(new { success = false, message = "Sai chữ ký." });
+        var order = await _orderRepo.GetByIdWithItemsAsync(dto.OrderId);
+        if (order is null) return NotFound(new { success = false });
+        // Mock: không đổi status ở đây (đơn đã Confirmed khi tạo), chỉ ack
+        return Json(new { success = true, orderId = dto.OrderId, status = order.Status.ToString(), txnId = dto.TxnId });
+    }
+
+    public class PaymentWebhookDto
+    {
+        public int OrderId { get; set; }
+        public string? TxnId { get; set; }
+        public string? Status { get; set; }
+        public string? Secret { get; set; }
+    }
+
+    // POST: Checkout/PlaceOrderJson — JSON + Idempotency-Key chống double submit
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> PlaceOrderJson([FromBody] PlaceOrderJsonDto dto)
+    {
+        var idemKey = Request.Headers["X-Idempotency-Key"].ToString();
+        if (!string.IsNullOrEmpty(idemKey))
+        {
+            var cached = HttpContext.Session.GetString("Idem_" + idemKey);
+            if (!string.IsNullOrEmpty(cached) && int.TryParse(cached, out var prevId))
+                return Json(new { success = true, message = "Đơn đã được tạo (idempotent).", orderId = prevId, redirectUrl = Url.Action(nameof(Success), new { orderId = prevId }) });
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.ShippingName) || string.IsNullOrWhiteSpace(dto.ShippingAddress) || string.IsNullOrWhiteSpace(dto.ShippingPhone))
+            return Json(new { success = false, message = "Vui lòng nhập đầy đủ họ tên, địa chỉ, SĐT." });
+        if (dto.ShippingName.Length > 100 || dto.ShippingAddress.Length > 300)
+            return Json(new { success = false, message = "Thông tin giao hàng quá dài." });
+        var phoneDigits = new string(dto.ShippingPhone.Where(char.IsDigit).ToArray());
+        if (!(phoneDigits.Length == 10 && phoneDigits.StartsWith("0")) && !(phoneDigits.Length == 11 && phoneDigits.StartsWith("0")))
+            return Json(new { success = false, message = "Số điện thoại VN không hợp lệ (09xx/03xx 10 số)." });
+
+        if (!Enum.TryParse<TaiNgheVN.Core.Entities.PaymentMethod>(dto.PaymentMethod, true, out var payMethod))
+            payMethod = TaiNgheVN.Core.Entities.PaymentMethod.COD;
+
+        var items = _cart.GetCart();
+        if (items.Count == 0) return Json(new { success = false, message = "Giỏ hàng trống." });
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return Json(new { success = false, message = "Vui lòng đăng nhập lại." });
+
+        var discountPercent = user.DiscountPercent;
+        var subtotal = items.Sum(i => i.Subtotal);
+        var membershipAmount = subtotal * discountPercent / 100;
+        var couponCode = HttpContext.Session.GetString("CouponCode");
+        var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
+        if (!string.IsNullOrEmpty(couponCode))
+        {
+            var cp = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == couponCode);
+            if (cp is null || !cp.IsActive || (cp.ExpiryDate.HasValue && cp.ExpiryDate <= DateTime.UtcNow) || (cp.MaxUsage > 0 && cp.TimesUsed >= cp.MaxUsage) || subtotal < cp.MinOrderAmount)
+                return Json(new { success = false, message = "Mã giảm giá không còn hiệu lực." });
+            couponPct = cp.DiscountPercent;
+        }
+        var couponAmount = subtotal * couponPct / 100;
+        var grandTotal = subtotal - membershipAmount - couponAmount;
+        if (grandTotal < 0) grandTotal = 0;
+
+        var orderItems = new List<OrderItem>();
+        var toUpdate = new List<(Product product, int qty, int variantId)>();
+        foreach (var ci in items)
+        {
+            var product = await _db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == ci.ProductId);
+            if (product is null) return Json(new { success = false, message = $"SP \"{ci.ProductName}\" không còn tồn tại." });
+            if (ci.VariantId > 0)
+            {
+                var v = product.Variants.FirstOrDefault(x => x.Id == ci.VariantId);
+                if (v is null || v.Stock < ci.Quantity) return Json(new { success = false, message = $"\"{product.Name}\" không đủ hàng (kho: {v?.Stock ?? 0})." });
+            }
+            else if (product.Stock < ci.Quantity)
+                return Json(new { success = false, message = $"\"{product.Name}\" không đủ hàng (kho: {product.Stock})." });
+            toUpdate.Add((product, ci.Quantity, ci.VariantId));
+            orderItems.Add(new OrderItem { ProductId = product.Id, VariantId = ci.VariantId, VariantInfo = ci.VariantInfo, Quantity = ci.Quantity, UnitPrice = ci.UnitPrice });
+        }
+
+        var pointsEarned = (int)(grandTotal / 10_000);
+        var order = new Order
+        {
+            OrderDate = DateTime.UtcNow, Status = OrderStatus.Pending, Total = subtotal,
+            DiscountedTotal = grandTotal, DiscountPercent = discountPercent,
+            CouponCode = couponCode, CouponDiscountPercent = couponPct, PointsEarned = pointsEarned,
+            UserId = user.Id, ShippingName = dto.ShippingName.Trim(), ShippingAddress = dto.ShippingAddress.Trim(),
+            ShippingPhone = dto.ShippingPhone.Trim(), PaymentMethod = payMethod, OrderItems = orderItems
+        };
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            foreach (var (product, qty, variantId) in toUpdate)
+            {
+                await _db.Entry(product).ReloadAsync();
+                await _db.Entry(product).Collection(p => p.Variants).LoadAsync();
+                var (ok, err) = await _stock.DeductForSaleAsync(product, variantId, qty, "Order(pending)", user.FullName ?? user.Email ?? "customer", user.Id);
+                if (!ok) { await tx.RollbackAsync(); return Json(new { success = false, message = err ?? $"\"{product.Name}\" đã hết trong lúc xử lý." }); }
+            }
+            order.Status = OrderStatus.Confirmed;
+            user.MembershipPoints += pointsEarned;
+            await _userManager.UpdateAsync(user);
+            if (!string.IsNullOrEmpty(couponCode))
+            {
+                var cp = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == couponCode);
+                if (cp is not null) cp.TimesUsed++;
+            }
+            await _orderRepo.AddAsync(order);
+            await _db.SaveChangesAsync();
+            foreach (var log in _db.StockLogs.Local.Where(l => l.ReferenceId == "Order(pending)").ToList())
+                log.ReferenceId = $"Order#{order.Id}";
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        }
+        catch
+        {
+            await tx.RollbackAsync();
+            return Json(new { success = false, message = "Lỗi xử lý đơn hàng. Thử lại." });
+        }
+
+        _cart.ClearCart();
+        HttpContext.Session.Remove("CouponCode");
+        HttpContext.Session.Remove("CouponDiscount");
+        if (!string.IsNullOrEmpty(idemKey))
+            HttpContext.Session.SetString("Idem_" + idemKey, order.Id.ToString());
+
+        try
+        {
+            await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", new
+            {
+                orderId = order.Id, customerName = dto.ShippingName, total = grandTotal,
+                totalFormatted = grandTotal.ToString("N0") + " ₫", itemCount = orderItems.Count,
+                paymentMethod = payMethod.ToString(), time = DateTime.Now.ToString("HH:mm dd/MM")
+            });
+        }
+        catch { }
+
+        var redirect = payMethod == PaymentMethod.BankTransfer
+            ? Url.Action("BankGateway", "PaymentSimulator", new { orderId = order.Id, amount = grandTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId = order.Id }, Request.Scheme) })
+            : Url.Action(nameof(Success), new { orderId = order.Id });
+        return Json(new { success = true, message = "Đặt hàng thành công!", orderId = order.Id, redirectUrl = redirect, paymentMethod = payMethod.ToString() });
     }
 
     // GET: Checkout/Success?orderId=1

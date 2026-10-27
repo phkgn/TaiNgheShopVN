@@ -22,6 +22,11 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<UserCart> UserCarts => Set<UserCart>();
     public DbSet<UserCartItem> UserCartItems => Set<UserCartItem>();
     public DbSet<ProductVariant> ProductVariants => Set<ProductVariant>();
+    public DbSet<StockLog> StockLogs => Set<StockLog>();
+    public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
+    public DbSet<PurchaseOrderItem> PurchaseOrderItems => Set<PurchaseOrderItem>();
+    public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
+    public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -238,6 +243,60 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .WithMany()
              .HasForeignKey(ci => ci.ProductId)
              .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- StockLog ----------
+        modelBuilder.Entity<StockLog>(e =>
+        {
+            e.HasKey(s => s.Id);
+            e.HasIndex(s => new { s.ProductId, s.CreatedAt });
+            e.HasIndex(s => s.VariantId);
+            e.Property(s => s.PerformedBy).HasMaxLength(100);
+            e.Property(s => s.ReferenceId).HasMaxLength(50);
+            e.Property(s => s.Note).HasMaxLength(500);
+            e.Property(s => s.Type).HasConversion<string>().HasMaxLength(20);
+            e.HasOne(s => s.Product).WithMany().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(s => s.Variant).WithMany().HasForeignKey(s => s.VariantId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ---------- PurchaseOrder ----------
+        modelBuilder.Entity<PurchaseOrder>(e =>
+        {
+            e.HasKey(p => p.Id);
+            e.Property(p => p.SupplierName).IsRequired().HasMaxLength(200);
+            e.Property(p => p.Note).HasMaxLength(500);
+            e.Property(p => p.CreatedBy).HasMaxLength(100);
+            e.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
+        });
+        modelBuilder.Entity<PurchaseOrderItem>(e =>
+        {
+            e.HasKey(i => i.Id);
+            e.HasOne(i => i.PurchaseOrder).WithMany(p => p.Items).HasForeignKey(i => i.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(i => i.Note).HasMaxLength(300);
+        });
+
+        // ---------- AuditLog ----------
+        modelBuilder.Entity<AuditLog>(e =>
+        {
+            e.HasKey(a => a.Id);
+            e.HasIndex(a => new { a.EntityName, a.EntityId });
+            e.HasIndex(a => a.Timestamp);
+            e.Property(a => a.UserName).HasMaxLength(100);
+            e.Property(a => a.Action).HasMaxLength(50);
+            e.Property(a => a.EntityName).HasMaxLength(100);
+            e.Property(a => a.EntityId).HasMaxLength(50);
+        });
+
+        // ---------- UserAddress ----------
+        modelBuilder.Entity<UserAddress>(e =>
+        {
+            e.HasKey(a => a.Id);
+            e.HasIndex(a => a.UserId);
+            e.Property(a => a.ReceiverName).IsRequired().HasMaxLength(100);
+            e.Property(a => a.Phone).IsRequired().HasMaxLength(20);
+            e.Property(a => a.Detail).IsRequired().HasMaxLength(300);
+            e.HasOne(a => a.User).WithMany(u => u.Addresses).HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
         // ========== SEED DATA ==========

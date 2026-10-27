@@ -155,6 +155,17 @@
                                    class="btn btn-outline-primary btn-sm btn-icon">
                                     <i class="bi bi-eye"></i> Chi tiết
                                 </a>
+                                <form asp-action="Reorder" asp-route-id="@order.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-outline-success btn-sm" title="Mua lại đơn này"><i class="bi bi-arrow-repeat"></i> Mua lại</button>
+                                </form>
+                                @if (order.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending)
+                                {
+                                    <form asp-action="CancelOrder" asp-route-id="@order.Id" method="post" class="d-inline" onsubmit="return confirm('Hủy đơn #@order.Id?');">
+                                        @Html.AntiForgeryToken()
+                                        <button type="submit" class="btn btn-outline-danger btn-sm"><i class="bi bi-x-circle"></i> Hủy</button>
+                                    </form>
+                                }
                             </div>
                         </div>
                     </div>

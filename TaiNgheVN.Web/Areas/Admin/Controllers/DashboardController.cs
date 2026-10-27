@@ -17,12 +17,14 @@ public class DashboardController : Controller
     private readonly AppDbContext _db;
     private readonly UserManager<AppUser> _userManager;
     private readonly IHubContext<AdminHub> _adminHub;
+    private readonly TaiNgheVN.Web.Services.StockService _stock;
 
-    public DashboardController(AppDbContext db, UserManager<AppUser> userManager, IHubContext<AdminHub> adminHub)
+    public DashboardController(AppDbContext db, UserManager<AppUser> userManager, IHubContext<AdminHub> adminHub, TaiNgheVN.Web.Services.StockService stock)
     {
         _db = db;
         _userManager = userManager;
         _adminHub = adminHub;
+        _stock = stock;
     }
 
     public async Task<IActionResult> Index()
@@ -105,17 +107,20 @@ public class DashboardController : Controller
             .Take(5)
             .ToList();
 
-        // ---- Low Stock Products (Stock < 5) ----
-        var lowStockProducts = await _db.Products
-            .Where(p => p.Stock < 5)
-            .OrderBy(p => p.Stock)
-            .ToListAsync();
+        // ---- Low Stock Products (dùng ngưỡng tập trung từ StockService) ----
+        var lowStockProducts = await _stock.GetLowStockAsync();
 
         // ---- Recent Orders (last 10) ----
         var recentOrders = allOrders
             .OrderByDescending(o => o.OrderDate)
             .Take(10)
             .ToList();
+
+        // ---- Funnel + marketing ----
+        var totalCoupons = await _db.Coupons.CountAsync();
+        var activeCoupons = await _db.Coupons.CountAsync(c => c.IsActive && (!c.ExpiryDate.HasValue || c.ExpiryDate > now) && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage));
+        var totalSubs = await _db.Subscribers.CountAsync(s => s.IsActive);
+        var conversion = totalCustomers > 0 ? Math.Round((double)totalOrders / totalCustomers * 100, 1) : 0;
 
         var vm = new DashboardViewModel
         {
@@ -134,7 +139,11 @@ public class DashboardController : Controller
             RevenueChartData = revenueChartData,
             BestSellers = bestSellers,
             LowStockProducts = lowStockProducts,
-            RecentOrders = recentOrders
+            RecentOrders = recentOrders,
+            TotalCoupons = totalCoupons,
+            ActiveCoupons = activeCoupons,
+            TotalSubscribers = totalSubs,
+            ConversionRate = conversion
         };
 
         return View(vm);

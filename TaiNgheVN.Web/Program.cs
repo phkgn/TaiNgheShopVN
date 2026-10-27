@@ -91,6 +91,11 @@ builder.Services.AddScoped<IPaymentGateway, MockPaymentService>();
 // ----- Email Sender (local file for dev) -----
 builder.Services.AddScoped<TaiNgheVN.Core.Interfaces.IEmailSender, TaiNgheVN.Infrastructure.Services.LocalFileEmailSender>();
 
+// ----- Perf: compression + caching -----
+builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; });
+builder.Services.AddResponseCaching();
+builder.Services.AddMemoryCache();
+
 // ----- Session (for shopping cart) -----
 builder.Services.AddDistributedMemoryCache();
 builder.Services.AddSession(options =>
@@ -104,6 +109,11 @@ builder.Services.AddSession(options =>
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ICartService, TaiNgheVN.Web.Services.DbCartService>();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.DbCartService>();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.StockService>();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.AuditLogger>();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.SemanticSuggestService>();
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
@@ -129,7 +139,36 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-app.UseStaticFiles();
+// Block public access to dev email dumps
+app.Use(async (ctx, next) =>
+{
+    if (ctx.Request.Path.StartsWithSegments("/sent-emails", StringComparison.OrdinalIgnoreCase))
+    {
+        ctx.Response.StatusCode = 404;
+        await ctx.Response.WriteAsync("Not found");
+        return;
+    }
+    await next();
+});
+app.UseResponseCompression();
+app.UseResponseCaching();
+app.UseStaticFiles(new StaticFileOptions
+{
+    OnPrepareResponse = ctx =>
+    {
+        var path = ctx.File.PhysicalPath ?? "";
+        // user-uploads thay đổi thường xuyên -> không cache lâu
+        if (path.Contains("user-uploads", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=3600";
+        }
+        else
+        {
+            // lib/css/js có version -> cache 1 năm
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+        }
+    }
+});
 
 app.UseRouting();
 
@@ -219,8 +258,145 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
         }
     }
 
+    // ──── Mở rộng catalog ~30 sản phẩm (idempotent) ────
+    await SeedExtendedCatalogAsync(db);
+
+    // ──── Migrate AppUser.Address cũ → UserAddresses mặc định (idempotent) ────
+    var usersWithAddr = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Users);
+    bool addrChanged = false;
+    foreach (var u in usersWithAddr)
+    {
+        if (string.IsNullOrWhiteSpace(u.Address)) continue;
+        bool hasAddr = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.UserAddresses, a => a.UserId == u.Id);
+        if (hasAddr) continue;
+        db.UserAddresses.Add(new TaiNgheVN.Core.Entities.UserAddress
+        {
+            UserId = u.Id, ReceiverName = u.FullName, Phone = u.PhoneNumber ?? "",
+            Detail = u.Address, IsDefault = true
+        });
+        addrChanged = true;
+    }
+    if (addrChanged) await db.SaveChangesAsync();
+
+    // ──── Gán ảnh thật đã tải về (idempotent, ghi đè ảnh placeholder) ────
+    await SeedRealProductImagesAsync(db, serviceProvider);
+
     // ──── Auto-assign uploaded images to products without ImageUrl ────
     await SeedProductImagesAsync(db, serviceProvider);
+}
+
+/// <summary>
+/// Gán ảnh thật trong wwwroot/user-uploads/products/real/ cho từng sản phẩm theo tên.
+/// Chỉ gán khi file tồn tại; bỏ qua Tanchjim Kara (đã có ảnh đúng).
+/// </summary>
+static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider sp)
+{
+    var env = sp.GetRequiredService<IWebHostEnvironment>();
+    var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Sony WH-1000XM5"] = "p01-sony-xm5.webp",
+        ["Apple AirPods Pro 2"] = "p02-airpods-pro2.jpg",
+        ["Samsung Galaxy Buds2 Pro"] = "p03-buds2pro.png",
+        ["SteelSeries Arctis Nova Pro"] = "p04-steelseries-nova.jpg",
+        ["JBL Endurance Peak 3"] = "p05-jbl-peak3.webp",
+        ["Bose QuietComfort Ultra"] = "p06-bose-qcultra.jpg",
+        ["Sony WH-1000XM6"] = "p08-sony-xm6.webp",
+        ["Sennheiser Momentum 4 Wireless"] = "p09-sennheiser-m4.jpg",
+        ["Bose QuietComfort Ultra Gen 2"] = "p10-bose-qcgen2.jpg",
+        ["Marshall Monitor III ANC"] = "p11-marshall-m3.jpg",
+        ["JBL Live 770NC"] = "p12-jbl-770nc.jpg",
+        ["Audio-Technica ATH-M50xBT2"] = "p13-ath-m50xbt2.jpg",
+        ["Sony ULT Wear"] = "p14-sony-ult.webp",
+        ["Apple AirPods Max USB-C"] = "p15-airpods-max.png",
+        ["Sony WF-1000XM5"] = "p16-sony-wf5.webp",
+        ["Technics EAH-AZ100"] = "p17-technics-az100.jpg",
+        ["Bose QuietComfort Earbuds II"] = "p18-bose-qcbuds.jpg",
+        ["Samsung Galaxy Buds3 Pro"] = "p19-buds3pro.png",
+        ["Soundcore Liberty 4 Pro"] = "p20-soundcore-l4p.png",
+        ["EarFun Air Pro 4"] = "p21-earfun-ap4.jpg",
+        ["JBL Live Beam 3"] = "p22-jbl-beam3.jpg",
+        ["Nothing Ear (a)"] = "p23-nothing-eara.png",
+        ["Moondrop Aria 2"] = "p24-moondrop-aria2.jpg",
+        ["Moondrop Chu 2"] = "p25-moondrop-chu2.jpg",
+        ["Truthear Hexa"] = "p26-truthear-hexa.jpg",
+        ["Simgot EW200"] = "p27-simgot-ew200.jpg",
+        ["7Hz Sonus"] = "p28-7hz-sonus.jpg",
+        ["Fiio FH3"] = "p29-fiio-fh3.jpg",
+        ["Tangzu Wan'er S.G"] = "p30-tangzu-waner.jpg",
+        ["KZ ZAX"] = "p31-kz-zax.jpg",
+        ["HyperX Cloud III"] = "p32-hyperx-c3.jpg",
+        ["Logitech G Pro X 2 Lightspeed"] = "p33-logitech-gpx2.png",
+        ["Razer BlackShark V2 Pro 2024"] = "p34-razer-bsv2.jpg",
+        ["Corsair Virtuoso RGB XT"] = "p35-corsair-virtuoso.webp",
+        ["Shokz OpenRun Pro 2"] = "p36-shokz-orpro2.webp",
+        ["JBL Reflect Aero"] = "p37-jbl-aero.webp",
+    };
+
+    var products = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(db.Products);
+    var changed = false;
+    foreach (var p in products)
+    {
+        if (!map.TryGetValue(p.Name, out var file))
+        {
+            // Fallback: khớp gần đúng 10 ký tự đầu (phòng dấu nháy đơn/kép khác nhau)
+            var hit = map.FirstOrDefault(kv => p.Name.StartsWith(kv.Key[..Math.Min(10, kv.Key.Length)], StringComparison.OrdinalIgnoreCase));
+            if (hit.Key is null) continue;
+            file = hit.Value;
+        }
+        var abs = Path.Combine(env.WebRootPath, "user-uploads", "products", "real", file);
+        if (!File.Exists(abs)) continue;
+        var rel = "/user-uploads/products/real/" + file;
+        if (p.ImageUrl != rel) { p.ImageUrl = rel; changed = true; }
+    }
+    if (changed) await db.SaveChangesAsync();
+}
+
+/// <summary>
+/// Seed thêm categories + ~30 sản phẩm đa dạng nếu chưa có (check theo Name).
+/// Không cần migration vì insert runtime.
+/// </summary>
+static async Task SeedExtendedCatalogAsync(AppDbContext db)
+{
+    foreach (var cat in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.ExtraCategories)
+    {
+        if (!await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Categories, c => c.Id == cat.Id || c.Name == cat.Name))
+            db.Categories.Add(new TaiNgheVN.Core.Entities.Category { Name = cat.Name, Description = cat.Description, SortOrder = cat.SortOrder });
+    }
+    await db.SaveChangesAsync();
+
+    // Map tên category -> Id thật (phòng khi Id tự tăng khác)
+    var catIds = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToDictionaryAsync(db.Categories, c => c.Name, c => c.Id);
+
+    foreach (var (p, variants) in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.Catalog)
+    {
+        if (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.Products, x => x.Name == p.Name))
+            continue;
+        var catName = p.CategoryId switch { 1 => "Over-ear", 2 => "In-ear (TWS)", 3 => "Gaming", 4 => "Sport", _ => "IEM Có dây" };
+        var entity = new TaiNgheVN.Core.Entities.Product
+        {
+            Name = p.Name, Brand = p.Brand, Price = p.Price, SalePrice = p.SalePrice, SaleEndDate = p.SaleEndDate,
+            Stock = p.Stock, CategoryId = catIds.TryGetValue(catName, out var cid) ? cid : p.CategoryId,
+            Description = p.Description, TechSpecsJson = p.TechSpecsJson,
+            ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow
+        };
+        db.Products.Add(entity);
+        await db.SaveChangesAsync();
+        foreach (var (color, option, price, stock, sku) in variants)
+        {
+            var safeSku = sku;
+            if (await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.AnyAsync(db.ProductVariants, v => v.SKU == safeSku))
+                safeSku += "-" + entity.Id;
+            db.ProductVariants.Add(new TaiNgheVN.Core.Entities.ProductVariant
+            {
+                ProductId = entity.Id, Color = color, OptionName = option, PriceType = "fixed",
+                Price = price ?? entity.Price, ExtraPrice = 0, Stock = stock, SKU = safeSku
+            });
+        }
+        await db.SaveChangesAsync();
+        // Sync stock tổng
+        entity.Stock = variants.Sum(v => v.Stock);
+        await db.SaveChangesAsync();
+    }
 }
 
 /// <summary>

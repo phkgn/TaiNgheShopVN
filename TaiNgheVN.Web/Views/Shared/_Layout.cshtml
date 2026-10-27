@@ -4,9 +4,24 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>@ViewData["Title"] - TaiNgheVN</title>
+    <meta name="description" content="TaiNgheVN — Cửa hàng tai nghe chính hãng: Sony, Apple, Samsung, Bose. Giá tốt, bảo hành 12 tháng, đổi trả 7 ngày." />
+    <meta name="theme-color" content="#4648d4" />
+    <meta property="og:site_name" content="TaiNgheVN" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="@(ViewData["Title"] ?? "TaiNgheVN") - TaiNgheVN" />
+    <meta property="og:description" content="TaiNgheVN — Tai nghe chính hãng Sony, Apple, Samsung, Bose. Bảo hành 12 tháng, đổi trả 7 ngày." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="@(ViewData["Title"] ?? "TaiNgheVN") - TaiNgheVN" />
+    @if (ViewData["Canonical"] is string canonical && !string.IsNullOrEmpty(canonical))
+    {
+        <link rel="canonical" href="@canonical" />
+    }
+    <script type="application/ld+json">{"@@context":"https://schema.org","@@type":"Organization","name":"TaiNgheVN","url":"https://tainghe.vn","logo":"/favicon.ico","contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
+    <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Plus+Jakarta+Sans:wght@700;800&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" />
@@ -99,42 +114,23 @@
                             </a>
                         </li>
                     </ul>
-                    <div class="tw-mx-4 tw-my-2 lg:tw-my-0 tw-flex tw-relative live-search-container tw-max-w-[400px] tw-flex-1">
-                        <input type="text" id="liveSearchInput" class="form-control tw-rounded-full tw-border-edge tw-pl-4 tw-pr-10 tw-text-sm tw-bg-bgalt focus:tw-border-brand-500 focus:tw-ring-2 focus:tw-ring-brand-200 tw-transition-all skeleton-box-ignore" placeholder="Tìm kiếm sản phẩm..." autocomplete="off" />
+                    <div class="tw-mx-2 lg:tw-mx-4 tw-my-2 lg:tw-my-0 tw-relative live-search-container tw-w-full lg:tw-max-w-[400px] lg:tw-flex-1 tw-order-3 lg:tw-order-none tw-basis-full lg:tw-basis-auto">
+                        <input type="text" id="liveSearchInput" role="combobox" aria-expanded="false" aria-controls="liveSearchDropdown" aria-label="Tìm kiếm sản phẩm" class="form-control tw-rounded-full tw-border-edge tw-pl-4 tw-pr-10 tw-text-sm tw-bg-bgalt focus:tw-border-brand-500 focus:tw-ring-2 focus:tw-ring-brand-200 tw-transition-all skeleton-box-ignore" placeholder="Tìm Sony, AirPods, Bose..." autocomplete="off" />
                         <i class="bi bi-search tw-absolute tw-top-1/2 tw--translate-y-1/2 tw-text-ink-muted tw-right-4 tw-text-sm"></i>
-                        <div id="liveSearchDropdown" class="live-search-dropdown tw-shadow-lg tw-rounded-lg tw-bg-white tw-w-full tw-mt-2">
+                        <div id="liveSearchDropdown" role="listbox" class="live-search-dropdown tw-shadow-lg tw-rounded-lg tw-bg-white tw-w-full tw-mt-2">
                             <!-- AJAX Results append here -->
                         </div>
                     </div>
                     <ul class="navbar-nav ms-auto tw-gap-1 tw-items-center">
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" asp-controller="Account" asp-action="MyOrders">
-                                    <i class="bi bi-box-seam"></i> Đơn hàng
-                                </a>
-                            </li>
-                        }
-
                         <li class="nav-item">
                             @await Component.InvokeAsync("Cart")
                         </li>
-                        <li class="nav-item">
+                        <li class="nav-item d-none d-lg-block">
                             <a class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" asp-controller="Compare" asp-action="Index" id="compareNavLink">
                                 <i class="bi bi-arrow-left-right"></i> So sánh
                                 <span class="compare-badge-nav" id="compareBadgeNav" style="display:none;"></span>
                             </a>
                         </li>
-
-                        @if (User.Identity?.IsAuthenticated == true)
-                        {
-                            <li class="nav-item">
-                                <a class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" asp-controller="Wishlist" asp-action="Index">
-                                    <i class="bi bi-heart"></i> Yêu thích
-                                </a>
-                            </li>
-                        }
-
                         @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
                         {
                             <li class="nav-item">
@@ -143,24 +139,27 @@
                                 </a>
                             </li>
                         }
-
                         @if (User.Identity?.IsAuthenticated == true)
                         {
-                            <li class="nav-item">
-                                <a class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" asp-controller="Account" asp-action="Profile">
-                                    <i class="bi bi-person-circle"></i> @User.Identity.Name
+                            <li class="nav-item dropdown">
+                                <a class="nav-link dropdown-toggle tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" title="@User.Identity.Name">
+                                    <i class="bi bi-person-circle"></i> <span class="d-none d-xl-inline text-truncate" style="max-width:140px;">@User.Identity.Name</span>
                                 </a>
+                                <ul class="dropdown-menu dropdown-menu-end shadow">
+                                    <li><a class="dropdown-item" asp-controller="Account" asp-action="Profile"><i class="bi bi-person me-2"></i>Hồ sơ + Hạng</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Account" asp-action="MyOrders"><i class="bi bi-box-seam me-2"></i>Đơn hàng của tôi</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Addresses" asp-action="Index"><i class="bi bi-geo-alt me-2"></i>Sổ địa chỉ</a></li>
+                                    <li><a class="dropdown-item" asp-controller="Wishlist" asp-action="Index"><i class="bi bi-heart me-2"></i>Yêu thích</a></li>
+                                    <li><a class="dropdown-item d-lg-none" asp-controller="Compare" asp-action="Index"><i class="bi bi-arrow-left-right me-2"></i>So sánh</a></li>
+                                    <li><hr class="dropdown-divider" /></li>
+                                    <li>
+                                        <form asp-controller="Account" asp-action="Logout" method="post" class="px-3">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-outline-danger btn-sm w-100"><i class="bi bi-box-arrow-right me-1"></i>Đăng xuất</button>
+                                        </form>
+                                    </li>
+                                </ul>
                             </li>
-
-                            <li class="nav-item">
-                                <form asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 btn btn-link tw-no-underline tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" style="border: none; cursor: pointer;">
-                                        <i class="bi bi-box-arrow-right"></i> Đăng xuất
-                                    </button>
-                                </form>
-                            </li>
-
                         }
                         else
                         {
@@ -169,7 +168,6 @@
                                     <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
                                 </a>
                             </li>
-
                             <li class="nav-item">
                                 <a class="nav-link btn-register-nav tw-inline-flex tw-items-center tw-gap-1.5 tw-bg-brand-500 tw-text-white tw-rounded-sm tw-py-1.5 tw-px-4 tw-font-semibold tw-text-sm tw-border-0 tw-transition-all hover:tw-bg-brand-600 hover:tw--translate-y-0.5 hover:tw-shadow-soft tw-leading-none" asp-controller="Account" asp-action="Register">
                                     <i class="bi bi-person-plus"></i> Đăng ký
@@ -184,6 +182,10 @@
     </header>
 
     <main class="tw-flex-1 tw-relative tw-z-[1]">
+        @if (TempData["Info"] is string infoMsg)
+        {
+            <div class="container pt-3"><div class="toast-notification toast-info"><i class="bi bi-info-circle-fill"></i> @infoMsg</div></div>
+        }
         @RenderBody()
     </main>
 
@@ -198,9 +200,9 @@
                         Đỉnh cao công nghệ âm thanh, nơi âm nhạc được tôn vinh trong hình thái nguyên bản nhất.
                     </p>
                     <div class="tw-flex tw-gap-4 tw-mt-8">
-                        <a href="#" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-facebook"></i></a>
-                        <a href="#" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-instagram"></i></a>
-                        <a href="#" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-youtube"></i></a>
+                        <a href="/Home/About" aria-label="Facebook TaiNgheVN" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-facebook"></i></a>
+                        <a href="/Home/About" aria-label="Instagram TaiNgheVN" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-instagram"></i></a>
+                        <a href="/Home/About" aria-label="Youtube TaiNgheVN" class="tw-w-10 tw-h-10 tw-rounded-full tw-bg-white/5 tw-flex tw-items-center tw-justify-center hover:tw-bg-brand-500 tw-transition-all tw-text-white"><i class="bi bi-youtube"></i></a>
                     </div>
                 </div>
                 <div class="col-sm-6 col-lg-2 tw-mb-8 sm:tw-mb-0">
@@ -217,8 +219,8 @@
                     <ul class="tw-list-none tw-p-0 tw-m-0 tw-space-y-3 tw-text-sm">
                         <li><a href="/Home/Privacy" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Chính sách bảo mật</a></li>
                         <li><a href="/Home/About" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Về chúng tôi</a></li>
-                        <li><a href="#" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Bảo hành & Đổi trả</a></li>
-                        <li><a href="#" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Điều khoản dịch vụ</a></li>
+                        <li><a href="/Home/ReturnPolicy" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Bảo hành & Đổi trả</a></li>
+                        <li><a href="/Home/ShippingPolicy" class="tw-text-slate-400 hover:tw-text-white tw-no-underline tw-transition-colors">Vận chuyển & Điều khoản</a></li>
                     </ul>
                 </div>
                 <div class="col-lg-4">
@@ -245,10 +247,11 @@
                 <p class="tw-text-slate-500 tw-text-xs tw-mb-0">
                     &copy; 2026 TaiNgheVN. All rights reserved. Crafted for excellence.
                 </p>
-                <div class="tw-flex tw-gap-6">
-                    <img src="https://img.icons8.com/color/48/000000/visa.png" class="tw-h-6 tw-opacity-50 grayscale hover:tw-opacity-100 hover:grayscale-0 tw-transition-all" alt="Visa" />
-                    <img src="https://img.icons8.com/color/48/000000/mastercard.png" class="tw-h-6 tw-opacity-50 grayscale hover:tw-opacity-100 hover:grayscale-0 tw-transition-all" alt="Mastercard" />
-                    <img src="https://img.icons8.com/color/48/000000/paypal.png" class="tw-h-6 tw-opacity-50 grayscale hover:tw-opacity-100 hover:grayscale-0 tw-transition-all" alt="Paypal" />
+                <div class="tw-flex tw-gap-2 tw-items-center" aria-label="Phương thức thanh toán">
+                    <span class="tw-text-[11px] tw-font-bold tw-bg-white/10 tw-px-2 tw-py-1 tw-rounded tw-tracking-wide">VISA</span>
+                    <span class="tw-text-[11px] tw-font-bold tw-bg-white/10 tw-px-2 tw-py-1 tw-rounded tw-tracking-wide">MASTERCARD</span>
+                    <span class="tw-text-[11px] tw-font-bold tw-bg-white/10 tw-px-2 tw-py-1 tw-rounded tw-tracking-wide">COD</span>
+                    <span class="tw-text-[11px] tw-font-bold tw-bg-white/10 tw-px-2 tw-py-1 tw-rounded tw-tracking-wide">BANK</span>
                 </div>
             </div>
         </div>

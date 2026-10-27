@@ -21,15 +21,34 @@ public class HomeController : Controller
 
     public async Task<IActionResult> Index()
     {
+        var featured = (await _productRepo.GetInStockAsync()).Take(8).ToList();
+        // Attach approved reviews for real ratings (avoid N+1 by single query)
+        var featIds = featured.Select(p => p.Id).ToList();
+        var featReviews = await _db.Reviews.Where(r => featIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
+        foreach (var p in featured)
+            p.Reviews = featReviews.Where(r => r.ProductId == p.Id).ToList();
+
+        var sales = (await _productRepo.GetOnSaleAsync(4)).ToList();
+        var saleIds = sales.Select(p => p.Id).ToList();
+        var saleReviews = await _db.Reviews.Where(r => saleIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
+        foreach (var p in sales)
+            p.Reviews = saleReviews.Where(r => r.ProductId == p.Id).ToList();
+
+        var categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+        var counts = await _db.Products.Where(p => p.Stock > 0 && p.CategoryId != null)
+            .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
+        ViewBag.CategoryCounts = counts.ToDictionary(x => x.id!.Value, x => x.c);
+        ViewBag.Brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
+
         var vm = new HomeViewModel
         {
-            FeaturedProducts = (await _productRepo.GetInStockAsync()).Take(8),
-            SaleProducts = await _productRepo.GetOnSaleAsync(4),
+            FeaturedProducts = featured,
+            SaleProducts = sales,
             Banners = await _db.Banners
                 .Where(b => b.IsActive && (b.StartDate == null || b.StartDate <= DateTime.UtcNow) && (b.EndDate == null || b.EndDate > DateTime.UtcNow))
                 .OrderBy(b => b.SortOrder)
                 .ToListAsync(),
-            Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync()
+            Categories = categories
         };
         return View(vm);
     }
@@ -55,6 +74,19 @@ public class HomeController : Controller
         await _db.SaveChangesAsync();
         TempData["NewsletterSuccess"] = "Đăng ký nhận tin thành công! 🎉";
         return RedirectToAction(nameof(Index));
+    }
+
+    [HttpGet("/sitemap.xml")]
+    public async Task<IActionResult> Sitemap()
+    {
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        var urls = new List<string> { "", "/Home", "/Products", "/Home/About", "/Home/Faq", "/Home/ShippingPolicy", "/Home/ReturnPolicy", "/Home/Privacy" };
+        var products = await _db.Products.Select(p => $"/Products/Details/{p.Id}").Take(500).ToListAsync();
+        urls.AddRange(products);
+        var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
+            + string.Join("", urls.Select(u => $"<url><loc>{System.Security.SecurityElement.Escape(baseUrl + u)}</loc><changefreq>daily</changefreq></url>"))
+            + "</urlset>";
+        return Content(xml, "application/xml");
     }
 
     public IActionResult About() => View();

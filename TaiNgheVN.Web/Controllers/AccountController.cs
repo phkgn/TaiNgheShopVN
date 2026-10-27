@@ -15,17 +15,20 @@ public class AccountController : Controller
     private readonly SignInManager<AppUser> _signInManager;
     private readonly AppDbContext _db;
     private readonly DbCartService _cartService;
+    private readonly Services.StockService _stock;
 
     public AccountController(
         UserManager<AppUser> userManager,
         SignInManager<AppUser> signInManager,
         AppDbContext db,
-        DbCartService cartService)
+        DbCartService cartService,
+        Services.StockService stock)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _db = db;
         _cartService = cartService;
+        _stock = stock;
     }
 
     // ===== LOGIN =====
@@ -264,5 +267,54 @@ public class AccountController : Controller
 
         if (order is null) return NotFound();
         return View(order);
+    }
+
+    // POST: Account/CancelOrder — user tự hủy khi Pending
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelOrder(int id)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        var order = await _db.Orders.Include(o => o.OrderItems).FirstOrDefaultAsync(o => o.Id == id && o.UserId == user!.Id);
+        if (order is null) return NotFound();
+        if (order.Status != OrderStatus.Pending)
+        {
+            TempData["Error"] = "Chỉ hủy được đơn đang chờ xác nhận.";
+            return RedirectToAction(nameof(OrderDetails), new { id });
+        }
+        // Hoàn stock + thu hồi điểm/coupon đã cộng khi đặt đơn (ghi StockLog CancelReturn)
+        await _stock.ReturnOnCancelAsync(order, user?.FullName ?? user?.Email ?? "customer", user?.Id);
+        if (order.PointsEarned > 0 && user is not null)
+            user.MembershipPoints = Math.Max(0, user.MembershipPoints - order.PointsEarned);
+        if (!string.IsNullOrEmpty(order.CouponCode))
+        {
+            var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
+            if (coupon is not null && coupon.TimesUsed > 0) coupon.TimesUsed--;
+        }
+        order.Status = OrderStatus.Cancelled;
+        await _db.SaveChangesAsync();
+        TempData["Success"] = $"Đã hủy đơn #{id}.";
+        return RedirectToAction(nameof(MyOrders));
+    }
+
+    // POST: Account/Reorder — mua lại đơn cũ
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reorder(int id)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        var order = await _db.Orders.Include(o => o.OrderItems).ThenInclude(oi => oi.Product).FirstOrDefaultAsync(o => o.Id == id && o.UserId == user!.Id);
+        if (order is null) return NotFound();
+        int added = 0;
+        foreach (var oi in order.OrderItems)
+        {
+            var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == oi.ProductId);
+            if (p is null) continue;
+            int stock = oi.VariantId > 0 ? (p.Variants.FirstOrDefault(v => v.Id == oi.VariantId)?.Stock ?? 0) : p.Stock;
+            if (stock <= 0) continue;
+            long price = oi.VariantId > 0 ? (p.Variants.FirstOrDefault(v => v.Id == oi.VariantId) switch { { PriceType: "base" } => p.CurrentPrice, { PriceType: "extra" } vv => p.CurrentPrice + vv.ExtraPrice, var v2 => v2?.Price ?? p.CurrentPrice }) : p.CurrentPrice;
+            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, Math.Min(oi.Quantity, stock), oi.VariantId, oi.VariantInfo);
+            added++;
+        }
+        TempData["Success"] = added > 0 ? $"Đã thêm {added} món từ đơn #{id} vào giỏ." : "Sản phẩm trong đơn đã hết hàng.";
+        return RedirectToAction("Index", "Cart");
     }
 }

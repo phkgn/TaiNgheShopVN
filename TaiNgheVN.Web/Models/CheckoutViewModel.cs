@@ -25,6 +25,9 @@ public class CheckoutViewModel
     public string? MembershipBadgeClass { get; set; }
 
     // ---- Shipping Info ----
+    public int? AddressId { get; set; }
+    public bool SaveAddress { get; set; } = true;
+
     [Required(ErrorMessage = "Họ tên người nhận là bắt buộc.")]
     [StringLength(100, ErrorMessage = "Họ tên tối đa 100 ký tự.")]
     [Display(Name = "Họ tên người nhận")]

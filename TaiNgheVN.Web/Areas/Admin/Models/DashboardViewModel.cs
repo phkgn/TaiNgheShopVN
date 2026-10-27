@@ -31,6 +31,12 @@ public class DashboardViewModel
     public int ShippedOrders { get; set; }
     public int DeliveredOrders { get; set; }
     public int CancelledOrders { get; set; }
+
+    // ---- Funnel (view->cart->checkout) ước tính ----
+    public int TotalCoupons { get; set; }
+    public int ActiveCoupons { get; set; }
+    public int TotalSubscribers { get; set; }
+    public double ConversionRate { get; set; }
 }
 
 public class RevenueDataPoint

@@ -1,0 +1,20 @@
+@model TaiNgheVN.Core.Entities.Coupon
+@{ ViewData["Title"] = "Sửa mã " + Model.Code; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+<div class="container-fluid py-4" style="max-width:640px;">
+    <h2>Sửa mã <strong>@Model.Code</strong></h2>
+    <div class="alert alert-info small">Đã dùng: <strong>@Model.TimesUsed</strong> lượt. Không sửa được mã Code sau khi tạo.</div>
+    <form asp-action="Edit" method="post" class="card p-4 mt-3">
+        @Html.AntiForgeryToken()
+        <input type="hidden" asp-for="Id" />
+        <div class="row g-2">
+            <div class="col-6 mb-3"><label asp-for="DiscountPercent" class="form-label">% Giảm</label><input asp-for="DiscountPercent" type="number" min="1" max="100" class="form-control" /></div>
+            <div class="col-6 mb-3"><label asp-for="MinOrderAmount" class="form-label">Đơn tối thiểu</label><input asp-for="MinOrderAmount" type="number" min="0" class="form-control" /></div>
+        </div>
+        <div class="row g-2">
+            <div class="col-6 mb-3"><label asp-for="MaxUsage" class="form-label">Giới hạn lượt</label><input asp-for="MaxUsage" type="number" min="0" class="form-control" /></div>
+            <div class="col-6 mb-3"><label asp-for="ExpiryDate" class="form-label">Hạn dùng</label><input asp-for="ExpiryDate" type="date" class="form-control" /></div>
+        </div>
+        <div class="form-check mb-3"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Kích hoạt</label></div>
+        <div class="d-flex gap-2"><button class="btn btn-primary">Lưu</button><a asp-action="Index" class="btn btn-outline-secondary">Quay lại</a></div>
+    </form>
+</div>

@@ -147,10 +147,21 @@
             </table>
         </div>
 
+        <div class="alert @(total >= 500000 ? "alert-success" : "alert-info") mt-4" role="status">
+            @if (total >= 500000)
+            {
+                <span><i class="bi bi-truck"></i> Đơn của bạn đã <strong>miễn phí vận chuyển</strong>!</span>
+            }
+            else
+            {
+                <span><i class="bi bi-truck"></i> Mua thêm <strong>@((500000 - total).ToString("N0")) ₫</strong> để được miễn phí vận chuyển</span>
+            }
+            <div class="progress mt-2" style="height:6px;"><div class="progress-bar" style="width:@Math.Min(100, (int)(total * 100 / 500000))%"></div></div>
+        </div>
         <!-- Coupon Section -->
-        <div class="row mt-4">
+        <div class="row mt-3">
             <div class="col-md-8 col-lg-6">
-                <div class="coupon-section">
+                <div class="coupon-section" id="couponSection">
                     <h6 class="fw-bold mb-2"><i class="bi bi-tag-fill"></i> Mã giảm giá</h6>
                     @if (!string.IsNullOrEmpty(couponCode))
                     {
@@ -159,7 +170,7 @@
                                 <span class="badge bg-success me-2"><i class="bi bi-check-circle"></i> @couponCode</span>
                                 <span class="text-success fw-medium">Giảm @couponDiscount%</span>
                             </div>
-                            <form asp-controller="Cart" asp-action="RemoveCoupon" method="post" class="d-inline">
+                            <form asp-controller="Cart" asp-action="RemoveCoupon" method="post" class="d-inline js-coupon-remove">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy mã">
                                     <i class="bi bi-x-lg"></i> Hủy
@@ -169,15 +180,23 @@
                     }
                     else
                     {
-                        <form asp-controller="Cart" asp-action="ApplyCoupon" method="post" class="d-flex gap-2">
+                        <form asp-controller="Cart" asp-action="ApplyCoupon" method="post" class="d-flex gap-2 js-coupon-apply">
                             @Html.AntiForgeryToken()
-                            <input type="text" name="code" class="form-control" placeholder="Nhập mã giảm giá..."
+                            <input type="text" name="code" id="couponInput" class="form-control" placeholder="Nhập mã giảm giá..."
                                    style="text-transform:uppercase;" maxlength="50" />
                             <button type="submit" class="btn btn-primary btn-icon" style="white-space:nowrap;">
                                 <i class="bi bi-tag"></i> Áp dụng
                             </button>
                         </form>
-                        <small class="text-muted mt-1 d-block">Mã có sẵn: WELCOME10, VIP20, SALE15</small>
+                        @if ((ViewBag.AvailableCoupons as List<TaiNgheVN.Core.Entities.Coupon>)?.Any() == true)
+                        {
+                            <div class="mt-2 d-flex flex-wrap gap-2">
+                                @foreach (var cp in (List<TaiNgheVN.Core.Entities.Coupon>)ViewBag.AvailableCoupons)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-success js-apply-code" data-code="@cp.Code" title="Tối thiểu @cp.MinOrderAmount.ToString("N0")₫">-@cp.DiscountPercent% @cp.Code</button>
+                                }
+                            </div>
+                        }
                     }
                 </div>
             </div>
@@ -225,3 +244,50 @@
         </div>
     }
 </div>
+<style>
+@@media (max-width: 767px) {
+  .cart-table thead { display: none; }
+  .cart-table, .cart-table tbody, .cart-table tr, .cart-table td { display: block; width: 100% !important; }
+  .cart-table tr { border: 1px solid var(--border, #E2E8F0); border-radius: 12px; margin-bottom: 12px; padding: 12px; }
+  .cart-table td { border: 0 !important; padding: 4px 0 !important; text-align: left !important; }
+  .cart-item-img img { width: 72px; height: 72px; }
+}
+</style>
+@section Scripts {
+<script>
+(function() {
+  function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
+  async function post(url, params) {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(params) });
+    return res.json();
+  }
+  function handleResult(data) {
+    if (data.success) { if (window.showToast) showToast(data.message, 'success'); setTimeout(() => location.reload(), 400); }
+    else if (window.showToast) showToast(data.message, 'error'); else alert(data.message);
+  }
+  // Quantity +/- AJAX (intercept forms)
+  document.querySelectorAll('form[action*="UpdateQuantity"]').forEach(f => {
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.activeElement?.getAttribute?.('name') === 'quantity' ? document.activeElement : f.querySelector('button[name="quantity"]');
+      // Find clicked button via submitter
+      const q = (e.submitter && e.submitter.value) || btn?.value;
+      const fd = new FormData(f);
+      const data = await post('/Cart/UpdateQuantityJson', { productId: fd.get('productId'), variantId: fd.get('variantId') || 0, quantity: q });
+      handleResult(data);
+    });
+  });
+  document.querySelectorAll('form[action*="/Cart/Remove"]:not(.js-coupon-remove)').forEach(f => {
+    f.addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(f); handleResult(await post('/Cart/RemoveJson', { productId: fd.get('productId'), variantId: fd.get('variantId') || 0 })); });
+  });
+  document.querySelectorAll('form[action*="ChangeVariant"]').forEach(f => {
+    f.addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(f); handleResult(await post('/Cart/ChangeVariantJson', { productId: fd.get('productId'), oldVariantId: fd.get('oldVariantId'), newVariantId: fd.get('newVariantId') })); });
+  });
+  const applyForm = document.querySelector('.js-coupon-apply');
+  if (applyForm) applyForm.addEventListener('submit', async (e) => { e.preventDefault(); const code = document.getElementById('couponInput').value; handleResult(await post('/Cart/ApplyCouponJson', { code })); });
+  document.querySelectorAll('.js-apply-code').forEach(b => b.addEventListener('click', async () => { handleResult(await post('/Cart/ApplyCouponJson', { code: b.dataset.code })); }));
+  const rmForm = document.querySelector('.js-coupon-remove');
+  if (rmForm) rmForm.addEventListener('submit', async (e) => { e.preventDefault(); const res = await fetch('/Cart/RemoveCouponJson', { method: 'POST', headers: { 'RequestVerificationToken': token() } }); handleResult(await res.json()); });
+})();
+</script>
+}

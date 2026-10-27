@@ -110,19 +110,44 @@
                             <i class="bi bi-tags"></i> Danh mục
                         </a>
                     </li>
-                    @if (User.IsInRole("Admin"))
-                    {
-                        <li class="nav-item">
-                            <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Banners" asp-action="Index">
-                                <i class="bi bi-image"></i> Banners
-                            </a>
-                        </li>
-                    }
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Banners" asp-action="Index">
+                            <i class="bi bi-image"></i> Banners
+                        </a>
+                    </li>
                     <li class="nav-item">
                         <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
                             <i class="bi bi-star"></i> Đánh giá
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
+                            <i class="bi bi-ticket-perforated"></i> Coupons
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Subscribers" asp-action="Index">
+                            <i class="bi bi-envelope"></i> Newsletter
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
+                            <i class="bi bi-boxes"></i> Kho
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Reports" asp-action="Index">
+                            <i class="bi bi-graph-up"></i> Báo cáo
+                        </a>
+                    </li>
+                    @if (User.IsInRole("Admin"))
+                    {
+                        <li class="nav-item">
+                            <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">
+                                <i class="bi bi-journal-text"></i> Audit
+                            </a>
+                        </li>
+                    }
                 </ul>
                 <ul class="navbar-nav tw-gap-1">
                     <li class="nav-item dropdown">

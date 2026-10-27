@@ -24,4 +24,5 @@ public class AppUser : IdentityUser
     // Navigation
     public ICollection<Order> Orders { get; set; } = new List<Order>();
     public ICollection<WishlistItem> WishlistItems { get; set; } = new List<WishlistItem>();
+    public ICollection<UserAddress> Addresses { get; set; } = new List<UserAddress>();
 }

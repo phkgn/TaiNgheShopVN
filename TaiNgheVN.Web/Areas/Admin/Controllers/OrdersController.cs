@@ -15,12 +15,16 @@ public class OrdersController : Controller
 {
     private readonly AppDbContext _db;
     private readonly Microsoft.AspNetCore.SignalR.IHubContext<TaiNgheVN.Web.Hubs.AdminHub> _adminHub;
+    private readonly TaiNgheVN.Web.Services.StockService _stock;
+    private readonly TaiNgheVN.Web.Services.AuditLogger _audit;
     private const int PageSize = 15;
 
-    public OrdersController(AppDbContext db, Microsoft.AspNetCore.SignalR.IHubContext<TaiNgheVN.Web.Hubs.AdminHub> adminHub)
+    public OrdersController(AppDbContext db, Microsoft.AspNetCore.SignalR.IHubContext<TaiNgheVN.Web.Hubs.AdminHub> adminHub, TaiNgheVN.Web.Services.StockService stock, TaiNgheVN.Web.Services.AuditLogger audit)
     {
         _db = db;
         _adminHub = adminHub;
+        _stock = stock;
+        _audit = audit;
     }
 
     // GET: /Admin/Orders?page=1&status=&q=
@@ -101,31 +105,25 @@ public class OrdersController : Controller
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
         var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
 
-        // If cancelling — return stock to variant (if applicable) and sync product stock
+        // If cancelling — return stock (ghi StockLog), revoke earned points, release coupon usage
         if (newStatus == OrderStatus.Cancelled && oldStatus != OrderStatus.Cancelled)
         {
-            foreach (var item in order.OrderItems)
-            {
-                if (item.Product is null) continue;
+            await _stock.ReturnOnCancelAsync(order, performedBy, currentUser?.Id);
 
-                if (item.VariantId > 0)
-                {
-                    var variant = await _db.ProductVariants
-                        .FirstOrDefaultAsync(v => v.Id == item.VariantId && v.ProductId == item.ProductId);
-                    if (variant is not null)
-                    {
-                        variant.Stock += item.Quantity;
-                    }
-                    // Reload all variants and sync product stock
-                    var allVariants = await _db.ProductVariants
-                        .Where(v => v.ProductId == item.ProductId)
-                        .ToListAsync();
-                    item.Product.Stock = allVariants.Sum(v => v.Stock);
-                }
-                else
-                {
-                    item.Product.Stock += item.Quantity;
-                }
+            // Revoke membership points earned from this order (never below 0)
+            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0)
+            {
+                var buyer = await _db.Users.FindAsync(order.UserId);
+                if (buyer is not null)
+                    buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - order.PointsEarned);
+            }
+
+            // Release one coupon usage if a coupon was applied
+            if (!string.IsNullOrEmpty(order.CouponCode))
+            {
+                var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
+                if (coupon is not null && coupon.TimesUsed > 0)
+                    coupon.TimesUsed--;
             }
         }
 
@@ -144,6 +142,7 @@ public class OrdersController : Controller
         _db.OrderLogs.Add(log);
 
         await _db.SaveChangesAsync();
+        await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
 
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
@@ -219,6 +218,23 @@ public class OrdersController : Controller
 
         if (order is null) return NotFound();
         return View(order);
+    }
+
+    // GET: /Admin/Orders/ExportCsv?status=&q= — xuất đơn/doanh thu
+    [HttpGet]
+    public async Task<IActionResult> ExportCsv(OrderStatus? status = null, string? q = null)
+    {
+        IQueryable<Order> query = _db.Orders.Include(o => o.OrderItems);
+        if (status.HasValue) query = query.Where(o => o.Status == status.Value);
+        if (!string.IsNullOrWhiteSpace(q))
+        {
+            var s = q.Trim().ToLower();
+            query = query.Where(o => o.ShippingName.ToLower().Contains(s) || o.ShippingPhone.Contains(s) || o.Id.ToString() == s);
+        }
+        var list = await query.OrderByDescending(o => o.OrderDate).Take(2000).ToListAsync();
+        var csv = "Id,Date,Customer,Phone,Status,Total,Discounted,Coupon,Items\n"
+            + string.Join("\n", list.Select(o => $"{o.Id},{o.OrderDate:yyyy-MM-dd HH:mm},\"{o.ShippingName}\",{o.ShippingPhone},{o.Status},{o.Total},{o.DiscountedTotal},{o.CouponCode},{o.OrderItems.Sum(i => i.Quantity)}"));
+        return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", $"orders-{DateTime.Now:yyyyMMdd}.csv");
     }
 
     // --- Helpers ---

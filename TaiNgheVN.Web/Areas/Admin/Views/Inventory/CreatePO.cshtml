@@ -1,0 +1,41 @@
+@model TaiNgheVN.Core.Entities.PurchaseOrder
+@using TaiNgheVN.Core.Entities
+@{ ViewData["Title"] = "Tạo phiếu nhập"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+<div class="container-fluid py-4">
+    <h2><i class="bi bi-plus-lg"></i> Tạo phiếu nhập (nháp)</h2>
+    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
+    <form asp-action="CreatePO" method="post">
+        @Html.AntiForgeryToken()
+        <div class="row g-3 mb-3">
+            <div class="col-md-6"><label class="form-label">Nhà cung cấp *</label><input name="supplierName" class="form-control" placeholder="VD: Công ty Sony VN" required /></div>
+            <div class="col-md-6"><label class="form-label">Ghi chú</label><input name="note" class="form-control" placeholder="Đợt nhập tháng..." /></div>
+        </div>
+        <div class="card"><div class="card-header d-flex justify-content-between"><span>Dòng hàng</span><button type="button" class="btn btn-sm btn-outline-primary" onclick="addRow()">+ Thêm dòng</button></div>
+        <div class="card-body"><table class="table" id="rows"><thead><tr><th>Sản phẩm (variant)</th><th>SL</th><th>Giá vốn/đv</th><th></th></tr></thead><tbody></tbody></table></div></div>
+        <div class="mt-3"><button class="btn btn-primary">Lưu phiếu nháp</button> <a asp-action="PurchaseOrders" class="btn btn-secondary">Quay lại</a></div>
+    </form>
+</div>
+<script>
+const products = [
+@foreach (var p in (List<Product>)ViewBag.Products)
+{
+    foreach (var v in p.Variants)
+    {
+        <text>{ pid: @p.Id, vid: @v.Id, label: "@(p.Name.Replace("\"","'")) (@v.Color / @v.OptionName) - kho @v.Stock" },</text>
+    }
+    <text>{ pid: @p.Id, vid: 0, label: "@(p.Name.Replace("\"","'")) (kho chung) - kho @p.Stock" },</text>
+}
+];
+function addRow() {
+  const tb = document.querySelector('#rows tbody');
+  const tr = document.createElement('tr');
+  let opts = products.map(o => `<option value="${o.pid}|${o.vid}">${o.label}</option>`).join('');
+  tr.innerHTML = `<td><select name="pv" class="form-select" onchange="splitRow(this)">${opts}</select><input type="hidden" name="productIds" value="${products[0].pid}"><input type="hidden" name="variantIds" value="${products[0].vid}"></td>
+    <td><input name="quantities" type="number" min="1" value="10" class="form-control" style="width:100px"/></td>
+    <td><input name="costPrices" type="number" min="0" value="0" class="form-control" style="width:160px"/></td>
+    <td><button type="button" class="btn btn-sm btn-danger" onclick="this.closest('tr').remove()">Xóa</button></td>`;
+  tb.appendChild(tr);
+}
+function splitRow(sel) { const [p, v] = sel.value.split('|'); const tr = sel.closest('tr'); tr.querySelector('input[name=productIds]').value = p; tr.querySelector('input[name=variantIds]').value = v; }
+addRow();
+</script>

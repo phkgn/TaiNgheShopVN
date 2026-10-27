@@ -1,0 +1,39 @@
+@using TaiNgheVN.Web.Services
+@{ ViewData["Title"] = "Báo cáo"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+<div class="container-fluid py-4">
+    <h2><i class="bi bi-graph-up"></i> Báo cáo tổng hợp</h2>
+    <div class="card mb-3"><div class="card-body">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-md-3"><label class="form-label">Từ ngày</label><input type="date" name="from" value="@ViewBag.From" class="form-control form-control-sm" /></div>
+            <div class="col-md-3"><label class="form-label">Đến ngày</label><input type="date" name="to" value="@ViewBag.To" class="form-control form-control-sm" /></div>
+            <div class="col-md-6 d-flex gap-2">
+                <button class="btn btn-sm btn-secondary">Xem</button>
+                @if (User.IsInRole("Admin"))
+                {
+                    <a asp-action="ExportExcel" asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" class="btn btn-sm btn-success"><i class="bi bi-file-excel"></i> Excel</a>
+                    <a asp-action="ExportPdf" asp-route-from="@ViewBag.From" asp-route-to="@ViewBag.To" class="btn btn-sm btn-danger"><i class="bi bi-file-pdf"></i> PDF</a>
+                }
+                else { <span class="text-muted small align-self-center">Manager chỉ xem (Admin mới export).</span> }
+            </div>
+        </form>
+    </div></div>
+    <div class="row g-3 mb-3">
+        <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">DOANH THU</small><h4>@(((long)ViewBag.TotalRevenue).ToString("N0"))₫</h4><small>@ViewBag.TotalOrders đơn</small></div></div></div>
+        <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">GIÁ TRỊ KHO</small><h4>@(((long)ViewBag.StockValue).ToString("N0"))₫</h4><small>@ViewBag.LowCount dòng sắp hết</small></div></div></div>
+        <div class="col-md-3"><div class="card"><div class="card-body"><small class="text-muted">CÔNG NỢ PHẢI THU</small><h4 class="text-danger">@(((long)ViewBag.TotalDebt).ToString("N0"))₫</h4><small>đơn chưa giao xong</small></div></div></div>
+    </div>
+    <div class="row g-3">
+        <div class="col-md-6"><div class="card"><div class="card-header">Doanh thu theo ngày</div><div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>Ngày</th><th>Đơn</th><th class="text-end">Doanh thu</th></tr></thead><tbody>
+            @foreach (var x in (List<RevenueRow>)ViewBag.Revenue) { <tr><td>@x.Date.ToString("dd/MM")</td><td>@x.Orders</td><td class="text-end">@x.Revenue.ToString("N0")₫</td></tr> }
+            </tbody></table></div></div></div>
+        <div class="col-md-6"><div class="card"><div class="card-header">Tồn kho thấp nhất</div><div class="table-responsive"><table class="table table-sm mb-0">
+            <thead><tr><th>SP</th><th>SL</th><th class="text-end">Giá trị</th></tr></thead><tbody>
+            @foreach (var x in (List<InventoryRow>)ViewBag.Inventory) { <tr><td>@x.Name</td><td><span class="badge @(x.IsLow ? "bg-danger" : "bg-secondary")">@x.Stock</span></td><td class="text-end">@x.Value.ToString("N0")₫</td></tr> }
+            </tbody></table></div></div></div>
+    </div>
+    <div class="card mt-3"><div class="card-header">Công nợ mới nhất (20 đơn)</div><div class="table-responsive"><table class="table table-sm mb-0">
+        <thead><tr><th>Đơn</th><th>Khách</th><th>TT</th><th>Trạng thái</th><th class="text-end">Tiền</th><th>Quá hạn</th></tr></thead><tbody>
+        @foreach (var x in (List<DebtRow>)ViewBag.Debts) { <tr><td>#@x.OrderId</td><td>@x.Customer<br/><small class="text-muted">@x.Phone</small></td><td>@x.Payment</td><td>@x.Status</td><td class="text-end">@x.Amount.ToString("N0")₫</td><td>@(x.DaysOverdue > 0 ? x.DaysOverdue + " ngày" : "—")</td></tr> }
+        </tbody></table></div></div>
+</div>

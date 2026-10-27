@@ -88,7 +88,7 @@
                                         }
                                     </div>
                                     <h6 class="fw-bold mt-2 mb-1">@p.Name</h6>
-                                    <div class="compare-price">@p.Price.ToString("N0") ₫</div>
+                                    <div class="compare-price">@p.DisplayPrice.ToString("N0") ₫ @if (p.IsOnSale) { <small class="text-muted text-decoration-line-through">@p.Price.ToString("N0")₫</small> }</div>
                                     <div class="mt-2 d-flex gap-1 justify-content-center flex-wrap">
                                         <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id"
                                            class="btn btn-sm btn-outline-primary btn-icon">
@@ -124,14 +124,14 @@
                     <tr>
                         <td class="compare-label"><i class="bi bi-tag"></i> Giá</td>
                         @{
-                            var prices = Model.Select(p => p.Price).ToList();
+                            var prices = Model.Select(p => p.DisplayPrice).ToList();
                             var minPrice = prices.Min();
                         }
                         @foreach (var p in Model)
                         {
-                            var isLowest = p.Price == minPrice && prices.Count(x => x == minPrice) < Model.Count;
-                            <td class="text-center @(isLowest ? "compare-highlight" : "")">
-                                <span class="fw-bold">@p.Price.ToString("N0") ₫</span>
+                            var isLowest = p.DisplayPrice == minPrice && prices.Count(x => x == minPrice) < Model.Count;
+                            <td class="text-center @(isLowest ? "compare-highlight bg-success-subtle" : "")">
+                                <span class="fw-bold">@p.DisplayPrice.ToString("N0") ₫</span>
                                 @if (isLowest)
                                 {
                                     <br /><span class="badge bg-success mt-1"><i class="bi bi-check"></i> Rẻ nhất</span>

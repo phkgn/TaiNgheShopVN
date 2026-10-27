@@ -15,7 +15,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.23");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.33");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
@@ -221,6 +221,56 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasDatabaseName("UserNameIndex");
 
                     b.ToTable("AspNetUsers", (string)null);
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.AuditLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EntityId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("EntityName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IpAddress")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("NewValuesJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OldValuesJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("Timestamp")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Timestamp");
+
+                    b.HasIndex("EntityName", "EntityId");
+
+                    b.ToTable("AuditLogs");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Banner", b =>
@@ -616,8 +666,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 1,
                             Brand = "Sony",
                             CategoryId = 1,
-                            ConcurrencyStamp = "52435951-b9c2-4adc-892d-a8495ee9c17d",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5747),
+                            ConcurrencyStamp = "65947f45-8746-4529-ac3c-705caba319c9",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(2904),
                             Name = "Sony WH-1000XM5",
                             Price = 8490000L,
                             Stock = 25,
@@ -628,8 +678,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 2,
                             Brand = "Apple",
                             CategoryId = 2,
-                            ConcurrencyStamp = "83ab2f76-71c5-46e7-88d2-dddfee763dc6",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5760),
+                            ConcurrencyStamp = "61e0d1da-d549-461a-9dc5-ea18fcc21aca",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(2925),
                             Name = "Apple AirPods Pro 2",
                             Price = 6190000L,
                             SaleEndDate = new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -642,8 +692,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 3,
                             Brand = "Samsung",
                             CategoryId = 2,
-                            ConcurrencyStamp = "2cf0b8d3-ddbe-45ca-a477-9a769a749fc1",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5773),
+                            ConcurrencyStamp = "0845c34f-4f9c-4416-baff-52da77691559",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(2997),
                             Name = "Samsung Galaxy Buds2 Pro",
                             Price = 4490000L,
                             Stock = 30,
@@ -654,8 +704,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 4,
                             Brand = "SteelSeries",
                             CategoryId = 3,
-                            ConcurrencyStamp = "ad93e40d-b9ac-4ec5-a4cf-bcbfa92b8377",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5777),
+                            ConcurrencyStamp = "3635df25-3a7b-4b9a-a2b6-cd008d28232f",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(3001),
                             Name = "SteelSeries Arctis Nova Pro",
                             Price = 7990000L,
                             SaleEndDate = new DateTime(2026, 6, 30, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -668,8 +718,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 5,
                             Brand = "JBL",
                             CategoryId = 4,
-                            ConcurrencyStamp = "88e09693-c4a6-42c2-a735-502e1170a728",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5780),
+                            ConcurrencyStamp = "b2e1f7ef-a59b-4c9d-83ef-8eec0cecc888",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(3005),
                             Name = "JBL Endurance Peak 3",
                             Price = 2990000L,
                             Stock = 50,
@@ -680,8 +730,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 6,
                             Brand = "Bose",
                             CategoryId = 1,
-                            ConcurrencyStamp = "109b7ed6-4af2-402c-bc5f-20c5c5477e04",
-                            CreatedDate = new DateTime(2026, 3, 19, 14, 7, 28, 867, DateTimeKind.Utc).AddTicks(5784),
+                            ConcurrencyStamp = "c2f83482-aaa0-4378-992e-e214398b8b33",
+                            CreatedDate = new DateTime(2026, 10, 27, 3, 17, 47, 934, DateTimeKind.Utc).AddTicks(3017),
                             Name = "Bose QuietComfort Ultra",
                             Price = 9290000L,
                             Stock = 20,
@@ -906,6 +956,85 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PurchaseOrder", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CreatedById")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SupplierName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("TotalCost")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TotalQty")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("PurchaseOrders");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PurchaseOrderItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("CostPrice")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PurchaseOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("VariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("PurchaseOrderId");
+
+                    b.ToTable("PurchaseOrderItems");
+                });
+
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Review", b =>
                 {
                     b.Property<int>("Id")
@@ -942,6 +1071,60 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.ToTable("Reviews");
                 });
 
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.StockLog", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ChangeQty")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("NewStock")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OldStock")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PerformedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("ProductId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ReferenceId")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VariantId");
+
+                    b.HasIndex("ProductId", "CreatedAt");
+
+                    b.ToTable("StockLogs");
+                });
+
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Subscriber", b =>
                 {
                     b.Property<int>("Id")
@@ -965,6 +1148,56 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Subscribers");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.UserAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Detail")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("District")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Phone")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Province")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReceiverName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Ward")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserAddresses");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.UserCart", b =>
@@ -1168,6 +1401,25 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Navigation("Product");
                 });
 
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PurchaseOrderItem", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TaiNgheVN.Core.Entities.PurchaseOrder", "PurchaseOrder")
+                        .WithMany("Items")
+                        .HasForeignKey("PurchaseOrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
+
+                    b.Navigation("PurchaseOrder");
+                });
+
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Review", b =>
                 {
                     b.HasOne("TaiNgheVN.Core.Entities.Product", "Product")
@@ -1183,6 +1435,34 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.StockLog", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TaiNgheVN.Core.Entities.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Product");
+
+                    b.Navigation("Variant");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.UserAddress", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.AppUser", "User")
+                        .WithMany("Addresses")
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("User");
                 });
@@ -1238,6 +1518,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.AppUser", b =>
                 {
+                    b.Navigation("Addresses");
+
                     b.Navigation("Orders");
 
                     b.Navigation("WishlistItems");
@@ -1266,6 +1548,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Navigation("Variants");
 
                     b.Navigation("WishlistItems");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PurchaseOrder", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.UserCart", b =>

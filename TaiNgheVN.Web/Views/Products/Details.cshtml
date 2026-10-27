@@ -1,9 +1,24 @@
 @using System.Text.Json
+@using System.Text.RegularExpressions
 @model ProductDetailViewModel
 
 @{
     ViewData["Title"] = Model.Product.Name;
+    ViewData["Canonical"] = Url.Action("Details", "Products", new { id = Model.Product.Id }, Context.Request.Scheme);
     var product = Model.Product;
+    // Basic sanitize: strip script/iframe/object + on* handlers (admin HTML)
+    string safeDescription = product.Description ?? "";
+    try
+    {
+        safeDescription = Regex.Replace(safeDescription, @"<(script|iframe|object|embed)[^>]*>.*?</\1>", "", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        safeDescription = Regex.Replace(safeDescription, @"\son\w+\s*=\s*(""[^""]*""|'[^']*'|[^\s>]+)", "", RegexOptions.IgnoreCase);
+        safeDescription = Regex.Replace(safeDescription, @"javascript\s*:", "", RegexOptions.IgnoreCase);
+    }
+    catch { safeDescription = product.Description ?? ""; }
+    var defaultVariant = product.Variants?.Where(v => v.Stock > 0).OrderBy(v => v.EffectivePrice).FirstOrDefault()
+        ?? product.Variants?.FirstOrDefault();
+    var defaultPrice = defaultVariant != null ? defaultVariant.EffectivePrice : product.CurrentPrice;
+    var defaultStock = defaultVariant != null ? defaultVariant.Stock : product.Stock;
 
     var specLabels = new Dictionary<string, (string Label, string Icon)>
     {
@@ -40,6 +55,18 @@
             <li class="breadcrumb-item active">@product.Name</li>
         </ol>
     </nav>
+    <script type="application/ld+json">
+    {
+        "@@context": "https://schema.org",
+        "@@type": "Product",
+        "name": "@product.Name",
+        "brand": "@(product.Brand ?? "TaiNgheVN")",
+        "category": "@(product.Category?.Name ?? "Tai nghe")",
+        "image": "@(product.ImageUrl ?? "")",
+        "offers": { "@@type": "Offer", "priceCurrency": "VND", "price": "@defaultPrice", "availability": "@(defaultStock > 0 ? "https://schema.org/InStock" : "https://schema.org/OutOfStock")" },
+        "aggregateRating": { "@@type": "AggregateRating", "ratingValue": "@Model.AverageRating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)", "reviewCount": "@Model.ReviewCount" }
+    }
+    </script>
 
     <!-- Toast Messages -->
     @if (TempData["Error"] is string error)
@@ -53,7 +80,7 @@
 
     <div class="card detail-card">
         <div class="row g-0">
-            <div class="col-md-5">
+            <div class="col-md-5 position-sticky top-0 align-self-start" style="top:80px;z-index:1;">
                 <div class="detail-img">
                     @{
                         var galleryList = Model.GalleryImages.ToList();
@@ -126,22 +153,18 @@
                         }
                     </div>
 
-                    <!-- Price -->
+                    <!-- Price (default variant price server-rendered, JS updates on select) -->
                     <div class="mb-3" id="priceSection">
                         @if (product.Variants.Any())
                         {
-                            var minP = product.MinVariantPrice!.Value;
-                            var maxP = product.MaxVariantPrice!.Value;
-                            @if (minP == maxP)
-                            {
-                                <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@minP.ToString("N0")</span>
-                                <span class="text-muted">VND</span>
-                            }
-                            else
-                            {
-                                <span class="h3 fw-bold" style="color:var(--primary);" id="displayPrice">@minP.ToString("N0") - @maxP.ToString("N0")</span>
-                                <span class="text-muted">VND</span>
-                            }
+                            <div class="sale-price-detail">
+                                <span class="current-price-lg" id="displayPrice">@defaultPrice.ToString("N0")₫</span>
+                                @if (product.IsOnSale)
+                                {
+                                    <span class="badge bg-danger">-@product.DiscountPercentage%</span>
+                                }
+                                <small class="text-muted d-block">Giá mặc định: @(defaultVariant != null ? $"{defaultVariant.Color} - {defaultVariant.OptionName}" : "") — chọn biến thể để cập nhật</small>
+                            </div>
                         }
                         else if (product.IsOnSale)
                         {
@@ -177,33 +200,45 @@
                         }
                     </div>
 
-                    <!-- Variant Selection UI -->
+                    <!-- Variant Selection UI (server default selected, no disabled state) -->
                     @if (product.Variants.Any())
                     {
                         var colors = product.Variants.Select(v => v.Color).Distinct().OrderBy(c => c).ToList();
                         var options = product.Variants.Select(v => v.OptionName).Distinct().OrderBy(o => o).ToList();
+                        string ColorDot(string c)
+                        {
+                            var map = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase)
+                            {
+                                ["Đen"] = "#111827", ["Black"] = "#111827", ["Trắng"] = "#F8FAFC", ["White"] = "#F8FAFC",
+                                ["Bạc"] = "#CBD5E1", ["Silver"] = "#CBD5E1", ["Xanh"] = "#2563EB", ["Blue"] = "#2563EB",
+                                ["Đỏ"] = "#DC2626", ["Red"] = "#DC2626", ["Vàng"] = "#F59E0B", ["Hồng"] = "#EC4899"
+                            };
+                            return map.TryGetValue(c, out var hex) ? hex : "#6366F1";
+                        }
 
                         <div class="mb-3 variant-selector" id="variantSelector">
                             <h6 class="fw-bold mb-2"><i class="bi bi-palette" style="color:var(--primary);"></i> Màu sắc</h6>
-                            <div class="d-flex flex-wrap gap-2 mb-3" id="colorOptions">
+                            <div class="d-flex flex-wrap gap-2 mb-3" id="colorOptions" role="radiogroup" aria-label="Màu sắc">
                                 @foreach (var color in colors)
                                 {
-                                    <button type="button" class="btn btn-sm btn-outline-secondary variant-color-btn" data-color="@color">@color</button>
+                                    var isDef = defaultVariant != null && defaultVariant.Color == color;
+                                    <button type="button" class="btn btn-sm @(isDef ? "btn-primary" : "btn-outline-secondary") variant-color-btn" data-color="@color" aria-pressed="@(isDef ? "true" : "false")"><span class="d-inline-block rounded-circle me-1" style="width:12px;height:12px;background:@ColorDot(color);border:1px solid #CBD5E1;vertical-align:-1px;"></span>@color</button>
                                 }
                             </div>
 
                             @if (options.Count > 1 || (options.Count == 1 && options[0] != "Mặc định"))
                             {
                                 <h6 class="fw-bold mb-2"><i class="bi bi-sliders" style="color:var(--primary);"></i> Tùy chọn</h6>
-                                <div class="d-flex flex-wrap gap-2 mb-3" id="optionOptions">
+                                <div class="d-flex flex-wrap gap-2 mb-3" id="optionOptions" role="radiogroup" aria-label="Tùy chọn">
                                     @foreach (var opt in options)
                                     {
-                                        <button type="button" class="btn btn-sm btn-outline-secondary variant-option-btn" data-option="@opt">@opt</button>
+                                        var isDefO = defaultVariant != null && defaultVariant.OptionName == opt;
+                                        <button type="button" class="btn btn-sm @(isDefO ? "btn-primary" : "btn-outline-secondary") variant-option-btn" data-option="@opt" aria-pressed="@(isDefO ? "true" : "false")">@opt</button>
                                     }
                                 </div>
                             }
-                            <div id="variantInfo" class="small text-muted mb-2" style="display:none;">
-                                <i class="bi bi-info-circle"></i> SKU: <span id="variantSKU"></span>
+                            <div id="variantInfo" class="small text-muted mb-2">
+                                <i class="bi bi-info-circle"></i> SKU: <span id="variantSKU">@(defaultVariant?.SKU ?? "")</span>
                             </div>
                         </div>
                     }
@@ -257,21 +292,22 @@
                         }
                         @if (product.Variants.Any())
                         {
-                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto" id="addToCartForm">
+                            var btnDisabled = defaultStock <= 0 ? "disabled" : "";
+                            <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline ms-auto js-add-cart-form" id="addToCartForm">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="variantId" id="selectedVariantId" value="" />
+                                <input type="hidden" name="variantId" id="selectedVariantId" value="@(defaultVariant?.Id ?? 0)" />
                                 <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg" id="addToCartBtn" disabled>
+                                <button type="submit" class="btn btn-outline-primary btn-icon btn-lg" id="addToCartBtn" @btnDisabled>
                                     <i class="bi bi-cart-plus"></i> Thêm vào giỏ
                                 </button>
                             </form>
                             <form asp-controller="Cart" asp-action="BuyNow" method="post" class="d-inline" id="buyNowForm">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="productId" value="@product.Id" />
-                                <input type="hidden" name="variantId" id="buyNowVariantId" value="" />
+                                <input type="hidden" name="variantId" id="buyNowVariantId" value="@(defaultVariant?.Id ?? 0)" />
                                 <input type="hidden" name="quantity" value="1" />
-                                <button type="submit" class="btn btn-primary btn-icon btn-lg" id="buyNowBtn" disabled>
+                                <button type="submit" class="btn btn-primary btn-icon btn-lg" id="buyNowBtn" @btnDisabled>
                                     <i class="bi bi-lightning-fill"></i> Mua ngay
                                 </button>
                             </form>
@@ -301,60 +337,95 @@
         </div>
     </div>
 
-    <!-- Product Description Section -->
-    @if (!string.IsNullOrWhiteSpace(product.Description))
-    {
-        <div class="card mt-4">
-            <div class="card-header bg-transparent">
-                <h5 class="mb-0"><i class="bi bi-file-text" style="color:var(--primary);"></i> Mô tả sản phẩm</h5>
-            </div>
-            <div class="card-body product-description">
-                @Html.Raw(product.Description)
-            </div>
+    <!-- Tabs: Mô tả / Thông số / Đánh giá -->
+    <div class="card mt-4">
+        <div class="card-header bg-transparent p-0 border-0">
+            <ul class="nav nav-tabs px-3 pt-2" role="tablist">
+                <li class="nav-item" role="presentation"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabDesc" type="button" role="tab"><i class="bi bi-file-text me-1"></i>Mô tả</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabSpecs" type="button" role="tab"><i class="bi bi-cpu me-1"></i>Thông số (@(specs?.Count ?? 0))</button></li>
+                <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabReviews" type="button" role="tab"><i class="bi bi-chat-dots me-1"></i>Đánh giá (@Model.ReviewCount)</button></li>
+                @if (Model.GalleryImages.Any())
+                {
+                    <li class="nav-item" role="presentation"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabGallery" type="button" role="tab"><i class="bi bi-images me-1"></i>Hình ảnh (@Model.GalleryImages.Count())</button></li>
+                }
+            </ul>
         </div>
-    }
-
-    <!-- Product Gallery -->
-    @if (Model.GalleryImages.Any())
-    {
-        <div class="card mt-4" id="gallerySection">
-            <div class="card-header bg-transparent">
-                <h5 class="mb-0"><i class="bi bi-images" style="color:var(--primary);"></i> Hình ảnh sản phẩm (@Model.GalleryImages.Count())</h5>
-            </div>
-            <div class="card-body">
-                <div class="row g-3 gallery-grid">
-                    @foreach (var img in Model.GalleryImages)
-                    {
-                        <div class="col-6 col-md-4 col-lg-3">
-                            <div class="gallery-card-link" onclick="openLightbox(this.querySelector('img').src)">
-                                <img src="@img.ImageUrl" alt="@product.Name" class="img-fluid rounded shadow-sm gallery-detail-img" loading="lazy" />
-                            </div>
-                        </div>
-                    }
+        <div class="card-body tab-content">
+            <div class="tab-pane fade show active" id="tabDesc" role="tabpanel">
+                @if (!string.IsNullOrWhiteSpace(safeDescription))
+                {
+                    <div class="product-description">@Html.Raw(safeDescription)</div>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">Đang cập nhật mô tả chi tiết.</p>
+                }
+                <div class="mt-3 p-3 rounded" style="background:#F8FAFC;">
+                    <div class="row text-center small">
+                        <div class="col-4"><i class="bi bi-shield-check text-success fs-5 d-block"></i>Chính hãng 100%</div>
+                        <div class="col-4"><i class="bi bi-truck text-primary fs-5 d-block"></i>Bảo hành 12 tháng</div>
+                        <div class="col-4"><i class="bi bi-arrow-repeat text-warning fs-5 d-block"></i>Đổi trả 7 ngày</div>
+                    </div>
                 </div>
             </div>
-        </div>
-    }
-
-    <!-- Lightbox Overlay -->
-    <div id="lightboxOverlay" class="lightbox-overlay" onclick="closeLightbox()">
-        <button class="lightbox-close" onclick="closeLightbox()">&times;</button>
-        <button class="lightbox-nav lightbox-prev" onclick="event.stopPropagation();navigateLightbox(-1)"><i class="bi bi-chevron-left"></i></button>
-        <img id="lightboxImg" class="lightbox-img" onclick="event.stopPropagation()" />
-        <button class="lightbox-nav lightbox-next" onclick="event.stopPropagation();navigateLightbox(1)"><i class="bi bi-chevron-right"></i></button>
-        <div class="lightbox-counter" id="lightboxCounter"></div>
-    </div>
-
-    <!-- Reviews Section -->
-    <div class="card mt-4">
-        <div class="card-header bg-transparent">
-            <h5 class="mb-0"><i class="bi bi-chat-dots"></i> Đánh giá (@Model.ReviewCount)</h5>
-        </div>
-        <div class="card-body">
+            <div class="tab-pane fade" id="tabSpecs" role="tabpanel">
+                @if (specs is not null && specs.Any())
+                {
+                    <table class="table table-sm specs-table mb-0">
+                        <tbody>
+                            @foreach (var kvp in specs)
+                            {
+                                var label = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Label : kvp.Key;
+                                var icon = specLabels.ContainsKey(kvp.Key) ? specLabels[kvp.Key].Icon : "bi-info-circle";
+                                <tr><td class="specs-label"><i class="bi @icon"></i> @label</td><td class="specs-value">@kvp.Value</td></tr>
+                            }
+                        </tbody>
+                    </table>
+                }
+                else
+                {
+                    <p class="text-muted mb-0">Chưa có thông số kỹ thuật.</p>
+                }
+            </div>
+            <div class="tab-pane fade" id="tabGallery" role="tabpanel">
+                @if (Model.GalleryImages.Any())
+                {
+                    <div class="row g-3 gallery-grid" id="gallerySection">
+                        @foreach (var img in Model.GalleryImages)
+                        {
+                            <div class="col-6 col-md-4 col-lg-3">
+                                <div class="gallery-card-link" onclick="openLightbox(this.querySelector('img').src)">
+                                    <img src="@img.ImageUrl" alt="@product.Name" class="img-fluid rounded shadow-sm gallery-detail-img" loading="lazy" width="300" height="300" />
+                                </div>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+            <div class="tab-pane fade" id="tabReviews" role="tabpanel">
+            @if (Model.ReviewCount > 0)
+            {
+                var breakdown = ViewBag.RatingBreakdown as Dictionary<int,int> ?? new Dictionary<int,int>();
+                <div class="mb-4">
+                    <div class="d-flex align-items-center gap-3 mb-2">
+                        <span class="fs-2 fw-bold">@Model.AverageRating.ToString("0.0")</span>
+                        <div>
+                            @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= Math.Round(Model.AverageRating) ? "bi-star-fill" : "bi-star")" style="color:#F59E0B;"></i> }
+                            <div class="small text-muted">@Model.ReviewCount đánh giá</div>
+                        </div>
+                    </div>
+                    @for (int s = 5; s >= 1; s--)
+                    {
+                        var c = breakdown.TryGetValue(s, out var v) ? v : 0;
+                        var pct = Model.ReviewCount > 0 ? c * 100 / Model.ReviewCount : 0;
+                        <div class="d-flex align-items-center gap-2 small mb-1"><span style="width:28px;">@s ★</span><div class="progress flex-grow-1" style="height:6px;"><div class="progress-bar bg-warning" style="width:@pct%"></div></div><span class="text-muted" style="width:32px;">@c</span></div>
+                    }
+                </div>
+            }
             @if (User.Identity?.IsAuthenticated == true && Model.UserCanReview)
             {
                 <div class="review-form mb-4 p-3" style="background:var(--bg-alt);border-radius:var(--radius);">
-                    <h6><i class="bi bi-pencil-square"></i> Viết đánh giá</h6>
+                    <h6><i class="bi bi-pencil-square"></i> Viết đánh giá (đã mua hàng)</h6>
                     <form asp-action="AddReview" method="post">
                         @Html.AntiForgeryToken()
                         <input type="hidden" name="productId" value="@product.Id" />
@@ -377,15 +448,22 @@
                     </form>
                 </div>
             }
+            else if (User.Identity?.IsAuthenticated == true && !(ViewBag.HasPurchased ?? false))
+            {
+                <div class="alert alert-info small"><i class="bi bi-info-circle"></i> Chỉ khách hàng đã mua sản phẩm này mới có thể đánh giá. Mua hàng và quay lại chia sẻ trải nghiệm nhé!</div>
+            }
 
             @if (Model.Reviews.Any())
             {
+                var verifiedIds = ViewBag.VerifiedBuyerIds as List<string> ?? new List<string>();
                 @foreach (var review in Model.Reviews)
                 {
+                    var isVerified = verifiedIds.Contains(review.UserId);
                     <div class="review-item">
                         <div class="d-flex justify-content-between align-items-start">
                             <div>
                                 <strong>@review.User.FullName</strong>
+                                @if (isVerified) { <span class="badge bg-success-subtle text-success ms-1" title="Đã mua hàng"><i class="bi bi-patch-check-fill"></i> Đã mua</span> }
                                 <div class="review-stars">
                                     @for (int i = 1; i <= 5; i++)
                                     {
@@ -406,7 +484,44 @@
             {
                 <p class="text-muted text-center py-3"><i class="bi bi-chat"></i> Chưa có đánh giá nào. Hãy là người đầu tiên!</p>
             }
+            </div>
         </div>
+    </div>
+
+    <!-- Lightbox Overlay -->
+    <div id="lightboxOverlay" class="lightbox-overlay" onclick="closeLightbox()">
+        <button class="lightbox-close" onclick="closeLightbox()" aria-label="Đóng">&times;</button>
+        <button class="lightbox-nav lightbox-prev" onclick="event.stopPropagation();navigateLightbox(-1)" aria-label="Trước"><i class="bi bi-chevron-left"></i></button>
+        <img id="lightboxImg" class="lightbox-img" onclick="event.stopPropagation()" alt="Phóng to" />
+        <button class="lightbox-nav lightbox-next" onclick="event.stopPropagation();navigateLightbox(1)" aria-label="Sau"><i class="bi bi-chevron-right"></i></button>
+        <div class="lightbox-counter" id="lightboxCounter"></div>
+    </div>
+
+    <!-- Sticky mobile buy bar -->
+    <div class="d-md-none fixed-bottom bg-white border-top p-2 d-flex align-items-center gap-2" style="z-index:1030;" id="stickyBuyBar">
+        <div class="flex-grow-1">
+            <div class="small text-muted">Giá bán</div>
+            <div class="fw-bold" style="color:var(--primary);">@defaultPrice.ToString("N0")₫</div>
+        </div>
+        @if (defaultStock > 0 && !product.Variants.Any())
+        {
+            <form asp-controller="Cart" asp-action="Add" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="productId" value="@product.Id" />
+                <input type="hidden" name="quantity" value="1" />
+                <button class="btn btn-outline-primary btn-sm">Thêm giỏ</button>
+            </form>
+            <form asp-controller="Cart" asp-action="BuyNow" method="post" class="m-0">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="productId" value="@product.Id" />
+                <input type="hidden" name="quantity" value="1" />
+                <button class="btn btn-primary btn-sm">Mua ngay</button>
+            </form>
+        }
+        else
+        {
+            <a href="#variantSelector" class="btn btn-primary btn-sm">Chọn biến thể</a>
+        }
     </div>
 
     <!-- Related Products -->
@@ -431,7 +546,7 @@
                             </div>
                             <div class="card-body">
                                 <h6 class="product-name">@rp.Name</h6>
-                                <div class="product-price">@rp.Price.ToString("N0") <small>VND</small></div>
+                                <div class="product-price">@rp.DisplayPrice.ToString("N0") <small>VND</small></div>
                             </div>
                             <div class="card-footer bg-transparent border-0 pt-0 px-3 pb-3">
                                 <a asp-action="Details" asp-route-id="@rp.Id" class="btn btn-primary btn-sm w-100 btn-icon">
@@ -472,14 +587,22 @@
     var variantInfo = document.getElementById('variantInfo');
     var variantSKU = document.getElementById('variantSKU');
 
+    // Preselect server default (no disabled wait), then sync via API
+    var presetColorBtn = document.querySelector('.variant-color-btn.btn-primary');
+    var presetOptionBtn = document.querySelector('.variant-option-btn.btn-primary');
+    if (presetColorBtn) selectedColor = presetColorBtn.dataset.color;
+    if (presetOptionBtn) selectedOption = presetOptionBtn.dataset.option;
+    else if (optionBtns.length === 0) selectedOption = 'Mặc định';
+
     // Fetch variants from API
     fetch('/Products/Variants/' + productId)
         .then(function(r) { return r.json(); })
         .then(function(data) {
             variants = data;
-            // Auto-select if only one color
-            if (colorBtns.length === 1) {
+            if (!selectedColor && colorBtns.length === 1) {
                 colorBtns[0].click();
+            } else if (selectedColor) {
+                updateSelection();
             }
         });
 

@@ -1,0 +1,86 @@
+@using TaiNgheVN.Core.Entities
+@model Product
+@{
+    var avg = (double)(ViewBag.AvgRating ?? 0);
+    var count = (int)(ViewBag.ReviewCount ?? 0);
+    var hasVariants = Model.Variants?.Any() == true;
+    var stock = hasVariants ? Model.TotalVariantStock : Model.Stock;
+}
+<div class="row g-0">
+    <div class="col-md-6 p-3 d-flex align-items-center justify-content-center" style="background:#F8FAFC;min-height:280px;">
+        @if (!string.IsNullOrEmpty(Model.ImageUrl))
+        {
+            <img src="@Model.ImageUrl" alt="@Model.Name" style="max-width:100%;max-height:320px;object-fit:contain;" />
+        }
+        else
+        {
+            <i class="bi bi-headphones" style="font-size:4rem;color:#94A3B8;"></i>
+        }
+    </div>
+    <div class="col-md-6 p-4">
+        @if (Model.Category != null)
+        {
+            <span class="badge mb-2" style="background:#EEF2FF;color:#4648d4;">@Model.Category.Name</span>
+        }
+        <h5 class="fw-bold mb-1">@Model.Name</h5>
+        @if (!string.IsNullOrEmpty(Model.Brand))
+        {
+            <div class="text-muted small mb-2">@Model.Brand</div>
+        }
+        <div class="mb-2">
+            @for (int i = 1; i <= 5; i++)
+            {
+                <i class="bi @(i <= Math.Round(avg) ? "bi-star-fill" : "bi-star")" style="color:#F59E0B;"></i>
+            }
+            <small class="text-muted">(@count)</small>
+        </div>
+        <div class="mb-3">
+            @if (hasVariants)
+            {
+                var min = Model.MinVariantPrice!.Value;
+                var max = Model.MaxVariantPrice!.Value;
+                <span class="h5 fw-bold" style="color:#4648d4;">@(min == max ? min.ToString("N0") : min.ToString("N0") + " - " + max.ToString("N0")) ₫</span>
+            }
+            else if (Model.IsOnSale)
+            {
+                <span class="text-muted text-decoration-line-through me-2">@Model.Price.ToString("N0")₫</span>
+                <span class="h5 fw-bold" style="color:#4648d4;">@Model.CurrentPrice.ToString("N0")₫</span>
+                <span class="badge bg-danger ms-1">-@Model.DiscountPercentage%</span>
+            }
+            else
+            {
+                <span class="h5 fw-bold" style="color:#4648d4;">@Model.Price.ToString("N0")₫</span>
+            }
+        </div>
+        <div class="mb-3">
+            @if (stock > 10)
+            {
+                <span class="badge bg-success-subtle text-success border">Còn hàng (@stock)</span>
+            }
+            else if (stock > 0)
+            {
+                <span class="badge bg-warning-subtle text-warning border">Sắp hết (@stock)</span>
+            }
+            else
+            {
+                <span class="badge bg-danger-subtle text-danger border">Hết hàng</span>
+            }
+        </div>
+        @if (hasVariants)
+        {
+            <div class="small text-muted mb-3"><i class="bi bi-info-circle"></i> SP có @Model.Variants!.Count biến thể — chọn ở trang chi tiết.</div>
+        }
+        <div class="d-flex gap-2">
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-primary flex-fill">Xem chi tiết đầy đủ</a>
+            @if (stock > 0 && !hasVariants)
+            {
+                <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="productId" value="@Model.Id" />
+                    <input type="hidden" name="quantity" value="1" />
+                    <button type="submit" class="btn btn-outline-primary"><i class="bi bi-cart-plus"></i></button>
+                </form>
+            }
+        </div>
+    </div>
+</div>

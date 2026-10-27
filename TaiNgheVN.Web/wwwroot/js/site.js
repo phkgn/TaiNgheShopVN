@@ -202,45 +202,71 @@ document.addEventListener('DOMContentLoaded', function () {
         fadeObserver.observe(el);
     });
 
-    // --- 4. LIVE SEARCH ---
+    // --- 4. LIVE SEARCH (JSON SearchSuggest) ---
     const searchInput = document.getElementById('liveSearchInput');
     const searchDropdown = document.getElementById('liveSearchDropdown');
-    let searchTimeout;
+    let searchTimeout, searchAbort, activeIdx = -1;
+
+    function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     if (searchInput && searchDropdown) {
         searchInput.addEventListener('input', function() {
             clearTimeout(searchTimeout);
+            if (searchAbort) searchAbort.abort();
             const query = this.value.trim();
-            
+            activeIdx = -1;
             if (query.length < 2) {
                 searchDropdown.classList.remove('show');
+                searchDropdown.innerHTML = '';
                 return;
             }
-
-            searchTimeout = setTimeout(() => {
-                // Pseudo AJAX implementation for demonstration 
-                // In reality: fetch(`/Products/SearchApi?q=${query}`)
+            searchTimeout = setTimeout(async () => {
                 searchDropdown.innerHTML = '<div class="live-search-empty"><div class="spinner-border spinner-border-sm text-primary"></div> Đang tìm...</div>';
                 searchDropdown.classList.add('show');
-                
-                fetch(`/Products?keyword=${encodeURIComponent(query)}`)
-                    .then(res => res.text())
-                    .then(html => {
-                        // Extract products from the returned HTML or use a real JSON endpoint
-                        // For the sake of UI, we simulate a response
-                        setTimeout(() => {
-                            searchDropdown.innerHTML = `
-                                <a href="#" class="live-search-item">
-                                    <div class="live-search-info">
-                                        <span class="live-search-title">Kết quả tìm kiếm cho: "${query}"</span>
-                                        <span class="text-muted" style="font-size:0.75rem;">Nhấn Enter để xem toàn bộ</span>
-                                    </div>
-                                </a>`;
-                        }, 500);
-                    }).catch(() => {
-                        searchDropdown.innerHTML = '<div class="live-search-empty">Gợi ý tìm kiếm hiển thị ở đây (Cần API hỗ trợ)</div>';
-                    });
-            }, 500);
+                searchAbort = new AbortController();
+                try {
+                    const [res1, res2] = await Promise.all([
+                        fetch(`/Products/SearchSuggest?q=${encodeURIComponent(query)}&limit=6`, { signal: searchAbort.signal }),
+                        fetch(`/api/suggest?q=${encodeURIComponent(query)}&limit=6`, { signal: searchAbort.signal }).catch(() => null)
+                    ]);
+                    const items = await res1.json();
+                    let semantic = [];
+                    try { const j = res2 ? await res2.json() : null; semantic = j?.items ?? []; } catch { semantic = []; }
+                    // Merge: ưu tiên exact, bổ sung semantic chưa trùng (có badge ✨)
+                    const seen = new Set((items || []).map(p => p.id));
+                    const extra = (semantic || []).filter(p => !seen.has(p.id)).slice(0, 3)
+                        .map(p => ({ ...p, name: `✨ ${p.name}`, priceFormatted: p.priceFormatted }));
+                    const merged = [...(items || []), ...extra];
+                    if (!merged || merged.length === 0) {
+                        searchDropdown.innerHTML = `<div class="live-search-empty">Không tìm thấy “${escapeHtml(query)}”. Nhấn Enter để tìm nâng cao.</div>`;
+                        return;
+                    }
+                    searchDropdown.innerHTML = merged.map((p, i) => `
+                        <a href="${p.url}" class="live-search-item${i === activeIdx ? ' active' : ''}" data-idx="${i}" role="option">
+                            ${p.imageUrl ? `<img src="${p.imageUrl}" alt="" width="40" height="40" style="object-fit:cover;border-radius:8px;" />` : `<span class="live-search-noimg"><i class="bi bi-headphones"></i></span>`}
+                            <div class="live-search-info">
+                                <span class="live-search-title">${escapeHtml(p.name)}</span>
+                                <span class="live-search-price">${p.priceFormatted}${p.originalPriceFormatted ? ` <s class="text-muted small">${p.originalPriceFormatted}</s>` : ``}</span>
+                            </div>
+                        </a>`).join('') + `<a href="/Products?keyword=${encodeURIComponent(query)}" class="live-search-item live-search-all">Xem tất cả kết quả cho “${escapeHtml(query)}” →</a>`;
+                } catch (err) {
+                    if (err.name !== 'AbortError') searchDropdown.innerHTML = '<div class="live-search-empty">Lỗi tìm kiếm. Nhấn Enter để thử lại.</div>';
+                }
+            }, 300);
+        });
+
+        searchInput.addEventListener('keydown', function(e) {
+            const items = searchDropdown.querySelectorAll('.live-search-item[data-idx]');
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                if (!items.length) return;
+                e.preventDefault();
+                activeIdx = e.key === 'ArrowDown' ? Math.min(activeIdx + 1, items.length - 1) : Math.max(activeIdx - 1, 0);
+                items.forEach((el, i) => el.classList.toggle('active', i === activeIdx));
+                searchInput.setAttribute('aria-expanded', 'true');
+            } else if (e.key === 'Enter' && activeIdx >= 0 && items[activeIdx]) {
+                e.preventDefault();
+                window.location.href = items[activeIdx].getAttribute('href');
+            }
         });
 
         // Hide dropdown on click outside
@@ -249,10 +275,10 @@ document.addEventListener('DOMContentLoaded', function () {
                 searchDropdown.classList.remove('show');
             }
         });
-        
+
         // Enter to search
         searchInput.addEventListener('keypress', function(e) {
-            if(e.key === 'Enter') {
+            if(e.key === 'Enter' && activeIdx < 0) {
                 window.location.href = `/Products?keyword=${encodeURIComponent(this.value.trim())}`;
             }
         });
@@ -301,100 +327,114 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // --- 6. OFFCANVAS CART LOADING ---
+    // --- 6. OFFCANVAS CART LOADING (JSON, no HTML parse) ---
+    function getCsrfToken() {
+        const t = document.querySelector('input[name="__RequestVerificationToken"]');
+        return t ? t.value : '';
+    }
+    async function refreshMiniCart() {
+        const container = document.getElementById('minicartItemsContainer');
+        const totalEl = document.getElementById('minicartTotal');
+        if (!container) return;
+        try {
+            const res = await fetch('/Cart/MiniCartJson', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+            const data = await res.json();
+            const cart = data.cart || data;
+            if (!cart.items || cart.items.length === 0) {
+                container.innerHTML = `<div class="text-center py-5 text-muted"><i class="bi bi-cart-x fs-1"></i><p class="mt-2">Giỏ hàng trống</p></div>`;
+                if (totalEl) totalEl.innerText = '0₫';
+                return;
+            }
+            container.innerHTML = cart.items.map(it => `
+                <div class="d-flex mb-3 align-items-center" data-pid="${it.productId}" data-vid="${it.variantId}">
+                    ${it.imageUrl ? `<img src="${it.imageUrl}" width="60" height="60" class="rounded me-3 border" style="object-fit:cover;" alt="" />` : `<div class="rounded me-3 border d-flex align-items-center justify-content-center" style="width:60px;height:60px;background:#F1F5F9;"><i class="bi bi-headphones"></i></div>`}
+                    <div class="flex-grow-1">
+                        <h6 class="mb-0 fs-6 text-truncate" style="max-width:180px;">${it.productName}</h6>
+                        ${it.variantInfo ? `<small class="text-muted d-block">${it.variantInfo}</small>` : ``}
+                        <div class="fw-bold" style="color:var(--primary);">${it.unitPriceFormatted}</div>
+                        <div class="d-flex align-items-center gap-1 mt-1">
+                            <button class="btn btn-sm btn-outline-secondary mini-qty" data-act="dec" aria-label="Giảm">−</button>
+                            <span class="mx-1 small fw-bold">x${it.quantity}</span>
+                            <button class="btn btn-sm btn-outline-secondary mini-qty" data-act="inc" aria-label="Tăng">+</button>
+                            <button class="btn btn-sm btn-link text-danger mini-remove p-0 ms-1" aria-label="Xóa"><i class="bi bi-trash3"></i></button>
+                        </div>
+                    </div>
+                    <div class="text-end ms-2 fw-bold small">${it.subtotalFormatted}</div>
+                </div>`).join('');
+            if (totalEl) totalEl.innerText = cart.finalTotalFormatted || cart.subtotalFormatted || '0₫';
+            bindMiniCartActions();
+        } catch {
+            container.innerHTML = '<div class="text-danger text-center mt-3">Lỗi tải giỏ hàng</div>';
+        }
+    }
+    function bindMiniCartActions() {
+        const container = document.getElementById('minicartItemsContainer');
+        if (!container || container.dataset.bound) return;
+        container.dataset.bound = '1';
+        container.addEventListener('click', async (e) => {
+            const row = e.target.closest('[data-pid]');
+            if (!row) return;
+            const pid = row.dataset.pid, vid = row.dataset.vid || 0;
+            const qtyEl = row.querySelector('span.mx-1');
+            let qty = parseInt((qtyEl?.innerText || 'x1').replace(/\D/g, '')) || 1;
+            if (e.target.closest('.mini-remove')) {
+                await fetch('/Cart/RemoveJson', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': getCsrfToken() }, body: new URLSearchParams({ productId: pid, variantId: vid }) });
+                delete container.dataset.bound;
+                await refreshMiniCart();
+                if (window.showToast) showToast('Đã xóa khỏi giỏ.', 'success');
+                return;
+            }
+            const btn = e.target.closest('.mini-qty');
+            if (!btn) return;
+            qty = btn.dataset.act === 'inc' ? qty + 1 : qty - 1;
+            await fetch('/Cart/UpdateQuantityJson', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': getCsrfToken() }, body: new URLSearchParams({ productId: pid, variantId: vid, quantity: qty }) });
+            delete container.dataset.bound;
+            await refreshMiniCart();
+        });
+    }
+    window.refreshMiniCart = refreshMiniCart;
     const minicartOffcanvas = document.getElementById('minicartOffcanvas');
     if (minicartOffcanvas) {
         minicartOffcanvas.addEventListener('show.bs.offcanvas', function () {
             const container = document.getElementById('minicartItemsContainer');
-            const totalEl = document.getElementById('minicartTotal');
             if (container) {
                 container.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"></div></div>';
+                delete container.dataset.bound;
             }
-            // Reload cart component UI
-            fetch('/Cart')
-                .then(res => res.text())
-                .then(html => {
-                    // Extract cart items from /Cart page
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(html, 'text/html');
-                    const rows = doc.querySelectorAll('.cart-table tbody tr');
-                    
-                    if (!rows || rows.length === 0) {
-                        if (container) {
-                            container.innerHTML = `<div class="text-center py-5 text-muted"><i class="bi bi-cart-x fs-1"></i><p class="mt-2">Giỏ hàng trống</p></div>`;
-                        }
-                        if (totalEl) totalEl.innerText = '0₫';
-                        return;
-                    }
-
-                    let injectedHTML = '';
-                    let grandTotal = doc.querySelector('.cart-summary .fs-4.fw-bold')?.innerText || '0₫';
-                    
-                    rows.forEach(row => {
-                        const img = row.querySelector('.cart-item-img img')?.src || '';
-                        const aTag = row.querySelector('td:nth-child(2) a');
-                        const title = aTag ? aTag.innerText.trim() : 'Sản phẩm';
-                        const variantTag = row.querySelector('td:nth-child(2) small.text-muted');
-                        const variant = variantTag ? variantTag.innerText.trim() : '';
-                        const price = row.querySelector('td:nth-child(3)')?.innerText.trim() || '';
-                        const qty = row.querySelector('.cart-qty-display')?.innerText.trim() || '1';
-                        
-                        injectedHTML += `
-                            <div class="d-flex mb-3 align-items-center">
-                                <img src="${img}" width="60" class="rounded me-3 border" style="object-fit:cover;" />
-                                <div class="flex-grow-1">
-                                    <h6 class="mb-0 fs-6 text-truncate" style="max-width:180px;">${title}</h6>
-                                    <small class="text-muted d-block">${variant}</small>
-                                    <div class="fw-bold" style="color:var(--primary);">${price}</div>
-                                </div>
-                                <div class="text-end ms-2">
-                                    <div class="badge bg-secondary mb-1">x${qty}</div>
-                                </div>
-                            </div>
-                        `;
-                    });
-                    
-                    if (container) container.innerHTML = injectedHTML;
-                    if (totalEl) totalEl.innerText = grandTotal;
-                })
-                .catch(() => {
-                    if (container) container.innerHTML = '<div class="text-danger text-center mt-3">Lỗi tải giỏ hàng</div>';
-                });
+            refreshMiniCart();
         });
     }
 
-    // --- 7. FLY TO CART ANIMATION & QUICK VIEW BINDING ---
+    // --- 7. QUICK VIEW (single global handler, reuse modal instance) ---
+    // Safety net: never leave a stuck backdrop / frozen page after modal closes
+    document.addEventListener('hidden.bs.modal', function () {
+        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
+        document.body.classList.remove('modal-open');
+        document.body.style.overflow = '';
+        document.body.style.paddingRight = '';
+    });
     document.addEventListener('click', function(e) {
-        // Quick view trigger
-        if (e.target.closest('.btn-quick-view')) {
+        // Quick view trigger (buttons carry data-quickview-url)
+        const qvBtn = e.target.closest('[data-quickview-url]');
+        if (qvBtn) {
             e.preventDefault();
-            const btn = e.target.closest('.btn-quick-view');
-            const url = btn.getAttribute('href');
-            const modal = new bootstrap.Modal(document.getElementById('quickViewModal'));
+            const url = qvBtn.dataset.quickviewUrl;
+            const modalEl = document.getElementById('quickViewModal');
             const body = document.getElementById('quickViewModalBody');
-            
+            if (!modalEl || !body || !url) {
+                if (url) window.location.href = url.replace('/QuickView?id=', '/Details/');
+                return;
+            }
             body.innerHTML = '<div class="d-flex justify-content-center p-5"><div class="spinner-border text-primary" role="status"></div></div>';
-            modal.show();
-
+            bootstrap.Modal.getOrCreateInstance(modalEl).show();
             fetch(url)
-                .then(res => res.text())
-                .then(html => {
-                    const parser = new DOMParser();
-                    const doc = parser.parseFromString(html, 'text/html');
-                    const detailCard = doc.querySelector('.detail-card');
-                    if (detailCard) {
-                        // Transform to Quick view layout
-                        body.innerHTML = detailCard.innerHTML;
-                        // Minor style cleanup for modal context
-                        const imgSec = body.querySelector('.detail-img');
-                        if (imgSec) {
-                            imgSec.style.minHeight = '300px';
-                            imgSec.style.position = 'static';
-                        }
-                    } else {
-                        body.innerHTML = '<div class="p-4 text-center">Không tải được thông tin</div>';
-                    }
-                });
+                .then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.text();
+                })
+                .then(html => { body.innerHTML = html; })
+                .catch(() => { body.innerHTML = '<div class="p-4 text-center text-danger">Không tải được. <a href="' + url.replace('/QuickView?id=', '/Details/') + '">Mở trang chi tiết</a></div>'; });
+            return;
         }
 
         // Add to cart fly animation

@@ -5,6 +5,7 @@
     var reviews = Model.Reviews?.Where(r => r.IsApproved).ToList();
     var avgRating = reviews?.Any() == true ? reviews.Average(r => r.Rating) : 0;
     var reviewCount = reviews?.Count ?? 0;
+    var cardStock = Model.Variants?.Any() == true ? Model.TotalVariantStock : Model.Stock;
 }
 
 <div class="card product-card h-100">
@@ -13,21 +14,24 @@
         {
             <div class="sale-badge">-@Model.DiscountPercentage%</div>
         }
-        @if (!string.IsNullOrEmpty(Model.ImageUrl))
-        {
-            <img src="@Model.ImageUrl" alt="@Model.Name" />
-        }
-        else
-        {
-            <i class="bi bi-headphones no-image"></i>
-        }
+        <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" aria-label="@Model.Name">
+            @if (!string.IsNullOrEmpty(Model.ImageUrl))
+            {
+                <img src="@Model.ImageUrl" alt="@Model.Name" loading="lazy" width="400" height="300" />
+            }
+            else
+            {
+                <i class="bi bi-headphones no-image" aria-hidden="true"></i>
+            }
+        </a>
+        <button type="button" class="btn btn-quick-view shadow-sm" data-quickview-url="/Products/QuickView?id=@Model.Id" aria-label="Xem nhanh @Model.Name"><i class="bi bi-eye"></i> Xem nhanh</button>
     </div>
     <div class="card-body d-flex flex-column">
         @if (Model.Category != null)
         {
             <span class="badge mb-1" style="font-size:0.7rem;background:var(--primary-subtle);color:var(--primary);">@Model.Category.Name</span>
         }
-        <h6 class="product-name">@Model.Name</h6>
+        <h6 class="product-name" title="@Model.Name">@Model.Name</h6>
         @if (Model.Brand != null)
         {
             <small class="text-muted mb-1">@Model.Brand</small>
@@ -62,7 +66,7 @@
         }
         @if (reviewCount > 0)
         {
-            <div class="product-rating mb-2">
+            <div class="product-rating mb-2" aria-label="Đánh giá @avgRating.ToString("0.0") trên 5">
                 @for (int i = 1; i <= 5; i++)
                 {
                     <i class="bi @(i <= Math.Round(avgRating) ? "bi-star-fill" : "bi-star") star-icon"></i>
@@ -70,33 +74,31 @@
                 <small class="text-muted">(@reviewCount)</small>
             </div>
         }
-        @{
-            var cardStock = Model.Variants?.Any() == true ? Model.TotalVariantStock : Model.Stock;
-        }
         <div class="mt-auto">
-            @if (cardStock > 10)
-            {
-                <span class="stock-badge in-stock"><i class="bi bi-check-circle-fill"></i> Còn @cardStock</span>
-            }
-            else if (cardStock > 0)
-            {
-                <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Còn @cardStock</span>
-            }
-            else
+            @if (cardStock <= 0)
             {
                 <span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
+            }
+            else if (cardStock < 10)
+            {
+                <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@cardStock)</span>
             }
         </div>
     </div>
     <div class="card-footer bg-transparent border-top px-3 pb-3 pt-2">
         <div class="d-grid gap-1">
-            <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id"
-               class="btn btn-sm btn-primary w-100 btn-icon">
-                <i class="bi bi-eye"></i> <span>Chi tiết</span>
-            </a>
-            @if (Model.Stock > 0)
+            <div class="d-flex gap-1">
+                <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-sm btn-primary flex-fill btn-icon">
+                    <i class="bi bi-eye"></i> <span>Chi tiết</span>
+                </a>
+                <form asp-controller="Compare" asp-action="Add" method="post" title="So sánh">
+                    <input type="hidden" name="id" value="@Model.Id" />
+                    <button type="submit" class="btn btn-sm btn-outline-secondary" aria-label="So sánh @Model.Name"><i class="bi bi-arrow-left-right"></i></button>
+                </form>
+            </div>
+            @if (cardStock > 0 && Model.Variants?.Any() != true)
             {
-                <form asp-controller="Cart" asp-action="Add" method="post">
+                <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="productId" value="@Model.Id" />
                     <input type="hidden" name="quantity" value="1" />
@@ -104,6 +106,12 @@
                         <i class="bi bi-cart-plus"></i> <span>Thêm vào giỏ</span>
                     </button>
                 </form>
+            }
+            else if (cardStock > 0)
+            {
+                <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-primary w-100 btn-icon">
+                    <i class="bi bi-cart-plus"></i> <span>Chọn biến thể</span>
+                </a>
             }
         </div>
     </div>

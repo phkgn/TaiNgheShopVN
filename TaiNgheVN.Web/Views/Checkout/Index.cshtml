@@ -8,6 +8,13 @@
     <div class="page-header">
         <h1><i class="bi bi-credit-card"></i> Đặt hàng</h1>
     </div>
+    <ol class="list-unstyled d-flex align-items-center gap-2 small mb-4" aria-label="Tiến trình đặt hàng">
+        <li><a asp-controller="Cart" asp-action="Index" class="text-decoration-none"><span class="badge bg-success rounded-pill">1</span> Giỏ hàng</a></li>
+        <li aria-hidden="true">—</li>
+        <li><span class="badge bg-primary rounded-pill">2</span> <strong>Giao hàng</strong></li>
+        <li aria-hidden="true">—</li>
+        <li class="text-muted"><span class="badge bg-secondary rounded-pill">3</span> Thanh toán</li>
+    </ol>
 
     @if (TempData["Error"] is string error)
     {
@@ -95,21 +102,62 @@
                         <h5 class="mb-0">Thông tin giao hàng</h5>
                     </div>
                     <div class="checkout-step-body">
+                        @if (ViewBag.Addresses is List<TaiNgheVN.Core.Entities.UserAddress> addrs && addrs.Count > 0)
+                        {
+                            <div class="mb-3">
+                                <label class="form-label" for="AddressId">Chọn từ sổ địa chỉ</label>
+                                <select asp-for="AddressId" class="form-select" id="addressSelect">
+                                    <option value="">-- Nhập tay --</option>
+                                    @foreach (var a in addrs)
+                                    {
+                                        <option value="@a.Id" data-name="@a.ReceiverName" data-phone="@a.Phone" data-addr="@a.FullAddress">📍 @a.ReceiverName — @a.Phone — @a.FullAddress @(a.IsDefault ? "(Mặc định)" : "")</option>
+                                    }
+                                </select>
+                                <div class="mt-1"><a asp-controller="Addresses" asp-action="Index" class="small">Quản lý sổ địa chỉ →</a></div>
+                            </div>
+                            <script>
+                                document.getElementById('addressSelect')?.addEventListener('change', function() {
+                                    const o = this.selectedOptions[0];
+                                    if (!o || !o.value) return;
+                                    document.getElementById('ShippingName').value = o.dataset.name || '';
+                                    document.getElementById('ShippingPhone').value = o.dataset.phone || '';
+                                    document.getElementById('ShippingAddress').value = o.dataset.addr || '';
+                                });
+                            </script>
+                        }
                         <div class="mb-3">
                             <label asp-for="ShippingName" class="form-label"></label>
-                            <input asp-for="ShippingName" class="form-control" placeholder="Nguyễn Văn A" />
+                            <input asp-for="ShippingName" class="form-control" placeholder="Nguyễn Văn A" autocomplete="name" />
                             <span asp-validation-for="ShippingName" class="text-danger small"></span>
+                        </div>
+                        <div class="row g-2 mb-3">
+                            <div class="col-md-6">
+                                <label class="form-label" for="shipProvince">Tỉnh / Thành phố</label>
+                                <select id="shipProvince" class="form-select">
+                                    <option value="">-- Chọn tỉnh --</option>
+                                    <option>Hồ Chí Minh</option><option>Hà Nội</option><option>Đà Nẵng</option><option>Hải Phòng</option><option>Cần Thơ</option>
+                                    <option>Đồng Nai</option><option>Bình Dương</option><option>Khánh Hòa</option><option>Nghệ An</option><option>Huế</option><option>Khác</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label" for="shipDistrict">Quận / Huyện</label>
+                                <input id="shipDistrict" class="form-control" placeholder="VD: Quận 1" />
+                            </div>
                         </div>
                         <div class="mb-3">
                             <label asp-for="ShippingAddress" class="form-label"></label>
-                            <textarea asp-for="ShippingAddress" class="form-control" rows="2"
-                                      placeholder="123 Nguyễn Huệ, Q.1, TP.HCM"></textarea>
+                            <textarea asp-for="ShippingAddress" class="form-control" rows="2" placeholder="Số nhà, đường, phường/xã — VD: 123 Nguyễn Huệ, P. Bến Nghé"></textarea>
                             <span asp-validation-for="ShippingAddress" class="text-danger small"></span>
                         </div>
-                        <div class="mb-0">
+                        <div class="mb-2">
                             <label asp-for="ShippingPhone" class="form-label"></label>
-                            <input asp-for="ShippingPhone" class="form-control" placeholder="0901234567" />
+                            <input asp-for="ShippingPhone" class="form-control" placeholder="0901234567 (10 số, bắt đầu 0)" pattern="0[0-9]{9,10}" inputmode="tel" autocomplete="tel" />
                             <span asp-validation-for="ShippingPhone" class="text-danger small"></span>
+                            <small class="text-muted">VD: 0901234567, 0912345678</small>
+                        </div>
+                        <div class="form-check mt-2">
+                            <input asp-for="SaveAddress" class="form-check-input" type="checkbox" id="saveAddress" />
+                            <label class="form-check-label small" for="saveAddress">Lưu địa chỉ này vào sổ cho lần sau</label>
                         </div>
                     </div>
                 </div>
@@ -170,26 +218,35 @@
                             <span>-@Model.CouponDiscountAmount.ToString("N0") ₫</span>
                         </div>
                     }
+                    else
+                    {
+                        <div class="d-flex gap-2 mb-3">
+                            <input type="text" id="checkoutCouponInput" class="form-control form-control-sm" placeholder="Mã giảm giá (nếu có)" style="text-transform:uppercase;" />
+                            <button type="button" id="btnCheckoutCoupon" class="btn btn-sm btn-outline-primary">Áp dụng</button>
+                        </div>
+                    }
 
                     <div class="d-flex justify-content-between mb-2">
-                        <span class="text-muted">Phí vận chuyển</span>
-                        <span class="text-success fw-medium">Miễn phí</span>
+                        <span class="text-muted">Phí vận chuyển <small id="shipNote" class="text-muted"></small></span>
+                        <span id="shipFeeEl" class="fw-medium">@(Model.Subtotal >= 500000 ? "Miễn phí" : "20.000 - 30.000 ₫")</span>
                     </div>
 
                     <hr />
 
                     <div class="d-flex justify-content-between mb-4">
                         <span class="fs-5 fw-bold">Tổng cộng</span>
-                        <span class="fs-4 fw-bold" style="color:var(--primary);">@Model.GrandTotal.ToString("N0") ₫</span>
+                        <span class="fs-4 fw-bold" id="grandTotalEl" style="color:var(--primary);">@Model.GrandTotal.ToString("N0") ₫</span>
                     </div>
 
-                    <button type="submit" class="btn btn-success btn-lg w-100 btn-icon">
+                    <button type="submit" id="btnPlaceOrder" class="btn btn-success btn-lg w-100 btn-icon">
                         <i class="bi bi-bag-check"></i> Đặt hàng
                     </button>
 
-                    <p class="text-muted small text-center mt-3 mb-0">
-                        <i class="bi bi-shield-check"></i> Thanh toán an toàn & bảo mật
-                    </p>
+                    <div class="mt-3 small text-muted">
+                        <div><i class="bi bi-shield-check text-success"></i> Thanh toán an toàn & bảo mật</div>
+                        <div><i class="bi bi-telephone text-primary"></i> Hỗ trợ: <strong>1900 6789</strong> (8h-22h)</div>
+                        <div><i class="bi bi-arrow-repeat text-warning"></i> Đổi trả trong 7 ngày nếu lỗi NSX</div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -198,4 +255,44 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+<script>
+(function() {
+  function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
+  const prov = document.getElementById('shipProvince');
+  const shipEl = document.getElementById('shipFeeEl');
+  const grandEl = document.getElementById('grandTotalEl');
+  const baseGrand = @Model.GrandTotal;
+  async function refreshShip() {
+    const p = prov ? prov.value : '';
+    try {
+      const res = await fetch('/Checkout/SummaryJson?province=' + encodeURIComponent(p));
+      const data = await res.json();
+      if (shipEl) shipEl.textContent = data.shipFormatted || '';
+      if (grandEl) grandEl.textContent = ((data.grandWithShip ?? baseGrand)).toLocaleString('vi-VN') + ' ₫';
+      const note = document.getElementById('shipNote');
+      if (note) note.textContent = p ? '(' + p + ')' : '';
+    } catch {}
+  }
+  if (prov) prov.addEventListener('change', refreshShip);
+  refreshShip();
+  // Coupon tại checkout
+  const btnCp = document.getElementById('btnCheckoutCoupon');
+  if (btnCp) btnCp.addEventListener('click', async () => {
+    const code = document.getElementById('checkoutCouponInput').value;
+    const res = await fetch('/Cart/ApplyCouponJson', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token() }, body: new URLSearchParams({ code }) });
+    const data = await res.json();
+    if (window.showToast) showToast(data.message, data.success ? 'success' : 'error');
+    if (data.success) setTimeout(() => location.reload(), 600);
+  });
+  // Chống double-submit + idempotency key
+  const form = document.querySelector('form[action*="PlaceOrder"]');
+  const idemKey = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
+  if (form) form.addEventListener('submit', (e) => {
+    const btn = document.getElementById('btnPlaceOrder');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang xử lý...'; }
+    // Nếu JS fetch JSON được dùng sau này, gửi kèm X-Idempotency-Key
+    try { sessionStorage.setItem('checkout-idem', idemKey); } catch {}
+  });
+})();
+</script>
 }

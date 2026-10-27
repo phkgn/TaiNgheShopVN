@@ -70,6 +70,22 @@ public class WishlistController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // POST: Wishlist/ToggleJson (AJAX, no reload)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleJson(int productId)
+    {
+        var userId = _userManager.GetUserId(User);
+        if (userId is null) return Json(new { success = false, message = "Vui lòng đăng nhập." });
+        var product = await _db.Products.FindAsync(productId);
+        if (product is null) return Json(new { success = false, message = "Sản phẩm không tồn tại." });
+        var existing = await _db.WishlistItems.FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId);
+        bool added;
+        if (existing is not null) { _db.WishlistItems.Remove(existing); added = false; }
+        else { _db.WishlistItems.Add(new WishlistItem { UserId = userId, ProductId = productId, AddedDate = DateTime.UtcNow }); added = true; }
+        await _db.SaveChangesAsync();
+        return Json(new { success = true, added, message = added ? "Đã thêm vào yêu thích." : "Đã xóa khỏi yêu thích." });
+    }
+
     // POST: Wishlist/Remove
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Remove(int productId)

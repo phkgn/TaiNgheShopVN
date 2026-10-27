@@ -1,0 +1,67 @@
+@model List<TaiNgheVN.Core.Entities.StockLog>
+@using TaiNgheVN.Core.Entities
+@{ ViewData["Title"] = "Tồn kho & Biến động"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+        <h2><i class="bi bi-boxes"></i> Kho &amp; Biến động</h2>
+        <div class="d-flex gap-2">
+            <a asp-action="PurchaseOrders" class="btn btn-sm btn-outline-primary"><i class="bi bi-clipboard-data"></i> Phiếu nhập</a>
+            <a asp-action="CreatePO" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Tạo phiếu nhập</a>
+        </div>
+    </div>
+    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
+    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
+
+    @if (ViewBag.LowStock is List<Product> low && low.Count > 0)
+    {
+        <div class="alert alert-warning"><strong><i class="bi bi-exclamation-triangle"></i> Sắp hết hàng (dưới @ViewBag.Threshold):</strong>
+            @string.Join(", ", low.Select(p => $"{p.Name} ({p.Stock})"))
+        </div>
+    }
+
+    <div class="card mb-3"><div class="card-body">
+        <form method="get" class="row g-2">
+            <div class="col-md-5">
+                <select name="productId" class="form-select form-select-sm">
+                    <option value="">-- Tất cả sản phẩm --</option>
+                    @foreach (var p in (List<Product>)ViewBag.Products)
+                    {
+                        <option value="@p.Id" selected="@(ViewBag.FilterProduct == p.Id)">@p.Name (kho: @p.Stock)</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-4">
+                <select name="type" class="form-select form-select-sm">
+                    <option value="">-- Mọi loại --</option>
+                    @foreach (var t in Enum.GetValues<StockChangeType>())
+                    {
+                        <option value="@t" selected="@(ViewBag.FilterType == t)">@t</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-3"><button class="btn btn-sm btn-secondary w-100">Lọc</button></div>
+        </form>
+    </div></div>
+
+    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
+        <thead><tr><th>#</th><th>Thời gian</th><th>Sản phẩm</th><th>Variant</th><th>Thay đổi</th><th>Tồn trước → sau</th><th>Loại</th><th>Tham chiếu</th><th>Người làm</th></tr></thead>
+        <tbody>
+        @foreach (var l in Model)
+        {
+            <tr>
+                <td>@l.Id</td>
+                <td class="text-nowrap">@l.CreatedAt.ToLocalTime().ToString("HH:mm dd/MM")</td>
+                <td>@(l.Product?.Name ?? $"SP#{l.ProductId}")</td>
+                <td>@(l.Variant?.SKU ?? (l.VariantId.HasValue ? $"V#{l.VariantId}" : "—"))</td>
+                <td><span class="badge @(l.ChangeQty >= 0 ? "bg-success" : "bg-danger")">@(l.ChangeQty >= 0 ? "+" : "")@l.ChangeQty</span></td>
+                <td>@l.OldStock → <strong>@l.NewStock</strong></td>
+                <td><span class="badge bg-info text-dark">@l.Type</span></td>
+                <td>@(l.ReferenceId ?? "—")</td>
+                <td>@l.PerformedBy<small class="text-muted d-block">@l.Note</small></td>
+            </tr>
+        }
+        @if (!Model.Any()) { <tr><td colspan="9" class="text-center text-muted py-4">Chưa có biến động nào.</td></tr> }
+        </tbody>
+    </table></div></div>
+    <div class="mt-2 text-muted">Trang @ViewBag.Page / @ViewBag.TotalPages — Tổng @ViewBag.Total dòng</div>
+</div>

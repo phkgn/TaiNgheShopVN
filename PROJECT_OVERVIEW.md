@@ -462,4 +462,24 @@ Cookie:           7 ngày, sliding expiration
 Session:          30 phút timeout
 Upload:           Max 5MB, chỉ JPG/PNG/GIF/WebP
 Auto-migrate:     DB tự tạo/cập nhật khi khởi động
+LowStock:         Ngưỡng tập trung StockService.LowStockThreshold = 5
+```
+
+---
+
+## 🆕 Module mở rộng (Kho / Audit / Địa chỉ / Báo cáo / Semantic)
+
+```
+Product 1──* ProductVariant
+   │ *          │ *
+   │      StockLog(ProductId?, VariantId?, ChangeQty, Old→New, Type[Import/Sale/CancelReturn/Adjust], RefId)
+   │              ↑ Checkout.DeductForSale / Cancel.ReturnOnCancel / PO.ImportFromPO / Adjust
+PurchaseOrder(Draft/Completed/Cancelled) 1──* PurchaseOrderItem(ProductId, VariantId, Qty, CostPrice)
+   └── Complete (Admin only) → +Stock + StockLog Import + AuditLog
+AppUser 1──* UserAddress(Receiver/Phone/Province/District/Ward/Detail, IsDefault → FullAddress)
+   └── Checkout.AddressId → snapshot Order.Shipping* (chống giả mạo UserId)
+AuditLog(Time, User, Action, Entity, EntityId, OldJson/NewJson, Ip) ← Products/Edit, Orders/UpdateStatus, Inventory/*
+GET /api/suggest?q="tai nghe chong on duoi 2tr" → TF-IDF offline (Name^3+Brand^2+Desc+Specs) + parse giá + synonym
+Admin: /Admin/Inventory (log+PO), /Admin/Reports (doanh thu/tồn/công nợ + Excel/PDF), /Admin/AuditLogs (Admin only)
+Phân quyền: Manager = Orders/Products/Inventory-view/Reports-view; Admin = +Users/Banners/Audit/PO-duyệt/Export
 ```

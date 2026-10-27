@@ -1,0 +1,22 @@
+@model List<TaiNgheVN.Core.Entities.Subscriber>
+@{ ViewData["Title"] = "Newsletter"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+<div class="container-fluid py-4">
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2><i class="bi bi-envelope"></i> Đăng ký nhận tin (@Model.Count)</h2>
+        <a asp-action="ExportCsv" class="btn btn-sm btn-outline-success"><i class="bi bi-download"></i> Xuất CSV</a>
+    </div>
+    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
+        <thead><tr><th>#</th><th>Email</th><th>Trạng thái</th><th></th></tr></thead>
+        <tbody>
+        @foreach (var s in Model)
+        {
+            <tr><td>@s.Id</td><td>@s.Email</td>
+            <td>@(s.IsActive ? Html.Raw("<span class='badge bg-success'>Đang nhận</span>") : Html.Raw("<span class='badge bg-secondary'>Đã tắt</span>"))</td>
+            <td><div class="d-flex gap-1">
+                <form asp-action="Toggle" asp-route-id="@s.Id" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-secondary">@(s.IsActive ? "Tắt" : "Bật")</button></form>
+                <form asp-action="Delete" asp-route-id="@s.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button></form>
+            </div></td></tr>
+        }
+        </tbody>
+    </table></div></div>
+</div>

@@ -1,0 +1,91 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
+
+namespace TaiNgheVN.Web.Areas.Admin.Controllers;
+
+[Area("Admin")]
+[Authorize(Roles = "Admin,Manager")]
+public class ReportsController : Controller
+{
+    private readonly AppDbContext _db;
+    private readonly ReportExporter _exporter;
+
+    public ReportsController(AppDbContext db, ReportExporter exporter)
+    {
+        _db = db; _exporter = exporter;
+    }
+
+    private static readonly OrderStatus[] ValidRevenue = [OrderStatus.Confirmed, OrderStatus.Processing, OrderStatus.Shipped, OrderStatus.Delivered];
+
+    private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime from, DateTime to)
+    {
+        var toEnd = to.Date.AddDays(1).AddTicks(-1);
+        var orders = await _db.Orders.Where(o => o.OrderDate >= from.Date && o.OrderDate <= toEnd).ToListAsync();
+
+        var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
+            .GroupBy(o => o.OrderDate.Date).OrderBy(g => g.Key)
+            .Select(g => new RevenueRow(g.Key, g.Count(), g.Sum(o => o.DiscountedTotal))).ToList();
+
+        var products = await _db.Products.Include(p => p.Variants).OrderBy(p => p.Name).ToListAsync();
+        var inv = new List<InventoryRow>();
+        foreach (var p in products)
+        {
+            if (p.Variants.Any())
+                foreach (var v in p.Variants)
+                    inv.Add(new InventoryRow($"{p.Name} ({v.Color}/{v.OptionName})", v.SKU, v.Stock, v.EffectivePrice, (long)v.Stock * v.EffectivePrice, StockService.IsLowStock(v.Stock)));
+            else
+                inv.Add(new InventoryRow(p.Name, null, p.Stock, p.CurrentPrice, (long)p.Stock * p.CurrentPrice, StockService.IsLowStock(p.Stock)));
+        }
+
+        var now = DateTime.UtcNow;
+        var debts = orders.Where(o => o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled)
+            .OrderByDescending(o => o.OrderDate)
+            .Select(o => new DebtRow(o.Id, o.OrderDate, o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, Math.Max(0, (now - o.OrderDate).Days - 7)))
+            .ToList();
+        return (rev, inv, debts);
+    }
+
+    // GET: /Admin/Reports?from=&to=
+    public async Task<IActionResult> Index(DateTime? from, DateTime? to)
+    {
+        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
+        var t = (to ?? DateTime.UtcNow).Date;
+        if (f > t) (f, t) = (t, f);
+        var (rev, inv, debts) = await BuildAsync(f, t);
+        ViewBag.From = f.ToString("yyyy-MM-dd"); ViewBag.To = t.ToString("yyyy-MM-dd");
+        ViewBag.TotalRevenue = rev.Sum(x => x.Revenue);
+        ViewBag.TotalOrders = rev.Sum(x => x.Orders);
+        ViewBag.TotalDebt = debts.Sum(x => x.Amount);
+        ViewBag.StockValue = inv.Sum(x => x.Value);
+        ViewBag.LowCount = inv.Count(x => x.IsLow);
+        ViewBag.Revenue = rev; ViewBag.Debts = debts.Take(20).ToList();
+        ViewBag.Inventory = inv.OrderBy(x => x.Stock).Take(20).ToList();
+        return View();
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ExportExcel(DateTime? from, DateTime? to)
+    {
+        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
+        var t = (to ?? DateTime.UtcNow).Date;
+        var (rev, inv, debts) = await BuildAsync(f, t);
+        var bytes = _exporter.ToExcel(rev, inv, debts, f, t);
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx");
+    }
+
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> ExportPdf(DateTime? from, DateTime? to)
+    {
+        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
+        var t = (to ?? DateTime.UtcNow).Date;
+        var (rev, inv, debts) = await BuildAsync(f, t);
+        var bytes = _exporter.ToPdf(rev, inv, debts, f, t);
+        return File(bytes, "application/pdf", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.pdf");
+    }
+}

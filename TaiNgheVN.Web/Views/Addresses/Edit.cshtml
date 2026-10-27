@@ -1,0 +1,20 @@
+@model TaiNgheVN.Core.Entities.UserAddress
+@{ ViewData["Title"] = "Sửa địa chỉ"; }
+<div class="container py-4" style="max-width:640px">
+    <h2>Sửa địa chỉ</h2>
+    <form asp-action="Edit" asp-route-id="@Model.Id" method="post">
+        @Html.AntiForgeryToken()
+        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
+        <div class="mb-2"><label class="form-label">Người nhận *</label><input asp-for="ReceiverName" class="form-control" /></div>
+        <div class="mb-2"><label class="form-label">SĐT *</label><input asp-for="Phone" class="form-control" /></div>
+        <div class="row g-2">
+            <div class="col-md-4"><label class="form-label">Tỉnh/TP</label><input asp-for="Province" class="form-control" /></div>
+            <div class="col-md-4"><label class="form-label">Quận/Huyện</label><input asp-for="District" class="form-control" /></div>
+            <div class="col-md-4"><label class="form-label">Phường/Xã</label><input asp-for="Ward" class="form-control" /></div>
+        </div>
+        <div class="mb-2 mt-2"><label class="form-label">Địa chỉ chi tiết *</label><input asp-for="Detail" class="form-control" /></div>
+        <div class="form-check mb-3"><input asp-for="IsDefault" class="form-check-input" /><label class="form-check-label">Đặt làm mặc định</label></div>
+        <button class="btn btn-primary">Lưu</button> <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </form>
+</div>
+@section Scripts { <partial name="_ValidationScriptsPartial" /> }

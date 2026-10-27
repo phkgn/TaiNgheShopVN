@@ -27,7 +27,10 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var now = DateTime.UtcNow;
 
         if (!string.IsNullOrWhiteSpace(keyword))
-            query = query.Where(p => p.Name.Contains(keyword) || (p.Brand != null && p.Brand.Contains(keyword)));
+        {
+            var kw = keyword.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(kw) || (p.Brand != null && p.Brand.ToLower().Contains(kw)));
+        }
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId);
@@ -69,7 +72,10 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var now = DateTime.UtcNow;
 
         if (!string.IsNullOrWhiteSpace(keyword))
-            query = query.Where(p => p.Name.Contains(keyword) || (p.Brand != null && p.Brand.Contains(keyword)));
+        {
+            var kw = keyword.Trim().ToLower();
+            query = query.Where(p => p.Name.ToLower().Contains(kw) || (p.Brand != null && p.Brand.ToLower().Contains(kw)));
+        }
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId);

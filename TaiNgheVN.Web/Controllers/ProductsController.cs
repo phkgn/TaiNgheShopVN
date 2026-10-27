@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
@@ -16,13 +17,15 @@ public class ProductsController : Controller
     private readonly IFileStorageService _fileStorage;
     private readonly AppDbContext _db;
     private readonly UserManager<AppUser> _userManager;
+    private readonly Services.AuditLogger _audit;
 
-    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager)
+    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit)
     {
         _repo = repo;
         _fileStorage = fileStorage;
         _db = db;
         _userManager = userManager;
+        _audit = audit;
     }
 
     // GET: Products?keyword=&category=&sort=&page=&pageSize=
@@ -81,14 +84,24 @@ public class ProductsController : Controller
         if (product is null) return NotFound();
 
         var approvedReviews = product.Reviews.Where(r => r.IsApproved).OrderByDescending(r => r.CreatedDate).ToList();
+        // Rating breakdown 5->1
+        ViewBag.RatingBreakdown = Enumerable.Range(1, 5).ToDictionary(s => s, s => approvedReviews.Count(r => r.Rating == s));
 
         var userCanReview = false;
         var isInWishlist = false;
+        var hasPurchased = false;
         if (User.Identity?.IsAuthenticated == true)
         {
             var userId = _userManager.GetUserId(User)!;
-            userCanReview = !approvedReviews.Any(r => r.UserId == userId);
+            var already = approvedReviews.Any(r => r.UserId == userId) || await _db.Reviews.AnyAsync(r => r.UserId == userId && r.ProductId == id);
             isInWishlist = await _db.WishlistItems.AnyAsync(w => w.UserId == userId && w.ProductId == id);
+            // Chỉ khách đã mua (Confirmed trở đi) mới được đánh giá
+            hasPurchased = await _db.Orders.AnyAsync(o => o.UserId == userId && o.Status != Core.Entities.OrderStatus.Pending && o.Status != Core.Entities.OrderStatus.Cancelled && o.OrderItems.Any(oi => oi.ProductId == id));
+            userCanReview = !already && hasPurchased;
+            ViewBag.HasPurchased = hasPurchased;
+            // Verified user ids (đã mua) để gắn badge
+            var buyerIds = await _db.Orders.Where(o => o.Status != Core.Entities.OrderStatus.Pending && o.Status != Core.Entities.OrderStatus.Cancelled && o.OrderItems.Any(oi => oi.ProductId == id)).Select(o => o.UserId).Distinct().ToListAsync();
+            ViewBag.VerifiedBuyerIds = buyerIds;
         }
 
         var relatedProducts = await _repo.GetRelatedAsync(id, product.CategoryId);
@@ -120,6 +133,12 @@ public class ProductsController : Controller
         if (existing)
         {
             TempData["Error"] = "Bạn đã đánh giá sản phẩm này rồi.";
+            return RedirectToAction(nameof(Details), new { id = productId });
+        }
+        var purchased = await _db.Orders.AnyAsync(o => o.UserId == userId && o.Status != Core.Entities.OrderStatus.Pending && o.Status != Core.Entities.OrderStatus.Cancelled && o.OrderItems.Any(oi => oi.ProductId == productId));
+        if (!purchased)
+        {
+            TempData["Error"] = "Chỉ khách hàng đã mua sản phẩm mới có thể đánh giá.";
             return RedirectToAction(nameof(Details), new { id = productId });
         }
 
@@ -217,6 +236,7 @@ public class ProductsController : Controller
 
         _db.Entry(existing).Property(p => p.ConcurrencyStamp).OriginalValue = product.ConcurrencyStamp;
 
+        var oldPrice = existing.Price; var oldSale = existing.SalePrice; var oldStock = existing.Stock; var oldName = existing.Name;
         existing.Name = product.Name;
         existing.Price = product.Price;
         existing.SalePrice = product.SalePrice;
@@ -340,7 +360,11 @@ public class ProductsController : Controller
 
         try
         {
+            var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
             await _repo.SaveChangesAsync();
+            var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
+            var uid = _userManager.GetUserId(User);
+            await _audit.LogProductChangeAsync(existing.Id, oldSnap, newSnap, uid, User.Identity?.Name);
             TempData["Success"] = "Cập nhật sản phẩm thành công!";
             return RedirectToAction(nameof(Index));
         }
@@ -381,6 +405,63 @@ public class ProductsController : Controller
         await _repo.SaveChangesAsync();
         TempData["Success"] = "Xóa sản phẩm thành công!";
         return RedirectToAction(nameof(Index));
+    }
+
+    // GET: Products/SearchSuggest?q=sony&limit=8 (JSON for live-search)
+    // NOTE: không dùng ResponseCache middleware ở đây (không vary theo query) —
+    // dùng IMemoryCache với key theo đúng query.
+    [HttpGet]
+    public async Task<IActionResult> SearchSuggest(string? q, int limit = 8, [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache cache = null!)
+    {
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2)
+            return Json(new List<object>());
+        if (limit <= 0 || limit > 20) limit = 8;
+
+        var keyword = q.Trim().ToLower();
+        var cacheKey = $"suggest:{keyword}:{limit}";
+        if (cache != null && cache.TryGetValue(cacheKey, out object? raw) && raw is List<object> cached)
+            return Json(cached);
+
+        var products = await _repo.SearchAsync(keyword, null, null, null, null, null, 1, limit);
+        var result = products.Select(p => new
+        {
+            id = p.Id,
+            name = p.Name,
+            brand = p.Brand,
+            price = p.Price,
+            currentPrice = p.DisplayPrice,
+            priceFormatted = p.DisplayPrice.ToString("N0") + "₫",
+            // Chỉ gạch giá gốc khi giá hiển thị thực sự rẻ hơn giá niêm yết
+            // (variant loại "fixed" không theo sale nên DisplayPrice có thể == Price)
+            originalPriceFormatted = (p.IsOnSale && p.DisplayPrice < p.Price) ? p.Price.ToString("N0") + "₫" : (string?)null,
+            isOnSale = p.IsOnSale && p.DisplayPrice < p.Price,
+            discountPercentage = (p.IsOnSale && p.DisplayPrice < p.Price) ? (int)Math.Round((1.0 - (double)p.DisplayPrice / p.Price) * 100) : 0,
+            hasVariants = p.Variants != null && p.Variants.Any(),
+            imageUrl = p.ImageUrl,
+            stock = p.Variants != null && p.Variants.Any() ? p.TotalVariantStock : p.Stock,
+            url = Url.Action(nameof(Details), new { id = p.Id })
+        }).ToList<object>();
+        cache?.Set(cacheKey, result, TimeSpan.FromMinutes(2));
+        return Json(result);
+    }
+
+    // GET: Products/QuickView/5 (lightweight partial for modal)
+    [HttpGet]
+    public async Task<IActionResult> QuickView(int id)
+    {
+        var product = await _db.Products
+            .Include(p => p.Category)
+            .Include(p => p.Reviews)
+            .Include(p => p.Images.OrderBy(i => i.SortOrder))
+            .Include(p => p.Variants)
+            .FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null) return NotFound();
+
+        var approvedCount = product.Reviews.Count(r => r.IsApproved);
+        var avg = approvedCount > 0 ? product.Reviews.Where(r => r.IsApproved).Average(r => r.Rating) : 0;
+        ViewBag.AvgRating = avg;
+        ViewBag.ReviewCount = approvedCount;
+        return PartialView("_QuickView", product);
     }
 
     // GET: Products/RecentlyViewed (JSON for AJAX)

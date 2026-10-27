@@ -32,15 +32,22 @@
     }
     else
     {
+        <div class="d-flex justify-content-end mb-3">
+            <form asp-controller="Cart" asp-action="Add" method="post" id="moveAllForm" class="d-inline">
+                @Html.AntiForgeryToken()
+                <button type="button" id="btnMoveAll" class="btn btn-sm btn-outline-primary"><i class="bi bi-cart-plus"></i> Chuyển tất cả còn hàng vào giỏ</button>
+            </form>
+        </div>
         <div class="row g-4">
             @foreach (var item in Model)
             {
+                var wStock = item.Product.Variants?.Any() == true ? item.Product.TotalVariantStock : item.Product.Stock;
                 <div class="col-sm-6 col-lg-4 col-xl-3">
                     <div class="card product-card h-100">
                         <div class="product-img-wrapper position-relative">
                             @if (!string.IsNullOrEmpty(item.Product.ImageUrl))
                             {
-                                <img src="@item.Product.ImageUrl" alt="@item.Product.Name" />
+                                <img src="@item.Product.ImageUrl" alt="@item.Product.Name" loading="lazy" />
                             }
                             else
                             {
@@ -86,23 +93,13 @@
                                 </div>
                             }
                             <div class="mt-auto">
-                                @if (item.Product.Stock > 10)
+                                @if (wStock <= 0)
                                 {
-                                    <span class="stock-badge in-stock">
-                                        <i class="bi bi-check-circle-fill"></i> Còn @item.Product.Stock
-                                    </span>
+                                    <span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
                                 }
-                                else if (item.Product.Stock > 0)
+                                else if (wStock < 10)
                                 {
-                                    <span class="stock-badge low-stock">
-                                        <i class="bi bi-exclamation-circle-fill"></i> Còn @item.Product.Stock
-                                    </span>
-                                }
-                                else
-                                {
-                                    <span class="stock-badge out-of-stock">
-                                        <i class="bi bi-x-circle-fill"></i> Hết hàng
-                                    </span>
+                                    <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@wStock)</span>
                                 }
                             </div>
                         </div>
@@ -112,20 +109,45 @@
                                    class="btn btn-sm btn-primary flex-fill btn-icon" title="Chi tiết">
                                     <i class="bi bi-eye"></i> Chi tiết
                                 </a>
-                                <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline flex-fill">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="productId" value="@item.ProductId" />
-                                    <input type="hidden" name="quantity" value="1" />
-                                    <button type="submit" class="btn btn-sm btn-success w-100 btn-icon" title="Thêm vào giỏ"
-                                            @(item.Product.Stock <= 0 ? "disabled" : "")>
-                                        <i class="bi bi-cart-plus"></i> Mua
-                                    </button>
-                                </form>
+                                @if (wStock > 0 && item.Product.Variants?.Any() != true)
+                                {
+                                    <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline flex-fill js-add-cart-form">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="productId" value="@item.ProductId" />
+                                        <input type="hidden" name="quantity" value="1" />
+                                        <button type="submit" class="btn btn-sm btn-success w-100 btn-icon" title="Thêm vào giỏ">
+                                            <i class="bi bi-cart-plus"></i> Mua
+                                        </button>
+                                    </form>
+                                }
+                                else if (wStock > 0)
+                                {
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-sm btn-success flex-fill btn-icon"><i class="bi bi-cart-plus"></i> Chọn</a>
+                                }
+                                else
+                                {
+                                    <button class="btn btn-sm btn-secondary flex-fill" disabled>Hết hàng</button>
+                                }
                             </div>
                         </div>
                     </div>
                 </div>
             }
         </div>
+<script>
+document.getElementById('btnMoveAll')?.addEventListener('click', async () => {
+  const forms = document.querySelectorAll('.js-add-cart-form');
+  let ok = 0;
+  for (const f of forms) {
+    const fd = new FormData(f);
+    try {
+      const res = await fetch('/Cart/AddJson', { method: 'POST', headers: { 'RequestVerificationToken': f.querySelector('input[name="__RequestVerificationToken"]').value }, body: new URLSearchParams({ productId: fd.get('productId'), quantity: 1 }) });
+      const d = await res.json(); if (d.success) ok++;
+    } catch {}
+  }
+  if (window.showToast) showToast(`Đã chuyển ${ok} sản phẩm vào giỏ.`, 'success');
+  setTimeout(() => location.href = '/Cart', 800);
+});
+</script>
     }
 </div>

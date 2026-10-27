@@ -7,7 +7,7 @@
 @if (Model.Banners.Any())
 {
     <!-- Dynamic Hero Carousel -->
-    <section class="tw-relative tw-h-[80vh] tw-min-h-[600px] tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
+    <section class="tw-relative tw-h-[60vh] tw-min-h-[480px] tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
         <div id="heroCarousel" class="carousel slide h-100" data-bs-ride="carousel">
             <div class="carousel-indicators tw-z-20">
                 @for (int i = 0; i < Model.Banners.Count(); i++)
@@ -51,7 +51,7 @@
                                 <div class="tw-relative tw-group tw-hidden lg:tw-block" style="animation: fadeInUp 1s ease 0.2s both;">
                                     @if (!string.IsNullOrEmpty(banner.ImageUrl))
                                     {
-                                        <img src="@banner.ImageUrl" alt="@banner.Title" class="tw-relative tw-z-10 tw-w-full tw-max-h-[500px] tw-object-contain tw-drop-shadow-[0_20px_20px_rgba(0,0,0,0.3)] tw-transition-transform tw-duration-700 hover:tw-scale-105" />
+                                        <img src="@banner.ImageUrl" alt="@banner.Title" width="600" height="500" @(bIdx == 0 ? "fetchpriority=high" : "loading=lazy") decoding="async" class="tw-relative tw-z-10 tw-w-full tw-max-h-[500px] tw-object-contain tw-drop-shadow-[0_20px_20px_rgba(0,0,0,0.3)] tw-transition-transform tw-duration-700 hover:tw-scale-105" />
                                     }
                                 </div>
 
@@ -75,7 +75,7 @@
 else
 {
     <!-- Fallback Hero Section (Minimalist) -->
-    <section class="tw-relative tw-h-[80vh] tw-min-h-[600px] tw-flex tw-items-center tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
+    <section class="tw-relative tw-h-[60vh] tw-min-h-[480px] tw-flex tw-items-center tw-overflow-hidden tw--mx-4 tw-mt-[-1.5rem] tw-mb-12">
         <div class="tw-absolute tw-inset-0 hero-gradient tw-z-0"></div>
         <div class="tw-relative tw-z-10 tw-max-w-7xl tw-mx-auto tw-px-8 tw-w-full tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center">
             <div class="tw-space-y-8" style="animation: fadeInUp 0.8s ease both;">
@@ -113,12 +113,21 @@ else
             <div class="tw-grid tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-6">
                 @foreach (var cat in Model.Categories)
                 {
+                    var cnt = (ViewBag.CategoryCounts as Dictionary<int,int>)?.TryGetValue(cat.Id, out var c) == true ? c : 0;
                     <a asp-controller="Products" asp-action="Index" asp-route-category="@cat.Id"
                        class="tw-group tw-bg-surface-container-low tw-p-8 tw-rounded-xl tw-text-center tw-transition-all tw-duration-300 hover:tw-bg-brand-500 hover:tw--translate-y-2 tw-no-underline">
-                        <div class="tw-w-16 tw-h-16 tw-bg-white tw-rounded-full tw-flex tw-items-center tw-justify-center tw-mx-auto tw-mb-4 tw-shadow-sm group-hover:tw-scale-110 tw-transition-transform">
-                            <i class="bi bi-headphones tw-text-brand-500 tw-text-2xl"></i>
+                        <div class="tw-w-16 tw-h-16 tw-bg-white tw-rounded-full tw-flex tw-items-center tw-justify-center tw-mx-auto tw-mb-4 tw-shadow-sm group-hover:tw-scale-110 tw-transition-transform tw-overflow-hidden">
+                            @if (!string.IsNullOrEmpty(cat.ImageUrl))
+                            {
+                                <img src="@cat.ImageUrl" alt="@cat.Name" loading="lazy" width="64" height="64" class="tw-w-full tw-h-full tw-object-cover" />
+                            }
+                            else
+                            {
+                                <i class="bi bi-headphones tw-text-brand-500 tw-text-2xl"></i>
+                            }
                         </div>
-                        <h6 class="tw-text-ink tw-font-bold tw-mb-0 group-hover:tw-text-white tw-transition-colors">@cat.Name</h6>
+                        <h6 class="tw-text-ink tw-font-bold tw-mb-1 group-hover:tw-text-white tw-transition-colors">@cat.Name</h6>
+                        <small class="tw-text-ink-muted group-hover:tw-text-white/80">@cnt sản phẩm</small>
                     </a>
                 }
             </div>
@@ -130,32 +139,39 @@ else
 <!-- Flash Sale Section -->
 @if (Model.SaleProducts.Any())
 {
+    var firstSaleEnd = Model.SaleProducts.Where(x => x.SaleEndDate.HasValue).OrderBy(x => x.SaleEndDate).FirstOrDefault()?.SaleEndDate;
     <section class="tw-py-24 tw-bg-surface tw-px-8 tw-max-w-7xl tw-mx-auto">
-        <div class="tw-flex tw-justify-between tw-items-end tw-mb-16">
+        <div class="tw-flex tw-justify-between tw-items-end tw-mb-8">
             <div>
                 <h2 class="tw-text-4xl tw-font-headline tw-font-bold tw-text-on-surface tw-tracking-tight tw-mb-2">
-                    <i class="bi bi-lightning-charge-fill tw-text-accent tw-mr-1"></i> Special Offers
+                    <i class="bi bi-lightning-charge-fill tw-text-accent tw-mr-1"></i> Ưu đãi nổi bật
                 </h2>
                 <p class="tw-text-on-surface-variant">Ưu đãi giới hạn cho những dòng tai nghe tuyển chọn.</p>
+                @if (firstSaleEnd.HasValue)
+                {
+                    <div id="flashCountdown" data-end="@firstSaleEnd.Value.ToString("o")" class="tw-mt-3 tw-inline-flex tw-items-center tw-gap-2 tw-bg-red-50 tw-text-red-600 tw-px-3 tw-py-1 tw-rounded-full tw-text-sm tw-font-bold">
+                        <i class="bi bi-clock"></i> Kết thúc sau: <span id="countdownTimer">--:--:--</span>
+                    </div>
+                }
             </div>
             <a asp-controller="Products" asp-action="Index" asp-route-sort="sale" class="tw-text-brand-500 tw-font-bold tw-flex tw-items-center tw-gap-1 hover:tw-gap-2 tw-transition-all tw-no-underline">
-                Xem tất cả <span class="material-symbols-outlined">chevron_right</span>
+                Xem tất cả <i class="bi bi-chevron-right"></i>
             </a>
         </div>
         <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 lg:tw-grid-cols-4 tw-gap-8">
             @foreach (var p in Model.SaleProducts)
             {
+                var revs = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
+                var avgR = revs.Any() ? revs.Average(r => r.Rating) : 0;
                 <div class="tw-group tw-bg-surface-container-lowest tw-p-6 tw-rounded-xl hover:tw-bg-surface-container-high tw-transition-all tw-duration-300 hover:tw-scale-[1.02] tw-relative">
-                    <div class="tw-relative tw-mb-12 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
+                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
                         <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-accent/10 tw-text-accent tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">
                             Sale -@p.DiscountPercentage%
                         </div>
-
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
                         }
-
                         else
                         {
                             <i class="bi bi-headphones tw-text-4xl tw-opacity-20"></i>
@@ -163,19 +179,32 @@ else
                     </div>
                     <div>
                         <div class="tw-flex tw-items-center tw-gap-1 tw-mb-2">
-                            @for(int i=0; i<5; i++) { <span class="material-symbols-outlined tw-text-[#F59E0B] tw-text-sm" style="font-variation-settings: 'FILL' 1;">star</span> }
-                            <span class="tw-text-xs tw-text-on-surface-variant tw-ml-1">(86)</span>
+                            @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= Math.Round(avgR) ? "bi-star-fill" : "bi-star") tw-text-[#F59E0B] tw-text-sm"></i> }
+                            <span class="tw-text-xs tw-text-on-surface-variant tw-ml-1">(@revs.Count)</span>
                         </div>
-                        <h3 class="tw-font-headline tw-font-bold tw-text-lg tw-mb-1 tw-text-ink tw-truncate">@p.Name</h3>
-                        <p class="tw-text-sm tw-text-on-surface-variant tw-mb-4">Premium Audio Series</p>
-                        <div class="tw-flex tw-justify-between tw-items-center">
+                        <h3 class="tw-font-headline tw-font-bold tw-text-lg tw-mb-1 tw-text-ink tw-truncate" title="@p.Name">@p.Name</h3>
+                        <p class="tw-text-sm tw-text-on-surface-variant tw-mb-4">@(p.Brand ?? p.Category?.Name ?? "Tai nghe chính hãng")</p>
+                        <div class="tw-flex tw-justify-between tw-items-center tw-gap-2">
                             <div class="tw-flex tw-flex-col">
                                 <span class="tw-text-xs tw-text-ink-muted tw-line-through">@p.Price.ToString("N0")₫</span>
-                                <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.SalePrice?.ToString("N0")₫</span>
+                                <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.DisplayPrice.ToString("N0")₫</span>
                             </div>
-                            <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400 tw-transition-colors">
-                                <span class="material-symbols-outlined">add_shopping_cart</span>
-                            </a>
+                            <div class="tw-flex tw-gap-2">
+                                <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-white tw-border tw-border-brand-500 tw-text-brand-500 tw-p-2 tw-rounded-lg hover:tw-bg-brand-50 tw-transition-colors" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+                                @if ((p.Variants?.Any() != true) && p.Stock > 0)
+                                {
+                                    <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="productId" value="@p.Id" />
+                                        <input type="hidden" name="quantity" value="1" />
+                                        <button type="submit" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400 tw-transition-colors tw-border-0" title="Thêm vào giỏ"><i class="bi bi-cart-plus"></i></button>
+                                    </form>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400 tw-transition-colors" title="Chọn biến thể"><i class="bi bi-cart-plus"></i></a>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -191,26 +220,32 @@ else
         <div class="tw-flex tw-justify-between tw-items-end tw-mb-16">
             <div>
                 <h2 class="tw-text-4xl tw-font-headline tw-font-bold tw-text-on-surface tw-tracking-tight tw-mb-2">Bộ sưu tập Masterpiece</h2>
-                <p class="tw-text-on-surface-variant">Những sản phẩm được giới audiophile tin dùng nhất năm 2024.</p>
+                <p class="tw-text-on-surface-variant">Những sản phẩm được giới audiophile tin dùng nhất.</p>
             </div>
             <a asp-controller="Products" asp-action="Index" class="tw-text-brand-500 tw-font-bold tw-flex tw-items-center tw-gap-1 hover:tw-gap-2 tw-transition-all tw-no-underline">
-                Xem tất cả <span class="material-symbols-outlined">chevron_right</span>
+                Xem tất cả <i class="bi bi-chevron-right"></i>
             </a>
         </div>
         <div class="tw-grid tw-grid-cols-1 sm:tw-grid-cols-2 lg:tw-grid-cols-4 tw-gap-8">
             @foreach (var p in Model.FeaturedProducts.Take(8))
             {
+                var revs2 = p.Reviews?.Where(r => r.IsApproved).ToList() ?? new List<TaiNgheVN.Core.Entities.Review>();
+                var avg2 = revs2.Any() ? revs2.Average(r => r.Rating) : 0;
+                var stk = p.Variants?.Any() == true ? p.TotalVariantStock : p.Stock;
                 <div class="tw-group tw-bg-surface-container-low tw-p-6 tw-rounded-xl hover:tw-bg-surface-container-high tw-transition-all tw-duration-300 hover:tw-scale-[1.02]">
-                    <div class="tw-relative tw-mb-12 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
-                        <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-green-100 tw-text-green-700 tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">
-                            @(p.Stock > 0 ? "Còn hàng" : "Hết hàng")
-                        </div>
-
+                    <div class="tw-relative tw-mb-6 tw-h-48 tw-flex tw-items-center tw-justify-center tw-overflow-hidden">
+                        @if (stk <= 0)
+                        {
+                            <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-red-100 tw-text-red-700 tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">Hết hàng</div>
+                        }
+                        else if (stk < 10)
+                        {
+                            <div class="tw-absolute tw-top-0 tw-left-0 tw-bg-amber-100 tw-text-amber-700 tw-text-[10px] tw-font-bold tw-px-2 tw-py-1 tw-rounded tw-uppercase tw-tracking-widest tw-z-20">Sắp hết</div>
+                        }
                         @if (!string.IsNullOrEmpty(p.ImageUrl))
                         {
-                            <img src="@p.ImageUrl" alt="@p.Name" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
+                            <img src="@p.ImageUrl" alt="@p.Name" loading="lazy" width="300" height="200" class="tw-max-h-full tw-max-w-full tw-object-contain tw-transform group-hover:tw-scale-110 tw-transition-transform tw-duration-500" />
                         }
-
                         else
                         {
                             <i class="bi bi-headphones tw-text-4xl tw-opacity-20"></i>
@@ -218,26 +253,39 @@ else
                     </div>
                     <div>
                         <div class="tw-flex tw-items-center tw-gap-1 tw-mb-2">
-                             @for(int i=0; i<5; i++) { <span class="material-symbols-outlined tw-text-[#F59E0B] tw-text-sm" style="font-variation-settings: 'FILL' 1;">star</span> }
-                            <span class="tw-text-xs tw-text-on-surface-variant tw-ml-1">(128)</span>
+                            @for (int i = 1; i <= 5; i++) { <i class="bi @(i <= Math.Round(avg2) ? "bi-star-fill" : "bi-star") tw-text-[#F59E0B] tw-text-sm"></i> }
+                            <span class="tw-text-xs tw-text-on-surface-variant tw-ml-1">(@revs2.Count)</span>
                         </div>
-                        <h3 class="tw-font-headline tw-font-bold tw-text-lg tw-mb-1 tw-text-ink tw-truncate">@p.Name</h3>
-                        <p class="tw-text-sm tw-text-on-surface-variant tw-mb-4">@(p.Category?.Name ?? "Dòng cao cấp")</p>
-                        <div class="tw-flex tw-justify-between tw-items-center">
+                        <h3 class="tw-font-headline tw-font-bold tw-text-lg tw-mb-1 tw-text-ink tw-truncate" title="@p.Name">@p.Name</h3>
+                        <p class="tw-text-sm tw-text-on-surface-variant tw-mb-4">@(p.Brand ?? p.Category?.Name ?? "Tai nghe chính hãng")</p>
+                        <div class="tw-flex tw-justify-between tw-items-center tw-gap-2">
                             @if (p.IsOnSale)
                             {
                                 <div class="tw-flex tw-flex-col">
                                     <span class="tw-text-xs tw-text-ink-muted tw-line-through">@p.Price.ToString("N0")₫</span>
-                                    <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.CurrentPrice.ToString("N0")₫</span>
+                                    <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.DisplayPrice.ToString("N0")₫</span>
                                 </div>
                             }
                             else
                             {
-                                <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.Price.ToString("N0")₫</span>
+                                <span class="tw-text-xl tw-font-bold tw-text-brand-500">@p.DisplayPrice.ToString("N0")₫</span>
                             }
-                            <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400 tw-transition-colors">
-                                <span class="material-symbols-outlined">add_shopping_cart</span>
-                            </a>
+                            <div class="tw-flex tw-gap-2">
+                                <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-white tw-border tw-border-brand-500 tw-text-brand-500 tw-p-2 tw-rounded-lg hover:tw-bg-brand-50" title="Xem chi tiết"><i class="bi bi-eye"></i></a>
+                                @if (stk > 0 && p.Variants?.Any() != true)
+                                {
+                                    <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="productId" value="@p.Id" />
+                                        <input type="hidden" name="quantity" value="1" />
+                                        <button type="submit" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400 tw-border-0" title="Thêm vào giỏ"><i class="bi bi-cart-plus"></i></button>
+                                    </form>
+                                }
+                                else if (stk > 0)
+                                {
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@p.Id" class="tw-bg-brand-500 tw-text-white tw-p-2 tw-rounded-lg hover:tw-bg-brand-400" title="Chọn biến thể"><i class="bi bi-cart-plus"></i></a>
+                                }
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -261,16 +309,16 @@ else
                     <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">stars</span>
                 </div>
                 <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Bronze Member</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 0 - 5.000 pts</p>
+                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Đồng — Bronze</h3>
+                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 0 – 999 pts</p>
                 </div>
                 <div class="tw-relative tw-z-10">
                     <ul class="tw-space-y-3 tw-mb-8">
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Giảm 5% mọi đơn hàng
+                            <i class="bi bi-check-circle"></i> Giá niêm yết, tích 1 điểm / 10.000₫
                         </li>
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Freeship toàn quốc
+                            <i class="bi bi-check-circle"></i> Freeship toàn quốc
                         </li>
                     </ul>
                     <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/20 hover:tw-bg-white/30 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
@@ -282,16 +330,16 @@ else
                     <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">workspace_premium</span>
                 </div>
                 <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Silver Member</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 5.001 - 20.000 pts</p>
+                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Bạc — Silver</h3>
+                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 1.000 – 4.999 pts</p>
                 </div>
                 <div class="tw-relative tw-z-10">
                     <ul class="tw-space-y-3 tw-mb-8">
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Giảm 10% mọi đơn hàng
+                            <i class="bi bi-check-circle"></i> Giảm 5% mọi đơn hàng
                         </li>
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Ưu tiên bảo hành 24h
+                            <i class="bi bi-check-circle"></i> Ưu tiên bảo hành 24h
                         </li>
                     </ul>
                     <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/30 hover:tw-bg-white/40 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
@@ -303,16 +351,16 @@ else
                     <span class="material-symbols-outlined tw-text-[200px]" style="font-variation-settings: 'FILL' 1;">military_tech</span>
                 </div>
                 <div class="tw-relative tw-z-10">
-                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Gold Member</h3>
-                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: > 20.000 pts</p>
+                    <h3 class="tw-text-white tw-text-2xl tw-font-bold tw-mb-2">Vàng — Gold</h3>
+                    <p class="tw-text-white/80 tw-text-sm">Điểm tích lũy: 5.000+ pts</p>
                 </div>
                 <div class="tw-relative tw-z-10">
                     <ul class="tw-space-y-3 tw-mb-8">
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Giảm 15% mọi đơn hàng
+                            <i class="bi bi-check-circle"></i> Giảm 10% mọi đơn hàng
                         </li>
                         <li class="tw-flex tw-items-center tw-gap-2 tw-text-white tw-text-sm">
-                            <span class="material-symbols-outlined tw-text-sm">check_circle</span> Hotline VIP 24/7
+                            <i class="bi bi-check-circle"></i> Hotline VIP 24/7
                         </li>
                     </ul>
                     <a href="/Account/Register" class="tw-w-full tw-block tw-text-center tw-bg-white/20 hover:tw-bg-white/30 tw-text-white tw-font-bold tw-py-3 tw-rounded-lg tw-backdrop-blur-md tw-transition-all tw-no-underline">Gia nhập ngay</a>
@@ -329,23 +377,17 @@ else
             <h2 class="tw-text-4xl tw-font-headline tw-font-bold tw-text-on-surface tw-tracking-tight tw-mb-6">Đối tác âm học chiến lược</h2>
             <p class="tw-text-on-surface-variant tw-mb-8 tw-leading-relaxed">Chúng tôi chỉ hợp tác với những thương hiệu chia sẻ cùng tầm nhìn về độ trung thực âm thanh tuyệt đối và sự bền bỉ trong thiết kế.</p>
             <div class="tw-grid tw-grid-cols-2 tw-gap-4">
-                <div class="tw-bg-surface-container-low tw-p-6 tw-rounded-lg tw-flex tw-items-center tw-justify-center tw-grayscale tw-opacity-50 hover:tw-grayscale-0 hover:tw-opacity-100 tw-transition-all tw-cursor-pointer">
-                    <span class="tw-font-bold tw-text-xl">SONY</span>
-                </div>
-                <div class="tw-bg-surface-container-low tw-p-6 tw-rounded-lg tw-flex tw-items-center tw-justify-center tw-grayscale tw-opacity-50 hover:tw-grayscale-0 hover:tw-opacity-100 tw-transition-all tw-cursor-pointer">
-                    <span class="tw-font-bold tw-text-xl">BOSE</span>
-                </div>
-                <div class="tw-bg-surface-container-low tw-p-6 tw-rounded-lg tw-flex tw-items-center tw-justify-center tw-grayscale tw-opacity-50 hover:tw-grayscale-0 hover:tw-opacity-100 tw-transition-all tw-cursor-pointer">
-                    <span class="tw-font-bold tw-text-xl">SENNHEISER</span>
-                </div>
-                <div class="tw-bg-surface-container-low tw-p-6 tw-rounded-lg tw-flex tw-items-center tw-justify-center tw-grayscale tw-opacity-50 hover:tw-grayscale-0 hover:tw-opacity-100 tw-transition-all tw-cursor-pointer">
-                    <span class="tw-font-bold tw-text-xl">MARSHALL</span>
-                </div>
+                @foreach (var b in ((IEnumerable<string>)(ViewBag.Brands ?? new List<string>())).Take(4))
+                {
+                    <a asp-controller="Products" asp-action="Index" asp-route-brand="@b" class="tw-bg-surface-container-low tw-p-6 tw-rounded-lg tw-flex tw-items-center tw-justify-center tw-grayscale tw-opacity-60 hover:tw-grayscale-0 hover:tw-opacity-100 tw-transition-all tw-no-underline">
+                        <span class="tw-font-bold tw-text-xl tw-text-ink">@b.ToUpper()</span>
+                    </a>
+                }
             </div>
         </div>
         <div class="tw-w-full md:tw-w-1/2 tw-relative tw-h-[500px] tw-bg-slate-900 tw-rounded-xl tw-overflow-hidden tw-shadow-2xl">
-            <img src="https://lh3.googleusercontent.com/aida-public/AB6AXuAspxiEoNQ-c8xKMDn2Cfio3AxrRBi33UewGdpQmB-UaWK6CwQfWLkV157B986xDXesaKe4ivb13Uw57SoB6Dngg2uglqJLTol6KPK4KVjV-hPJzgOw4BtNE-LrtkdRfZPXlFJK7-VgMZYgUp3ntbMyDcfCe0Hj2wpbXVDTB6oKDbycrKiRqbQfUBPIYhxB1Zfhnva5wU9WZYkayV5D4pr_3armyrKNyEhP7-6H6S3V7o1mziEiP_bRoojPHKiogVU5EAKkcKgrb2Y" 
-                 alt="Engineering" class="tw-w-full tw-h-full tw-object-cover tw-opacity-60" />
+            <img src="/user-uploads/banners/18b246d5e9eb4b91b62cd470e89b9c50.jpg" onerror="this.style.display='none'"
+                 alt="Kỹ thuật âm học TaiNgheVN" loading="lazy" width="600" height="500" class="tw-w-full tw-h-full tw-object-cover tw-opacity-60" />
             <div class="tw-absolute tw-inset-0 tw-bg-gradient-to-t tw-from-slate-950 tw-via-transparent tw-to-transparent tw-flex tw-flex-col tw-justify-end tw-p-12">
                 <span class="tw-text-brand-200 tw-font-bold tw-tracking-widest tw-uppercase tw-text-xs tw-mb-2">Acoustic Engineering</span>
                 <h3 class="tw-text-white tw-text-3xl tw-font-headline tw-font-bold tw-leading-tight">Mỗi milimet đều được tính toán để cộng hưởng hoàn hảo.</h3>

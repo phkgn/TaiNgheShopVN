@@ -6,7 +6,7 @@
 
 <div class="container-fluid px-4 py-4">
     <!-- Page Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4">
+    <div class="d-flex justify-content-between align-items-center mb-3">
         <div>
             <h2 class="fw-bold mb-1"><i class="bi bi-grid-1x2"></i> Dashboard</h2>
             <p class="text-muted mb-0">Tổng quan kinh doanh TaiNgheVN</p>
@@ -19,6 +19,17 @@
                 <i class="bi bi-clock"></i> Cập nhật: @DateTime.UtcNow.ToString("dd/MM/yyyy HH:mm") UTC
             </span>
         </div>
+    </div>
+    <div class="alert alert-light border d-flex flex-wrap gap-3 align-items-center mb-4 small">
+        <span><i class="bi bi-funnel"></i> Funnel: <strong>@Model.TotalCustomers</strong> khách → <strong>@Model.TotalOrders</strong> đơn (<strong>@Model.ConversionRate%</strong>)</span>
+        <span class="text-muted">|</span>
+        <span><i class="bi bi-ticket-perforated"></i> Coupon: <strong>@Model.ActiveCoupons/@Model.TotalCoupons</strong> đang chạy</span>
+        <span class="text-muted">|</span>
+        <span><i class="bi bi-envelope"></i> Subscribers: <strong>@Model.TotalSubscribers</strong></span>
+        <span class="ms-auto d-flex gap-2">
+            <a asp-controller="Orders" asp-action="ExportCsv" class="btn btn-sm btn-outline-success"><i class="bi bi-download"></i> Xuất đơn CSV</a>
+            <a asp-controller="Coupons" asp-action="Index" class="btn btn-sm btn-outline-primary">QL Coupon</a>
+        </span>
     </div>
 
     <!-- ===== STAT CARDS ===== -->

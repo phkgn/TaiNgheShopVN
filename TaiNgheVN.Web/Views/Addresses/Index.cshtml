@@ -1,0 +1,27 @@
+@model List<TaiNgheVN.Core.Entities.UserAddress>
+@{ ViewData["Title"] = "Sổ địa chỉ"; }
+<div class="container py-4" style="max-width:900px">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2><i class="bi bi-geo-alt"></i> Sổ địa chỉ</h2>
+        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Thêm địa chỉ</a>
+    </div>
+    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
+    <div class="row g-3">
+    @foreach (var a in Model)
+    {
+        <div class="col-md-6"><div class="card @(a.IsDefault ? "border-primary" : "")">
+            <div class="card-body">
+                <strong>@a.ReceiverName</strong> @if (a.IsDefault) { <span class="badge bg-primary">Mặc định</span> }
+                <div>@a.Phone</div><div class="text-muted">@a.FullAddress</div>
+                <div class="mt-2 d-flex gap-1 flex-wrap">
+                    <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-warning">Sửa</a>
+                    @if (!a.IsDefault) { <form asp-action="SetDefault" asp-route-id="@a.Id" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-primary">Đặt mặc định</button></form> }
+                    <form asp-action="Delete" asp-route-id="@a.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa địa chỉ này?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Xóa</button></form>
+                </div>
+            </div>
+        </div></div>
+    }
+    @if (!Model.Any()) { <div class="alert alert-info">Chưa có địa chỉ nào. Hãy thêm địa chỉ để checkout nhanh hơn.</div> }
+    </div>
+    <a asp-controller="Account" asp-action="Profile" class="btn btn-link mt-3">← Về hồ sơ</a>
+</div>
