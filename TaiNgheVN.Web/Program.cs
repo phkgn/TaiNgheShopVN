@@ -472,30 +472,62 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
 }
 
 /// <summary>
-/// Seed thêm categories + ~30 sản phẩm đa dạng nếu chưa có (check theo Name).
+/// Seed thêm categories + sản phẩm (check theo Name/Tên).
+/// Resolve category THEO TÊN (có alias cho DB bị đổi tên, tự tạo nếu thiếu),
+/// KHÔNG fallback Id số. Đồng thời sửa CategoryId cho SP đã gán sai trước đây.
 /// Không cần migration vì insert runtime.
 /// </summary>
 static async Task SeedExtendedCatalogAsync(AppDbContext db)
 {
-    foreach (var cat in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.ExtraCategories)
+    // Đảm bảo category theo tên (alias = tên khác cùng nghĩa trong DB người dùng)
+    async Task<int> EnsureCat(string exact, string[]? aliases, string desc, int sort)
     {
-        if (!await db.Categories.AnyAsync(c => c.Id == cat.Id || c.Name == cat.Name))
-            db.Categories.Add(new TaiNgheVN.Core.Entities.Category { Name = cat.Name, Description = cat.Description, SortOrder = cat.SortOrder });
+        var cat = await db.Categories.FirstOrDefaultAsync(c => c.Name == exact);
+        if (cat is null && aliases is not null)
+            foreach (var a in aliases)
+            {
+                cat = await db.Categories.FirstOrDefaultAsync(c => c.Name == a);
+                if (cat is not null) break;
+            }
+        if (cat is null)
+        {
+            cat = new TaiNgheVN.Core.Entities.Category { Name = exact, Description = desc, SortOrder = sort };
+            db.Categories.Add(cat);
+            await db.SaveChangesAsync();
+        }
+        return cat.Id;
     }
-    await db.SaveChangesAsync();
 
-    // Map tên category -> Id thật (phòng khi Id tự tăng khác)
-    var catIds = await db.Categories.ToDictionaryAsync(c => c.Name, c => c.Id);
+    var catByKey = new Dictionary<int, int>
+    {
+        [1] = await EnsureCat("Over-ear", null, "Tai nghe trùm đầu.", 1),
+        [2] = await EnsureCat("In-ear (TWS)", new[] { "True Wireless" }, "Tai nghe true wireless.", 2),
+        [3] = await EnsureCat("Gaming", null, "Tai nghe gaming.", 3),
+        [4] = await EnsureCat("Sport", null, "Tai nghe thể thao.", 4),
+        [5] = await EnsureCat("IEM Có dây", new[] { "In-Ear (Có dây)", "In-ear có dây" }, "Tai nghe in-ear có dây Hi-Fi.", 5),
+        [6] = await EnsureCat("DAC & AMP", null, "DAC/AMP để bàn và di động.", 6),
+        [7] = await EnsureCat("Máy nghe nhạc", null, "Máy nghe nhạc lossless (DAP).", 7),
+        [8] = await EnsureCat("Phụ kiện", null, "Eartip, pad, hộp đựng, dây nâng cấp.", 8),
+    };
 
     foreach (var (p, variants) in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.Catalog)
     {
-        if (await db.Products.AnyAsync(x => x.Name == p.Name))
+        var targetCatId = catByKey.TryGetValue(p.CategoryId ?? 5, out var cid) ? cid : catByKey[5];
+        var existing = await db.Products.FirstOrDefaultAsync(x => x.Name == p.Name);
+        if (existing is not null)
+        {
+            // Sửa SP từng bị gán nhầm category (vd DAC rơi vào Earbud)
+            if (existing.CategoryId != targetCatId)
+            {
+                existing.CategoryId = targetCatId;
+                await db.SaveChangesAsync();
+            }
             continue;
-        var catName = p.CategoryId switch { 1 => "Over-ear", 2 => "In-ear (TWS)", 3 => "Gaming", 4 => "Sport", 6 => "DAC & AMP", 7 => "Máy nghe nhạc", 8 => "Phụ kiện", _ => "IEM Có dây" };
+        }
         var entity = new TaiNgheVN.Core.Entities.Product
         {
             Name = p.Name, Brand = p.Brand, Price = p.Price, SalePrice = p.SalePrice, SaleEndDate = p.SaleEndDate,
-            Stock = p.Stock, CategoryId = catIds.TryGetValue(catName, out var cid) ? cid : p.CategoryId,
+            Stock = p.Stock, CategoryId = targetCatId,
             Description = p.Description, TechSpecsJson = p.TechSpecsJson,
             ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow
         };
