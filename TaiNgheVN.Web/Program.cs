@@ -185,6 +185,7 @@ app.MapControllerRoute(
     pattern: "{controller=Products}/{action=Index}/{id?}");
 
 app.MapHub<TaiNgheVN.Web.Hubs.AdminHub>("/hubs/admin");
+app.MapHub<TaiNgheVN.Web.Hubs.ChatHub>("/hubs/chat");
 
 app.Run();
 

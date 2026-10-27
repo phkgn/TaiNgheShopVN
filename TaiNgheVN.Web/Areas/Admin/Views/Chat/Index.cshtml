@@ -1,0 +1,92 @@
+@using TaiNgheVN.Core.Entities
+@{ ViewData["Title"] = "Chat hỗ trợ"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+   var rooms = (IEnumerable<dynamic>)ViewBag.Rooms;
+   string? active = ViewBag.ActiveRoom as string;
+   var msgs = (List<ChatMessage>)ViewBag.Messages;
+}
+<div class="container-fluid py-4">
+    <h2><i class="bi bi-chat-dots"></i> Chat hỗ trợ</h2>
+    <div class="row g-3 mt-1">
+        <div class="col-md-4">
+            <div class="card"><div class="list-group list-group-flush" id="chatRoomList" style="max-height:60vh;overflow-y:auto;">
+                @foreach (var r in rooms)
+                {
+                    <a asp-action="Index" asp-route-room="@r.RoomId" class="list-group-item list-group-item-action @(active == r.RoomId ? "active" : "")">
+                        <div class="d-flex justify-content-between">
+                            <strong>@r.Name</strong>
+                            @if ((int)r.Unread > 0) { <span class="badge bg-danger">@r.Unread mới</span> }
+                        </div>
+                        <small class="text-muted">@(((DateTime)r.LastAt).ToLocalTime().ToString("HH:mm dd/MM"))</small>
+                    </a>
+                }
+                @if (!rooms.Any()) { <div class="list-group-item text-muted">Chưa có hội thoại nào.</div> }
+            </div></div>
+        </div>
+        <div class="col-md-8">
+            <div class="card">
+                <div class="card-body">
+                    @if (string.IsNullOrEmpty(active))
+                    {
+                        <p class="text-muted mb-0">Chọn một hội thoại bên trái để trả lời khách.</p>
+                    }
+                    else
+                    {
+                        <div id="adminChatBox" data-room="@active" style="height:50vh;overflow-y:auto;border:1px solid var(--border);border-radius:8px;padding:1rem;background:var(--bg-alt);">
+                            @foreach (var m in msgs)
+                            {
+                                <div class="mb-2 @(m.IsFromAdmin ? "text-end" : "")">
+                                    <span class="d-inline-block px-2 py-1 rounded" style="max-width:80%;@(m.IsFromAdmin ? "background:var(--primary);color:#fff;" : "background:var(--surface);border:1px solid var(--border);")">@m.Message</span>
+                                    <div><small class="text-muted">@m.SenderName · @m.SentAt.ToLocalTime().ToString("HH:mm dd/MM")</small></div>
+                                </div>
+                            }
+                        </div>
+                        <div class="d-flex gap-2 mt-2">
+                            <input id="adminChatInput" class="form-control" placeholder="Nhắn cho khách..." maxlength="2000" />
+                            <button id="adminChatSend" class="btn btn-primary">Gửi</button>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+@section Scripts {
+<script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+<script>
+(function () {
+  var box = document.getElementById('adminChatBox');
+  if (!box) return;
+  var room = box.dataset.room;
+  function scroll() { box.scrollTop = box.scrollHeight; }
+  scroll();
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function addMsg(m) {
+    var wrap = document.createElement('div');
+    wrap.className = 'mb-2' + (m.isFromAdmin ? ' text-end' : '');
+    wrap.innerHTML = '<span class="d-inline-block px-2 py-1 rounded" style="max-width:80%;' + (m.isFromAdmin ? 'background:var(--primary);color:#fff;' : 'background:var(--surface);border:1px solid var(--border);') + '">' + esc(m.message) + '</span>'
+      + '<div><small class="text-muted">' + esc(m.senderName) + ' · ' + esc(m.time) + '</small></div>';
+    box.appendChild(wrap); scroll();
+  }
+  var conn = new signalR.HubConnectionBuilder().withUrl('/hubs/chat').withAutomaticReconnect().build();
+  conn.on('ReceiveMessage', function (m) { if (m.roomId === room) { addMsg(m); conn.invoke('MarkRead', room).catch(function () {}); } });
+  conn.start().then(function () { return conn.invoke('MarkRead', room); }).catch(function () {});
+  function send() {
+    var inp = document.getElementById('adminChatInput');
+    var v = inp.value.trim();
+    if (!v) return;
+    conn.invoke('SendMessage', room, v).then(function () { inp.value = ''; }).catch(function () {});
+  }
+  document.getElementById('adminChatSend').addEventListener('click', send);
+  document.getElementById('adminChatInput').addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
+  // Poll dự phòng khi SignalR rớt
+  var lastId = @msgs.LastOrDefault()?.Id ?? 0;
+  setInterval(function () {
+    if (conn.state !== signalR.HubConnectionState.Connected) {
+      fetch('/Admin/Chat/Messages?room=' + encodeURIComponent(room) + '&afterId=' + lastId)
+        .then(function (r) { return r.json(); })
+        .then(function (items) { items.forEach(function (m) { addMsg(m); lastId = Math.max(lastId, m.id); }); });
+    }
+  }, 5000);
+})();
+</script>
+}

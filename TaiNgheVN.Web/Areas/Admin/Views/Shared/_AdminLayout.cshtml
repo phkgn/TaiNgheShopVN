@@ -145,6 +145,11 @@
                             <i class="bi bi-arrow-repeat"></i> Đổi trả
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Chat" asp-action="Index">
+                            <i class="bi bi-chat-dots"></i> Chat
+                        </a>
+                    </li>
                     @if (User.IsInRole("Admin"))
                     {
                         <li class="nav-item">

@@ -1,0 +1,21 @@
+@using Microsoft.AspNetCore.Identity
+@using TaiNgheVN.Core.Entities
+@inject SignInManager<AppUser> SignInManager
+@if (SignInManager.IsSignedIn(User) && !User.IsInRole("Admin") && !User.IsInRole("Manager"))
+{
+    <button id="chatFab" class="compare-fab" style="right:1.5rem;bottom:5.5rem;background:var(--primary);" aria-label="Chat hỗ trợ" title="Chat với shop">
+        <i class="bi bi-chat-dots"></i>
+        <span id="chatFabBadge" class="fab-badge d-none">0</span>
+    </button>
+    <div id="chatPanel" class="card d-none" style="position:fixed;right:1.5rem;bottom:9.5rem;z-index:1060;width:min(360px,calc(100vw - 3rem));">
+        <div class="card-header d-flex justify-content-between align-items-center">
+            <strong><i class="bi bi-headset"></i> Hỗ trợ TaiNgheVN</strong>
+            <button id="chatClose" class="btn btn-sm btn-outline-secondary" aria-label="Đóng chat">✕</button>
+        </div>
+        <div id="chatMessages" style="height:320px;overflow-y:auto;padding:0.75rem;background:var(--bg-alt);"></div>
+        <div class="card-footer d-flex gap-2">
+            <input id="chatInput" class="form-control form-control-sm" placeholder="Nhắn tin..." maxlength="2000" />
+            <button id="chatSend" class="btn btn-sm btn-primary">Gửi</button>
+        </div>
+    </div>
+}
