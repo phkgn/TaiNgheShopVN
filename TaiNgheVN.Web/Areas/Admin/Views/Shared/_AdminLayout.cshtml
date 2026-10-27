@@ -69,10 +69,10 @@
     <!-- Admin Top Bar -->
     <nav class="navbar navbar-expand-lg admin-navbar tw-py-2 tw-border-0" id="adminNavbar">
         <div class="container-fluid tw-px-4 lg:tw-px-6">
-            <a class="navbar-brand tw-text-white tw-font-bold tw-text-lg tw-flex tw-items-center tw-gap-2" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+            <a class="navbar-brand tw-text-ink tw-font-bold tw-text-lg tw-flex tw-items-center tw-gap-2" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
                 <i class="bi bi-speedometer2 tw-text-brand-400"></i> Admin Panel
             </a>
-            <button class="navbar-toggler tw-border tw-border-white/20 tw-text-white" type="button" data-bs-toggle="collapse"
+            <button class="navbar-toggler tw-border tw-border-edge tw-text-ink" type="button" data-bs-toggle="collapse"
                     data-bs-target="#adminNav" aria-controls="adminNav"
                     aria-expanded="false" aria-label="Toggle navigation">
                 <span class="navbar-toggler-icon" style="filter:invert(1);"></span>
@@ -80,19 +80,19 @@
             <div class="collapse navbar-collapse" id="adminNav">
                 <ul class="navbar-nav me-auto tw-gap-1">
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
                             <i class="bi bi-grid-1x2"></i> Dashboard
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="" asp-controller="Products" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="" asp-controller="Products" asp-action="Index">
                             <i class="bi bi-headphones"></i> Sản phẩm
                         </a>
                     </li>
                     @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
                     {
                         <li class="nav-item">
-                            <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Orders" asp-action="Index">
+                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Orders" asp-action="Index">
                                 <i class="bi bi-box-seam"></i> Đơn hàng
                             </a>
                         </li>
@@ -100,50 +100,50 @@
                     @if (User.IsInRole("Admin"))
                     {
                         <li class="nav-item">
-                            <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Users" asp-action="Index">
+                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Users" asp-action="Index">
                                 <i class="bi bi-people"></i> Người dùng
                             </a>
                         </li>
                     }
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Categories" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Categories" asp-action="Index">
                             <i class="bi bi-tags"></i> Danh mục
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Banners" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Banners" asp-action="Index">
                             <i class="bi bi-image"></i> Banners
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
                             <i class="bi bi-star"></i> Đánh giá
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
                             <i class="bi bi-ticket-perforated"></i> Coupons
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Subscribers" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Subscribers" asp-action="Index">
                             <i class="bi bi-envelope"></i> Newsletter
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
                             <i class="bi bi-boxes"></i> Kho
                         </a>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Reports" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Reports" asp-action="Index">
                             <i class="bi bi-graph-up"></i> Báo cáo
                         </a>
                     </li>
                     @if (User.IsInRole("Admin"))
                     {
                         <li class="nav-item">
-                            <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">
+                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">
                                 <i class="bi bi-journal-text"></i> Audit
                             </a>
                         </li>
@@ -151,7 +151,7 @@
                 </ul>
                 <ul class="navbar-nav tw-gap-1">
                     <li class="nav-item dropdown">
-                        <a class="nav-link tw-text-white/65 tw-relative tw-py-2 tw-px-3 tw-transition-all hover:tw-text-white" href="#" id="notifBell" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                        <a class="nav-link tw-text-ink-secondary tw-relative tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink" href="#" id="notifBell" role="button" data-bs-toggle="dropdown" aria-expanded="false">
                             <i class="bi bi-bell tw-text-lg"></i>
                             <span class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle d-none" id="notifBadge" style="font-size:10px;">0</span>
                         </a>
@@ -161,19 +161,19 @@
                         </ul>
                     </li>
                     <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-white hover:tw-bg-white/10 tw-rounded-sm" asp-area="" asp-controller="Products" asp-action="Index">
+                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt tw-rounded-sm" asp-area="" asp-controller="Products" asp-action="Index">
                             <i class="bi bi-house-door"></i> Về trang chính
                         </a>
                     </li>
                     <li class="nav-item">
-                        <span class="nav-link tw-text-white/65 tw-text-sm tw-py-2 tw-px-3">
+                        <span class="nav-link tw-text-ink-secondary tw-text-sm tw-py-2 tw-px-3">
                             <i class="bi bi-shield-check tw-text-green-400"></i> @User.Identity?.Name
                         </span>
                     </li>
                     <li class="nav-item">
                         <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
                             @Html.AntiForgeryToken()
-                            <button type="submit" class="nav-link btn btn-link tw-no-underline tw-text-white/65 tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-white" style="border:none;cursor:pointer;">
+                            <button type="submit" class="nav-link btn btn-link tw-no-underline tw-text-ink-secondary tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink" style="border:none;cursor:pointer;">
                                 <i class="bi bi-box-arrow-right"></i> Đăng xuất
                             </button>
                         </form>
@@ -344,3 +344,4 @@
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
+
