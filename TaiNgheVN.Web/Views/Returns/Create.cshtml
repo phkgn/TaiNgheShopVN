@@ -13,8 +13,8 @@
             {
                 <tr>
                     <td><input type="checkbox" class="form-check-input js-ret-check" data-max="@oi.Quantity" /></td>
-                    <td>@(oi.Product?.Name ?? "SP")<br /><small class="text-muted">@oi.UnitPrice.ToString("N0")₫</small></td>
-                    <td>x@oi.Quantity</td>
+                    <td>@(oi.Product?.Name ?? "SP")@(string.IsNullOrEmpty(oi.VariantInfo) ? "" : $" ({oi.VariantInfo})")<br /><small class="text-muted">@oi.UnitPrice.ToString("N0")₫</small></td>
+                    <td>x@(oi.Quantity)</td>
                     <td><input type="number" name="qty[@oi.Id]" value="0" min="0" max="@oi.Quantity" class="form-control form-control-sm js-ret-qty" style="width:80px;" /></td>
                 </tr>
             }

@@ -24,7 +24,7 @@
                         var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
                         if (oi is null) continue;
                         var amt = oi.UnitPrice * l.Quantity; total += amt;
-                        <tr><td>@(oi.Product?.Name ?? "SP") (@oi.VariantInfo)</td><td>x@l.Quantity / @oi.Quantity</td><td>@oi.UnitPrice.ToString("N0")₫</td><td class="text-end">@amt.ToString("N0")₫</td></tr>
+                        <tr><td>@(oi.Product?.Name ?? "SP")@(string.IsNullOrEmpty(oi.VariantInfo) ? "" : $" ({oi.VariantInfo})")</td><td>x@(l.Quantity) / @(oi.Quantity)</td><td>@oi.UnitPrice.ToString("N0")₫</td><td class="text-end">@amt.ToString("N0")₫</td></tr>
                     }
                     </tbody>
                     <tfoot><tr><th colspan="3">Tổng hoàn dự tính</th><th class="text-end">@total.ToString("N0")₫</th></tr></tfoot>
