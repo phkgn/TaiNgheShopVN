@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
 
@@ -40,7 +41,7 @@ public class ReturnsController : Controller
     public async Task<IActionResult> Details(int id)
     {
         var r = await _db.ReturnRequests
-            .Include(x => x.Order)!.ThenInclude(o => o.OrderItems)!.ThenInclude(oi => oi.Product)
+            .Include(x => x.Order!).ThenInclude(o => o.OrderItems).ThenInclude(oi => oi.Product)
             .Include(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return NotFound();
@@ -58,7 +59,7 @@ public class ReturnsController : Controller
     public async Task<IActionResult> Approve(int id, string? adminNote)
     {
         var r = await _db.ReturnRequests
-            .Include(x => x.Order)!.ThenInclude(o => o.OrderItems)
+            .Include(x => x.Order!).ThenInclude(o => o.OrderItems)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (r is null || r.Status != ReturnStatus.Pending) return RedirectToAction(nameof(Index));
         var order = r.Order!;
@@ -71,8 +72,11 @@ public class ReturnsController : Controller
             {
                 var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
                 if (oi is null || l.Quantity <= 0) continue;
-                refund += oi.UnitPrice * l.Quantity;
-                await _stock.ReturnItemsAsync(oi.ProductId, oi.VariantId, l.Quantity, $"Return#{r.Id}", $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", Uname(), Uid());
+                var qty = Math.Min(l.Quantity, oi.Quantity); // không hoàn vượt quá số lượng đã mua
+                if (qty <= 0) continue;
+                // Hoàn theo giá thực khách đã trả (phân bổ giảm giá thành viên + coupon của đơn)
+                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, order.DiscountedTotal);
+                await _stock.ReturnItemsAsync(oi.ProductId, oi.VariantId, qty, $"Return#{r.Id}", $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", Uname(), Uid());
             }
             r.RefundAmount = refund;
             r.Status = ReturnStatus.Approved;
@@ -80,13 +84,13 @@ public class ReturnsController : Controller
             r.ResolvedBy = Uname();
             r.ResolvedAt = DateTime.UtcNow;
 
-            // Thu hồi điểm tương ứng tỷ lệ hoàn (làm tròn xuống)
+            // Thu hồi điểm tương ứng tỷ lệ hoàn (không vượt quá điểm đã cộng của đơn)
             if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && order.DiscountedTotal > 0 && refund > 0)
             {
                 var buyer = await _db.Users.FindAsync(order.UserId);
                 if (buyer is not null)
                 {
-                    var revoke = (int)(order.PointsEarned * (double)refund / order.DiscountedTotal);
+                    var revoke = OrderMath.RevokePoints(order.PointsEarned, refund, order.DiscountedTotal);
                     buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke);
                 }
             }

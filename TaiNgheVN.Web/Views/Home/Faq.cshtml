@@ -1,49 +1,43 @@
-@{ ViewData["Title"] = "Câu hỏi thường gặp"; }
+@{
+    ViewData["Title"] = "Câu hỏi thường gặp";
+    var faqs = new[]
+    {
+        ("Sản phẩm có chính hãng không?", "Tất cả sản phẩm tại TaiNgheVN đều là hàng chính hãng 100%, nhập khẩu trực tiếp từ nhà sản xuất hoặc nhà phân phối ủy quyền. Mỗi sản phẩm đều có tem bảo hành và phiếu mua hàng."),
+        ("Tôi có thể đổi trả sản phẩm không?", "Bạn có thể đổi trả trong vòng 7 ngày kể từ ngày nhận hàng. Sản phẩm phải còn nguyên vẹn, đầy đủ phụ kiện và hộp. Chúng tôi sẽ hoàn tiền 100% nếu sản phẩm bị lỗi."),
+        ("Phí vận chuyển là bao nhiêu?", "TaiNgheVN miễn phí vận chuyển toàn quốc cho đơn hàng từ 500.000₫. Thời gian giao hàng nội thành 2–4 giờ, các tỉnh khác 1–3 ngày."),
+        ("Làm sao để tích điểm thành viên?", "Mỗi 10.000₫ trong đơn hàng = 1 điểm. Tích lũy điểm để nâng hạng: Đồng (0%), Bạc từ 1.000 điểm (giảm 5%), Vàng từ 5.000 điểm (giảm 10%). Giảm giá tự động áp dụng khi thanh toán."),
+        ("Có thể kết hợp mã giảm giá với ưu đãi thành viên không?", "Có. Ưu đãi thành viên và mã giảm giá (coupon) được cộng dồn. Ví dụ: Hạng Vàng (10%) + Coupon VIP20 (20%) = tổng giảm 30% trên đơn hàng."),
+        ("Tôi quên mật khẩu thì làm sao?", "Bạn có thể liên hệ support@tainghe.vn hoặc hotline 1900 6789 để được hỗ trợ đặt lại mật khẩu."),
+        ("Phương thức thanh toán nào được chấp nhận?", "Chúng tôi hỗ trợ thanh toán khi nhận hàng (COD) và chuyển khoản ngân hàng. Các phương thức khác sẽ được cập nhật sớm.")
+    };
+}
 
-<div class="container py-5">
-    <nav aria-label="breadcrumb" class="breadcrumb-custom">
+<div class="info-page">
+    <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Trang chủ</a></li>
-            <li class="breadcrumb-item active">FAQ</li>
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Trang chủ</a></li>
+            <li class="breadcrumb-item active">Câu hỏi thường gặp</li>
         </ol>
     </nav>
 
-    <div class="info-page">
-        <h1 class="info-page-title"><i class="bi bi-question-circle"></i> Câu hỏi thường gặp</h1>
+    <h1 class="page-title">Câu hỏi thường gặp</h1>
+    <p class="page-subtitle">Những điều khách hàng hay hỏi trước khi chọn tai nghe.</p>
 
-        <div class="accordion mt-4" id="faqAccordion">
-            @{
-                var faqs = new[] {
-                    ("Sản phẩm có chính hãng không?", "Tất cả sản phẩm tại TaiNgheVN đều là hàng chính hãng 100%, nhập khẩu trực tiếp từ nhà sản xuất hoặc nhà phân phối ủy quyền. Mỗi sản phẩm đều có tem bảo hành và phiếu mua hàng."),
-                    ("Tôi có thể đổi trả sản phẩm không?", "Bạn có thể đổi trả trong vòng 30 ngày kể từ ngày nhận hàng. Sản phẩm phải còn nguyên vẹn, đầy đủ phụ kiện và hộp. Chúng tôi sẽ hoàn tiền 100% nếu sản phẩm bị lỗi."),
-                    ("Phí vận chuyển là bao nhiêu?", "TaiNgheVN miễn phí vận chuyển toàn quốc cho tất cả đơn hàng. Thời gian giao hàng nội thành 2-4 giờ, các tỉnh khác 1-3 ngày."),
-                    ("Làm sao để tích điểm thành viên?", "Mỗi 10.000₫ trong đơn hàng = 1 điểm. Tích lũy điểm để nâng hạng: Đồng (0%), Bạc ≥1.000 điểm (giảm 5%), Vàng ≥5.000 điểm (giảm 10%). Giảm giá tự động áp dụng khi thanh toán."),
-                    ("Có thể kết hợp mã giảm giá với ưu đãi thành viên không?", "Có! Ưu đãi thành viên và mã giảm giá (coupon) được cộng dồn. Ví dụ: Hạng Vàng (10%) + Coupon VIP20 (20%) = Tổng giảm 30% trên đơn hàng."),
-                    ("Tôi quên mật khẩu thì làm sao?", "Hiện tại bạn có thể liên hệ support@tainghe.vn hoặc hotline 1900 1234 để được hỗ trợ đặt lại mật khẩu."),
-                    ("Phương thức thanh toán nào được chấp nhận?", "Chúng tôi hỗ trợ 2 phương thức: Thanh toán khi nhận hàng (COD) và Chuyển khoản ngân hàng. Thêm nhiều phương thức sẽ được cập nhật sớm.")
-                };
-                int faqIdx = 0;
-            }
-            @foreach (var (q, a) in faqs)
-            {
-                <div class="accordion-item">
-                    <h2 class="accordion-header">
-                        <button class="accordion-button @(faqIdx > 0 ? "collapsed" : "")" type="button"
-                                data-bs-toggle="collapse" data-bs-target="#faq@(faqIdx)">
-                            @q
-                        </button>
-                    </h2>
-                    <div id="faq@(faqIdx)" class="accordion-collapse collapse @(faqIdx == 0 ? "show" : "")"
-                         data-bs-parent="#faqAccordion">
-                        <div class="accordion-body">@a</div>
-                    </div>
-                </div>
-                faqIdx++;
-            }
-        </div>
+    <div class="mt-4">
+        @foreach (var (question, answer) in faqs)
+        {
+            <details class="py-3 border-bottom">
+                <summary class="fw-medium">@question</summary>
+                <p class="mt-2 mb-0 text-secondary">@answer</p>
+            </details>
+        }
+    </div>
 
-        <div class="text-center mt-5">
-            <p class="text-muted">Không tìm thấy câu trả lời? Liên hệ <strong>support@tainghe.vn</strong> hoặc <strong>1900 1234</strong></p>
-        </div>
+    <div class="mt-5">
+        <p class="mb-1">Không tìm thấy câu trả lời?</p>
+        <p class="mb-0">
+            Liên hệ <a href="mailto:support@tainghe.vn">support@tainghe.vn</a> hoặc
+            <a href="tel:19006789">1900 6789</a> — Thứ 2 đến Thứ 7, 8:00 – 21:00.
+        </p>
     </div>
 </div>

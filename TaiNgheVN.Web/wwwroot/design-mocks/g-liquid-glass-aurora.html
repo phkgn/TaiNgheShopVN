@@ -1,0 +1,761 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaiNgheVN — Liquid Glass · Aurora (Mẫu 01)</title>
+<meta name="description" content="Mẫu giao diện trang chủ TaiNgheVN theo hướng Liquid Glass: ánh sáng ngọc trai, bề mặt kính trong, sản phẩm thật.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&family=Lora:ital,wght@1,500;1,600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#e8f0f6;
+    --ink:#071a26;
+    --ink-2:#34505f;
+    --ink-3:#5f7887;
+    --accent:#0a7cc4;
+    --accent-2:#0e9888;
+    --coral:#ff6a55;
+    --line-dark:rgba(7,26,38,.09);
+    --glass-bg:linear-gradient(140deg,rgba(255,255,255,.66),rgba(255,255,255,.26) 46%,rgba(255,255,255,.42));
+    --glass-border:rgba(255,255,255,.78);
+    --glass-shadow:0 28px 80px rgba(30,64,88,.18), inset 0 1px 0 rgba(255,255,255,.95), inset 0 -1px 0 rgba(255,255,255,.28);
+    --ease:cubic-bezier(.2,.8,.2,1);
+    --sans:'Be Vietnam Pro',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;
+    --mono:'IBM Plex Mono',ui-monospace,Consolas,monospace;
+    --serif:'Lora',Georgia,serif;
+    --wrap:1240px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;min-height:100vh;background:var(--bg);color:var(--ink);
+    font:400 15px/1.65 var(--sans);-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.035;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    mix-blend-mode:multiply;
+  }
+  a{color:inherit;text-decoration:none}
+  img{display:block;max-width:100%}
+  button{font:inherit;color:inherit;cursor:pointer}
+  ::selection{background:rgba(10,124,196,.2)}
+
+  /* ambient aurora */
+  .aurora{position:fixed;inset:-10%;z-index:0;pointer-events:none;filter:blur(70px);opacity:.9}
+  .aurora i{position:absolute;display:block;border-radius:50%;animation:drift 24s var(--ease) infinite alternate;will-change:transform}
+  .aurora .b1{width:52vw;height:44vw;left:-8vw;top:-10vw;background:radial-gradient(circle at 40% 40%,rgba(122,214,255,.72),rgba(122,214,255,0) 68%)}
+  .aurora .b2{width:44vw;height:40vw;right:-6vw;top:-6vw;background:radial-gradient(circle at 50% 50%,rgba(255,206,164,.65),rgba(255,206,164,0) 68%);animation-delay:-6s}
+  .aurora .b3{width:46vw;height:42vw;right:6vw;bottom:-18vw;background:radial-gradient(circle at 50% 50%,rgba(142,238,214,.6),rgba(142,238,214,0) 68%);animation-delay:-11s}
+  .aurora .b4{width:38vw;height:36vw;left:8vw;bottom:-14vw;background:radial-gradient(circle at 50% 50%,rgba(255,174,198,.5),rgba(255,174,198,0) 68%);animation-delay:-16s}
+  .aurora .b5{width:30vw;height:30vw;left:42vw;top:22vh;background:radial-gradient(circle at 50% 50%,rgba(176,206,255,.42),rgba(176,206,255,0) 68%);animation-delay:-3s}
+  @keyframes drift{
+    0%{transform:translate3d(0,0,0) scale(1)}
+    100%{transform:translate3d(3vw,-2.5vw,0) scale(1.08)}
+  }
+
+  .wrap{width:min(100% - 48px,var(--wrap));margin-inline:auto;position:relative;z-index:1}
+
+  /* glass primitives */
+  .glass{
+    position:relative;
+    background:var(--glass-bg);
+    border:1px solid var(--glass-border);
+    border-radius:30px;
+    box-shadow:var(--glass-shadow);
+    -webkit-backdrop-filter:blur(28px) saturate(180%);
+    backdrop-filter:blur(28px) saturate(180%);
+  }
+  .glass::before{
+    content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;
+    background:linear-gradient(145deg,rgba(255,255,255,.98),rgba(255,255,255,.18) 34%,rgba(255,255,255,.04) 64%,rgba(255,255,255,.75));
+    -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    -webkit-mask-composite:xor;mask-composite:exclude;
+  }
+  .glass > *{position:relative;z-index:1}
+  .glass-soft{
+    position:relative;
+    background:linear-gradient(140deg,rgba(255,255,255,.72),rgba(255,255,255,.3));
+    border:1px solid rgba(255,255,255,.82);
+    box-shadow:0 16px 42px rgba(30,64,88,.13), inset 0 1px 0 rgba(255,255,255,.95);
+    -webkit-backdrop-filter:blur(22px) saturate(170%);
+    backdrop-filter:blur(22px) saturate(170%);
+  }
+  .glow::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+    background:radial-gradient(420px circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.5),transparent 56%);
+    opacity:0;transition:opacity .5s var(--ease);
+  }
+  .glow:hover::after{opacity:1}
+  @supports not ((backdrop-filter:blur(2px)) or (-webkit-backdrop-filter:blur(2px))){
+    .glass{background:rgba(255,255,255,.9)}
+    .glass-soft{background:rgba(255,255,255,.92)}
+  }
+
+  .eyebrow{display:inline-flex;align-items:center;gap:9px;font:500 10px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--accent)}
+  .eyebrow::before{content:"";width:22px;height:1px;background:currentColor}
+  .chip{display:inline-flex;align-items:center;gap:9px;height:34px;padding:0 14px;border-radius:999px;font:500 11px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-2)}
+  .chip .dot{width:6px;height:6px;border-radius:50%;background:var(--accent-2);box-shadow:0 0 0 4px rgba(14,152,136,.16)}
+
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:9px;height:48px;padding:0 22px;border-radius:999px;border:1px solid transparent;font:500 12px/1 var(--mono);letter-spacing:.07em;text-transform:uppercase;white-space:nowrap;transition:transform .25s var(--ease),box-shadow .25s var(--ease),background-color .25s,border-color .25s}
+  .btn svg{width:15px;height:15px;transition:transform .25s var(--ease)}
+  .btn:hover{transform:translateY(-2px)}
+  .btn:active{transform:translateY(0) scale(.98)}
+  .btn:hover svg{transform:translateX(3px)}
+  .btn-primary{background:linear-gradient(135deg,#0b2230,#071a26);color:#f2fbff;border-color:rgba(255,255,255,.12);box-shadow:0 14px 34px rgba(7,26,38,.28), inset 0 1px 0 rgba(255,255,255,.22)}
+  .btn-primary:hover{box-shadow:0 18px 44px rgba(7,26,38,.34), inset 0 1px 0 rgba(255,255,255,.3)}
+  .btn-glass{background:linear-gradient(140deg,rgba(255,255,255,.78),rgba(255,255,255,.36));border-color:rgba(255,255,255,.9);color:var(--ink);box-shadow:0 12px 30px rgba(30,64,88,.14), inset 0 1px 0 #fff;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+  .btn-glass:hover{background:rgba(255,255,255,.88)}
+  .btn-sm{height:42px;padding:0 17px;font-size:10.5px}
+  .btn:focus-visible,.icon-btn:focus-visible,.mini-add:focus-visible,.fav-btn:focus-visible,.menu-btn:focus-visible,.sec-link:focus-visible,a:focus-visible{outline:2px solid #0a7cc4;outline-offset:3px}
+
+  /* nav */
+  .nav-shell{position:fixed;top:14px;left:0;right:0;z-index:50;pointer-events:none}
+  .nav{
+    width:min(100% - 32px,1240px);margin-inline:auto;display:flex;align-items:center;gap:22px;
+    min-height:62px;padding:8px 10px 8px 16px;border-radius:22px;pointer-events:auto;
+    transition:background .4s var(--ease),box-shadow .4s var(--ease),border-color .4s var(--ease);
+  }
+  .nav.is-scrolled{background:linear-gradient(140deg,rgba(255,255,255,.82),rgba(255,255,255,.54));box-shadow:0 18px 46px rgba(30,64,88,.2), inset 0 1px 0 #fff}
+  .brand{display:flex;align-items:center;gap:10px;white-space:nowrap;flex-shrink:0}
+  .brand-mark{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;color:#f4fcff;background:linear-gradient(145deg,#0d3447,#071a26 62%,#0a4a58);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 8px 20px rgba(7,26,38,.28)}
+  .brand-mark svg{width:20px;height:20px}
+  .brand-name{font-weight:600;font-size:17px;letter-spacing:-.03em}
+  .brand-name span{color:var(--accent);font-weight:500}
+  .nav-links{display:flex;align-items:center;gap:4px;margin-left:6px}
+  .nav-links a{padding:9px 13px;border-radius:999px;font-size:13px;color:var(--ink-2);transition:background-color .25s,color .25s}
+  .nav-links a:hover{background:rgba(255,255,255,.55);color:var(--ink)}
+  .nav-links a.active{background:rgba(255,255,255,.66);color:var(--ink);box-shadow:inset 0 1px 0 #fff,0 6px 16px rgba(30,64,88,.08)}
+  .nav-tools{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .search{display:flex;align-items:center;gap:8px;height:42px;width:232px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.88);box-shadow:inset 0 1px 0 #fff;transition:width .35s var(--ease),background .25s}
+  .search:focus-within{width:266px;background:rgba(255,255,255,.8)}
+  .search svg{width:15px;height:15px;color:var(--ink-3);flex-shrink:0}
+  .search input{border:0;outline:0;background:transparent;width:100%;font:400 12px/1 var(--sans);color:var(--ink)}
+  .search input::placeholder{color:var(--ink-3)}
+  .search kbd{font:500 9px/1 var(--mono);color:var(--ink-3);border:1px solid var(--line-dark);border-radius:5px;padding:3px 5px;background:rgba(255,255,255,.5)}
+  .icon-btn{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;position:relative;background:rgba(255,255,255,.48);border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 0 #fff;transition:transform .25s var(--ease),background .25s}
+  .icon-btn:hover{transform:translateY(-2px);background:rgba(255,255,255,.8)}
+  .icon-btn svg{width:17px;height:17px}
+  .cart-count{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;display:grid;place-items:center;background:var(--coral);color:#fff;font:600 9px/1 var(--mono);box-shadow:0 2px 6px rgba(255,106,85,.4)}
+  .menu-btn{display:none;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.48);border:1px solid rgba(255,255,255,.85);place-items:center}
+  .menu-btn svg{width:18px;height:18px}
+
+  /* hero */
+  .hero{min-height:100svh;padding:118px 0 26px;display:flex;flex-direction:column;justify-content:center;position:relative;overflow-x:clip}
+  .hero-grid{display:grid;grid-template-columns:1.02fr .98fr;gap:24px;align-items:center;flex:1}
+  .hero-copy{animation:rise .8s var(--ease) both}
+  .hero-copy h1{margin:20px 0 18px;font-size:clamp(48px,5.7vw,80px);line-height:.98;letter-spacing:-.055em;font-weight:600;color:var(--ink)}
+  .hero-copy h1 em{font-family:var(--serif);font-style:italic;font-weight:500;letter-spacing:-.03em;color:var(--accent);position:relative;white-space:nowrap}
+  .hero-copy h1 em::after{content:"";position:absolute;left:4%;right:2%;bottom:.04em;height:.12em;border-radius:99px;background:linear-gradient(90deg,rgba(10,124,196,.32),rgba(14,152,136,.26));filter:blur(1px)}
+  .hero-copy p{max-width:47ch;margin:0;color:var(--ink-2);font-size:15px;line-height:1.75;font-weight:300}
+  .hero-actions{display:flex;align-items:center;gap:10px;margin-top:28px;flex-wrap:wrap}
+  .trust-row{display:flex;gap:26px;margin-top:36px;padding-top:22px;border-top:1px solid rgba(7,26,38,.1);max-width:490px}
+  .trust-item{display:flex;flex-direction:column;gap:2px}
+  .trust-item b{font:600 22px/1.1 var(--sans);letter-spacing:-.04em;color:var(--ink)}
+  .trust-item span{font:400 10px/1.4 var(--mono);letter-spacing:.04em;color:var(--ink-3)}
+
+  .hero-stage{position:relative;height:600px;animation:rise .9s .1s var(--ease) both}
+  .hero-stage .halo{position:absolute;width:520px;height:520px;left:50%;top:48%;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.8),rgba(255,255,255,.18) 50%,transparent 70%);filter:blur(8px)}
+  .lens{
+    position:absolute;left:50%;top:48%;width:min(500px,42vw);aspect-ratio:1;transform:translate(-50%,-50%);
+    border-radius:50%;display:grid;place-items:center;overflow:hidden;
+    background:
+      radial-gradient(circle at 32% 24%,rgba(255,255,255,.95),rgba(255,255,255,.35) 34%,rgba(255,255,255,.1) 62%,rgba(255,255,255,.3)),
+      linear-gradient(150deg,rgba(255,255,255,.55),rgba(190,230,250,.18));
+    border:1px solid rgba(255,255,255,.9);
+    box-shadow:0 50px 110px rgba(24,74,102,.28), inset 0 2px 0 rgba(255,255,255,.95), inset 0 -18px 40px rgba(120,190,225,.22);
+    -webkit-backdrop-filter:blur(24px) saturate(170%);
+    backdrop-filter:blur(24px) saturate(170%);
+  }
+  .lens .lens-ring{position:absolute;border-radius:50%;pointer-events:none}
+  .lens .r1{inset:5%;border:1px dashed rgba(255,255,255,.7)}
+  .lens .r2{inset:-16px;border:1px solid rgba(255,255,255,.45)}
+  .hero-product{width:86%;height:86%;object-fit:contain;position:relative;z-index:1;transform:rotate(-7deg);filter:drop-shadow(0 34px 38px rgba(16,56,80,.36));animation:floaty 7s ease-in-out infinite}
+  .lens::after{content:"";position:absolute;left:14%;top:10%;width:44%;height:24%;border-radius:50%;background:linear-gradient(180deg,rgba(255,255,255,.8),transparent);filter:blur(6px);transform:rotate(-18deg);pointer-events:none}
+
+  .float-card{position:absolute;z-index:3;border-radius:20px;padding:12px 14px;animation:floaty 7s ease-in-out infinite}
+  .float-card small{display:block;font:500 9px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+  .float-card strong{display:block;margin-top:4px;font:600 16px/1 var(--sans);letter-spacing:-.02em;color:var(--ink)}
+  .fc-anc{left:0;top:14%;display:flex;align-items:center;gap:10px;animation-delay:-2s}
+  .fc-pin{right:0;top:44%;display:flex;align-items:center;gap:10px;animation-delay:-4s}
+  .fc-icon{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(140deg,rgba(10,124,196,.14),rgba(14,152,136,.12));color:var(--accent)}
+  .fc-icon svg{width:17px;height:17px}
+  .fc-price{left:2%;bottom:2%;width:236px;border-radius:24px;padding:16px 16px 14px;animation-delay:-5.5s}
+  .fc-brand{font:500 9px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+  .fc-name{margin-top:6px;font:600 17px/1.2 var(--sans);letter-spacing:-.03em}
+  .fc-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+  .fc-price-now{font:600 21px/1 var(--sans);letter-spacing:-.04em}
+  .fc-price-now small{display:inline;font:400 12px/1 var(--sans);letter-spacing:0;color:var(--ink-3);margin-left:2px}
+  .mini-add{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#0b2230,#071a26);color:#f2fbff;border:0;box-shadow:0 8px 20px rgba(7,26,38,.3);transition:transform .25s var(--ease)}
+  .mini-add:hover{transform:translateY(-2px) scale(1.04)}
+  .mini-add svg{width:16px;height:16px}
+
+  .brand-strip{margin-top:26px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:13px 124px 13px 22px;border-radius:28px;flex-wrap:wrap}
+  .brand-strip-k{font:500 9px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3)}
+  .brand-strip span:not(.brand-strip-k){font:600 13px/1 var(--sans);letter-spacing:-.01em;color:var(--ink-2);opacity:.82}
+
+  @keyframes rise{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  @keyframes floaty{0%,100%{transform:translateY(0)}50%{transform:translateY(-9px)}}
+
+  /* sections */
+  .section{padding:78px 0}
+  .sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:30px}
+  .sec-head h2{margin:12px 0 0;font-size:clamp(30px,3.4vw,46px);line-height:1.08;letter-spacing:-.045em;font-weight:600;color:var(--ink)}
+  .sec-head h2 em{font-family:var(--serif);font-style:italic;font-weight:500;color:var(--accent);letter-spacing:-.02em}
+  .sec-link{display:inline-flex;align-items:center;gap:8px;padding-bottom:5px;border-bottom:1px solid rgba(7,26,38,.24);font:500 10px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);white-space:nowrap;transition:color .2s,border-color .2s}
+  .sec-link:hover{color:var(--accent);border-color:var(--accent)}
+  .sec-link svg{width:13px;height:13px}
+
+  /* product bento */
+  .bento{display:grid;grid-template-columns:1.16fr .84fr .84fr;gap:18px}
+  .product{overflow:hidden;display:flex;flex-direction:column;transition:transform .45s var(--ease),box-shadow .45s var(--ease)}
+  .product:hover{transform:translateY(-4px);box-shadow:0 36px 90px rgba(30,64,88,.24), inset 0 1px 0 rgba(255,255,255,.95)}
+  .p-feature{grid-row:1/3}
+  .p-wide{grid-column:2/4;display:grid;grid-template-columns:.88fr 1.12fr;align-items:stretch}
+  .p-media{position:relative;margin:10px;border-radius:22px;background:radial-gradient(circle at 30% 18%,rgba(255,255,255,.96),rgba(255,255,255,.52) 56%,rgba(255,255,255,.28));border:1px solid rgba(255,255,255,.82);box-shadow:inset 0 1px 0 #fff, inset 0 -18px 36px rgba(160,205,230,.14);display:grid;place-items:center;overflow:hidden}
+  .p-media img{width:100%;height:100%;object-fit:contain;padding:16px;transition:transform .6s var(--ease)}
+  .product:hover .p-media img{transform:scale(1.045)}
+  .p-feature .p-media{flex:1;min-height:330px;aspect-ratio:auto}
+  .p-feature .p-media img{padding:26px}
+  .p-small .p-media{height:186px}
+  .p-small .p-media img{padding:10px 18px}
+  .p-wide .p-media{min-height:214px;height:auto}
+  .p-wide .p-media img{padding:8px 20px}
+  .blend-multiply{mix-blend-mode:multiply}
+  .p-media.has-white{background:#fff}
+  .p-tag{position:absolute;top:12px;left:12px;z-index:2;padding:6px 10px;border-radius:999px;font:500 8.5px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.92);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:0 6px 16px rgba(30,64,88,.08)}
+  .p-tag.coral{background:rgba(255,106,85,.92);color:#fff;border-color:rgba(255,255,255,.35)}
+  .fav-btn{position:absolute;top:10px;right:10px;z-index:2;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.9);color:var(--ink-3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);transition:transform .25s var(--ease),color .2s,background .2s}
+  .fav-btn svg{width:15px;height:15px}
+  .fav-btn:hover{transform:scale(1.08);color:var(--coral)}
+  .fav-btn.is-active{color:#fff;background:var(--coral);border-color:rgba(255,255,255,.5)}
+  .fav-btn.is-active svg{fill:currentColor}
+  .p-body{display:flex;flex-direction:column;flex:1;padding:6px 20px 20px}
+  .p-wide .p-body{padding:20px 22px 20px 8px;justify-content:center}
+  .p-meta{display:flex;align-items:center;gap:9px;font:500 9px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3)}
+  .p-meta span+span{padding-left:9px;border-left:1px solid rgba(7,26,38,.16)}
+  .p-body h3{margin:9px 0 0;font-size:20px;line-height:1.22;letter-spacing:-.035em;font-weight:600;color:var(--ink)}
+  .p-feature .p-body h3{font-size:26px}
+  .p-desc{margin:10px 0 0;font-size:12.5px;line-height:1.65;color:var(--ink-2);max-width:38ch}
+  .p-specs{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px}
+  .p-specs span{padding:5px 9px;border-radius:999px;border:1px solid rgba(7,26,38,.1);background:rgba(255,255,255,.42);font:500 8.5px/1 var(--mono);letter-spacing:.04em;color:var(--ink-2)}
+  .p-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:auto;padding-top:16px}
+  .p-wide .p-foot{padding-top:14px}
+  .price-wrap{display:flex;flex-direction:column;gap:2px}
+  .price{font:600 21px/1 var(--sans);letter-spacing:-.04em;color:var(--ink)}
+  .price small{font-size:12px;font-weight:400;color:var(--ink-3);margin-left:2px}
+  .price-old{font:400 10px/1 var(--mono);color:var(--ink-3);text-decoration:line-through}
+  .p-small .p-body h3{font-size:17px}
+  .p-small .p-foot{padding-top:12px}
+  .p-small .price{font-size:18px}
+  .p-small .btn{padding:0 14px;height:38px;font-size:9.5px}
+  .p-wide .p-body h3{font-size:22px}
+
+  /* feature split */
+  .feature{display:grid;grid-template-columns:1.04fr .96fr;overflow:hidden;border-radius:36px}
+  .feature-copy{padding:46px 44px}
+  .feature-copy h2{margin:14px 0 14px;font-size:clamp(28px,3.1vw,42px);line-height:1.1;letter-spacing:-.045em;font-weight:600}
+  .feature-copy h2 em{font-family:var(--serif);font-style:italic;font-weight:500;color:var(--accent);letter-spacing:-.02em}
+  .feature-copy > p{margin:0;color:var(--ink-2);font-size:13.5px;line-height:1.75;max-width:44ch;font-weight:300}
+  .feature-list{list-style:none;padding:0;margin:24px 0 28px;display:grid;gap:12px}
+  .feature-list li{display:flex;align-items:flex-start;gap:12px}
+  .fi{flex-shrink:0;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;color:var(--accent);background:linear-gradient(140deg,rgba(255,255,255,.85),rgba(255,255,255,.42));border:1px solid rgba(255,255,255,.9);box-shadow:0 8px 18px rgba(30,64,88,.1), inset 0 1px 0 #fff}
+  .fi svg{width:17px;height:17px}
+  .feature-list b{display:block;font:600 13.5px/1.35 var(--sans);color:var(--ink);letter-spacing:-.01em}
+  .feature-list small{display:block;margin-top:2px;font-size:11.5px;color:var(--ink-3);line-height:1.5}
+  .feature-stage{position:relative;min-height:440px;display:grid;place-items:center;overflow:hidden}
+  .feature-stage::before{content:"";position:absolute;inset:0;background:radial-gradient(circle at 56% 44%,rgba(122,214,255,.5),rgba(142,238,214,.22) 44%,transparent 72%)}
+  .mini-lens{position:relative;width:min(340px,74%);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.94),rgba(255,255,255,.3) 50%,rgba(255,255,255,.16));border:1px solid rgba(255,255,255,.95);box-shadow:0 36px 80px rgba(24,74,102,.22), inset 0 2px 0 #fff;z-index:1}
+  .mini-lens img{width:82%;height:82%;object-fit:contain;filter:drop-shadow(0 22px 26px rgba(16,56,80,.3));transform:rotate(5deg)}
+  .speck-card{position:absolute;z-index:2;padding:11px 13px;border-radius:18px;text-align:left}
+  .speck-card small{display:block;font:500 8.5px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+  .speck-card b{display:block;margin-top:4px;font:600 20px/1 var(--sans);letter-spacing:-.04em;color:var(--ink)}
+  .speck-card span{display:block;margin-top:3px;font:400 9px/1.3 var(--mono);color:var(--ink-3)}
+  .sc-1{top:16%;right:8%}
+  .sc-2{bottom:14%;left:6%}
+
+  /* club / newsletter */
+  .club{position:relative;overflow:hidden;border-radius:36px;padding:44px 46px;display:grid;grid-template-columns:1.05fr .95fr;gap:36px;align-items:center;color:#eff9ff;
+    background:linear-gradient(135deg,rgba(7,26,38,.94),rgba(9,48,64,.84) 58%,rgba(7,40,52,.9));
+    border:1px solid rgba(255,255,255,.22);
+    box-shadow:0 34px 90px rgba(7,26,38,.36), inset 0 1px 0 rgba(255,255,255,.32);
+    -webkit-backdrop-filter:blur(26px) saturate(160%);backdrop-filter:blur(26px) saturate(160%);
+  }
+  .club::before{content:"";position:absolute;width:420px;height:420px;right:-80px;top:-160px;border-radius:50%;background:radial-gradient(circle,rgba(126,232,255,.34),transparent 66%);pointer-events:none}
+  .club::after{content:"";position:absolute;width:340px;height:340px;left:-110px;bottom:-180px;border-radius:50%;background:radial-gradient(circle,rgba(142,238,214,.22),transparent 66%);pointer-events:none}
+  .club > *{position:relative;z-index:1}
+  .club .eyebrow{color:#8fe8ff}
+  .club h2{margin:12px 0 12px;font-size:clamp(28px,3vw,40px);line-height:1.08;letter-spacing:-.045em;font-weight:600;color:#f4fbff}
+  .club h2 em{font-family:var(--serif);font-style:italic;font-weight:500;color:#8fe8ff}
+  .club p{margin:0;color:rgba(224,242,252,.72);font-size:13px;line-height:1.75;max-width:46ch;font-weight:300}
+  .tiers{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+  .tier{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 12px;border-radius:999px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);font:500 10px/1 var(--mono);letter-spacing:.04em;color:#e8f6ff}
+  .tier i{width:7px;height:7px;border-radius:50%;display:block}
+  .tier.bronze i{background:#d7a27a}.tier.silver i{background:#cfd8e3}.tier.gold i{background:#ffd166}
+  .tier b{color:#8fe8ff;font-weight:500}
+  .sub-form{display:flex;gap:8px;padding:7px;border-radius:999px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.2);box-shadow:inset 0 1px 0 rgba(255,255,255,.2);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+  .sub-form input{flex:1;min-width:0;height:44px;padding:0 16px;border:0;outline:0;background:transparent;color:#f4fbff;font:400 13px/1 var(--sans)}
+  .sub-form input::placeholder{color:rgba(220,240,252,.55)}
+  .sub-form .btn{height:44px;padding:0 20px;background:linear-gradient(135deg,#c9f4ff,#7ee0ff 58%,#8ff2dd);color:#04202a;border-color:rgba(255,255,255,.7);box-shadow:0 10px 28px rgba(70,200,240,.3), inset 0 1px 0 rgba(255,255,255,.85)}
+  .sub-form .btn:hover{box-shadow:0 14px 34px rgba(70,200,240,.4)}
+  .sub-note{margin-top:12px;display:flex;align-items:center;gap:8px;font:400 10px/1.4 var(--mono);color:rgba(206,232,246,.62)}
+  .sub-note svg{width:13px;height:13px;color:#8fe8ff}
+
+  /* footer */
+  .footer{padding:34px 0 74px;border-top:1px solid rgba(7,26,38,.1);position:relative;z-index:1}
+  .footer .wrap{display:flex;align-items:center;justify-content:space-between;gap:24px;flex-wrap:wrap}
+  .footer p{margin:0;font:400 10px/1.5 var(--mono);letter-spacing:.04em;color:var(--ink-3)}
+  .footer nav{display:flex;gap:20px;flex-wrap:wrap;font:500 10px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+  .footer nav a:hover{color:var(--accent)}
+
+  /* toast + switcher */
+  .toast{position:fixed;left:50%;bottom:26px;z-index:70;transform:translate(-50%,18px);opacity:0;pointer-events:none;display:flex;align-items:center;gap:10px;padding:13px 18px;border-radius:999px;font:500 12px/1 var(--sans);color:var(--ink);transition:opacity .3s var(--ease),transform .3s var(--ease);max-width:calc(100% - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .toast.is-show{opacity:1;transform:translate(-50%,0)}
+  .toast svg{width:16px;height:16px;color:var(--good);flex-shrink:0}
+  .mock-switch{position:fixed;right:16px;bottom:16px;z-index:60;display:flex;align-items:center;gap:4px;padding:5px 6px;border-radius:999px;font:500 10px/1 var(--mono);letter-spacing:.05em;color:var(--ink-3);box-shadow:0 12px 30px rgba(30,64,88,.16), inset 0 1px 0 #fff}
+  .mock-switch a{padding:6px 9px;border-radius:999px;color:var(--ink-2);transition:background .2s,color .2s}
+  .mock-switch a:hover{background:rgba(255,255,255,.55)}
+  .mock-switch a.on{background:#071a26;color:#f2fbff}
+
+  @media (max-width:940px){
+    .nav-links{display:none;position:absolute;left:0;right:0;top:calc(100% + 10px);flex-direction:column;align-items:stretch;gap:4px;padding:12px;border-radius:22px;background:linear-gradient(140deg,rgba(255,255,255,.92),rgba(255,255,255,.78));border:1px solid #fff;box-shadow:0 24px 60px rgba(30,64,88,.22);-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+    .nav-links.open{display:flex}
+    .nav-links a{padding:12px 14px;font-size:14px}
+    .menu-btn{display:grid}
+    .bento{grid-template-columns:1fr 1fr}
+    .p-feature{grid-row:auto;grid-column:1/3}
+    .p-wide{grid-column:1/3}
+    .p-feature .p-media{min-height:400px}
+  }
+  @media (max-width:900px){
+    .wrap{width:min(100% - 32px,var(--wrap))}
+    .search{display:none}
+    .hero{padding:108px 0 24px;min-height:auto}
+    .hero-grid{grid-template-columns:1fr;gap:8px}
+    .hero-stage{height:500px;margin-top:6px}
+    .lens{width:min(440px,78vw)}
+    .hero-stage .halo{width:420px;height:420px}
+    .feature{grid-template-columns:1fr}
+    .feature-stage{min-height:380px;order:-1}
+    .feature-copy{padding:30px 26px 34px}
+    .club{grid-template-columns:1fr;gap:24px;padding:32px 26px}
+  }
+  @media (max-width:640px){
+    .nav{min-height:56px;padding:7px 8px 7px 12px;gap:10px}
+    .brand-name{font-size:15px}
+    .brand-mark{width:34px;height:34px;border-radius:11px}
+    .icon-btn,.menu-btn{width:38px;height:38px}
+    .hero{padding-top:96px}
+    .hero-copy h1{font-size:clamp(42px,12.4vw,58px)}
+    .hero-copy p{font-size:14px}
+    .trust-row{gap:18px;justify-content:space-between}
+    .trust-item b{font-size:19px}
+    .trust-item span{font-size:9px}
+    .hero-stage{height:410px}
+    .lens{width:min(320px,80vw)}
+    .hero-stage .halo{width:320px;height:320px}
+    .float-card{padding:10px 11px;border-radius:16px}
+    .fc-anc{left:0;top:8%}
+    .fc-pin{right:0;top:38%}
+    .fc-price{left:0;bottom:0;width:206px}
+    .fc-price-now{font-size:18px}
+    .brand-strip{margin-top:18px;border-radius:24px;padding:12px 16px;gap:10px 16px;justify-content:flex-start;padding-right:104px}
+    .brand-strip-k{width:100%}
+    .brand-strip span:not(.brand-strip-k){font-size:12px}
+    .section{padding:54px 0}
+    .sec-head{flex-direction:column;align-items:flex-start;gap:14px;margin-bottom:22px}
+    .bento{grid-template-columns:1fr}
+    .p-feature,.p-wide{grid-column:auto;grid-row:auto}
+    .p-wide{display:flex;flex-direction:column}
+    .p-wide .p-body{padding:6px 20px 20px}
+    .p-feature .p-media{min-height:280px}
+    .p-feature .p-body h3{font-size:22px}
+    .p-foot{flex-wrap:wrap}
+    .feature-stage{min-height:320px}
+    .mini-lens{width:min(260px,70%)}
+    .sc-1{right:4%}.sc-2{left:4%}
+    .club h2{font-size:28px}
+    .sub-form{flex-direction:column;border-radius:24px;padding:8px;gap:8px}
+    .sub-form input{height:42px;text-align:center}
+    .sub-form .btn{width:100%}
+    .footer .wrap{flex-direction:column;align-items:flex-start;gap:16px}
+    .toast{bottom:72px}
+    .mock-switch{right:12px;bottom:12px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  }
+</style>
+</head>
+<body>
+
+<div class="aurora" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i><i class="b5"></i></div>
+
+<header class="nav-shell">
+  <nav class="nav glass" aria-label="Chính">
+    <a class="brand" href="#" aria-label="TaiNgheVN — trang chủ">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="2.6" y="13" width="4" height="6.6" rx="1.6"/><rect x="17.4" y="13" width="4" height="6.6" rx="1.6"/></svg>
+      </span>
+      <span class="brand-name">TaiNghe<span>VN</span></span>
+    </a>
+    <div class="nav-links" id="navLinks">
+      <a class="active" href="#bo-suu-tap">Bộ sưu tập</a>
+      <a href="#noi-bat">Nổi bật</a>
+      <a href="#trai-nghiem">Trải nghiệm</a>
+      <a href="#thanh-vien">Thành viên</a>
+    </div>
+    <div class="nav-tools">
+      <label class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.4"/><path d="m16 16 4.2 4.2"/></svg>
+        <input id="searchInput" type="search" placeholder="Tìm tai nghe, hãng…" aria-label="Tìm kiếm sản phẩm">
+        <kbd>/</kbd>
+      </label>
+      <a class="icon-btn" href="#noi-bat" aria-label="Danh sách yêu thích">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.2-4.4-9.1-8.7C1.4 7.9 3.7 4.6 7.1 4.6c2 0 3.7 1.1 4.9 2.8 1.2-1.7 2.9-2.8 4.9-2.8 3.4 0 5.7 3.3 4.2 6.7C19.2 15.6 12 20 12 20Z"/></svg>
+      </a>
+      <button class="icon-btn" type="button" aria-label="Giỏ hàng">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1.1 12H7.1L6 8Z"/><path d="M9 8V6.2a3 3 0 0 1 6 0V8"/></svg>
+        <span class="cart-count" id="cartCount">2</span>
+      </button>
+      <button class="menu-btn" id="menuBtn" type="button" aria-label="Mở menu" aria-expanded="false" aria-controls="navLinks">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+      </button>
+    </div>
+  </nav>
+</header>
+
+<main>
+  <section class="hero" id="bo-suu-tap">
+    <div class="wrap hero-grid">
+      <div class="hero-copy">
+        <span class="chip glass-soft"><i class="dot"></i>Bộ sưu tập 2026 · Chính hãng 100%</span>
+        <h1>Chọn tai nghe<br>bằng <em>cảm giác</em><br>nghe thật.</h1>
+        <p>Sony, Apple, Bose, Sennheiser — tuyển chọn cho mọi cách nghe. Thông số rõ ràng, giá niêm yết minh bạch, bảo hành 12 tháng.</p>
+        <div class="hero-actions">
+          <a class="btn btn-primary" href="#noi-bat">Khám phá bộ sưu tập
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          <a class="btn btn-glass" href="h-liquid-glass-nocturne.html">Xem trang chi tiết</a>
+        </div>
+        <div class="trust-row">
+          <div class="trust-item"><b>57</b><span>sản phẩm tuyển chọn</span></div>
+          <div class="trust-item"><b>37</b><span>thương hiệu chính hãng</span></div>
+          <div class="trust-item"><b>4.9</b><span>điểm đánh giá trung bình</span></div>
+        </div>
+      </div>
+
+      <div class="hero-stage" aria-label="Sony WH-1000XM5 trong lăng kính thủy tinh">
+        <span class="halo" aria-hidden="true"></span>
+        <div class="lens">
+          <span class="lens-ring r1" aria-hidden="true"></span>
+          <span class="lens-ring r2" aria-hidden="true"></span>
+          <img class="hero-product" src="../user-uploads/products/real/p01-sony-xm5.webp" alt="Tai nghe chống ồn Sony WH-1000XM5">
+        </div>
+        <div class="float-card fc-anc glass-soft">
+          <span class="fc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12h2l2-5 3 10 3-12 2 7h4"/></svg></span>
+          <div><small>Chống ồn</small><strong>30 dB</strong></div>
+        </div>
+        <div class="float-card fc-pin glass-soft">
+          <span class="fc-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="15" height="8" rx="2"/><path d="M21 11v2"/><path d="M6 11v2"/></svg></span>
+          <div><small>Pin</small><strong>30 giờ</strong></div>
+        </div>
+        <div class="float-card fc-price glass">
+          <div class="fc-brand">SONY · Over-ear</div>
+          <div class="fc-name">WH-1000XM5</div>
+          <div class="fc-row">
+            <span class="fc-price-now">8.490.000<small>₫</small></span>
+            <button class="mini-add" type="button" data-add="Sony WH-1000XM5" aria-label="Thêm Sony WH-1000XM5 vào giỏ">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="wrap brand-strip glass-soft" aria-label="Thương hiệu có tại TaiNgheVN">
+      <span class="brand-strip-k">Thương hiệu</span>
+      <span>Sony</span><span>Apple</span><span>Bose</span><span>Sennheiser</span><span>Marshall</span><span>JBL</span><span>Moondrop</span><span>Fiio</span>
+    </div>
+  </section>
+
+  <section class="section" id="noi-bat">
+    <div class="wrap">
+      <header class="sec-head">
+        <div>
+          <span class="eyebrow">01 / Tuyển chọn tuần này</span>
+          <h2>Đang được <em>nghe</em> nhiều</h2>
+        </div>
+        <a class="sec-link" href="#bo-suu-tap">Xem tất cả 57 sản phẩm
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        </a>
+      </header>
+
+      <div class="bento">
+        <article class="product glass glow p-feature">
+          <div class="p-media">
+            <span class="p-tag">Bán chạy #1</span>
+            <button class="fav-btn" type="button" aria-label="Yêu thích Sony WH-1000XM5" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.2-4.4-9.1-8.7C1.4 7.9 3.7 4.6 7.1 4.6c2 0 3.7 1.1 4.9 2.8 1.2-1.7 2.9-2.8 4.9-2.8 3.4 0 5.7 3.3 4.2 6.7C19.2 15.6 12 20 12 20Z"/></svg>
+            </button>
+            <img src="../user-uploads/products/real/p01-sony-xm5.webp" alt="Sony WH-1000XM5">
+          </div>
+          <div class="p-body">
+            <div class="p-meta"><span>Sony</span><span>Over-ear</span><span>Chống ồn</span></div>
+            <h3>Sony WH-1000XM5</h3>
+            <p class="p-desc">Chống ồn thích ứng, pin 30 giờ, nhẹ 250g — chiếc tai nghe cân bằng nhất phân khúc.</p>
+            <div class="p-specs"><span>ANC 30dB</span><span>Pin 30h</span><span>250g</span><span>Bluetooth 5.2</span></div>
+            <div class="p-foot">
+              <div class="price-wrap">
+                <span class="price">8.490.000<small>₫</small></span>
+                <span class="p-meta" style="font-size:8.5px;letter-spacing:.1em">Còn 32 chiếc</span>
+              </div>
+              <button class="btn btn-primary btn-sm" type="button" data-add="Sony WH-1000XM5">Thêm vào giỏ
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8h12l-1.1 12H7.1L6 8Z"/><path d="M9 8V6.2a3 3 0 0 1 6 0V8"/></svg>
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <article class="product glass glow p-small">
+          <div class="p-media has-white">
+            <span class="p-tag coral">-11%</span>
+            <button class="fav-btn" type="button" aria-label="Yêu thích Apple AirPods Pro 2" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.2-4.4-9.1-8.7C1.4 7.9 3.7 4.6 7.1 4.6c2 0 3.7 1.1 4.9 2.8 1.2-1.7 2.9-2.8 4.9-2.8 3.4 0 5.7 3.3 4.2 6.7C19.2 15.6 12 20 12 20Z"/></svg>
+            </button>
+            <img class="blend-multiply" src="../user-uploads/products/real/p02-airpods-pro2.jpg" alt="Apple AirPods Pro 2">
+          </div>
+          <div class="p-body">
+            <div class="p-meta"><span>Apple</span><span>In-ear</span></div>
+            <h3>Apple AirPods Pro 2</h3>
+            <div class="p-specs"><span>ANC</span><span>USB-C</span><span>30h</span></div>
+            <div class="p-foot">
+              <div class="price-wrap"><span class="price-old">6.190.000₫</span><span class="price">5.490.000<small>₫</small></span></div>
+              <button class="btn btn-glass btn-sm" type="button" data-add="Apple AirPods Pro 2">Thêm</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="product glass glow p-small">
+          <div class="p-media">
+            <span class="p-tag coral">-5%</span>
+            <button class="fav-btn" type="button" aria-label="Yêu thích Bose QuietComfort Ultra" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.2-4.4-9.1-8.7C1.4 7.9 3.7 4.6 7.1 4.6c2 0 3.7 1.1 4.9 2.8 1.2-1.7 2.9-2.8 4.9-2.8 3.4 0 5.7 3.3 4.2 6.7C19.2 15.6 12 20 12 20Z"/></svg>
+            </button>
+            <img src="../user-uploads/products/real/p06-bose-qcultra.png" alt="Bose QuietComfort Ultra">
+          </div>
+          <div class="p-body">
+            <div class="p-meta"><span>Bose</span><span>Over-ear</span></div>
+            <h3>Bose QuietComfort Ultra</h3>
+            <div class="p-specs"><span>CustomTune</span><span>24h</span><span>250g</span></div>
+            <div class="p-foot">
+              <div class="price-wrap"><span class="price-old">9.290.000₫</span><span class="price">8.830.000<small>₫</small></span></div>
+              <button class="btn btn-glass btn-sm" type="button" data-add="Bose QuietComfort Ultra">Thêm</button>
+            </div>
+          </div>
+        </article>
+
+        <article class="product glass glow p-wide">
+          <div class="p-media">
+            <span class="p-tag coral">-24%</span>
+            <button class="fav-btn" type="button" aria-label="Yêu thích Sony WF-1000XM5" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7.2-4.4-9.1-8.7C1.4 7.9 3.7 4.6 7.1 4.6c2 0 3.7 1.1 4.9 2.8 1.2-1.7 2.9-2.8 4.9-2.8 3.4 0 5.7 3.3 4.2 6.7C19.2 15.6 12 20 12 20Z"/></svg>
+            </button>
+            <img src="../user-uploads/products/real/p16-sony-wf5.webp" alt="Sony WF-1000XM5">
+          </div>
+          <div class="p-body">
+            <div class="p-meta"><span>Sony</span><span>True Wireless</span></div>
+            <h3>Sony WF-1000XM5</h3>
+            <p class="p-desc">TWS flagship nhỏ gọn: 2 chip, 3 mic mỗi bên, chống ồn tốt nhất phân khúc, pin 8 + 16 giờ.</p>
+            <div class="p-specs"><span>ANC 2 chip</span><span>8h · 24h case</span><span>5.9g</span></div>
+            <div class="p-foot">
+              <div class="price-wrap"><span class="price-old">6.590.000₫</span><span class="price">4.990.000<small>₫</small></span></div>
+              <button class="btn btn-primary btn-sm" type="button" data-add="Sony WF-1000XM5">Thêm vào giỏ</button>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="trai-nghiem" style="padding-top:0">
+    <div class="wrap">
+      <div class="feature glass glow">
+        <div class="feature-copy">
+          <span class="eyebrow">02 / Trải nghiệm</span>
+          <h2>Âm thanh được đo bằng tai, <em>không bằng lời quảng cáo.</em></h2>
+          <p>Mỗi sản phẩm đều có thông số thật, đánh giá từ người đã mua và chính sách đổi trả rõ ràng trong 30 ngày.</p>
+          <ul class="feature-list">
+            <li>
+              <span class="fi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 12h2l2-5 3 10 3-12 2 7h4"/></svg></span>
+              <div><b>Chống ồn thích ứng</b><small>Tự điều chỉnh theo môi trường xung quanh</small></div>
+            </li>
+            <li>
+              <span class="fi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="15" height="8" rx="2"/><path d="M21 11v2"/></svg></span>
+              <div><b>Pin 30 giờ</b><small>Dùng cả tuần với một lần sạc</small></div>
+            </li>
+            <li>
+              <span class="fi" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7a4 4 0 0 1 8 0v3a4 4 0 0 1-8 0V7Z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></span>
+              <div><b>Nhẹ 250g</b><small>Đeo thoải mái cả ngày làm việc</small></div>
+            </li>
+          </ul>
+          <a class="btn btn-primary" href="h-liquid-glass-nocturne.html">Xem chi tiết sản phẩm
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+        </div>
+        <div class="feature-stage">
+          <div class="mini-lens glass-soft">
+            <img src="../user-uploads/products/real/p16-sony-wf5.webp" alt="Sony WF-1000XM5">
+          </div>
+          <div class="speck-card glass-soft sc-1"><small>Trọng lượng</small><b>5.9g</b><span>mỗi bên</span></div>
+          <div class="speck-card glass-soft sc-2"><small>Pin</small><b>24h</b><span>kèm hộp sạc</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="thanh-vien" style="padding-top:0">
+    <div class="wrap">
+      <div class="club">
+        <div>
+          <span class="eyebrow">TaiNgheVN Club</span>
+          <h2>Nghe nhiều hơn,<br><em>nhận nhiều hơn.</em></h2>
+          <p>Mỗi 10.000₫ tích 1 điểm thành viên. Lên hạng để giảm thêm trên mọi đơn hàng và nhận ưu đãi sớm.</p>
+          <div class="tiers">
+            <span class="tier bronze"><i></i>Bronze <b>0%</b></span>
+            <span class="tier silver"><i></i>Silver <b>5%</b></span>
+            <span class="tier gold"><i></i>Gold <b>10%</b></span>
+          </div>
+        </div>
+        <form class="sub-wrap" id="newsletterForm" novalidate>
+          <div class="sub-form">
+            <input id="emailInput" type="email" placeholder="Email của bạn" aria-label="Email đăng ký nhận tin" required>
+            <button class="btn" type="submit">Đăng ký nhận tin</button>
+          </div>
+          <div class="sub-note">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            Không spam. Hủy đăng ký bất cứ lúc nào.
+          </div>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <p>© 2026 TaiNgheVN · Tai nghe chính hãng · TP.HCM</p>
+    <nav aria-label="Chân trang">
+      <a href="#">Vận chuyển</a><a href="#">Đổi trả 30 ngày</a><a href="#">Bảo hành</a><a href="#">Liên hệ</a>
+    </nav>
+  </div>
+</footer>
+
+<div class="toast glass-soft" id="toast" role="status" aria-live="polite">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 4.5 4.5L19 7"/></svg>
+  <span id="toastText"></span>
+</div>
+
+<nav class="mock-switch glass-soft" aria-label="Chọn mẫu">
+  <a class="on" href="g-liquid-glass-aurora.html" aria-current="page">01</a>
+  <a href="h-liquid-glass-nocturne.html">02</a>
+</nav>
+
+<script>
+(function () {
+  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var nav = document.querySelector('.nav');
+  var navLinks = document.getElementById('navLinks');
+  var menuBtn = document.getElementById('menuBtn');
+  var searchInput = document.getElementById('searchInput');
+  var cartCount = document.getElementById('cartCount');
+  var toast = document.getElementById('toast');
+  var toastText = document.getElementById('toastText');
+  var toastTimer;
+  var count = parseInt(cartCount.textContent, 10) || 0;
+
+  function showToast(msg) {
+    toastText.textContent = msg;
+    toast.classList.add('is-show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('is-show'); }, 2600);
+  }
+
+  // pointer sheen on glass cards
+  document.querySelectorAll('.glow').forEach(function (el) {
+    el.addEventListener('pointermove', function (e) {
+      var r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
+      el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
+    });
+  });
+
+  // sticky nav state
+  function onScroll() { nav.classList.toggle('is-scrolled', window.scrollY > 24); }
+  window.addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  // mobile menu
+  menuBtn.addEventListener('click', function () {
+    var open = navLinks.classList.toggle('open');
+    menuBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menuBtn.setAttribute('aria-label', open ? 'Đóng menu' : 'Mở menu');
+  });
+  navLinks.querySelectorAll('a').forEach(function (a) {
+    a.addEventListener('click', function () {
+      navLinks.classList.remove('open');
+      menuBtn.setAttribute('aria-expanded', 'false');
+      navLinks.querySelectorAll('a').forEach(function (x) { x.classList.remove('active'); });
+      a.classList.add('active');
+    });
+  });
+
+  // slash shortcut focuses search
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && document.activeElement !== searchInput && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      e.preventDefault();
+      searchInput.focus();
+    }
+  });
+
+  // add to cart
+  document.querySelectorAll('[data-add]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      count += 1;
+      cartCount.textContent = String(count);
+      var name = btn.getAttribute('data-add');
+      showToast('Đã thêm ' + name + ' vào giỏ hàng');
+      btn.classList.add('is-added');
+      setTimeout(function () { btn.classList.remove('is-added'); }, 900);
+    });
+  });
+
+  // wishlist toggles
+  document.querySelectorAll('.fav-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var on = btn.classList.toggle('is-active');
+      btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  });
+
+  // newsletter demo
+  var form = document.getElementById('newsletterForm');
+  var email = document.getElementById('emailInput');
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = email.value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
+      showToast('Nhập email hợp lệ để đăng ký nhận tin');
+      email.focus();
+      return;
+    }
+    showToast('Đã đăng ký ' + v + ' nhận tin TaiNgheVN');
+    email.value = '';
+  });
+})();
+</script>
+</body>
+</html>

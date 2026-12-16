@@ -1,11 +1,33 @@
-@{ ViewData["Title"] = "Mã recovery"; var codes = (string[])ViewBag.Codes; }
-<div class="container py-4" style="max-width:520px;">
-    <h1 class="page-title">Lưu mã recovery</h1>
-    <p class="page-subtitle">Mỗi mã dùng 1 lần khi mất điện thoại. Chụp màn hình hoặc ghi ra giấy.</p>
-    <div class="card"><div class="card-body">
-        <div class="row g-2">
-            @foreach (var c in codes) { <div class="col-6"><code class="d-block p-2 text-center" style="background:var(--bg-alt);border:1px solid var(--border);border-radius:6px;">@c</code></div> }
+@{
+    ViewData["Title"] = "Mã recovery";
+    var codes = (string[])ViewBag.Codes;
+}
+
+<div class="auth-page">
+    <div class="auth-card rounded-4">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <p class="sec-kicker mb-2">Bảo mật / Mã khôi phục</p>
+        <h1>Lưu mã recovery</h1>
+        <p class="auth-card__sub">Mỗi mã chỉ dùng một lần khi bạn mất điện thoại. Hãy chụp màn hình hoặc ghi ra giấy.</p>
+
+        <div class="account-panel rounded-4 mb-0">
+            <div class="row g-2">
+                @foreach (var code in codes)
+                {
+                    <div class="col-6">
+                        <code class="d-block mono tnum text-center rounded-3 py-2 px-2"
+                              style="background: var(--sunken); color: var(--ink); border: 1px solid var(--line);">@code</code>
+                    </div>
+                }
+            </div>
+
+            <a asp-action="TwoFactor" class="btn btn-primary w-100 mt-3">Đã lưu xong</a>
         </div>
-        <a asp-action="TwoFactor" class="btn btn-primary mt-3">Đã lưu xong</a>
-    </div></div>
+
+        <p class="auth-card__note rounded-3 mb-0">Không chia sẻ các mã này với bất kỳ ai.</p>
+    </div>
 </div>

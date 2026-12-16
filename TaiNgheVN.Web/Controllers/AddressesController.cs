@@ -35,7 +35,12 @@ public class AddressesController : Controller
         if (user is null) return RedirectToAction("Login", "Account");
         ModelState.Remove(nameof(addr.UserId));
         ModelState.Remove(nameof(addr.User));
+        ModelState.Remove(nameof(addr.Id));
+        ModelState.Remove(nameof(addr.CreatedAt));
         if (!ModelState.IsValid) return View(addr);
+        // Không cho client chọn PK/CreatedAt (tránh mass assignment gây trùng PK 500)
+        addr.Id = 0;
+        addr.CreatedAt = DateTime.UtcNow;
         addr.UserId = user.Id;
         var hasAny = await _db.UserAddresses.AnyAsync(a => a.UserId == user.Id);
         if (!hasAny) addr.IsDefault = true;
@@ -65,6 +70,7 @@ public class AddressesController : Controller
         var existing = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == id && a.UserId == user!.Id);
         if (existing is null) return NotFound();
         ModelState.Remove(nameof(addr.UserId)); ModelState.Remove(nameof(addr.User));
+        ModelState.Remove(nameof(addr.Id)); ModelState.Remove(nameof(addr.CreatedAt));
         if (!ModelState.IsValid) return View(addr);
         existing.ReceiverName = addr.ReceiverName; existing.Phone = addr.Phone;
         existing.Province = addr.Province; existing.District = addr.District;

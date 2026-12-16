@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Web.Services;
 
@@ -19,17 +20,19 @@ public class AuthApiController : ControllerBase
         _signIn = signIn; _users = users; _jwt = jwt;
     }
 
-    public record TokenRequest([Required] string Email, [Required] string Password);
+    public record TokenRequest(
+        [property: Required, EmailAddress, StringLength(256)] string Email,
+        [property: Required, StringLength(128, MinimumLength = 1)] string Password);
 
     /// <summary>Đăng nhập lấy JWT cho mobile.</summary>
     [HttpPost("token")]
+    [EnableRateLimiting("auth")]
     public async Task<IActionResult> Token([FromBody] TokenRequest req)
     {
         if (!_jwt.IsEnabled)
             return StatusCode(503, new { message = "JWT chưa cấu hình (thiếu Jwt:Key ≥ 32 ký tự)." });
         var user = await _users.FindByEmailAsync(req.Email);
         if (user is null) return Unauthorized(new { message = "Email hoặc mật khẩu không đúng." });
-        if (await _users.IsLockedOutAsync(user)) return Unauthorized(new { message = "Tài khoản đang bị khóa." });
         var check = await _signIn.CheckPasswordSignInAsync(user, req.Password, lockoutOnFailure: true);
         if (!check.Succeeded) return Unauthorized(new { message = "Email hoặc mật khẩu không đúng." });
         if (await _users.GetTwoFactorEnabledAsync(user))

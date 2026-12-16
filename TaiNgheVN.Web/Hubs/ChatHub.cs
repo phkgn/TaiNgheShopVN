@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -14,11 +15,26 @@ public class ChatHub : Hub
 
     public ChatHub(AppDbContext db) => _db = db;
 
+    private bool IsStaff => Context.User?.IsInRole("Admin") == true || Context.User?.IsInRole("Manager") == true;
+
+    private string GetRequiredUserId()
+    {
+        var uid = Context.UserIdentifier;
+        if (string.IsNullOrWhiteSpace(uid))
+            throw new HubException("Unauthorized: missing user identifier.");
+        return uid;
+    }
+
     public override async Task OnConnectedAsync()
     {
-        var uid = Context.UserIdentifier!;
+        var uid = Context.UserIdentifier;
+        if (string.IsNullOrWhiteSpace(uid))
+        {
+            Context.Abort();
+            return;
+        }
         await Groups.AddToGroupAsync(Context.ConnectionId, "room:" + uid);
-        if (Context.User?.IsInRole("Admin") == true || Context.User?.IsInRole("Manager") == true)
+        if (IsStaff)
             await Groups.AddToGroupAsync(Context.ConnectionId, "Staff");
         await base.OnConnectedAsync();
     }
@@ -26,14 +42,15 @@ public class ChatHub : Hub
     // Khách gọi (room trống = chính mình). Staff gọi với room = UserId khách.
     public async Task SendMessage(string roomId, string message)
     {
+        var senderId = GetRequiredUserId();
         message = (message ?? "").Trim();
         if (message.Length == 0 || message.Length > 2000) return;
 
-        var senderId = Context.UserIdentifier!;
-        var isAdmin = Context.User?.IsInRole("Admin") == true || Context.User?.IsInRole("Manager") == true;
-        if (string.IsNullOrWhiteSpace(roomId)) roomId = senderId; // khách
+        var isAdmin = IsStaff;
+        roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
         // Khách chỉ được chat trong room của mình
-        if (!isAdmin && roomId != senderId) return;
+        if (!isAdmin && !string.Equals(roomId, senderId, StringComparison.Ordinal))
+            throw new HubException("Forbidden: cannot send messages to another user's room.");
 
         var sender = await _db.Users.FindAsync(senderId);
         var msg = new ChatMessage
@@ -54,16 +71,40 @@ public class ChatHub : Hub
             senderName = msg.SenderName,
             isFromAdmin = msg.IsFromAdmin,
             message = msg.Message,
-            time = msg.SentAt.ToLocalTime().ToString("HH:mm dd/MM")
+            time = msg.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
         };
         await Clients.Group("room:" + roomId).SendAsync("ReceiveMessage", payload);
         await Clients.Group("Staff").SendAsync("ChatNotify", payload);
     }
 
+    /// <summary>Mở hội thoại → join group room:{customerId} để nhận tin realtime + echo tin mình gửi.</summary>
+    public async Task JoinRoom(string roomId)
+    {
+        var uid = GetRequiredUserId();
+        roomId = (roomId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(roomId))
+            throw new HubException("Room ID is required.");
+        if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal))
+            throw new HubException("Forbidden: cannot join another user's room.");
+        await Groups.AddToGroupAsync(Context.ConnectionId, "room:" + roomId);
+    }
+
+    public async Task LeaveRoom(string roomId)
+    {
+        var uid = GetRequiredUserId();
+        roomId = (roomId ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(roomId)) return;
+        if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal)) return;
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "room:" + roomId);
+    }
+
     public async Task MarkRead(string roomId)
     {
-        if (string.IsNullOrWhiteSpace(roomId)) roomId = Context.UserIdentifier!;
-        var isAdmin = Context.User?.IsInRole("Admin") == true || Context.User?.IsInRole("Manager") == true;
+        var senderId = GetRequiredUserId();
+        roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
+        var isAdmin = IsStaff;
+        // Khách chỉ được đánh dấu đã đọc trong room của chính mình (chống IDOR).
+        if (!isAdmin && !string.Equals(roomId, senderId, StringComparison.Ordinal)) return;
         var q = _db.ChatMessages.Where(m => m.RoomId == roomId && !m.IsRead);
         // Admin đánh dấu tin khách đã đọc; khách đánh dấu tin admin đã đọc
         q = isAdmin ? q.Where(m => !m.IsFromAdmin) : q.Where(m => m.IsFromAdmin);

@@ -1,20 +1,74 @@
 @model TaiNgheVN.Core.Entities.UserAddress
-@{ ViewData["Title"] = "Thêm địa chỉ"; }
-<div class="container py-4" style="max-width:640px">
-    <h2>Thêm địa chỉ</h2>
-    <form asp-action="Create" method="post">
-        @Html.AntiForgeryToken()
-        <div asp-validation-summary="ModelOnly" class="text-danger"></div>
-        <div class="mb-2"><label class="form-label">Người nhận *</label><input asp-for="ReceiverName" class="form-control" /><span asp-validation-for="ReceiverName" class="text-danger"></span></div>
-        <div class="mb-2"><label class="form-label">SĐT *</label><input asp-for="Phone" class="form-control" /><span asp-validation-for="Phone" class="text-danger"></span></div>
-        <div class="row g-2">
-            <div class="col-md-4"><label class="form-label">Tỉnh/TP</label><input asp-for="Province" class="form-control" placeholder="TP.HCM" /></div>
-            <div class="col-md-4"><label class="form-label">Quận/Huyện</label><input asp-for="District" class="form-control" /></div>
-            <div class="col-md-4"><label class="form-label">Phường/Xã</label><input asp-for="Ward" class="form-control" /></div>
+@{
+    ViewData["Title"] = "Thêm địa chỉ";
+}
+
+<div class="account-page">
+    <div class="container-narrow">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb">
+                <li class="breadcrumb-item"><a asp-controller="Account" asp-action="Profile">Hồ sơ</a></li>
+                <li class="breadcrumb-item"><a asp-action="Index">Sổ địa chỉ</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Thêm địa chỉ</li>
+            </ol>
+        </nav>
+
+        <div class="page-header">
+            <div>
+                <h1 class="page-title">Thêm địa chỉ</h1>
+                <p class="page-subtitle mb-0">Địa chỉ này sẽ được dùng khi giao hàng.</p>
+            </div>
         </div>
-        <div class="mb-2 mt-2"><label class="form-label">Địa chỉ chi tiết *</label><input asp-for="Detail" class="form-control" placeholder="Số nhà, đường..." /><span asp-validation-for="Detail" class="text-danger"></span></div>
-        <div class="form-check mb-3"><input asp-for="IsDefault" class="form-check-input" /><label class="form-check-label">Đặt làm mặc định</label></div>
-        <button class="btn btn-primary">Lưu</button> <a asp-action="Index" class="btn btn-secondary">Hủy</a>
-    </form>
+
+        <div class="account-panel">
+            <form asp-action="Create" method="post">
+                @Html.AntiForgeryToken()
+                <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+                <div class="row g-3">
+                    <div class="col-md-6">
+                        <label asp-for="ReceiverName" class="form-label">Người nhận</label>
+                        <input asp-for="ReceiverName" class="form-control" />
+                        <span asp-validation-for="ReceiverName" class="field-error d-block"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Phone" class="form-label">Số điện thoại</label>
+                        <input asp-for="Phone" class="form-control" />
+                        <span asp-validation-for="Phone" class="field-error d-block"></span>
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Province" class="form-label">Tỉnh/TP</label>
+                        <input asp-for="Province" class="form-control" placeholder="TP.HCM" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="District" class="form-label">Quận/Huyện</label>
+                        <input asp-for="District" class="form-control" />
+                    </div>
+                    <div class="col-md-6">
+                        <label asp-for="Ward" class="form-label">Phường/Xã</label>
+                        <input asp-for="Ward" class="form-control" />
+                    </div>
+                    <div class="col-12">
+                        <label asp-for="Detail" class="form-label">Địa chỉ chi tiết</label>
+                        <input asp-for="Detail" class="form-control" placeholder="Số nhà, đường…" />
+                        <span asp-validation-for="Detail" class="field-error d-block"></span>
+                    </div>
+                </div>
+
+                <div class="form-check mt-3">
+                    <input asp-for="IsDefault" class="form-check-input" />
+                    <label asp-for="IsDefault" class="form-check-label">Đặt làm địa chỉ mặc định</label>
+                </div>
+
+                <div class="d-flex gap-2 mt-4">
+                    <button type="submit" class="btn btn-primary">Lưu địa chỉ</button>
+                    <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+                </div>
+            </form>
+        </div>
+    </div>
 </div>
-@section Scripts { <partial name="_ValidationScriptsPartial" /> }
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

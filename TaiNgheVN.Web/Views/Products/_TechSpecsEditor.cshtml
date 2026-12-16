@@ -3,24 +3,25 @@
 
 <div class="col-12">
     <label class="form-label fw-semibold">
-        <i class="bi bi-cpu" style="color:var(--primary);"></i> Thông số kỹ thuật
+        <i class="bi bi-cpu text-accent"></i> Thông số kỹ thuật
     </label>
 
     @* Hidden field carries the actual JSON to the server *@
     <input type="hidden" asp-for="TechSpecsJson" id="techSpecsHidden" />
 
     @* Datalist for key suggestions *@
+    @* Key canonical (tiếng Anh) khớp với storefront (_ProductCard, Details, Home, Compare) *@
     <datalist id="specKeySuggestions">
         <option value="Driver"></option>
-        <option value="Trở kháng"></option>
-        <option value="Độ nhạy"></option>
-        <option value="Pin"></option>
-        <option value="Bluetooth"></option>
-        <option value="Chống ồn"></option>
-        <option value="Tần số"></option>
-        <option value="Trọng lượng"></option>
-        <option value="Kết nối"></option>
-        <option value="Micro"></option>
+        <option value="Impedance"></option>
+        <option value="Sensitivity"></option>
+        <option value="Frequency"></option>
+        <option value="Connection"></option>
+        <option value="ANC"></option>
+        <option value="Battery"></option>
+        <option value="Weight"></option>
+        <option value="Type"></option>
+        <option value="WaterResistance"></option>
     </datalist>
 
     @* Visual rows container *@

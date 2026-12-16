@@ -22,6 +22,7 @@ public class SuggestController : Controller
             {
                 x.Id, x.Name, x.Brand, x.ImageUrl,
                 price = x.Price, priceFormatted = x.Price.ToString("N0") + " ₫",
+                originalPriceFormatted = x.OriginalPrice.HasValue ? x.OriginalPrice.Value.ToString("N0") + " ₫" : null,
                 x.IsOnSale, x.Stock, x.Score,
                 url = Url.Action("Details", "Products", new { id = x.Id })
             })

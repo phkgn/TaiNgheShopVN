@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
@@ -42,6 +43,8 @@ public class SubscribersController : Controller
     public async Task<IActionResult> ExportCsv()
     {
         var list = await _db.Subscribers.Where(s => s.IsActive).Select(s => s.Email).ToListAsync();
-        return File(System.Text.Encoding.UTF8.GetBytes(string.Join("\n", list)), "text/csv", "subscribers.csv");
+        var csv = "Email\n" + string.Join("\n", list.Select(e => CsvFormat.Escape(e)));
+        var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
+        return File(bytes, "text/csv", "subscribers.csv");
     }
 }

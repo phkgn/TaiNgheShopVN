@@ -1,5 +1,13 @@
+using System.Globalization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Localization;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
@@ -8,20 +16,94 @@ using TaiNgheVN.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ----- Database -----
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.AddJsonConsole();
+}
+
+// ----- Database (EF Migrations hiện tại build cho SQLite; chặn cấu hình provider không tương thích sớm) -----
 var provider = builder.Configuration.GetValue<string>("DatabaseProvider") ?? "Sqlite";
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 
-if (provider == "SqlServer")
+if (!string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
 {
-    builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlServer(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+    throw new NotSupportedException(
+        $"DatabaseProvider='{provider}' chưa được hỗ trợ bởi bộ EF Migrations hiện tại (chỉ hỗ trợ Sqlite). Hãy tạo migrations riêng cho provider đích trước khi chuyển.");
 }
-else
+
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseSqlite(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+
+// ----- DataProtection Keys (persist ra volume trong Docker để restart không làm văng session/antiforgery) -----
+var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];
+if (!string.IsNullOrWhiteSpace(dpKeysPath))
 {
-    builder.Services.AddDbContext<AppDbContext>(options =>
-        options.UseSqlite(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+    Directory.CreateDirectory(dpKeysPath);
+    builder.Services.AddDataProtection()
+        .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath))
+        .SetApplicationName("TaiNgheVN");
 }
+
+// ----- Reverse Proxy Forwarded Headers (Nginx / Cloudflare / ALB) -----
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// ----- Health Checks -----
+builder.Services.AddHealthChecks()
+    .AddCheck<DatabaseHealthCheck>("database");
+
+// ----- Rate Limiting (chống brute-force login, spam đăng ký, spam checkout) -----
+var rateLimitingEnabled = builder.Configuration.GetValue("RateLimiting:Enabled", true);
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (ctx, ct) =>
+    {
+        ctx.HttpContext.Response.ContentType = "application/json; charset=utf-8";
+        await ctx.HttpContext.Response.WriteAsync(
+            """{"success":false,"message":"Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút."}""", ct);
+    };
+
+    static string ClientIp(HttpContext http) =>
+        http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    {
+        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+        return RateLimitPartition.GetFixedWindowLimiter(ClientIp(http), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 200,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("auth", http =>
+    {
+        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+        return RateLimitPartition.GetFixedWindowLimiter($"auth:{ClientIp(http)}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    options.AddPolicy("checkout", http =>
+    {
+        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+        return RateLimitPartition.GetFixedWindowLimiter($"checkout:{ClientIp(http)}", _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 15,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+});
 
 // ----- ASP.NET Core Identity -----
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
@@ -35,6 +117,7 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
 
     // User settings
     options.User.RequireUniqueEmail = true;
+    options.SignIn.RequireConfirmedEmail = builder.Configuration.GetValue("Identity:RequireConfirmedEmail", false);
 
     // Lockout settings
     options.Lockout.MaxFailedAccessAttempts = 5;
@@ -50,12 +133,21 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.AccessDeniedPath = "/Account/AccessDenied";
     options.ExpireTimeSpan = TimeSpan.FromDays(7);
     options.SlidingExpiration = true;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
 
-    // Prevent redirect for SignalR/API requests — return proper status codes
+    // Prevent redirect for SignalR/API/AJAX(JSON) requests — return proper status codes
+    static bool WantsJsonOrAjax(HttpRequest req) =>
+        req.Path.StartsWithSegments("/hubs")
+        || req.Headers.XRequestedWith == "XMLHttpRequest"
+        || (req.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase));
+
     options.Events.OnRedirectToLogin = context =>
     {
-        if (context.Request.Path.StartsWithSegments("/hubs") ||
-            context.Request.Headers.XRequestedWith == "XMLHttpRequest")
+        if (WantsJsonOrAjax(context.Request))
         {
             context.Response.StatusCode = StatusCodes.Status401Unauthorized;
         }
@@ -67,8 +159,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     };
     options.Events.OnRedirectToAccessDenied = context =>
     {
-        if (context.Request.Path.StartsWithSegments("/hubs") ||
-            context.Request.Headers.XRequestedWith == "XMLHttpRequest")
+        if (WantsJsonOrAjax(context.Request))
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
         }
@@ -103,6 +194,10 @@ builder.Services.AddSession(options =>
     options.IdleTimeout = TimeSpan.FromMinutes(30);
     options.Cookie.HttpOnly = true;
     options.Cookie.IsEssential = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
 });
 
 // ----- Cart Service -----
@@ -177,6 +272,11 @@ var app = builder.Build();
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     db.Database.Migrate();          // Chỉ áp dụng migration mới, KHÔNG xóa dữ liệu cũ
+    if (db.Database.IsSqlite())
+    {
+        // WAL + busy_timeout giảm lỗi SQLITE_BUSY khi nhiều request ghi đồng thời
+        db.Database.ExecuteSqlRaw("PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000; PRAGMA synchronous=NORMAL;");
+    }
 
     // Seed roles and users (idempotent – chỉ tạo nếu chưa có)
     await SeedDataAsync(scope.ServiceProvider);
@@ -194,43 +294,109 @@ else
     app.UseSwaggerUI();
 }
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
-// Block public access to dev email dumps
+// Block public access to dev email dumps.
+// Chuẩn hóa path (giải mã %xx, đổi '\' → '/', gộp '//', bỏ dấu '.'/' ' cuối segment
+// — Windows coi "sent-emails." là "sent-emails") để chặn cả //sent-emails/... và /sent-emails./...
 app.Use(async (ctx, next) =>
 {
-    if (ctx.Request.Path.StartsWithSegments("/sent-emails", StringComparison.OrdinalIgnoreCase))
+    var raw = Uri.UnescapeDataString(ctx.Request.Path.Value ?? string.Empty).Replace('\\', '/');
+    foreach (var seg in raw.Split('/', StringSplitOptions.RemoveEmptyEntries))
     {
-        ctx.Response.StatusCode = 404;
-        await ctx.Response.WriteAsync("Not found");
-        return;
+        var normalized = seg.Trim().TrimEnd('.', ' ');
+        if (string.Equals(normalized, "sent-emails", StringComparison.OrdinalIgnoreCase))
+        {
+            ctx.Response.StatusCode = 404;
+            ctx.Response.ContentType = "text/plain";
+            await ctx.Response.WriteAsync("Not found");
+            return;
+        }
     }
     await next();
 });
 app.UseResponseCompression();
 app.UseResponseCaching();
+
+// Format every number, price and date in Vietnamese (8.490.000₫, 35,2%) consistently.
+var vietnamese = new CultureInfo("vi-VN");
+app.UseRequestLocalization(new RequestLocalizationOptions
+{
+    DefaultRequestCulture = new RequestCulture(vietnamese),
+    SupportedCultures = new[] { vietnamese },
+    SupportedUICultures = new[] { vietnamese }
+});
+
+// Baseline security headers. CSP allows the CDN assets and inline scripts used by
+// the current Razor views; tighten it if those dependencies are removed later.
+app.Use(async (context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers["X-Content-Type-Options"] = "nosniff";
+    headers["X-Frame-Options"] = "DENY";
+    headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    headers["Content-Security-Policy"] =
+        "default-src 'self'; " +
+        "img-src 'self' data: https:; " +
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
+        "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
+        "connect-src 'self' ws: wss: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
+        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    await next();
+});
+
+var staticFileTypes = new FileExtensionContentTypeProvider();
+staticFileTypes.Mappings[".avif"] = "image/avif";
 app.UseStaticFiles(new StaticFileOptions
 {
+    ContentTypeProvider = staticFileTypes,
     OnPrepareResponse = ctx =>
     {
-        var path = ctx.File.PhysicalPath ?? "";
-        // user-uploads thay đổi thường xuyên -> không cache lâu
-        if (path.Contains("user-uploads", StringComparison.OrdinalIgnoreCase))
+        var reqPath = ctx.Context.Request.Path.Value ?? string.Empty;
+        var fileName = Path.GetFileName(reqPath);
+        if (string.Equals(fileName, "sw.js", StringComparison.OrdinalIgnoreCase))
+        {
+            // Service worker tuyệt đối không cache immutable 1 năm (tránh kẹt bản cũ ở trình duyệt)
+            ctx.Context.Response.Headers.CacheControl = "no-cache, no-store, must-revalidate";
+        }
+        else if (string.Equals(fileName, "robots.txt", StringComparison.OrdinalIgnoreCase)
+              || string.Equals(fileName, "manifest.webmanifest", StringComparison.OrdinalIgnoreCase)
+              || reqPath.Contains("/user-uploads/", StringComparison.OrdinalIgnoreCase))
         {
             ctx.Context.Response.Headers.CacheControl = "public,max-age=3600";
         }
+        else if (ctx.Context.Request.Query.ContainsKey("v")
+              || reqPath.StartsWith("/lib/", StringComparison.OrdinalIgnoreCase))
+        {
+            // Chỉ cache 1 năm immutable với file có hash version (?v=) hoặc thư viện vendor cố định
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+        }
         else
         {
-            // lib/css/js có version -> cache 1 năm
-            ctx.Context.Response.Headers.CacheControl = "public,max-age=31536000,immutable";
+            ctx.Context.Response.Headers.CacheControl = "public,max-age=86400";
         }
     }
 });
 
+// Không re-execute trang HTML lỗi cho request JSON/AJAX (trả body rỗng + status thật
+// để FE tự xử lý thay vì nhận HTML rồi res.json() ném lỗi).
+app.UseWhen(
+    ctx => !ctx.Request.Path.StartsWithSegments("/api")
+        && !ctx.Request.Path.StartsWithSegments("/hubs")
+        && ctx.Request.Headers.XRequestedWith != "XMLHttpRequest"
+        && !ctx.Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase),
+    branch => branch.UseStatusCodePagesWithReExecute("/Home/Error", "?code={0}"));
+
 app.UseRouting();
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
 app.UseSession();
+
+app.MapHealthChecks("/health");
 
 app.MapControllerRoute(
     name: "areas",
@@ -238,7 +404,7 @@ app.MapControllerRoute(
 
 app.MapControllerRoute(
     name: "default",
-    pattern: "{controller=Products}/{action=Index}/{id?}");
+    pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.MapHub<TaiNgheVN.Web.Hubs.AdminHub>("/hubs/admin");
 app.MapHub<TaiNgheVN.Web.Hubs.ChatHub>("/hubs/chat");
@@ -251,6 +417,8 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
     var roleManager = serviceProvider.GetRequiredService<RoleManager<IdentityRole>>();
     var userManager = serviceProvider.GetRequiredService<UserManager<AppUser>>();
     var db = serviceProvider.GetRequiredService<AppDbContext>();
+    var env = serviceProvider.GetRequiredService<IWebHostEnvironment>();
+    var config = serviceProvider.GetRequiredService<IConfiguration>();
 
     // Create roles
     string[] roles = { "Admin", "Manager", "Customer" };
@@ -275,29 +443,38 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
         await roleManager.DeleteAsync((await roleManager.FindByNameAsync("User"))!);
     }
 
-    // Seed Admin
+    // Seed Admin — Development dùng mật khẩu demo; môi trường khác bắt buộc cấu hình
+    // Seed:AdminPassword (env Seed__AdminPassword), không bao giờ seed mật khẩu mặc định.
     const string adminEmail = "admin@tainghe.vn";
     if (await userManager.FindByEmailAsync(adminEmail) is null)
     {
-        var admin = new AppUser
+        var adminPassword = env.IsDevelopment() ? "Admin@123" : config["Seed:AdminPassword"];
+        if (!string.IsNullOrWhiteSpace(adminPassword))
         {
-            UserName = adminEmail,
-            Email = adminEmail,
-            FullName = "Quản Trị Viên",
-            Address = "123 Nguyễn Huệ, Q.1, TP.HCM",
-            MembershipPoints = 10000,
-            EmailConfirmed = true
-        };
-        var result = await userManager.CreateAsync(admin, "Admin@123");
-        if (result.Succeeded)
+            var admin = new AppUser
+            {
+                UserName = adminEmail,
+                Email = adminEmail,
+                FullName = "Quản Trị Viên",
+                Address = "123 Nguyễn Huệ, Q.1, TP.HCM",
+                MembershipPoints = 10000,
+                EmailConfirmed = true
+            };
+            var result = await userManager.CreateAsync(admin, adminPassword);
+            if (result.Succeeded)
+            {
+                await userManager.AddToRoleAsync(admin, "Admin");
+            }
+        }
+        else
         {
-            await userManager.AddToRoleAsync(admin, "Admin");
+            Console.WriteLine("[SECURITY] Bỏ qua seed admin mặc định ngoài Development (đặt Seed:AdminPassword nếu cần tạo).");
         }
     }
 
-    // Seed regular Customer with Silver membership
+    // Seed regular Customer with Silver membership — chỉ dùng cho demo Development
     const string userEmail = "khach@tainghe.vn";
-    if (await userManager.FindByEmailAsync(userEmail) is null)
+    if (env.IsDevelopment() && await userManager.FindByEmailAsync(userEmail) is null)
     {
         var user = new AppUser
         {
@@ -315,8 +492,12 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
         }
     }
 
-    // ──── Mở rộng catalog ~30 sản phẩm (idempotent) ────
-    await SeedExtendedCatalogAsync(db);
+    // ──── Mở rộng catalog + gán ảnh seed: chỉ chạy ở Development hoặc khi bật Seed:EnableCatalogSeed=true ────
+    // Tránh ghi đè ảnh/danh mục sản phẩm thật mỗi lần restart Production.
+    if (env.IsDevelopment() || config.GetValue("Seed:EnableCatalogSeed", false))
+    {
+        await SeedExtendedCatalogAsync(db);
+    }
 
     // ──── Migrate AppUser.Address cũ → UserAddresses mặc định (idempotent) ────
     var usersWithAddr = await db.Users.ToListAsync();
@@ -335,14 +516,18 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
     }
     if (addrChanged) await db.SaveChangesAsync();
 
-    // ──── Gán ảnh thật đã tải về (idempotent, ghi đè ảnh placeholder) ────
-    await SeedRealProductImagesAsync(db, serviceProvider);
+    if (env.IsDevelopment() || config.GetValue("Seed:EnableCatalogSeed", false))
+    {
+        await SeedRealProductImagesAsync(db, serviceProvider);
+        await SeedProductImagesAsync(db, serviceProvider);
+    }
 
-    // ──── Auto-assign uploaded images to products without ImageUrl ────
-    await SeedProductImagesAsync(db, serviceProvider);
-
-    // ──── Log mẫu cho từng tác vụ admin (idempotent) ────
-    await SeedSampleAdminLogsAsync(db);
+    // ──── Log mẫu & dữ liệu demo dày: TUYỆT ĐỐI chỉ chạy ở Development ────
+    if (env.IsDevelopment())
+    {
+        await SeedSampleAdminLogsAsync(db);
+        await TaiNgheVN.Web.Data.DemoDataSeeder.SeedAsync(serviceProvider);
+    }
 }
 
 /// <summary>
@@ -525,6 +710,56 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         if (p.ImageUrl != rel) { p.ImageUrl = rel; changed = true; }
     }
     if (changed) await db.SaveChangesAsync();
+
+    // Tự động nạp ảnh bộ sưu tập (gallery) khớp tiền tố "{stem}-g*" trong /user-uploads/products/gallery/
+    var galleryDir = Path.Combine(env.WebRootPath, "user-uploads", "products", "gallery");
+    if (Directory.Exists(galleryDir))
+    {
+        var galleryFiles = Directory.GetFiles(galleryDir)
+            .Select(Path.GetFileName)
+            .Where(n => !string.IsNullOrEmpty(n))
+            .Cast<string>()
+            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        if (galleryFiles.Count > 0)
+        {
+            var existingGallery = await db.ProductImages
+                .Select(pi => new { pi.ProductId, pi.ImageUrl })
+                .ToListAsync();
+            var gallerySet = existingGallery
+                .Select(x => (x.ProductId, x.ImageUrl))
+                .ToHashSet();
+            var galleryChanged = false;
+            foreach (var p in products)
+            {
+                if (!map.TryGetValue(p.Name, out var file))
+                {
+                    var hit = map.FirstOrDefault(kv => p.Name.StartsWith(kv.Key[..Math.Min(10, kv.Key.Length)], StringComparison.OrdinalIgnoreCase));
+                    if (hit.Key is null) continue;
+                    file = hit.Value;
+                }
+                var stem = Path.GetFileNameWithoutExtension(file);
+                var prefix = stem + "-g";
+                var sortOrder = 1;
+                foreach (var gf in galleryFiles.Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                {
+                    var relGallery = "/user-uploads/products/gallery/" + gf;
+                    if (gallerySet.Add((p.Id, relGallery)))
+                    {
+                        db.ProductImages.Add(new TaiNgheVN.Core.Entities.ProductImage
+                        {
+                            ProductId = p.Id,
+                            ImageUrl = relGallery,
+                            SortOrder = sortOrder
+                        });
+                        galleryChanged = true;
+                    }
+                    sortOrder++;
+                }
+            }
+            if (galleryChanged) await db.SaveChangesAsync();
+        }
+    }
 }
 
 /// <summary>
@@ -643,6 +878,27 @@ static async Task SeedProductImagesAsync(AppDbContext db, IServiceProvider sp)
     }
 
     await db.SaveChangesAsync();
+}
+
+sealed class DatabaseHealthCheck : IHealthCheck
+{
+    private readonly AppDbContext _db;
+    public DatabaseHealthCheck(AppDbContext db) => _db = db;
+
+    public async Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var ok = await _db.Database.CanConnectAsync(cancellationToken);
+            return ok
+                ? HealthCheckResult.Healthy("Database reachable.")
+                : HealthCheckResult.Unhealthy("Database unreachable.");
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy("Database health check failed.", ex);
+        }
+    }
 }
 
 

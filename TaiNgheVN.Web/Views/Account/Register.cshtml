@@ -3,83 +3,76 @@
     ViewData["Title"] = "Đăng ký tài khoản";
 }
 
-<div class="container py-5" style="max-width:520px;">
-    <h1 class="page-title">Tạo tài khoản</h1>
-    <p class="page-subtitle">Tham gia TaiNgheVN để tích điểm và nhận ưu đãi thành viên.</p>
+<div class="auth-page">
+    <div class="auth-card">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
 
-    <div asp-validation-summary="All" class="alert alert-danger" role="alert" style="display:none;"></div>
+        <h1>Tạo tài khoản</h1>
+        <p class="auth-card__sub">Tham gia TaiNgheVN để tích điểm và nhận ưu đãi thành viên.</p>
 
-    <form asp-action="Register" method="post" class="mt-4">
-        <input type="hidden" asp-for="ReturnUrl" />
+        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
 
-        <div class="mb-3">
-            <label asp-for="FullName" class="form-label">Họ và tên</label>
-            <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" autofocus />
-            <span asp-validation-for="FullName" class="text-danger small"></span>
-        </div>
+        <form asp-action="Register" method="post">
+            <input type="hidden" asp-for="ReturnUrl" />
 
-        <div class="mb-3">
-            <label asp-for="Email" class="form-label">Email</label>
-            <input asp-for="Email" class="form-control" placeholder="email@example.com" />
-            <span asp-validation-for="Email" class="text-danger small"></span>
-        </div>
+            <div class="mb-3">
+                <label asp-for="FullName" class="form-label">Họ và tên</label>
+                <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" autofocus />
+                <span asp-validation-for="FullName" class="field-error d-block"></span>
+            </div>
 
-        <div class="row g-3 mb-3">
-            <div class="col-md-7">
+            <div class="mb-3">
+                <label asp-for="Email" class="form-label">Email</label>
+                <input asp-for="Email" class="form-control" placeholder="email@example.com" />
+                <span asp-validation-for="Email" class="field-error d-block"></span>
+            </div>
+
+            <div class="mb-3">
                 <label asp-for="Address" class="form-label">Địa chỉ</label>
                 <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện, TP" />
-                <span asp-validation-for="Address" class="text-danger small"></span>
+                <span asp-validation-for="Address" class="field-error d-block"></span>
             </div>
-            <div class="col-md-5">
+
+            <div class="mb-3">
                 <label asp-for="PhoneNumber" class="form-label">Số điện thoại</label>
                 <input asp-for="PhoneNumber" class="form-control" placeholder="0912 345 678" />
-                <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+                <span asp-validation-for="PhoneNumber" class="field-error d-block"></span>
             </div>
-        </div>
 
-        <div class="row g-3 mb-3">
-            <div class="col-md-6">
+            <div class="mb-3">
                 <label asp-for="Password" class="form-label">Mật khẩu</label>
                 <input asp-for="Password" class="form-control" placeholder="••••••" />
-                <span asp-validation-for="Password" class="text-danger small"></span>
+                <span asp-validation-for="Password" class="field-error d-block"></span>
             </div>
-            <div class="col-md-6">
+
+            <div class="mb-3">
                 <label asp-for="ConfirmPassword" class="form-label">Xác nhận mật khẩu</label>
                 <input asp-for="ConfirmPassword" class="form-control" placeholder="••••••" />
-                <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+                <span asp-validation-for="ConfirmPassword" class="field-error d-block"></span>
             </div>
+
+            <p class="form-text mb-4">
+                Mật khẩu tối thiểu 6 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.
+            </p>
+
+            <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
+        </form>
+
+        <div class="auth-card__links">
+            <span>Đã có tài khoản?</span>
+            <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Đăng nhập</a>
         </div>
 
-        <p class="small mb-4" style="color:var(--text-muted);">
-            Mật khẩu tối thiểu 6 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.
-        </p>
-
-        <button type="submit" class="btn btn-primary w-100 btn-lg">
-            Tạo tài khoản
-        </button>
-    </form>
-
-    <p class="mt-4 mb-0">
-        <span style="color:var(--text-muted);">Đã có tài khoản?</span>
-        <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl" class="fw-semibold text-decoration-none" style="color:var(--primary);">Đăng nhập</a>
-    </p>
-
-    <div class="mt-4 pt-3" style="border-top:1px solid var(--border);">
-        <p class="small mb-2" style="color:var(--text-muted);">Ưu đãi thành viên: tích 1 điểm / 10.000₫</p>
-        <div class="d-flex gap-2 small">
-            <span class="membership-bronze-bg px-2 py-1 rounded">Đồng 0%</span>
-            <span class="membership-silver-bg px-2 py-1 rounded">Bạc −5%</span>
-            <span class="membership-gold-bg px-2 py-1 rounded">Vàng −10%</span>
+        <div class="auth-card__note">
+            <p class="mb-1">Tích 1 điểm cho mỗi 10.000₫.</p>
+            <p class="mb-0">Đồng 0% — Bạc −5% — Vàng −10%</p>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
-        document.addEventListener('DOMContentLoaded', function () {
-            const summary = document.querySelector('[data-valmsg-summary]');
-            if (summary && summary.querySelector('li')) summary.style.display = 'block';
-        });
-    </script>
 }

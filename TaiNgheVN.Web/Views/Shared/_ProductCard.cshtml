@@ -1,33 +1,103 @@
 @using TaiNgheVN.Core.Entities
+@using System.Text.Json
+@using System.Text.RegularExpressions
 @model Product
 
 @{
     var reviews = Model.Reviews?.Where(r => r.IsApproved).ToList();
     var avgRating = reviews?.Any() == true ? reviews.Average(r => r.Rating) : 0;
     var reviewCount = reviews?.Count ?? 0;
-    var cardStock = Model.Variants?.Any() == true ? Model.TotalVariantStock : Model.Stock;
+    var hasVariants = Model.Variants?.Any() == true;
+    var defaultVariant = hasVariants
+        ? (Model.Variants!.FirstOrDefault(v => v.Stock > 0) ?? Model.Variants!.First())
+        : null;
+    var cardStock = hasVariants ? Model.TotalVariantStock : Model.Stock;
     var wishlistIds = ViewData["WishlistIds"] as List<int>;
     var inWishlist = wishlistIds?.Contains(Model.Id) == true;
-    var canEdit = User.IsInRole("Admin") || User.IsInRole("Manager");
+
+    // Bàn đo signature: compact spec line built from the product's real TechSpecsJson.
+    var highlights = new List<string>();
+    if (!string.IsNullOrWhiteSpace(Model.TechSpecsJson))
+    {
+        try
+        {
+            var specs = JsonSerializer.Deserialize<Dictionary<string, string>>(Model.TechSpecsJson);
+            if (specs != null)
+            {
+                string? Spec(string key) => specs.TryGetValue(key, out var value) ? value : null;
+
+                var battery = Spec("Battery");
+                if (!string.IsNullOrWhiteSpace(battery))
+                {
+                    var shortBattery = Regex.Replace(battery, @"\s*\(.*?\)", "").Trim();
+                    if (shortBattery.Length > 0) highlights.Add("Pin " + shortBattery);
+                }
+
+                var anc = Spec("ANC");
+                if (!string.IsNullOrWhiteSpace(anc))
+                {
+                    highlights.Add(anc.TrimStart().StartsWith("Không", StringComparison.OrdinalIgnoreCase) ? "Không ANC" : "ANC");
+                }
+
+                var weight = Spec("Weight");
+                if (!string.IsNullOrWhiteSpace(weight))
+                {
+                    var w = Regex.Replace(weight, @"\s*\(.*?\)", "");
+                    w = Regex.Replace(w, @"(?<=\d)(?=(g|kg)\b)", " ");
+                    w = w.Replace("mỗi bên", "", StringComparison.OrdinalIgnoreCase);
+                    w = Regex.Replace(w, @"\s+", " ").Trim();
+                    if (w.Length > 0) highlights.Add(w);
+                }
+
+                var connection = Spec("Connection");
+                if (!string.IsNullOrWhiteSpace(connection))
+                {
+                    var c = connection.Split('/')[0].Trim().Replace("Bluetooth", "BT");
+                    if (c.Length > 0) highlights.Add(c);
+                }
+            }
+        }
+        catch
+        {
+            // Malformed spec JSON should never break a product card.
+        }
+    }
+    if (highlights.Count == 0 && Model.Category != null)
+    {
+        highlights.Add(Model.Category.Name);
+    }
+    highlights = highlights.Take(3).ToList();
+
+    var stockClass = cardStock <= 0 ? "out-of-stock" : (cardStock < 10 ? "low-stock" : "in-stock");
+    var stockText = cardStock <= 0
+        ? "Hết hàng"
+        : (cardStock < 10 ? "Sắp hết — còn " + cardStock : "Còn " + cardStock + " máy");
 }
 
-<div class="card product-card h-100">
+<article class="product-card" data-product-id="@Model.Id" data-has-variants="@(hasVariants ? "true" : "false")">
     <div class="product-img-wrapper">
-        @if (Model.IsOnSale)
+        @if (Model.DisplayIsOnSale)
         {
-            <span class="sale-badge">-@Model.DiscountPercentage%</span>
+            <span class="sale-badge">-@Model.DisplayDiscountPercentage%</span>
         }
-        @if (Model.Category != null)
-        {
-            <span class="category-badge">@Model.Category.Name</span>
-        }
-        @if (User.Identity?.IsAuthenticated == true && wishlistIds != null)
-        {
-            <button type="button" class="wishlist-heart-btn js-wishlist-toggle position-absolute @(inWishlist ? "active" : "")" data-product-id="@Model.Id" style="top:8px;right:8px;z-index:4;" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @Model.Name">
-                <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")"></i>
+
+        <div class="product-media-actions">
+            @if (User.Identity?.IsAuthenticated == true && wishlistIds != null)
+            {
+                <button type="button" class="wishlist-heart-btn js-wishlist-toggle @(inWishlist ? "active" : "")" data-product-id="@Model.Id" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @Model.Name" aria-pressed="@(inWishlist ? "true" : "false")">
+                    <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
+                </button>
+            }
+            <button type="button" class="compare-toggle-btn js-compare-toggle" data-product-id="@Model.Id" title="Thêm vào so sánh" aria-label="So sánh @Model.Name" aria-pressed="false">
+                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
             </button>
-        }
-        <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" aria-label="@Model.Name" class="tw-block tw-w-full tw-h-full tw-flex tw-items-center tw-justify-center">
+            <button type="button" class="btn-quick-view" data-quickview-url="/Products/QuickView?id=@Model.Id" aria-label="Xem nhanh @Model.Name" title="Xem nhanh">
+                <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                <span>Xem nhanh</span>
+            </button>
+        </div>
+
+        <a class="product-media-link" asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" aria-label="@Model.Name">
             @if (!string.IsNullOrEmpty(Model.ImageUrl))
             {
                 <img src="@Model.ImageUrl" alt="@Model.Name" loading="lazy" width="400" height="400" />
@@ -37,92 +107,94 @@
                 <i class="bi bi-headphones no-image" aria-hidden="true"></i>
             }
         </a>
-        <button type="button" class="btn-quick-view" data-quickview-url="/Products/QuickView?id=@Model.Id" aria-label="Xem nhanh @Model.Name"><i class="bi bi-eye"></i> Xem nhanh</button>
     </div>
-    <div class="card-body d-flex flex-column">
-        @if (!string.IsNullOrEmpty(Model.Brand))
+
+    <div class="card-body">
+        <div class="product-meta">
+            @if (!string.IsNullOrEmpty(Model.Brand))
+            {
+                <span class="brand-label">@Model.Brand</span>
+            }
+            @if (Model.Category != null)
+            {
+                <span class="product-cat">@Model.Category.Name</span>
+            }
+        </div>
+
+        <h2 class="product-name">
+            <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id">@Model.Name</a>
+        </h2>
+
+        @if (highlights.Any())
         {
-            <div class="brand-label">@Model.Brand</div>
+            <p class="product-specs mono">@string.Join(" / ", highlights)</p>
         }
-        <h6 class="product-name" title="@Model.Name">
-            <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="tw-no-underline" style="color:inherit;">@Model.Name</a>
-        </h6>
-        @if (Model.Variants?.Any() == true)
+
+        @if (reviewCount > 0)
+        {
+            <div class="product-rating" aria-label="Đánh giá @avgRating.ToString("0.0") trên 5">
+                @for (int i = 1; i <= 5; i++)
+                {
+                    <i class="bi @(i <= Math.Round(avgRating) ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
+                }
+                <small>@avgRating.ToString("0.0") (@reviewCount)</small>
+            </div>
+        }
+
+        @if (hasVariants)
         {
             var vMin = Model.MinVariantPrice!.Value;
             var vMax = Model.MaxVariantPrice!.Value;
-            <div class="product-price mb-1">
-                @if (vMin == vMax)
-                {
-                    @vMin.ToString("N0")<small> ₫</small>
-                }
-                else
-                {
-                    @vMin.ToString("N0")<small> – </small>@vMax.ToString("N0")<small> ₫</small>
-                }
+            <div class="product-price">
+                <span class="current-price">@(vMin == vMax ? $"{vMin:N0}₫" : $"{vMin:N0} – {vMax:N0}₫")</span>
             </div>
         }
-        else if (Model.IsOnSale)
+        else if (Model.DisplayIsOnSale)
         {
-            <div class="product-price sale-price mb-1">
+            <div class="product-price sale-price">
                 <span class="original-price">@Model.Price.ToString("N0")₫</span>
                 <span class="current-price">@Model.CurrentPrice.ToString("N0")₫</span>
             </div>
         }
         else
         {
-            <div class="product-price mb-1">
-                @Model.Price.ToString("N0")<small> ₫</small>
+            <div class="product-price">
+                <span class="current-price">@Model.Price.ToString("N0")₫</span>
             </div>
         }
-        @if (reviewCount > 0)
-        {
-            <div class="product-rating mb-1" aria-label="Đánh giá @avgRating.ToString("0.0") trên 5">
-                @for (int i = 1; i <= 5; i++)
-                {
-                    <i class="bi @(i <= Math.Round(avgRating) ? "bi-star-fill" : "bi-star") star-icon"></i>
-                }
-                <small class="text-muted">@avgRating.ToString("0.0") (@reviewCount)</small>
-            </div>
-        }
-        <div class="mt-auto pt-1">
-            @if (cardStock <= 0)
-            {
-                <span class="stock-badge out-of-stock">Hết hàng</span>
-            }
-            else if (cardStock < 10)
-            {
-                <span class="stock-badge low-stock">Chỉ còn @cardStock</span>
-            }
-            else
-            {
-                <span class="stock-badge in-stock">Còn hàng</span>
-            }
+
+        <div class="product-stock">
+            <span class="stock-badge @stockClass">@stockText</span>
         </div>
     </div>
-    <div class="card-footer bg-transparent border-top px-3 pb-3 pt-2">
-        @if (cardStock > 0 && Model.Variants?.Any() != true)
+
+    <div class="card-footer">
+        @if (cardStock > 0)
         {
-            <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form d-grid">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="productId" value="@Model.Id" />
-                <input type="hidden" name="quantity" value="1" />
-                <button type="submit" class="btn btn-sm btn-primary btn-icon">
-                    <i class="bi bi-cart-plus"></i> <span>Thêm vào giỏ</span>
+            <div class="product-card__actions">
+                <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form flex-fill">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="productId" value="@Model.Id" />
+                    <input type="hidden" name="variantId" value="@(defaultVariant?.Id ?? 0)" />
+                    <input type="hidden" name="quantity" value="1" />
+                    <button type="submit" class="btn btn-secondary btn-sm btn-icon w-100">
+                        <i class="bi bi-bag-plus" aria-hidden="true"></i>
+                        <span>Thêm giỏ</span>
+                    </button>
+                </form>
+                <button type="button"
+                        class="btn btn-primary btn-sm js-buy-now-btn"
+                        data-product-id="@Model.Id"
+                        data-variant-id="@(defaultVariant?.Id ?? 0)">
+                    Mua ngay
                 </button>
-            </form>
+            </div>
         }
         else
         {
-            <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-sm @(cardStock > 0 ? "btn-primary" : "btn-outline-primary") w-100 btn-icon">
-                <span>@(cardStock > 0 ? "Chọn biến thể" : "Xem chi tiết")</span>
-            </a>
-        }
-        @if (canEdit)
-        {
-            <a asp-controller="Products" asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-sm btn-outline-secondary w-100 btn-icon mt-1">
-                <i class="bi bi-pencil"></i> <span>Sửa</span>
+            <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" class="btn btn-secondary btn-sm w-100">
+                Hết hàng — Xem chi tiết
             </a>
         }
     </div>
-</div>
+</article>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Mvc;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
@@ -20,6 +21,12 @@ public class CompareController : Controller
     public async Task<IActionResult> Index()
     {
         var ids = GetCompareIds();
+        var inStock = await _productRepo.GetInStockAsync() ?? Enumerable.Empty<Product>();
+        ViewBag.SuggestedProducts = inStock
+            .Where(p => !ids.Contains(p.Id))
+            .Take(6)
+            .ToList();
+
         if (!ids.Any())
         {
             ViewBag.Empty = true;
@@ -57,9 +64,15 @@ public class CompareController : Controller
     }
 
     // POST: Compare/Add/5
-    [HttpPost]
-    public IActionResult Add(int id)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Add(int id)
     {
+        if (id <= 0 || await _productRepo.GetByIdAsync(id) is null)
+        {
+            TempData["Error"] = "Không tìm thấy sản phẩm.";
+            return RedirectBack();
+        }
+
         var ids = GetCompareIds();
 
         if (ids.Contains(id))
@@ -80,8 +93,81 @@ public class CompareController : Controller
         return RedirectBack();
     }
 
+    // POST: Compare/ToggleJson
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleJson(int id)
+    {
+        var ids = GetCompareIds();
+
+        if (ids.Contains(id))
+        {
+            ids.Remove(id);
+            if (ids.Count == 0)
+                Response.Cookies.Delete(CookieKey);
+            else
+                SaveCompareIds(ids);
+
+            return Json(new
+            {
+                success = true,
+                added = false,
+                count = ids.Count,
+                ids,
+                message = "Đã xóa khỏi so sánh."
+            });
+        }
+
+        if (id <= 0 || await _productRepo.GetByIdAsync(id) is null)
+        {
+            return NotFound(new
+            {
+                success = false,
+                count = ids.Count,
+                ids,
+                message = "Không tìm thấy sản phẩm."
+            });
+        }
+
+        if (ids.Count >= MaxCompareItems)
+        {
+            return Json(new
+            {
+                success = false,
+                limitReached = true,
+                count = ids.Count,
+                ids,
+                message = $"Tối đa {MaxCompareItems} sản phẩm so sánh. Vui lòng xóa bớt trước khi thêm."
+            });
+        }
+
+        ids.Add(id);
+        SaveCompareIds(ids);
+        return Json(new
+        {
+            success = true,
+            added = true,
+            count = ids.Count,
+            ids,
+            message = "Đã thêm vào so sánh!"
+        });
+    }
+
+    // POST: Compare/ClearJson
+    [HttpPost, ValidateAntiForgeryToken]
+    public IActionResult ClearJson()
+    {
+        Response.Cookies.Delete(CookieKey);
+        return Json(new
+        {
+            success = true,
+            count = 0,
+            ids = Array.Empty<int>(),
+            message = "Đã xóa toàn bộ danh sách so sánh."
+        });
+    }
+
     // POST: Compare/Remove/5
-    [HttpPost]
+    [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Remove(int id)
     {
         var ids = GetCompareIds();
@@ -92,7 +178,7 @@ public class CompareController : Controller
     }
 
     // POST: Compare/Clear
-    [HttpPost]
+    [HttpPost, ValidateAntiForgeryToken]
     public IActionResult Clear()
     {
         Response.Cookies.Delete(CookieKey);
@@ -128,10 +214,5 @@ public class CompareController : Controller
     }
 
     private IActionResult RedirectBack()
-    {
-        var referer = Request.Headers.Referer.ToString();
-        if (!string.IsNullOrEmpty(referer) && Url.IsLocalUrl(new Uri(referer).PathAndQuery))
-            return Redirect(referer);
-        return RedirectToAction("Index", "Products");
-    }
+        => this.SafeRedirectBack("Index", "Products");
 }

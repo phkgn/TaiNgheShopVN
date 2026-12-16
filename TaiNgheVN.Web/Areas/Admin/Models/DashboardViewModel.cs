@@ -11,6 +11,7 @@ public class DashboardViewModel
     public long TodayRevenue { get; set; }
     public int TotalProducts { get; set; }
     public int TotalCustomers { get; set; }
+    public int BuyingCustomers { get; set; }
 
     // ---- Low Stock Alert ----
     public List<Product> LowStockProducts { get; set; } = new();

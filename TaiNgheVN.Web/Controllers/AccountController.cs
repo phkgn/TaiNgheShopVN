@@ -1,6 +1,10 @@
+using System.Net;
+using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
@@ -16,19 +20,25 @@ public class AccountController : Controller
     private readonly AppDbContext _db;
     private readonly DbCartService _cartService;
     private readonly Services.StockService _stock;
+    private readonly Core.Interfaces.IEmailSender _emailSender;
+    private readonly IConfiguration _configuration;
 
     public AccountController(
         UserManager<AppUser> userManager,
         SignInManager<AppUser> signInManager,
         AppDbContext db,
         DbCartService cartService,
-        Services.StockService stock)
+        Services.StockService stock,
+        Core.Interfaces.IEmailSender emailSender,
+        IConfiguration configuration)
     {
         _userManager = userManager;
         _signInManager = signInManager;
         _db = db;
         _cartService = cartService;
         _stock = stock;
+        _emailSender = emailSender;
+        _configuration = configuration;
     }
 
     // ===== LOGIN =====
@@ -41,7 +51,7 @@ public class AccountController : Controller
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
@@ -69,7 +79,12 @@ public class AccountController : Controller
         if (result.IsLockedOut)
         {
             ModelState.AddModelError(string.Empty,
-                "Tài khoản đã bị khóa tạm thời do đăng nhập sai quá nhiều lần. Vui lòng thử lại sau 5 phút.");
+                "Tài khoản đã bị khóa do đăng nhập sai quá nhiều lần. Vui lòng thử lại sau hoặc liên hệ quản trị viên.");
+        }
+        else if (result.IsNotAllowed)
+        {
+            ModelState.AddModelError(string.Empty,
+                "Email chưa được xác thực. Vui lòng kiểm tra hộp thư để xác thực tài khoản trước khi đăng nhập.");
         }
         else
         {
@@ -89,11 +104,12 @@ public class AccountController : Controller
         return View(new RegisterViewModel { ReturnUrl = returnUrl });
     }
 
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
         if (!ModelState.IsValid) return View(model);
 
+        var requireConfirmedEmail = _configuration.GetValue("Identity:RequireConfirmedEmail", false);
         var user = new AppUser
         {
             UserName = model.Email,
@@ -102,7 +118,7 @@ public class AccountController : Controller
             Address = model.Address,
             PhoneNumber = model.PhoneNumber,
             MembershipPoints = 0,
-            EmailConfirmed = true // Skip email confirmation for simplicity
+            EmailConfirmed = !requireConfirmedEmail
         };
 
         var result = await _userManager.CreateAsync(user, model.Password);
@@ -110,6 +126,23 @@ public class AccountController : Controller
         if (result.Succeeded)
         {
             await _userManager.AddToRoleAsync(user, "Customer");
+
+            if (requireConfirmedEmail)
+            {
+                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+                var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+                var confirmUrl = BuildAbsoluteActionUrl(nameof(ConfirmEmail), new { userId = user.Id, code = encodedCode });
+                var safeName = WebUtility.HtmlEncode(user.FullName);
+                var safeUrl = WebUtility.HtmlEncode(confirmUrl);
+                await _emailSender.SendEmailAsync(
+                    user.Email!,
+                    "Xác thực email tài khoản TaiNgheVN",
+                    $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Vui lòng nhấn vào liên kết sau để xác thực email của bạn:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p>");
+
+                TempData["Success"] = "Tài khoản đã được tạo. Vui lòng kiểm tra email để xác thực trước khi đăng nhập.";
+                return RedirectToAction(nameof(Login), new { returnUrl = model.ReturnUrl });
+            }
+
             await _signInManager.SignInAsync(user, isPersistent: false);
 
             // Merge anonymous session cart into the new user's DB cart
@@ -121,6 +154,11 @@ public class AccountController : Controller
                 return Redirect(model.ReturnUrl);
             return RedirectToAction("Index", "Products");
         }
+
+        var errorMessages = ModelState.Values
+            .SelectMany(v => v.Errors)
+            .Select(e => e.ErrorMessage)
+            .ToHashSet();
 
         foreach (var error in result.Errors)
         {
@@ -134,7 +172,10 @@ public class AccountController : Controller
                 "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải có ít nhất 1 ký tự đặc biệt (!@#$...).",
                 _ => error.Description
             };
-            ModelState.AddModelError(string.Empty, msg);
+            // Identity trả cả DuplicateEmail và DuplicateUserName cho cùng email —
+            // tránh hiển thị lặp cùng một câu.
+            if (errorMessages.Add(msg))
+                ModelState.AddModelError(string.Empty, msg);
         }
 
         return View(model);
@@ -176,7 +217,7 @@ public class AccountController : Controller
             DiscountPercent = user.DiscountPercent,
             PointsToNextLevel = MembershipHelper.PointsToNextLevel(user.MembershipPoints),
             TotalOrders = orders.Count,
-            TotalSpent = orders.Sum(o => o.DiscountedTotal),
+            TotalSpent = orders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.DiscountedTotal),
             RecentOrders = orders
         };
 
@@ -280,24 +321,62 @@ public class AccountController : Controller
     public async Task<IActionResult> CancelOrder(int id)
     {
         var user = await _userManager.GetUserAsync(User);
-        var order = await _db.Orders.Include(o => o.OrderItems).FirstOrDefaultAsync(o => o.Id == id && o.UserId == user!.Id);
-        if (order is null) return NotFound();
-        if (order.Status != OrderStatus.Pending)
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        await using var tx = await _db.Database.BeginTransactionAsync();
+
+        var updated = await _db.Orders
+            .Where(o => o.Id == id && o.UserId == user.Id && o.Status == OrderStatus.Pending)
+            .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatus.Cancelled));
+
+        if (updated == 0)
         {
+            await tx.RollbackAsync();
+            var exists = await _db.Orders.AnyAsync(o => o.Id == id && o.UserId == user.Id);
+            if (!exists) return NotFound();
             TempData["Error"] = "Chỉ hủy được đơn đang chờ xác nhận.";
             return RedirectToAction(nameof(OrderDetails), new { id });
         }
-        // Hoàn stock + thu hồi điểm/coupon đã cộng khi đặt đơn (ghi StockLog CancelReturn)
-        await _stock.ReturnOnCancelAsync(order, user?.FullName ?? user?.Email ?? "customer", user?.Id);
-        if (order.PointsEarned > 0 && user is not null)
-            user.MembershipPoints = Math.Max(0, user.MembershipPoints - order.PointsEarned);
+
+        var order = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(o => o.Id == id && o.UserId == user.Id);
+        if (order is null)
+        {
+            await tx.RollbackAsync();
+            return NotFound();
+        }
+
+        var performedBy = string.IsNullOrWhiteSpace(user.FullName)
+            ? (user.Email ?? "customer")
+            : user.FullName;
+        if (performedBy.Length > 100) performedBy = performedBy[..100];
+
+        // Hoàn stock + trả lượt coupon (ghi StockLog CancelReturn).
+        // Đơn Pending chưa từng cộng điểm thành viên (chỉ cộng khi Delivered), nên không trừ điểm.
+        await _stock.ReturnOnCancelAsync(order, performedBy, user.Id);
+
         if (!string.IsNullOrEmpty(order.CouponCode))
         {
-            var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
-            if (coupon is not null && coupon.TimesUsed > 0) coupon.TimesUsed--;
+            await _db.Coupons
+                .Where(c => c.Code == order.CouponCode && c.TimesUsed > 0)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed - 1));
         }
-        order.Status = OrderStatus.Cancelled;
+
+        _db.OrderLogs.Add(new OrderLog
+        {
+            OrderId = order.Id,
+            PerformedBy = performedBy,
+            UserId = user.Id,
+            OldStatus = OrderStatus.Pending,
+            NewStatus = OrderStatus.Cancelled,
+            Note = "Khách hàng tự hủy đơn."
+        });
+
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
+
         TempData["Success"] = $"Đã hủy đơn #{id}.";
         return RedirectToAction(nameof(MyOrders));
     }
@@ -307,17 +386,27 @@ public class AccountController : Controller
     public async Task<IActionResult> Reorder(int id)
     {
         var user = await _userManager.GetUserAsync(User);
-        var order = await _db.Orders.Include(o => o.OrderItems).ThenInclude(oi => oi.Product).FirstOrDefaultAsync(o => o.Id == id && o.UserId == user!.Id);
+        if (user is null) return RedirectToAction(nameof(Login));
+        var order = await _db.Orders.Include(o => o.OrderItems).ThenInclude(oi => oi.Product).FirstOrDefaultAsync(o => o.Id == id && o.UserId == user.Id);
         if (order is null) return NotFound();
         int added = 0;
         foreach (var oi in order.OrderItems)
         {
+            if (oi.Quantity <= 0) continue;
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == oi.ProductId);
             if (p is null) continue;
-            int stock = oi.VariantId > 0 ? (p.Variants.FirstOrDefault(v => v.Id == oi.VariantId)?.Stock ?? 0) : p.Stock;
+            // Sản phẩm có biến thể nhưng đơn cũ không có variantId → bỏ qua (không bán giá gốc/sale)
+            if (oi.VariantId <= 0 && p.Variants.Count > 0) continue;
+            var variant = oi.VariantId > 0 ? p.Variants.FirstOrDefault(v => v.Id == oi.VariantId) : null;
+            int stock = oi.VariantId > 0 ? (variant?.Stock ?? 0) : p.Stock;
             if (stock <= 0) continue;
-            long price = oi.VariantId > 0 ? (p.Variants.FirstOrDefault(v => v.Id == oi.VariantId) switch { { PriceType: "base" } => p.CurrentPrice, { PriceType: "extra" } vv => p.CurrentPrice + vv.ExtraPrice, var v2 => v2?.Price ?? p.CurrentPrice }) : p.CurrentPrice;
-            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, Math.Min(oi.Quantity, stock), oi.VariantId, oi.VariantInfo);
+            long price = variant is not null
+                ? (variant.PriceType switch { "base" => p.CurrentPrice, "extra" => p.CurrentPrice + variant.ExtraPrice, _ => variant.Price })
+                : p.CurrentPrice;
+            if (price <= 0) continue;
+            var qty = Math.Min(oi.Quantity, stock);
+            // DbCartService.AddItem đã tự xử lý trùng sản phẩm/biến thể (unique index UserCartId+ProductId)
+            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oi.VariantId, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
             added++;
         }
         TempData["Success"] = added > 0 ? $"Đã thêm {added} món từ đơn #{id} vào giỏ." : "Sản phẩm trong đơn đã hết hàng.";
@@ -340,8 +429,23 @@ public class AccountController : Controller
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return RedirectToAction(nameof(Login));
-        await _userManager.ResetAuthenticatorKeyAsync(user);
+
+        // Không hiển thị lại QR/secret khi 2FA đã bật (tránh lộ TOTP secret qua session bị chiếm).
+        if (await _userManager.GetTwoFactorEnabledAsync(user))
+        {
+            TempData["Info"] = "Xác thực 2 bước đang bật. Tắt 2FA trước nếu muốn thiết lập lại thiết bị.";
+            return RedirectToAction(nameof(TwoFactor));
+        }
+
+        // Chỉ tạo khóa khi chưa có. Reset key mỗi lần GET sẽ làm authenticator đang dùng
+        // (hoặc vừa quét QR) ngừng hoạt động ngay khi người dùng tải lại trang.
         var key = await _userManager.GetAuthenticatorKeyAsync(user);
+        if (string.IsNullOrEmpty(key))
+        {
+            await _userManager.ResetAuthenticatorKeyAsync(user);
+            key = await _userManager.GetAuthenticatorKeyAsync(user);
+        }
+
         var uri = $"otpauth://totp/TaiNgheVN:{user.Email}?secret={key}&issuer=TaiNgheVN&digits=6";
         using var qrGen = new QRCoder.QRCodeGenerator();
         var qrData = qrGen.CreateQrCode(uri, QRCoder.QRCodeGenerator.ECCLevel.Q);
@@ -364,6 +468,7 @@ public class AccountController : Controller
         }
         await _userManager.SetTwoFactorEnabledAsync(user, true);
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        await _signInManager.RefreshSignInAsync(user);
         TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
         TempData["Success"] = "Đã bật xác thực 2 bước!";
         return RedirectToAction(nameof(ShowRecoveryCodes));
@@ -378,10 +483,22 @@ public class AccountController : Controller
     }
 
     [Authorize, HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> DisableTwoFactor()
+    public async Task<IActionResult> DisableTwoFactor(string? currentPassword)
     {
         var user = await _userManager.GetUserAsync(User);
-        if (user is not null) await _userManager.SetTwoFactorEnabledAsync(user, false);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        // Bắt buộc xác thực lại mật khẩu hiện tại trước khi tắt 2FA (chống session hijacking tắt 2FA bằng 1 POST)
+        if (string.IsNullOrEmpty(currentPassword) || !await _userManager.CheckPasswordAsync(user, currentPassword))
+        {
+            TempData["Error"] = "Mật khẩu hiện tại không đúng. Không thể tắt xác thực 2 bước.";
+            return RedirectToAction(nameof(TwoFactor));
+        }
+
+        await _userManager.SetTwoFactorEnabledAsync(user, false);
+        await _userManager.ResetAuthenticatorKeyAsync(user);
+        await _signInManager.RefreshSignInAsync(user);
+
         TempData["Success"] = "Đã tắt xác thực 2 bước.";
         return RedirectToAction(nameof(TwoFactor));
     }
@@ -392,6 +509,9 @@ public class AccountController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return RedirectToAction(nameof(Login));
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        // Security stamp changed, so refresh the auth cookie before redirecting;
+        // otherwise the user is signed out and never sees the new codes.
+        await _signInManager.RefreshSignInAsync(user);
         TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
         return RedirectToAction(nameof(ShowRecoveryCodes));
     }
@@ -408,11 +528,19 @@ public class AccountController : Controller
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> LoginWith2fa(string code, bool rememberMe, string? returnUrl, bool rememberMachine = false)
+    public async Task<IActionResult> LoginWith2fa(string? code, bool rememberMe, string? returnUrl, bool rememberMachine = false)
     {
         var user = await _signInManager.GetTwoFactorAuthenticationUserAsync();
         if (user is null) return RedirectToAction(nameof(Login));
         code = (code ?? "").Replace(" ", "");
+        if (code.Length == 0)
+        {
+            // Identity throws ArgumentException on an empty recovery code — validate first.
+            ModelState.AddModelError(string.Empty, "Vui lòng nhập mã xác thực.");
+            ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RememberMe = rememberMe;
+            return View();
+        }
         var result = await _signInManager.TwoFactorAuthenticatorSignInAsync(code, rememberMe, rememberMachine);
         if (result.Succeeded)
         {
@@ -423,7 +551,10 @@ public class AccountController : Controller
         }
         if (result.IsLockedOut)
         {
-            ModelState.AddModelError(string.Empty, "Sai quá nhiều lần — tài khoản tạm khóa 5 phút.");
+            ModelState.AddModelError(string.Empty, "Sai quá nhiều lần — tài khoản đã bị khóa tạm thời. Vui lòng thử lại sau.");
+            // Giữ lại hidden state để re-render không mất returnUrl/rememberMe
+            ViewBag.ReturnUrl = returnUrl;
+            ViewBag.RememberMe = rememberMe;
             return View();
         }
         // Thử mã recovery
@@ -439,5 +570,170 @@ public class AccountController : Controller
         ViewBag.ReturnUrl = returnUrl;
         ViewBag.RememberMe = rememberMe;
         return View();
+    }
+
+    // ===== CHANGE PASSWORD =====
+    [Authorize, HttpGet]
+    public IActionResult ChangePassword() => View(new ChangePasswordViewModel());
+
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangePassword(ChangePasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        var result = await _userManager.ChangePasswordAsync(user, model.CurrentPassword, model.NewPassword);
+        if (result.Succeeded)
+        {
+            await _signInManager.RefreshSignInAsync(user);
+            TempData["Success"] = "Đổi mật khẩu thành công.";
+            return RedirectToAction(nameof(TwoFactor));
+        }
+
+        AddLocalizedIdentityErrors(result);
+        return View(model);
+    }
+
+    // ===== FORGOT / RESET PASSWORD =====
+    [AllowAnonymous, HttpGet]
+    public IActionResult ForgotPassword() => View(new ForgotPasswordViewModel());
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.FindByEmailAsync(model.Email);
+        // Luôn trả cùng thông báo để tránh lộ danh sách email đã đăng ký (account enumeration)
+        if (user is not null)
+        {
+            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+            var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+            var resetUrl = BuildAbsoluteActionUrl(nameof(ResetPassword), new { email = user.Email, code = encodedCode });
+            var safeName = WebUtility.HtmlEncode(user.FullName);
+            var safeUrl = WebUtility.HtmlEncode(resetUrl);
+            await _emailSender.SendEmailAsync(
+                user.Email!,
+                "Đặt lại mật khẩu tài khoản TaiNgheVN",
+                $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Bạn đã yêu cầu đặt lại mật khẩu. Nhấn vào liên kết sau để tiếp tục:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p><p>Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p>");
+        }
+
+        return RedirectToAction(nameof(ForgotPasswordConfirmation));
+    }
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult ForgotPasswordConfirmation() => View();
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult ResetPassword(string? email, string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            TempData["Error"] = "Liên kết đặt lại mật khẩu không hợp lệ.";
+            return RedirectToAction(nameof(ForgotPassword));
+        }
+        return View(new ResetPasswordViewModel { Email = email ?? string.Empty, Code = code });
+    }
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResetPassword(ResetPasswordViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.FindByEmailAsync(model.Email);
+        if (user is null)
+        {
+            // Không tiết lộ email không tồn tại
+            TempData["Success"] = "Nếu thông tin hợp lệ, mật khẩu của bạn đã được đặt lại. Vui lòng đăng nhập.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        string decodedToken;
+        try
+        {
+            decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(model.Code));
+        }
+        catch (FormatException)
+        {
+            ModelState.AddModelError(string.Empty, "Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.");
+            return View(model);
+        }
+
+        var result = await _userManager.ResetPasswordAsync(user, decodedToken, model.NewPassword);
+        if (result.Succeeded)
+        {
+            TempData["Success"] = "Đặt lại mật khẩu thành công. Vui lòng đăng nhập bằng mật khẩu mới.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        AddLocalizedIdentityErrors(result);
+        return View(model);
+    }
+
+    // ===== CONFIRM EMAIL =====
+    [AllowAnonymous, HttpGet]
+    public async Task<IActionResult> ConfirmEmail(string? userId, string? code)
+    {
+        if (string.IsNullOrWhiteSpace(userId) || string.IsNullOrWhiteSpace(code))
+        {
+            ViewBag.Confirmed = false;
+            ViewBag.Message = "Liên kết xác thực email không hợp lệ.";
+            return View();
+        }
+
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null)
+        {
+            ViewBag.Confirmed = false;
+            ViewBag.Message = "Không tìm thấy tài khoản tương ứng.";
+            return View();
+        }
+
+        try
+        {
+            var decodedToken = Encoding.UTF8.GetString(WebEncoders.Base64UrlDecode(code));
+            var result = await _userManager.ConfirmEmailAsync(user, decodedToken);
+            ViewBag.Confirmed = result.Succeeded;
+            ViewBag.Message = result.Succeeded
+                ? "Email của bạn đã được xác thực thành công. Bạn có thể đăng nhập ngay bây giờ."
+                : "Liên kết xác thực không hợp lệ hoặc đã hết hạn.";
+        }
+        catch (FormatException)
+        {
+            ViewBag.Confirmed = false;
+            ViewBag.Message = "Mã xác thực không hợp lệ.";
+        }
+
+        return View();
+    }
+
+    private string BuildAbsoluteActionUrl(string actionName, object routeValues)
+    {
+        var configuredBase = _configuration["Site:BaseUrl"]?.Trim().TrimEnd('/');
+        var relative = Url.Action(actionName, "Account", routeValues) ?? "/";
+        if (!string.IsNullOrEmpty(configuredBase))
+            return configuredBase + relative;
+        return Url.Action(actionName, "Account", routeValues, Request.Scheme) ?? relative;
+    }
+
+    private void AddLocalizedIdentityErrors(IdentityResult result)
+    {
+        foreach (var error in result.Errors)
+        {
+            var msg = error.Code switch
+            {
+                "PasswordMismatch" => "Mật khẩu hiện tại không đúng.",
+                "InvalidToken" => "Liên kết hoặc mã xác thực không hợp lệ hoặc đã hết hạn.",
+                "PasswordTooShort" => "Mật khẩu phải có ít nhất 6 ký tự.",
+                "PasswordRequiresDigit" => "Mật khẩu phải có ít nhất 1 chữ số.",
+                "PasswordRequiresLower" => "Mật khẩu phải có ít nhất 1 chữ thường.",
+                "PasswordRequiresUpper" => "Mật khẩu phải có ít nhất 1 chữ hoa.",
+                "PasswordRequiresNonAlphanumeric" => "Mật khẩu phải có ít nhất 1 ký tự đặc biệt (!@#$...).",
+                _ => error.Description
+            };
+            ModelState.AddModelError(string.Empty, msg);
+        }
     }
 }

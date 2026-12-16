@@ -4,83 +4,76 @@
     ViewData["Title"] = "Đơn hàng";
 }
 
-<div class="container py-4">
+<div class="account-page">
     <div class="page-header">
-        <h1><i class="bi bi-box-seam"></i> Đơn hàng</h1>
-        <a asp-controller="Checkout" asp-action="Index" class="btn btn-success btn-icon">
-            <i class="bi bi-cart-plus"></i> Đặt hàng mới
+        <div>
+            <h1 class="page-title">Đơn hàng</h1>
+            <p class="page-subtitle mb-0">Tất cả đơn hàng trong hệ thống.</p>
+        </div>
+        <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-icon">
+            <i class="bi bi-cart-plus" aria-hidden="true"></i> Đặt hàng mới
         </a>
     </div>
 
     @if (!Model.Any())
     {
-        <div class="empty-state">
-            <i class="bi bi-box-seam"></i>
-            <h3>Chưa có đơn hàng nào</h3>
-            <p class="mb-3">Đặt hàng đầu tiên ngay</p>
-            <a asp-controller="Checkout" asp-action="Index" class="btn btn-success btn-icon">
-                <i class="bi bi-cart-plus"></i> Đặt hàng
-            </a>
+        <div class="account-panel">
+            <div class="empty-state">
+                <h2>Chưa có đơn hàng nào</h2>
+                <p>Đơn hàng sẽ xuất hiện ở đây sau khi khách đặt mua.</p>
+                <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-icon">
+                    <i class="bi bi-cart-plus" aria-hidden="true"></i> Đặt hàng
+                </a>
+            </div>
         </div>
     }
     else
     {
-        <div class="table-responsive">
-            <table class="table table-custom">
-                <thead>
-                    <tr>
-                        <th>Mã ĐH</th>
-                        <th>Ngày đặt</th>
-                        <th>Sản phẩm</th>
-                        <th class="text-end">Tổng tiền</th>
-                        <th>Trạng thái</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var order in Model)
-                    {
+        <div class="account-panel">
+            <div class="table-responsive">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td><strong>#@order.Id</strong></td>
-                            <td>@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
-                            <td>
-                                @{
-                                    var items = order.OrderItems?.ToList();
-                                    if (items is not null && items.Any())
+                            <th>Mã đơn</th>
+                            <th>Ngày đặt</th>
+                            <th>Sản phẩm</th>
+                            <th class="text-end">Tổng tiền</th>
+                            <th>Trạng thái</th>
+                            <th></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var order in Model)
+                        {
+                            var items = order.OrderItems?.ToList();
+                            var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(order.Status);
+                            var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(order.Status);
+
+                            <tr>
+                                <td class="fw-semibold">#@order.Id</td>
+                                <td class="text-muted">@order.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                                <td>
+                                    @if (items is not null && items.Count > 0)
                                     {
-                                        <span>@items.First().Product?.Name</span>
-                                        if (items.Count > 1)
+                                        <span>@items[0].Product?.Name</span>
+                                        @if (items.Count > 1)
                                         {
-                                            <span class="text-muted small"> +@(items.Count - 1) khác</span>
+                                            <span class="text-muted small">+@(items.Count - 1) khác</span>
                                         }
                                     }
-                                }
-                            </td>
-                            <td class="text-end fw-bold">@order.Total.ToString("N0") ₫</td>
-                            <td>
-                                @{
-                                    var (badgeClass, badgeText) = order.Status switch
-                                    {
-                                        OrderStatus.Pending   => ("bg-warning text-dark", "Chờ xác nhận"),
-                                        OrderStatus.Confirmed => ("bg-info", "Đã xác nhận"),
-                                        OrderStatus.Shipped   => ("bg-primary", "Đang giao"),
-                                        OrderStatus.Delivered => ("bg-success", "Đã giao"),
-                                        OrderStatus.Cancelled => ("bg-danger", "Đã hủy"),
-                                        _ => ("bg-secondary", order.Status.ToString())
-                                    };
-                                }
-                                <span class="badge @badgeClass">@badgeText</span>
-                            </td>
-                            <td>
-                                <a asp-action="Details" asp-route-id="@order.Id"
-                                   class="btn btn-sm btn-outline-primary btn-icon">
-                                    <i class="bi bi-eye"></i> Chi tiết
-                                </a>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
+                                </td>
+                                <td class="text-end fw-semibold tnum">@order.Total.ToString("N0")₫</td>
+                                <td><span class="badge @badgeClass">@statusName</span></td>
+                                <td class="text-end">
+                                    <a asp-action="Details" asp-route-id="@order.Id" class="btn btn-ghost btn-sm btn-icon">
+                                        <i class="bi bi-eye" aria-hidden="true"></i> Chi tiết
+                                    </a>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 </div>

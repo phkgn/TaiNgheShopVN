@@ -4,157 +4,152 @@
     ViewData["Title"] = "Quản lý đơn hàng";
 }
 
-<div class="container-fluid px-4 py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <h4 class="fw-bold mb-1"><i class="bi bi-box-seam"></i> Quản lý đơn hàng</h4>
-            <p class="text-muted mb-0">Tổng cộng <strong>@Model.TotalOrders</strong> đơn hàng</p>
-        </div>
+<div class="admin-page-head">
+    <div>
+        <h1>Quản lý đơn hàng</h1>
+        <p>Tổng cộng <strong>@Model.TotalOrders</strong> đơn hàng</p>
     </div>
-
-    @if (TempData["Success"] is string successMsg)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            <i class="bi bi-check-circle-fill me-1"></i> @successMsg
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
-
-    <!-- Filters -->
-    <div class="dash-panel mb-4">
-        <div class="dash-panel-body py-3">
-            <form method="get" asp-action="Index" class="d-flex flex-wrap gap-2 align-items-end">
-                <div class="input-group" style="max-width:280px;">
-                    <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
-                    <input type="text" name="q" value="@Model.SearchQuery" class="form-control"
-                           placeholder="Mã đơn, tên, SĐT..." />
-                </div>
-                <select name="status" class="form-select" style="max-width:180px;">
-                    <option value="">Tất cả trạng thái</option>
-                    @foreach (TaiNgheVN.Core.Entities.OrderStatus s in Enum.GetValues<TaiNgheVN.Core.Entities.OrderStatus>())
-                    {
-                        <option value="@((int)s)" selected="@(Model.FilterStatus == s)">
-                            @OrdersController.GetStatusName(s)
-                        </option>
-                    }
-                </select>
-                <button type="submit" class="btn btn-primary btn-sm px-3">Lọc</button>
-                @if (Model.FilterStatus.HasValue || !string.IsNullOrEmpty(Model.SearchQuery))
-                {
-                    <a asp-action="Index" class="btn btn-outline-secondary btn-sm px-3">Xoá lọc</a>
-                }
-            </form>
-        </div>
-    </div>
-
-    <!-- Orders Table -->
-    <div class="dash-panel">
-        <div class="dash-panel-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0">
-                    <thead class="table-light">
-                        <tr>
-                            <th style="width:6%;">Mã</th>
-                            <th style="width:14%;">Ngày đặt</th>
-                            <th style="width:18%;">Khách hàng</th>
-                            <th style="width:10%;">SĐT</th>
-                            <th style="width:12%;">Thanh toán</th>
-                            <th style="width:13%;" class="text-end">Tổng tiền</th>
-                            <th style="width:12%;">Trạng thái</th>
-                            <th style="width:15%;" class="text-center">Thao tác</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @if (Model.Orders.Count == 0)
-                        {
-                            <tr>
-                                <td colspan="8" class="text-center text-muted py-4">
-                                    <i class="bi bi-inbox fs-3 d-block mb-2 opacity-50"></i>
-                                    Không tìm thấy đơn hàng nào.
-                                </td>
-                            </tr>
-                        }
-                        @foreach (var order in Model.Orders)
-                        {
-                            <tr>
-                                <td class="fw-semibold">#@order.Id</td>
-                                <td class="text-muted small">@order.OrderDate.ToString("dd/MM/yyyy HH:mm")</td>
-                                <td>
-                                    <div class="fw-semibold">@order.ShippingName</div>
-                                    @if (order.User is not null)
-                                    {
-                                        <small class="text-muted">@order.User.Email</small>
-                                    }
-                                </td>
-                                <td class="small">@order.ShippingPhone</td>
-                                <td>
-                                    @{
-                                        var payBadge = order.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD
-                                            ? "bg-secondary" : "bg-info text-dark";
-                                        var payName = order.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD
-                                            ? "COD" : "Chuyển khoản";
-                                    }
-                                    <span class="badge @payBadge">@payName</span>
-                                </td>
-                                <td class="text-end fw-semibold">@order.DiscountedTotal.ToString("N0")đ</td>
-                                <td>
-                                    <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">
-                                        @OrdersController.GetStatusName(order.Status)
-                                    </span>
-                                </td>
-                                <td class="text-center">
-                                    <div class="d-flex justify-content-center gap-1">
-                                        <a asp-action="Details" asp-route-id="@order.Id"
-                                           class="btn btn-sm btn-outline-primary" title="Chi tiết">
-                                            <i class="bi bi-eye"></i>
-                                        </a>
-                                        <a asp-action="PrintInvoice" asp-route-id="@order.Id"
-                                           class="btn btn-sm btn-outline-secondary" title="In hoá đơn" target="_blank">
-                                            <i class="bi bi-printer"></i>
-                                        </a>
-                                    </div>
-                                </td>
-                            </tr>
-                        }
-                    </tbody>
-                </table>
-            </div>
-        </div>
-
-        @if (Model.TotalPages > 1)
-        {
-            <div class="dash-panel-body border-top d-flex justify-content-between align-items-center py-3">
-                <span class="text-muted small">Trang @Model.CurrentPage / @Model.TotalPages</span>
-                <nav>
-                    <ul class="pagination pagination-sm mb-0">
-                        <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
-                            <a class="page-link" asp-action="Index"
-                               asp-route-page="@(Model.CurrentPage - 1)"
-                               asp-route-status="@((int?)Model.FilterStatus)"
-                               asp-route-q="@Model.SearchQuery">
-                                <i class="bi bi-chevron-left"></i>
-                            </a>
-                        </li>
-                        @for (int p = 1; p <= Model.TotalPages; p++)
-                        {
-                            <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
-                                <a class="page-link" asp-action="Index"
-                                   asp-route-page="@p"
-                                   asp-route-status="@((int?)Model.FilterStatus)"
-                                   asp-route-q="@Model.SearchQuery">@p</a>
-                            </li>
-                        }
-                        <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
-                            <a class="page-link" asp-action="Index"
-                               asp-route-page="@(Model.CurrentPage + 1)"
-                               asp-route-status="@((int?)Model.FilterStatus)"
-                               asp-route-q="@Model.SearchQuery">
-                                <i class="bi bi-chevron-right"></i>
-                            </a>
-                        </li>
-                    </ul>
-                </nav>
-            </div>
-        }
+    <div class="admin-page-head__actions">
+        <a asp-action="ExportCsv"
+           asp-route-status="@((int?)Model.FilterStatus)"
+           asp-route-q="@Model.SearchQuery"
+           class="btn btn-secondary btn-sm">
+            <i class="bi bi-download"></i> Xuất CSV
+        </a>
     </div>
 </div>
+
+@if (TempData["Success"] is string successMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle"></i> @successMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="admin-toolbar">
+    <input type="text" name="q" value="@Model.SearchQuery" class="form-control"
+           placeholder="Mã đơn, tên, SĐT..." aria-label="Tìm đơn hàng" />
+    <select name="status" class="form-select" aria-label="Lọc theo trạng thái">
+        <option value="">Tất cả trạng thái</option>
+        @foreach (TaiNgheVN.Core.Entities.OrderStatus s in Enum.GetValues<TaiNgheVN.Core.Entities.OrderStatus>())
+        {
+            <option value="@((int)s)" selected="@(Model.FilterStatus == s)">
+                @OrdersController.GetStatusName(s)
+            </option>
+        }
+    </select>
+    <button type="submit" class="btn btn-primary btn-sm">Lọc</button>
+    @if (Model.FilterStatus.HasValue || !string.IsNullOrEmpty(Model.SearchQuery))
+    {
+        <a asp-action="Index" class="btn btn-ghost btn-sm">Xoá lọc</a>
+    }
+</form>
+
+<div class="admin-table-wrap">
+    <table class="admin-table">
+        <thead>
+            <tr>
+                <th>Mã</th>
+                <th>Ngày đặt</th>
+                <th>Khách hàng</th>
+                <th>SĐT</th>
+                <th>Thanh toán</th>
+                <th class="text-end">Tổng tiền</th>
+                <th>Trạng thái</th>
+                <th class="text-end">Thao tác</th>
+            </tr>
+        </thead>
+        <tbody>
+            @if (Model.Orders.Count == 0)
+            {
+                <tr>
+                    <td colspan="8">
+                        <div class="admin-empty">Không tìm thấy đơn hàng nào.</div>
+                    </td>
+                </tr>
+            }
+            @foreach (var order in Model.Orders)
+            {
+                <tr>
+                    <td class="fw-semibold">#@order.Id</td>
+                    <td class="text-muted text-nowrap">@order.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                    <td>
+                        <div class="fw-medium">@order.ShippingName</div>
+                        @if (order.User is not null)
+                        {
+                            <div class="text-muted small">@order.User.Email</div>
+                        }
+                    </td>
+                    <td>@order.ShippingPhone</td>
+                    <td>
+                        @if (order.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD)
+                        {
+                            <span class="badge bg-secondary">COD</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-info">Chuyển khoản</span>
+                        }
+                    </td>
+                    <td class="text-end">@order.DiscountedTotal.ToString("N0") ₫</td>
+                    <td>
+                        <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">
+                            @OrdersController.GetStatusName(order.Status)
+                        </span>
+                    </td>
+                    <td>
+                        <div class="actions">
+                            <a asp-action="Details" asp-route-id="@order.Id"
+                               class="icon-btn" title="Chi tiết" aria-label="Chi tiết đơn #@order.Id">
+                                <i class="bi bi-eye"></i>
+                            </a>
+                            <a asp-action="PrintInvoice" asp-route-id="@order.Id"
+                               class="icon-btn" title="In hoá đơn" aria-label="In hoá đơn #@order.Id" target="_blank">
+                                <i class="bi bi-printer"></i>
+                            </a>
+                        </div>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+@if (Model.TotalPages > 1)
+{
+    <div class="d-flex justify-content-between align-items-center mt-3">
+        <span class="text-muted small">Trang @Model.CurrentPage / @Model.TotalPages</span>
+        <nav aria-label="Phân trang đơn hàng">
+            <ul class="pagination pagination-sm">
+                <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index"
+                       asp-route-page="@(Model.CurrentPage - 1)"
+                       asp-route-status="@((int?)Model.FilterStatus)"
+                       asp-route-q="@Model.SearchQuery"
+                       aria-label="Trang trước">
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                </li>
+                @for (int p = 1; p <= Model.TotalPages; p++)
+                {
+                    <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
+                        <a class="page-link" asp-action="Index"
+                           asp-route-page="@p"
+                           asp-route-status="@((int?)Model.FilterStatus)"
+                           asp-route-q="@Model.SearchQuery">@p</a>
+                    </li>
+                }
+                <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index"
+                       asp-route-page="@(Model.CurrentPage + 1)"
+                       asp-route-status="@((int?)Model.FilterStatus)"
+                       asp-route-q="@Model.SearchQuery"
+                       aria-label="Trang sau">
+                        <i class="bi bi-chevron-right"></i>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    </div>
+}

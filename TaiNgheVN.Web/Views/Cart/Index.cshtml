@@ -9,33 +9,22 @@
     long couponAmount = total * couponDiscount / 100;
     long finalTotal = total - couponAmount;
     var variantsMap = ViewBag.VariantsMap as Dictionary<int, List<ProductVariant>> ?? new Dictionary<int, List<ProductVariant>>();
+    var availableCoupons = ViewBag.AvailableCoupons as List<Coupon> ?? new List<Coupon>();
 }
 
-<div class="container py-4">
-    <h1 class="page-title">Giỏ hàng</h1>
-    <p class="page-subtitle">@Model.Count sản phẩm trong giỏ của bạn.</p>
-
-    @if (TempData["Error"] is string error)
-    {
-        <div class="alert alert-danger alert-dismissible fade show" role="alert">
-            @error
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+<div class="cart-page">
+    <div class="page-header">
+        <div>
+            <h1>Giỏ hàng</h1>
+            <p class="page-subtitle mb-0">@Model.Sum(item => item.Quantity) sản phẩm trong giỏ của bạn.</p>
         </div>
-    }
-    @if (TempData["Success"] is string success)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @success
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
-        </div>
-    }
+    </div>
 
     @if (Model.Count == 0)
     {
         <div class="empty-state">
-            <i class="bi bi-cart-x"></i>
-            <h3>Giỏ hàng trống</h3>
-            <p class="mb-3">Khám phá các sản phẩm tai nghe chất lượng cao.</p>
+            <h2>Giỏ hàng trống</h2>
+            <p>Khám phá các sản phẩm tai nghe chính hãng tại TaiNgheVN.</p>
             <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
                 Xem sản phẩm
             </a>
@@ -44,208 +33,199 @@
     else
     {
         <div class="cart-layout">
-            <!-- LEFT: items -->
             <div>
-                <div class="cart-table-wrapper">
-                    <table class="table cart-table align-middle mb-0">
-                        <thead>
-                            <tr>
-                                <th style="width:80px;"></th>
-                                <th>Sản phẩm</th>
-                                <th class="text-center" style="width:130px;">Đơn giá</th>
-                                <th class="text-center" style="width:130px;">Số lượng</th>
-                                <th class="text-end" style="width:130px;">Thành tiền</th>
-                                <th style="width:50px;"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            @foreach (var item in Model)
-                            {
-                                <tr>
-                                    <td>
-                                        <div class="cart-item-img">
-                                            @if (!string.IsNullOrEmpty(item.ImageUrl))
+                <div class="cart-lines">
+                    @foreach (var item in Model)
+                    {
+                        var hasVariants = variantsMap.ContainsKey(item.ProductId) && variantsMap[item.ProductId].Count > 0;
+
+                        <article class="cart-line">
+                            <div class="cart-line__image">
+                                @if (!string.IsNullOrEmpty(item.ImageUrl))
+                                {
+                                    <img src="@item.ImageUrl" alt="@item.ProductName" />
+                                }
+                                else
+                                {
+                                    <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
+                                }
+                            </div>
+
+                            <div class="cart-line__info">
+                                <div class="cart-line__name">
+                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId">@item.ProductName</a>
+                                </div>
+                                @if (!string.IsNullOrEmpty(item.VariantInfo))
+                                {
+                                    <div class="cart-line__variant">@item.VariantInfo</div>
+                                }
+                                <div class="cart-line__unit">@item.UnitPrice.ToString("N0")₫ / sản phẩm</div>
+
+                                @if (hasVariants)
+                                {
+                                    var productVariants = variantsMap[item.ProductId];
+                                    <form asp-controller="Cart" asp-action="ChangeVariant" method="post" class="d-flex align-items-center gap-2 mt-2 w-100">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="productId" value="@item.ProductId" />
+                                        <input type="hidden" name="oldVariantId" value="@item.VariantId" />
+                                        <select name="newVariantId" class="form-select form-select-sm variant-select" aria-label="Chọn biến thể cho @item.ProductName">
+                                            @foreach (var variant in productVariants)
                                             {
-                                                <img src="@item.ImageUrl" alt="@item.ProductName" />
+                                                <option value="@variant.Id" selected="@(item.VariantId == variant.Id)"
+                                                        title="@variant.EffectivePrice.ToString("N0")₫ — còn @variant.Stock">
+                                                    @variant.Color — @variant.OptionName
+                                                </option>
                                             }
-                                            else
-                                            {
-                                                <i class="bi bi-headphones"></i>
-                                            }
-                                        </div>
-                                    </td>
-                                    <td>
-                                        <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId" class="fw-semibold text-decoration-none" style="color:var(--text);">
-                                            @item.ProductName
-                                        </a>
-                                        @if (!string.IsNullOrEmpty(item.VariantInfo))
-                                        {
-                                            <br /><small class="text-muted">@item.VariantInfo</small>
-                                        }
-                                        @{
-                                            var hasVariants = variantsMap.ContainsKey(item.ProductId) && variantsMap[item.ProductId].Count > 0;
-                                        }
-                                        @if (hasVariants)
-                                        {
-                                            var productVariants = variantsMap[item.ProductId];
-                                            <form asp-controller="Cart" asp-action="ChangeVariant" method="post" class="d-flex align-items-center gap-1 mt-1">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="productId" value="@item.ProductId" />
-                                                <input type="hidden" name="oldVariantId" value="@item.VariantId" />
-                                                <select name="newVariantId" class="form-select form-select-sm variant-select" style="max-width:220px;font-size:0.8rem;">
-                                                    @foreach (var v in productVariants)
-                                                    {
-                                                        var label = $"{v.Color} - {v.OptionName} ({v.EffectivePrice.ToString("N0")}₫) [Kho: {v.Stock}]";
-                                                        <option value="@v.Id" selected="@(item.VariantId == v.Id)">@label</option>
-                                                    }
-                                                </select>
-                                                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Đổi biến thể" aria-label="Đổi biến thể">
-                                                    <i class="bi bi-arrow-repeat"></i>
-                                                </button>
-                                            </form>
-                                        }
-                                    </td>
-                                    <td class="text-center" style="color:var(--text-secondary);">
-                                        @item.UnitPrice.ToString("N0") ₫
-                                    </td>
-                                    <td class="text-center">
-                                        <form asp-controller="Cart" asp-action="UpdateQuantity" method="post" class="d-inline-flex align-items-center gap-1">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="productId" value="@item.ProductId" />
-                                            <input type="hidden" name="variantId" value="@item.VariantId" />
-                                            <button type="submit" name="quantity" value="@(item.Quantity - 1)" class="cart-qty-btn" aria-label="Giảm">
-                                                <i class="bi bi-dash"></i>
-                                            </button>
-                                            <span class="cart-qty-display">@item.Quantity</span>
-                                            <button type="submit" name="quantity" value="@(item.Quantity + 1)" class="cart-qty-btn" aria-label="Tăng">
-                                                <i class="bi bi-plus"></i>
-                                            </button>
-                                        </form>
-                                    </td>
-                                    <td class="text-end fw-bold" style="color:var(--text);">
-                                        @item.Subtotal.ToString("N0") ₫
-                                    </td>
-                                    <td class="text-center">
-                                        <form asp-controller="Cart" asp-action="Remove" method="post">
-                                            @Html.AntiForgeryToken()
-                                            <input type="hidden" name="productId" value="@item.ProductId" />
-                                            <input type="hidden" name="variantId" value="@item.VariantId" />
-                                            <button type="submit" class="btn btn-sm btn-outline-danger" title="Xóa" aria-label="Xóa @item.ProductName">
-                                                <i class="bi bi-trash3"></i>
-                                            </button>
-                                        </form>
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                                        </select>
+                                        <button type="submit" class="btn btn-secondary btn-sm" title="Đổi biến thể" aria-label="Đổi biến thể">
+                                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+
+                            <div class="cart-line__qty">
+                                <form asp-controller="Cart" asp-action="UpdateQuantity" method="post" class="qty" aria-label="Số lượng @item.ProductName">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@item.ProductId" />
+                                    <input type="hidden" name="variantId" value="@item.VariantId" />
+                                    <button type="submit" name="quantity" value="@(item.Quantity - 1)" aria-label="Giảm số lượng">
+                                        <i class="bi bi-dash" aria-hidden="true"></i>
+                                    </button>
+                                    <span class="px-2 tnum" aria-live="polite">@item.Quantity</span>
+                                    <button type="submit" name="quantity" value="@(item.Quantity + 1)" aria-label="Tăng số lượng">
+                                        <i class="bi bi-plus" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <div class="cart-line__total"><span class="float-end">@item.Subtotal.ToString("N0")₫</span></div>
+
+                            <div class="cart-line__remove">
+                                <form asp-controller="Cart" asp-action="Remove" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="productId" value="@item.ProductId" />
+                                    <input type="hidden" name="variantId" value="@item.VariantId" />
+                                    <button type="submit" class="icon-btn" title="Xóa" aria-label="Xóa @item.ProductName">
+                                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </article>
+                    }
                 </div>
 
-                <div class="d-flex gap-2 mt-3">
-                    <a asp-controller="Products" asp-action="Index" class="btn btn-outline-primary btn-sm btn-icon">
-                        <i class="bi bi-arrow-left"></i> Tiếp tục mua
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
+                    <a asp-controller="Products" asp-action="Index" class="btn btn-secondary btn-sm">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i> Tiếp tục mua
                     </a>
-                    <form asp-controller="Cart" asp-action="Clear" method="post" class="d-inline ms-auto">
+                    <form asp-controller="Cart" asp-action="Clear" method="post">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-outline-danger btn-sm btn-icon"
+                        <button type="submit" class="btn btn-ghost btn-sm text-danger"
                                 onclick="return confirm('Xóa toàn bộ giỏ hàng?');">
-                            <i class="bi bi-trash3"></i> Xóa giỏ hàng
+                            <i class="bi bi-trash3" aria-hidden="true"></i> Xóa giỏ hàng
                         </button>
                     </form>
                 </div>
             </div>
 
-            <!-- RIGHT: summary (sticky) -->
-            <div class="cart-summary-sticky">
-                <div class="cart-summary">
-                    <h5 class="fw-bold mb-3" style="font-size:1rem;">Tóm tắt đơn hàng</h5>
+            <aside class="cart-summary" aria-labelledby="cartSummaryTitle">
+                <h2 id="cartSummaryTitle">Tóm tắt đơn hàng</h2>
 
-                    <!-- Freeship meter -->
-                    <div class="mb-3 pb-3" style="border-bottom:1px solid var(--border);">
-                        @if (total >= 500000)
-                        {
-                            <p class="small mb-1" style="color:var(--success);"><i class="bi bi-truck"></i> Bạn được miễn phí vận chuyển.</p>
-                        }
-                        else
-                        {
-                            <p class="small mb-1" style="color:var(--text-secondary);">Mua thêm <strong>@((500000 - total).ToString("N0")) ₫</strong> để miễn phí ship.</p>
-                            <div class="freeship-meter"><span style="width:@Math.Min(100, (int)(total * 100 / 500000))%"></span></div>
-                        }
-                    </div>
-
-                    <!-- Coupon -->
-                    <div class="mb-3 pb-3" style="border-bottom:1px solid var(--border);" id="couponSection">
-                        @if (!string.IsNullOrEmpty(couponCode))
-                        {
-                            <div class="coupon-applied d-flex align-items-center justify-content-between">
-                                <span class="fw-semibold small" style="color:var(--success);">@couponCode (−@couponDiscount%)</span>
-                                <form asp-controller="Cart" asp-action="RemoveCoupon" method="post" class="d-inline js-coupon-remove">
-                                    @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn btn-sm btn-outline-danger" title="Hủy mã">Hủy</button>
-                                </form>
-                            </div>
-                        }
-                        else
-                        {
-                            <form asp-controller="Cart" asp-action="ApplyCoupon" method="post" class="d-flex gap-2 js-coupon-apply">
-                                @Html.AntiForgeryToken()
-                                <input type="text" name="code" id="couponInput" class="form-control form-control-sm" placeholder="Mã giảm giá"
-                                       style="text-transform:uppercase;" maxlength="50" aria-label="Mã giảm giá" />
-                                <button type="submit" class="btn btn-sm btn-outline-primary" style="white-space:nowrap;">Áp dụng</button>
-                            </form>
-                            @if ((ViewBag.AvailableCoupons as List<TaiNgheVN.Core.Entities.Coupon>)?.Any() == true)
-                            {
-                                <div class="mt-2 d-flex flex-wrap gap-1">
-                                    @foreach (var cp in (List<TaiNgheVN.Core.Entities.Coupon>)ViewBag.AvailableCoupons)
-                                    {
-                                        <button type="button" class="btn btn-sm btn-outline-secondary js-apply-code" data-code="@cp.Code" title="Tối thiểu @cp.MinOrderAmount.ToString("N0")₫">-@cp.DiscountPercent% @cp.Code</button>
-                                    }
-                                </div>
-                            }
-                        }
-                    </div>
-
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span style="color:var(--text-secondary);">Tạm tính</span>
-                        <span>@total.ToString("N0") ₫</span>
-                    </div>
-                    @if (couponDiscount > 0)
+                <div class="freeship">
+                    @if (total >= 500000)
                     {
-                        <div class="d-flex justify-content-between align-items-center mb-2" style="color:var(--success);">
-                            <span>Giảm coupon (@couponDiscount%)</span>
-                            <span>-@couponAmount.ToString("N0") ₫</span>
+                        <p class="freeship__text text-success mb-0">
+                            <i class="bi bi-truck" aria-hidden="true"></i> Đơn hàng được miễn phí giao hàng.
+                        </p>
+                    }
+                    else
+                    {
+                        <p class="freeship__text mb-0">
+                            Mua thêm <strong>@((500000 - total).ToString("N0"))₫</strong> để được miễn phí giao hàng.
+                        </p>
+                    }
+                </div>
+
+                <div id="couponSection">
+                    @if (!string.IsNullOrEmpty(couponCode))
+                    {
+                        <div class="coupon-row align-items-center justify-content-between">
+                            <span class="small text-success fw-medium">
+                                <i class="bi bi-tag" aria-hidden="true"></i> @couponCode (−@couponDiscount%)
+                            </span>
+                            <form asp-controller="Cart" asp-action="RemoveCoupon" method="post" class="js-coupon-remove">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-ghost btn-sm" title="Hủy mã">Hủy</button>
+                            </form>
                         </div>
                     }
-                    <div class="d-flex justify-content-between align-items-center mb-3 pt-2" style="border-top:2px solid var(--text);">
-                        <span class="fw-semibold">Tổng cộng</span>
-                        <span class="fs-4 fw-bold" style="font-variant-numeric:tabular-nums;">@finalTotal.ToString("N0") ₫</span>
-                    </div>
-                    <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-lg w-100">
-                        Tiến hành đặt hàng
-                    </a>
+                    else
+                    {
+                        <form asp-controller="Cart" asp-action="ApplyCoupon" method="post" class="coupon-row js-coupon-apply">
+                            @Html.AntiForgeryToken()
+                            <input type="text" name="code" id="couponInput" class="form-control" placeholder="Mã giảm giá"
+                                   maxlength="50" aria-label="Mã giảm giá" autocomplete="off" />
+                            <button type="submit" class="btn btn-secondary">Áp dụng</button>
+                        </form>
+                        @if (availableCoupons.Any())
+                        {
+                            <div class="coupon-suggestions">
+                                <span class="coupon-suggestions__label">Mã khả dụng</span>
+                                <div class="coupon-row flex-wrap mt-1">
+                                    @foreach (var coupon in availableCoupons)
+                                    {
+                                        <button type="button" class="btn btn-ghost btn-sm js-apply-code"
+                                                data-code="@coupon.Code" title="Tối thiểu @coupon.MinOrderAmount.ToString("N0")₫">
+                                            -@coupon.DiscountPercent% — @coupon.Code
+                                        </button>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
                 </div>
-            </div>
+
+                <div class="cart-summary__row mt-3">
+                    <span>Tạm tính</span>
+                    <span>@total.ToString("N0")₫</span>
+                </div>
+                @if (couponDiscount > 0)
+                {
+                    <div class="cart-summary__row text-success">
+                        <span>Giảm giá (@couponDiscount%)</span>
+                        <span>−@couponAmount.ToString("N0")₫</span>
+                    </div>
+                }
+                <div class="cart-summary__row cart-summary__row--total">
+                    <span>Tổng cộng</span>
+                    <strong>@finalTotal.ToString("N0")₫</strong>
+                </div>
+                <p class="cart-summary__note text-start mb-0">Giảm giá thành viên được áp dụng ở bước thanh toán.</p>
+
+                <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-lg">
+                    Tiến hành đặt hàng
+                </a>
+                <p class="cart-summary__note">Miễn phí giao hàng từ 500.000₫ — Đổi trả 7 ngày — Hotline 1900 6789</p>
+            </aside>
         </div>
     }
 </div>
-
-<style>
-@@media (max-width: 767px) {
-  .cart-table thead { display: none; }
-  .cart-table, .cart-table tbody, .cart-table tr, .cart-table td { display: block; width: 100% !important; }
-  .cart-table tr { border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 12px; padding: 12px; }
-  .cart-table td { border: 0 !important; padding: 4px 0 !important; text-align: left !important; }
-  .cart-item-img img { width: 72px; height: 72px; }
-}
-</style>
 
 @section Scripts {
 <script>
 (function() {
   function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
   async function post(url, params) {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(params) });
-    return res.json();
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(params) });
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok) return data || { success: false, message: 'Có lỗi xảy ra, vui lòng tải lại trang.' };
+      return data || { success: false, message: 'Phản hồi không hợp lệ.' };
+    } catch (e) {
+      return { success: false, message: 'Không thể kết nối máy chủ, vui lòng thử lại.' };
+    }
   }
   function handleResult(data) {
     if (data.success) { if (window.showToast) showToast(data.message, 'success'); setTimeout(() => location.reload(), 400); }
@@ -270,7 +250,7 @@
   if (applyForm) applyForm.addEventListener('submit', async (e) => { e.preventDefault(); const code = document.getElementById('couponInput').value; handleResult(await post('/Cart/ApplyCouponJson', { code })); });
   document.querySelectorAll('.js-apply-code').forEach(b => b.addEventListener('click', async () => { handleResult(await post('/Cart/ApplyCouponJson', { code: b.dataset.code })); }));
   const rmForm = document.querySelector('.js-coupon-remove');
-  if (rmForm) rmForm.addEventListener('submit', async (e) => { e.preventDefault(); const res = await fetch('/Cart/RemoveCouponJson', { method: 'POST', headers: { 'RequestVerificationToken': token() } }); handleResult(await res.json()); });
+  if (rmForm) rmForm.addEventListener('submit', async (e) => { e.preventDefault(); handleResult(await post('/Cart/RemoveCouponJson', {})); });
 })();
 </script>
 }

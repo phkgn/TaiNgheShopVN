@@ -5,7 +5,6 @@
     var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status);
     var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(Model.Status);
 
-    // Status timeline steps
     var steps = new[]
     {
         ("Chờ xử lý", "bi-hourglass-split"),
@@ -21,157 +20,221 @@
         TaiNgheVN.Core.Entities.OrderStatus.Processing => 2,
         TaiNgheVN.Core.Entities.OrderStatus.Shipped => 3,
         TaiNgheVN.Core.Entities.OrderStatus.Delivered => 4,
-        _ => -1 // Cancelled
+        _ => -1
     };
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    var isOrders = (currentController == "Account" && (currentAction == "MyOrders" || currentAction == "OrderDetails"))
+        || currentController == "Orders";
+    var isAddresses = currentController == "Addresses";
+    var isReturns = currentController == "Returns";
+    var isWishlist = currentController == "Wishlist";
+    var isSecurity = currentController == "Account"
+        && (currentAction == "TwoFactor" || currentAction == "EnableAuthenticator" || currentAction == "ShowRecoveryCodes");
 }
 
-<section class="py-5">
-    <div class="container" style="max-width: 900px;">
-        <!-- Breadcrumb -->
-        <nav aria-label="breadcrumb" class="mb-3">
-            <ol class="breadcrumb mb-0">
-                <li class="breadcrumb-item">
-                    <a asp-action="MyOrders" class="text-decoration-none">
-                        <i class="bi bi-box-seam"></i> Đơn hàng của tôi
-                    </a>
-                </li>
-                <li class="breadcrumb-item active">Đơn hàng #@Model.Id</li>
-            </ol>
-        </nav>
-
-        <!-- Order Header -->
-        <div class="card-custom p-4 mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-                <h4 class="fw-bold mb-0">Đơn hàng #@Model.Id</h4>
-                <span class="badge fs-6 @badgeClass">@statusName</span>
-            </div>
-            <div class="text-muted small">
-                <i class="bi bi-calendar3 me-1"></i> Đặt ngày @Model.OrderDate.ToString("dd/MM/yyyy HH:mm")
-                @if (Model.PointsEarned > 0)
-                {
-                    <span class="ms-3"><i class="bi bi-star me-1"></i> +@Model.PointsEarned điểm</span>
-                }
-            </div>
-        </div>
-
-        <!-- Status Timeline (non-cancelled) -->
-        @if (Model.Status != TaiNgheVN.Core.Entities.OrderStatus.Cancelled)
-        {
-            <div class="card-custom p-4 mb-4">
-                <div class="order-timeline">
-                    @for (int i = 0; i < steps.Length; i++)
-                    {
-                        var (label, icon) = steps[i];
-                        var isActive = i <= currentStep;
-                        var isCurrent = i == currentStep;
-                        <div class="timeline-step @(isActive ? "active" : "") @(isCurrent ? "current" : "")">
-                            <div class="timeline-icon">
-                                <i class="bi @icon"></i>
-                            </div>
-                            <span class="timeline-label">@label</span>
-                        </div>
-                        @if (i < steps.Length - 1)
-                        {
-                            <div class="timeline-connector @(i < currentStep ? "active" : "")"></div>
-                        }
-                    }
-                </div>
-            </div>
-        }
-        else
-        {
-            <div class="alert alert-danger mb-4">
-                <i class="bi bi-x-circle-fill me-1"></i> Đơn hàng này đã bị huỷ.
-            </div>
-        }
-
-        <!-- Shipping Info -->
-        <div class="card-custom p-4 mb-4">
-            <h6 class="fw-bold mb-3"><i class="bi bi-geo-alt"></i> Thông tin giao hàng</h6>
-            <div class="row">
-                <div class="col-md-4">
-                    <small class="text-muted">Người nhận</small>
-                    <div class="fw-semibold">@Model.ShippingName</div>
-                </div>
-                <div class="col-md-4">
-                    <small class="text-muted">Số điện thoại</small>
-                    <div class="fw-semibold">@Model.ShippingPhone</div>
-                </div>
-                <div class="col-md-4">
-                    <small class="text-muted">Thanh toán</small>
-                    <div class="fw-semibold">
-                        @(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD ? "COD" : "Chuyển khoản")
-                    </div>
-                </div>
-            </div>
-            <div class="mt-2">
-                <small class="text-muted">Địa chỉ</small>
-                <div>@Model.ShippingAddress</div>
-            </div>
-        </div>
-
-        <!-- Order Items -->
-        <div class="card-custom p-4 mb-4">
-            <h6 class="fw-bold mb-3"><i class="bi bi-bag"></i> Sản phẩm đã đặt</h6>
-            @foreach (var item in Model.OrderItems)
-            {
-                <div class="d-flex align-items-center gap-3 py-3 border-bottom">
-                    <div class="dash-product-thumb" style="width:48px;height:48px;">
-                        @if (!string.IsNullOrEmpty(item.Product?.ImageUrl))
-                        {
-                            <img src="@item.Product.ImageUrl" alt="@item.Product.Name" />
-                        }
-                        else
-                        {
-                            <i class="bi bi-headphones"></i>
-                        }
-                    </div>
-                    <div class="flex-grow-1">
-                        <div class="fw-semibold">@(item.Product?.Name ?? "N/A")</div>
-                        <small class="text-muted">@item.UnitPrice.ToString("N0")đ × @item.Quantity</small>
-                    </div>
-                    <div class="fw-bold">@((item.UnitPrice * item.Quantity).ToString("N0"))đ</div>
-                </div>
-            }
-
-            <!-- Totals -->
-            <div class="mt-3 pt-2">
-                <div class="d-flex justify-content-between mb-1">
-                    <span class="text-muted">Tạm tính:</span>
-                    <span>@Model.Total.ToString("N0")đ</span>
-                </div>
-                @if (Model.DiscountPercent > 0)
-                {
-                    <div class="d-flex justify-content-between mb-1">
-                        <span>Giảm giá thành viên (@Model.DiscountPercent%):</span>
-                        <span>-@((Model.Total * Model.DiscountPercent / 100).ToString("N0"))đ</span>
-                    </div>
-                }
-                @if (!string.IsNullOrEmpty(Model.CouponCode))
-                {
-                    <div class="d-flex justify-content-between mb-1">
-                        <span>Coupon @Model.CouponCode (@Model.CouponDiscountPercent%):</span>
-                        <span>-@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0"))đ</span>
-                    </div>
-                }
-                <div class="d-flex justify-content-between fw-bold fs-5 pt-2 mt-2" style="border-top:2px solid var(--text);">
-                    <span>Tổng:</span>
-                    <span style="font-variant-numeric:tabular-nums;">@Model.DiscountedTotal.ToString("N0")đ</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Back -->
-        <div class="d-flex gap-2 flex-wrap">
-            <a asp-action="MyOrders" class="btn btn-outline-primary">
-                <i class="bi bi-arrow-left"></i> Quay lại đơn hàng
+<div class="account-page">
+    <div class="account-layout">
+        <aside class="account-nav" aria-label="Tài khoản">
+            <a asp-controller="Account" asp-action="Profile">
+                <i class="bi bi-person" aria-hidden="true"></i>Tổng quan
             </a>
-            @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered && (DateTime.UtcNow - Model.OrderDate).TotalDays <= 7)
+            <a class="@(isOrders ? "active" : "")" asp-controller="Account" asp-action="MyOrders">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>Đơn hàng
+            </a>
+            <a class="@(isAddresses ? "active" : "")" asp-controller="Addresses" asp-action="Index">
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>Địa chỉ
+            </a>
+            <a class="@(isReturns ? "active" : "")" asp-controller="Returns" asp-action="Index">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>Đổi trả
+            </a>
+            <a class="@(isWishlist ? "active" : "")" asp-controller="Wishlist" asp-action="Index">
+                <i class="bi bi-heart" aria-hidden="true"></i>Yêu thích
+            </a>
+            <a class="@(isSecurity ? "active" : "")" asp-controller="Account" asp-action="TwoFactor">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>Bảo mật
+            </a>
+        </aside>
+
+        <div class="account-content">
+            <nav aria-label="breadcrumb">
+                <ol class="breadcrumb">
+                    <li class="breadcrumb-item"><a asp-action="MyOrders">Đơn hàng của tôi</a></li>
+                    <li class="breadcrumb-item active" aria-current="page">Đơn hàng #@Model.Id</li>
+                </ol>
+            </nav>
+
+            <div class="page-header">
+                <div>
+                    <p class="sec-kicker mb-1">Đơn hàng / Chi tiết</p>
+                    <h1 class="page-title">Đơn hàng <span class="mono">#@Model.Id</span></h1>
+                    <div class="d-flex flex-wrap align-items-center gap-3 text-muted small">
+                        <span class="mono tnum"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@Model.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                        @if (Model.PointsEarned > 0)
+                        {
+                            <span class="mono tnum"><i class="bi bi-star me-1" aria-hidden="true"></i>+@Model.PointsEarned điểm</span>
+                        }
+                    </div>
+                </div>
+                <span class="badge @badgeClass">@statusName</span>
+            </div>
+
+            @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Cancelled)
             {
-                <a asp-controller="Returns" asp-action="Create" asp-route-orderId="@Model.Id" class="btn btn-outline-secondary">
-                    Yêu cầu đổi trả
-                </a>
+                <div class="alert alert-danger rounded-4" role="alert">
+                    <i class="bi bi-x-circle" aria-hidden="true"></i> Đơn hàng này đã bị hủy.
+                </div>
             }
+            else
+            {
+                <div class="account-panel rounded-4">
+                    <div class="timeline">
+                        @for (int i = 0; i < steps.Length; i++)
+                        {
+                            var (label, icon) = steps[i];
+                            var isActive = i <= currentStep;
+                            var isCurrent = i == currentStep;
+                            <div class="timeline-step @(isActive ? "active" : "") @(isCurrent ? "current" : "")">
+                                <span class="timeline-icon"><i class="bi @icon" aria-hidden="true"></i></span>
+                                <span class="timeline-label">@label</span>
+                            </div>
+                        }
+                    </div>
+                </div>
+            }
+
+            <div class="account-panel rounded-4">
+                <div class="panel-head">
+                    <h2>Thông tin giao hàng</h2>
+                </div>
+
+                <div class="row g-3">
+                    <div class="col-sm-4">
+                        <div class="text-muted small">Người nhận</div>
+                        <div class="fw-medium">@Model.ShippingName</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="text-muted small">Số điện thoại</div>
+                        <div class="fw-medium mono tnum">@Model.ShippingPhone</div>
+                    </div>
+                    <div class="col-sm-4">
+                        <div class="text-muted small">Thanh toán</div>
+                        <div class="fw-medium">
+                            @(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD ? "Thanh toán khi nhận hàng" : "Chuyển khoản ngân hàng")
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-3 pt-3" style="border-top: 1px solid var(--line);">
+                    <div class="text-muted small">Địa chỉ</div>
+                    <div>@Model.ShippingAddress</div>
+                </div>
+            </div>
+
+            <div class="account-panel rounded-4">
+                <div class="panel-head">
+                    <h2>Sản phẩm đã đặt</h2>
+                    <span class="text-muted small mono tnum">@Model.OrderItems.Count món</span>
+                </div>
+
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th class="text-end">Đơn giá</th>
+                                <th class="text-center">SL</th>
+                                <th class="text-end">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var item in Model.OrderItems)
+                            {
+                                <tr>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-3">
+                                            <div class="checkout-summary__thumb rounded-3 d-flex align-items-center justify-content-center">
+                                                @if (!string.IsNullOrEmpty(item.Product?.ImageUrl))
+                                                {
+                                                    <img src="@item.Product.ImageUrl" alt="@item.Product?.Name" />
+                                                }
+                                                else
+                                                {
+                                                    <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
+                                                }
+                                            </div>
+                                            <div>
+                                                <div class="fw-medium">@(item.Product?.Name ?? "N/A")</div>
+                                                @if (!string.IsNullOrEmpty(item.VariantInfo))
+                                                {
+                                                    <div class="text-muted small">@item.VariantInfo</div>
+                                                }
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="text-end mono tnum">@item.UnitPrice.ToString("N0")₫</td>
+                                    <td class="text-center mono tnum">@item.Quantity</td>
+                                    <td class="text-end fw-semibold mono tnum">@((item.UnitPrice * item.Quantity).ToString("N0"))₫</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="mt-4 pt-3" style="border-top: 1px solid var(--line);">
+                    <div class="d-flex justify-content-between py-1 text-muted">
+                        <span>Tạm tính</span>
+                        <span class="mono tnum">@Model.Total.ToString("N0")₫</span>
+                    </div>
+                    @if (Model.DiscountPercent > 0)
+                    {
+                        <div class="d-flex justify-content-between py-1 text-success">
+                            <span>Giảm giá thành viên (@Model.DiscountPercent%)</span>
+                            <span class="mono tnum">−@((Model.Total * Model.DiscountPercent / 100).ToString("N0"))₫</span>
+                        </div>
+                    }
+                    @if (!string.IsNullOrEmpty(Model.CouponCode))
+                    {
+                        <div class="d-flex justify-content-between py-1 text-success">
+                            <span>Mã giảm giá @Model.CouponCode (@Model.CouponDiscountPercent%)</span>
+                            <span class="mono tnum">−@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0"))₫</span>
+                        </div>
+                    }
+                    <div class="d-flex justify-content-between align-items-baseline mt-2 pt-3" style="border-top: 1px solid var(--line);">
+                        <span class="fw-semibold">Tổng cộng</span>
+                        <span class="price price--lg mono tnum">@Model.DiscountedTotal.ToString("N0")₫</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <a asp-action="MyOrders" class="btn btn-secondary btn-icon">
+                    <i class="bi bi-arrow-left" aria-hidden="true"></i> Quay lại đơn hàng
+                </a>
+                <form asp-action="Reorder" asp-route-id="@Model.Id" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit" class="btn btn-ghost btn-icon">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Mua lại
+                    </button>
+                </form>
+                @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending)
+                {
+                    <form asp-action="CancelOrder" asp-route-id="@Model.Id" method="post" onsubmit="return confirm('Hủy đơn #@Model.Id?');">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-outline-danger btn-icon">
+                            <i class="bi bi-x-circle" aria-hidden="true"></i> Hủy đơn
+                        </button>
+                    </form>
+                }
+                @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered && (DateTime.UtcNow - Model.OrderDate).TotalDays <= 7)
+                {
+                    <a asp-controller="Returns" asp-action="Create" asp-route-orderId="@Model.Id" class="btn btn-primary btn-icon">
+                        <i class="bi bi-arrow-return-left" aria-hidden="true"></i> Yêu cầu đổi trả
+                    </a>
+                }
+            </div>
         </div>
     </div>
-</section>
+</div>

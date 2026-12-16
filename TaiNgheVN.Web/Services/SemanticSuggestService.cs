@@ -4,7 +4,7 @@ using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Services;
 
-public record SuggestItem(int Id, string Name, string? Brand, string? ImageUrl, long Price, bool IsOnSale, int Stock, double Score);
+public record SuggestItem(int Id, string Name, string? Brand, string? ImageUrl, long Price, bool IsOnSale, int Stock, double Score, long? OriginalPrice = null);
 
 /// <summary>Gợi ý ngữ nghĩa offline: TF-IDF trên Name^3 + Brand^2 + Desc + Specs + lọc giá TV.</summary>
 public class SemanticSuggestService
@@ -52,8 +52,8 @@ public class SemanticSuggestService
             if (minPrice.HasValue && price < minPrice) continue;
             if (maxPrice.HasValue && price > maxPrice) continue;
             if (d.P.Stock <= 0) score *= 0.3; // hết hàng tụt hạng
-            if (d.P.IsOnSale) score *= 1.2;
-            result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.IsOnSale, d.P.Stock, Math.Round(score, 2)));
+            if (d.P.DisplayIsOnSale) score *= 1.2;
+            result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.DisplayIsOnSale, d.P.Stock, Math.Round(score, 2), d.P.DisplayOriginalPrice));
         }
         var top = result.OrderByDescending(x => x.Score).Take(limit).ToList();
         _cache.Set(cacheKey, top, TimeSpan.FromMinutes(10));

@@ -15,7 +15,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.33");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.34");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
@@ -707,8 +707,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 1,
                             Brand = "Sony",
                             CategoryId = 1,
-                            ConcurrencyStamp = "61ffbdff-b3b4-4bd7-b76f-b6422fff7bd4",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9893),
+                            ConcurrencyStamp = "dddff6fa-b68e-4ddc-8446-b5e0e1b3314a",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3788),
                             Name = "Sony WH-1000XM5",
                             Price = 8490000L,
                             Stock = 25,
@@ -719,8 +719,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 2,
                             Brand = "Apple",
                             CategoryId = 2,
-                            ConcurrencyStamp = "db9a7d08-1d90-4c54-9eea-e94d372c97a6",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9933),
+                            ConcurrencyStamp = "1ad83bd4-6066-4922-8318-a17945d562e4",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3803),
                             Name = "Apple AirPods Pro 2",
                             Price = 6190000L,
                             SaleEndDate = new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -733,8 +733,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 3,
                             Brand = "Samsung",
                             CategoryId = 2,
-                            ConcurrencyStamp = "863305f0-ec94-4440-bda9-81e0e434bdc6",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9949),
+                            ConcurrencyStamp = "5ec2a85a-5c7d-48c5-b809-eddb3cc58b02",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3822),
                             Name = "Samsung Galaxy Buds2 Pro",
                             Price = 4490000L,
                             Stock = 30,
@@ -745,8 +745,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 4,
                             Brand = "SteelSeries",
                             CategoryId = 3,
-                            ConcurrencyStamp = "d5f0ba18-aac8-425f-afd5-983806fe3dc3",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9952),
+                            ConcurrencyStamp = "d6fd5f48-1714-4d37-9ad9-60e6c7dc989c",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3825),
                             Name = "SteelSeries Arctis Nova Pro",
                             Price = 7990000L,
                             SaleEndDate = new DateTime(2026, 6, 30, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -759,8 +759,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 5,
                             Brand = "JBL",
                             CategoryId = 4,
-                            ConcurrencyStamp = "7ec94185-d7a7-4ff3-a5f9-952d995affd0",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9955),
+                            ConcurrencyStamp = "3d872b70-8115-409a-bd07-73e485923794",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3828),
                             Name = "JBL Endurance Peak 3",
                             Price = 2990000L,
                             Stock = 50,
@@ -771,8 +771,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 6,
                             Brand = "Bose",
                             CategoryId = 1,
-                            ConcurrencyStamp = "90cf4fb1-d948-4538-a3a6-e3ae7c0e7d59",
-                            CreatedDate = new DateTime(2026, 10, 27, 8, 44, 34, 321, DateTimeKind.Utc).AddTicks(9958),
+                            ConcurrencyStamp = "d54b15da-2666-41e1-9514-fe00f0df87de",
+                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3831),
                             Name = "Bose QuietComfort Ultra",
                             Price = 9290000L,
                             Stock = 20,
@@ -1339,7 +1339,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("UserCartId", "ProductId")
+                    b.HasIndex("UserCartId", "ProductId", "VariantId")
                         .IsUnique();
 
                     b.ToTable("UserCartItems");

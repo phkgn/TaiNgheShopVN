@@ -15,6 +15,14 @@ public class ReportExporter
 {
     static ReportExporter() => QuestPDF.Settings.License = LicenseType.Community;
 
+    public static string SanitizeExcelCell(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) return string.Empty;
+        return value[0] is '=' or '+' or '-' or '@' or '\t' or '\r'
+            ? "'" + value
+            : value;
+    }
+
     public byte[] ToExcel(List<RevenueRow> revenue, List<InventoryRow> inventory, List<DebtRow> debts, DateTime from, DateTime to)
     {
         using var wb = new XLWorkbook();
@@ -23,21 +31,31 @@ public class ReportExporter
         ws1.Cell(3, 1).Value = "Ngày"; ws1.Cell(3, 2).Value = "Đơn"; ws1.Cell(3, 3).Value = "Doanh thu (đ)";
         int r = 4;
         foreach (var x in revenue) { ws1.Cell(r, 1).Value = x.Date.ToString("dd/MM/yyyy"); ws1.Cell(r, 2).Value = x.Orders; ws1.Cell(r, 3).Value = x.Revenue; r++; }
-        ws1.Cell(r, 1).Value = "TỔNG"; ws1.Cell(r, 2).FormulaA1 = $"SUM(B4:B{r - 1})"; ws1.Cell(r, 3).FormulaA1 = $"SUM(C4:C{r - 1})";
+        ws1.Cell(r, 1).Value = "TỔNG";
+        if (revenue.Count > 0)
+        {
+            ws1.Cell(r, 2).FormulaA1 = $"SUM(B4:B{r - 1})";
+            ws1.Cell(r, 3).FormulaA1 = $"SUM(C4:C{r - 1})";
+        }
+        else
+        {
+            ws1.Cell(r, 2).Value = 0;
+            ws1.Cell(r, 3).Value = 0;
+        }
         ws1.Columns().AdjustToContents();
 
         var ws2 = wb.Worksheets.Add("Ton kho");
         ws2.Cell(1, 1).Value = "Tồn kho hiện tại";
         ws2.Cell(3, 1).Value = "Sản phẩm"; ws2.Cell(3, 2).Value = "SKU/variant"; ws2.Cell(3, 3).Value = "SL"; ws2.Cell(3, 4).Value = "Giá (đ)"; ws2.Cell(3, 5).Value = "Giá trị (đ)"; ws2.Cell(3, 6).Value = "Cảnh báo";
         r = 4;
-        foreach (var x in inventory) { ws2.Cell(r, 1).Value = x.Name; ws2.Cell(r, 2).Value = x.Sku ?? ""; ws2.Cell(r, 3).Value = x.Stock; ws2.Cell(r, 4).Value = x.Price; ws2.Cell(r, 5).Value = x.Value; ws2.Cell(r, 6).Value = x.IsLow ? "SAP HET" : ""; r++; }
+        foreach (var x in inventory) { ws2.Cell(r, 1).Value = SanitizeExcelCell(x.Name); ws2.Cell(r, 2).Value = SanitizeExcelCell(x.Sku); ws2.Cell(r, 3).Value = x.Stock; ws2.Cell(r, 4).Value = x.Price; ws2.Cell(r, 5).Value = x.Value; ws2.Cell(r, 6).Value = x.IsLow ? "SAP HET" : ""; r++; }
         ws2.Columns().AdjustToContents();
 
         var ws3 = wb.Worksheets.Add("Cong no");
         ws3.Cell(1, 1).Value = "Công nợ phải thu (đơn chưa giao xong)";
         ws3.Cell(3, 1).Value = "Đơn"; ws3.Cell(3, 2).Value = "Ngày"; ws3.Cell(3, 3).Value = "Khách"; ws3.Cell(3, 4).Value = "SĐT"; ws3.Cell(3, 5).Value = "TT"; ws3.Cell(3, 6).Value = "Trạng thái"; ws3.Cell(3, 7).Value = "Tiền (đ)"; ws3.Cell(3, 8).Value = "Quá hạn (ngày)";
         r = 4;
-        foreach (var x in debts) { ws3.Cell(r, 1).Value = x.OrderId; ws3.Cell(r, 2).Value = x.Date.ToString("dd/MM/yyyy"); ws3.Cell(r, 3).Value = x.Customer; ws3.Cell(r, 4).Value = x.Phone; ws3.Cell(r, 5).Value = x.Payment; ws3.Cell(r, 6).Value = x.Status; ws3.Cell(r, 7).Value = x.Amount; ws3.Cell(r, 8).Value = x.DaysOverdue; r++; }
+        foreach (var x in debts) { ws3.Cell(r, 1).Value = x.OrderId; ws3.Cell(r, 2).Value = x.Date.ToString("dd/MM/yyyy"); ws3.Cell(r, 3).Value = SanitizeExcelCell(x.Customer); ws3.Cell(r, 4).Value = SanitizeExcelCell(x.Phone); ws3.Cell(r, 5).Value = SanitizeExcelCell(x.Payment); ws3.Cell(r, 6).Value = SanitizeExcelCell(x.Status); ws3.Cell(r, 7).Value = x.Amount; ws3.Cell(r, 8).Value = x.DaysOverdue; r++; }
         ws3.Columns().AdjustToContents();
 
         using var ms = new MemoryStream();

@@ -4,8 +4,12 @@ out/
 *.db
 *.db-shm
 *.db-wal
-TaiNgheVN.Web/wwwroot/user-uploads/
+*.db.e2e-backup
+TaiNgheVN.Web/build_errors*.txt
 TaiNgheVN.Web/wwwroot/sent-emails/
+TaiNgheVN.Web/wwwroot/design-system.html
+TaiNgheVN.Web/wwwroot/tasteskill-clone/
 .vs/
 .idea/
+.opencode/
 *.user

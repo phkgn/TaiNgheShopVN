@@ -1,263 +1,255 @@
 @model Product
 @{
+    Layout = "/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Sửa: " + Model.Name;
     var categories = ViewBag.Categories as IEnumerable<TaiNgheVN.Core.Entities.Category> ?? Enumerable.Empty<TaiNgheVN.Core.Entities.Category>();
 }
 
-<div class="container py-4">
-    <div class="page-header">
-        <h1><i class="bi bi-pencil-square"></i> Sửa sản phẩm</h1>
-        <a asp-action="Index" class="btn btn-secondary btn-icon">
+<div class="admin-page-head">
+    <div>
+        <h1>Sửa sản phẩm</h1>
+        <p>@Model.Name</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
             <i class="bi bi-arrow-left"></i> Quay lại
         </a>
     </div>
+</div>
+
+<form asp-action="Edit" method="post" enctype="multipart/form-data" class="admin-form">
+    <div asp-validation-summary="All" class="alert alert-danger"></div>
+    <input type="hidden" asp-for="Id" />
+    <input type="hidden" asp-for="ImageUrl" />
+    <input type="hidden" asp-for="ConcurrencyStamp" />
 
     <div class="row">
-        <div class="col-lg-8">
-            <div class="card">
-                <div class="card-body p-4">
-                    <form asp-action="Edit" method="post" enctype="multipart/form-data">
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
-                        <input type="hidden" asp-for="Id" />
-                        <input type="hidden" asp-for="ImageUrl" />
-                        <input type="hidden" asp-for="ConcurrencyStamp" />
+        <div class="col-12">
+            <label asp-for="Name" class="form-label">Tên sản phẩm <span class="text-danger">*</span></label>
+            <input asp-for="Name" class="form-control" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
 
-                        <div class="row g-3">
-                            <div class="col-12">
-                                <label asp-for="Name" class="form-label">Tên sản phẩm *</label>
-                                <input asp-for="Name" class="form-control" />
-                                <span asp-validation-for="Name" class="text-danger small"></span>
-                            </div>
+        <div class="col-md-6">
+            <label asp-for="CategoryId" class="form-label">Danh mục</label>
+            <select asp-for="CategoryId" class="form-select">
+                <option value="">Chọn danh mục</option>
+                @foreach (var c in categories)
+                {
+                    <option value="@c.Id" selected="@(Model.CategoryId == c.Id)">@c.Name</option>
+                }
+            </select>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="Brand" class="form-label">Thương hiệu</label>
+            <input asp-for="Brand" class="form-control" />
+        </div>
 
-                            <div class="col-md-6">
-                                <label asp-for="CategoryId" class="form-label">Danh mục</label>
-                                <select asp-for="CategoryId" class="form-select">
-                                    <option value="">-- Chọn danh mục --</option>
-                                    @foreach (var c in categories)
-                                    {
-                                        <option value="@c.Id" selected="@(Model.CategoryId == c.Id)">@c.Name</option>
-                                    }
-                                </select>
-                            </div>
+        <div class="col-md-6">
+            <label class="form-label" for="priceInput">Giá gốc <span class="text-danger">*</span></label>
+            <div class="input-group">
+                <input asp-for="Price" class="form-control" type="number" step="1000" id="priceInput" />
+                <span class="input-group-text">₫</span>
+            </div>
+            <span asp-validation-for="Price" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="Stock" class="form-label">Tồn kho</label>
+            @if (Model.Variants?.Any() == true)
+            {
+                <input asp-for="Stock" class="form-control" type="number" readonly value="@Model.TotalVariantStock" />
+                <div class="form-text">
+                    <i class="bi bi-info-circle"></i> Tự động bằng tổng tồn kho biến thể (<span id="variantStockTotal">@Model.TotalVariantStock</span>).
+                </div>
+            }
+            else
+            {
+                <input asp-for="Stock" class="form-control" type="number" />
+                <span asp-validation-for="Stock" class="text-danger small"></span>
+            }
+        </div>
 
-                            <div class="col-md-6">
-                                <label asp-for="Brand" class="form-label">Thương hiệu</label>
-                                <input asp-for="Brand" class="form-control" />
-                            </div>
-
-                            <div class="col-md-6">
-                                <label asp-for="Price" class="form-label">Giá gốc (VND) *</label>
-                                <input asp-for="Price" class="form-control" type="number" step="1000" id="priceInput" />
-                                <span asp-validation-for="Price" class="text-danger small"></span>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label asp-for="Stock" class="form-label">Tồn kho</label>
-                                @if (Model.Variants?.Any() == true)
-                                {
-                                    <input asp-for="Stock" class="form-control" type="number" readonly
-                                           value="@Model.TotalVariantStock"
-                                           style="background:var(--bg-alt);cursor:not-allowed;" />
-                                    <small class="text-success"><i class="bi bi-info-circle"></i> Tự động = tổng tồn kho các biến thể (<span id="variantStockTotal">@Model.TotalVariantStock</span>)</small>
-                                }
-                                else
-                                {
-                                    <input asp-for="Stock" class="form-control" type="number" />
-                                    <span asp-validation-for="Stock" class="text-danger small"></span>
-                                }
-                            </div>
-
-                            <!-- Discount Percentage Selector -->
-                            <div class="col-12">
-                                <label class="form-label">Giảm giá nhanh (%)</label>
-                                <div class="d-flex align-items-center gap-2 flex-wrap">
-                                    <div class="btn-group" role="group">
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="0">0%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="5">5%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="10">10%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="15">15%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="20">20%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="25">25%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="30">30%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="40">40%</button>
-                                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="50">50%</button>
-                                    </div>
-                                    <div class="d-flex align-items-center gap-1">
-                                        <input type="number" id="customDiscPct" class="form-control form-control-sm" style="width:70px" min="0" max="99" placeholder="%" />
-                                        <button type="button" id="applyCustomDisc" class="btn btn-sm btn-primary">Áp dụng</button>
-                                    </div>
-                                </div>
-                                <div id="discountPreview" class="mt-2" style="display:none;">
-                                    <small class="text-success fw-medium">
-                                        <i class="bi bi-tag-fill"></i>
-                                        Giảm <span id="discPctDisplay"></span>% → Giá sale: <span id="discPriceDisplay" class="fw-bold"></span>
-                                        <span id="discRoundNote" class="text-muted"></span>
-                                    </small>
-                                </div>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label asp-for="SalePrice" class="form-label">Giá khuyến mãi (VND)</label>
-                                <input asp-for="SalePrice" class="form-control" type="number" step="1000" id="salePriceInput" />
-                                <small class="text-muted" id="salePriceHint">Nhập trực tiếp hoặc dùng nút % ở trên</small>
-                            </div>
-
-                            <div class="col-md-6">
-                                <label asp-for="SaleEndDate" class="form-label">KM kết thúc lúc</label>
-                                <input asp-for="SaleEndDate" type="datetime-local" class="form-control" />
-                                <small class="text-muted">Để trống = khuyến mãi không giới hạn</small>
-                            </div>
-
-                            <partial name="_TechSpecsEditor" model="Model" />
-
-                            <div class="col-12">
-                                <label asp-for="Description" class="form-label">Mô tả sản phẩm</label>
-                                <textarea asp-for="Description" class="form-control" rows="6"
-                                          placeholder="Nhập mô tả chi tiết về sản phẩm. Hỗ trợ HTML."></textarea>
-                                <small class="text-muted">Hỗ trợ HTML để định dạng (in đậm, danh sách, ảnh, tiêu đề...)</small>
-                            </div>
-
-                            <div class="col-12">
-                                <label class="form-label">Ảnh sản phẩm</label>
-                                @if (!string.IsNullOrEmpty(Model.ImageUrl))
-                                {
-                                    <div class="mb-2">
-                                        <img src="@Model.ImageUrl" alt="Current"
-                                             style="max-height:150px;border-radius:var(--radius-sm);box-shadow:var(--shadow);" />
-                                    </div>
-                                }
-                                <input type="file" name="imageFile" class="form-control" accept="image/*"
-                                       onchange="previewImage(this)" />
-                                <small class="text-muted">Để trống nếu không muốn thay đổi ảnh.</small>
-                                <div id="imagePreview" class="mt-2" style="display:none;">
-                                    <img id="previewImg" src="#" alt="Preview"
-                                         style="max-height:200px;border-radius:var(--radius-sm);box-shadow:var(--shadow);" />
-                                </div>
-                            </div>
-
-                            <div class="col-12">
-                                <label class="form-label">Ảnh bộ sưu tập (Gallery)</label>
-                                @if (Model.Images?.Any() == true)
-                                {
-                                    <div class="mb-3">
-                                        <div class="d-flex flex-wrap gap-2" id="existingGallery">
-                                            @foreach (var img in Model.Images.OrderBy(i => i.SortOrder))
-                                            {
-                                                <div class="position-relative gallery-edit-item" data-image-id="@img.Id" style="width:120px;">
-                                                    <img src="@img.ImageUrl" alt="Gallery" class="img-fluid rounded shadow-sm" style="width:120px;height:120px;object-fit:cover;" />
-                                                    <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 btn-del-gallery"
-                                                            onclick="markDeleteGallery(this, @img.Id)" title="Xóa ảnh" style="padding:2px 6px;font-size:0.7rem;line-height:1;">
-                                                        <i class="bi bi-x-lg"></i>
-                                                    </button>
-                                                </div>
-                                            }
-                                        </div>
-                                        <input type="hidden" name="DeleteGalleryIds" id="deleteGalleryIds" value="" />
-                                        <small class="text-muted">Nhấn <i class="bi bi-x-lg"></i> để đánh dấu xóa. Ảnh sẽ bị xóa khi lưu.</small>
-                                    </div>
-                                }
-                                <input type="file" name="galleryFiles" class="form-control" accept="image/*" multiple
-                                       onchange="previewGalleryFiles(this)" />
-                                <small class="text-muted">Chọn nhiều ảnh để thêm vào bộ sưu tập.</small>
-                                <div id="galleryPreview" class="mt-2 d-flex flex-wrap gap-2"></div>
-                            </div>
-                        </div>
-
-                        <!-- ===== PRODUCT VARIANTS SECTION ===== -->
-                        <hr class="my-4" />
-                        <h5 class="fw-bold mb-3"><i class="bi bi-palette" style="color:var(--primary);"></i> Biến thể sản phẩm (Variants)</h5>
-                        <p class="text-muted small mb-3">
-                            Quản lý các phiên bản sản phẩm. Kiểu giá:
-                            <span class="badge bg-secondary">Theo giá gốc</span> = tự động theo giá sale/gốc,
-                            <span class="badge bg-info text-dark">+ Phụ thu</span> = giá gốc + thêm,
-                            <span class="badge bg-warning text-dark">Giá riêng</span> = cố định không đổi khi sale.
-                        </p>
-                        <div class="table-responsive">
-                            <table class="table table-sm table-bordered align-middle" id="variantsTable">
-                                <thead class="table-light">
-                                    <tr>
-                                        <th style="width:120px;">Màu sắc</th>
-                                        <th style="width:150px;">Tùy chọn</th>
-                                        <th style="width:120px;">Kiểu giá</th>
-                                        <th style="width:140px;">Giá / Phụ thu</th>
-                                        <th style="width:80px;">Tồn kho</th>
-                                        <th style="width:120px;">SKU</th>
-                                        <th style="width:50px;"></th>
-                                    </tr>
-                                </thead>
-                                <tbody id="variantsBody">
-                                    @if (Model.Variants != null)
-                                    {
-                                        foreach (var v in Model.Variants)
-                                        {
-                                            <tr class="variant-row">
-                                                <td>
-                                                    <input type="hidden" name="Variants.Id" value="@v.Id" />
-                                                    <input type="hidden" name="Variants.PriceType" value="@v.PriceType" />
-                                                    <input type="text" name="Variants.Color" value="@v.Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." required />
-                                                </td>
-                                                <td><input type="text" name="Variants.OptionName" value="@v.OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" required /></td>
-                                                <td>
-                                                    <select class="form-select form-select-sm variant-price-type" onchange="onPriceTypeChange(this)">
-                                                        @if (v.PriceType == "base")
-                                                        {
-                                                            @:<option value="base" selected>Theo giá gốc</option>
-                                                            @:<option value="extra">+ Phụ thu</option>
-                                                            @:<option value="fixed">Giá riêng</option>
-                                                        }
-                                                        else if (v.PriceType == "extra")
-                                                        {
-                                                            @:<option value="base">Theo giá gốc</option>
-                                                            @:<option value="extra" selected>+ Phụ thu</option>
-                                                            @:<option value="fixed">Giá riêng</option>
-                                                        }
-                                                        else
-                                                        {
-                                                            @:<option value="base">Theo giá gốc</option>
-                                                            @:<option value="extra">+ Phụ thu</option>
-                                                            @:<option value="fixed" selected>Giá riêng</option>
-                                                        }
-                                                    </select>
-                                                </td>
-                                                <td>
-                                                    <input type="number" name="Variants.Price" value="@v.Price" class="form-control form-control-sm variant-price-input" step="1000" min="1" style="@(v.PriceType == "base" ? "display:none" : v.PriceType == "extra" ? "display:none" : "")" />
-                                                    <input type="number" name="Variants.ExtraPrice" value="@v.ExtraPrice" class="form-control form-control-sm variant-extra-input" step="1000" min="0" placeholder="+50,000" style="@(v.PriceType == "extra" ? "" : "display:none")" />
-                                                    <span class="variant-base-label text-success small" style="@(v.PriceType == "base" ? "" : "display:none")"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>
-                                                    <span class="variant-extra-label text-info small" style="@(v.PriceType == "extra" ? "" : "display:none")"><i class="bi bi-plus-circle"></i> + phụ thu so với giá SP</span>
-                                                </td>
-                                                <td><input type="number" name="Variants.Stock" value="@v.Stock" class="form-control form-control-sm" min="0" required /></td>
-                                                <td><input type="text" name="Variants.SKU" value="@v.SKU" class="form-control form-control-sm" placeholder="SKU-001" required /></td>
-                                                <td class="text-center">
-                                                    <button type="button" class="btn btn-sm btn-outline-danger btn-remove-variant" title="Xóa biến thể">
-                                                        <i class="bi bi-trash"></i>
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        }
-                                    }
-                                </tbody>
-                            </table>
-                        </div>
-                        <button type="button" id="btnAddVariant" class="btn btn-sm btn-outline-primary btn-icon">
-                            <i class="bi bi-plus-circle"></i> Thêm biến thể
-                        </button>
-
-                        <hr class="my-4" />
-
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-warning btn-icon">
-                                <i class="bi bi-check-lg"></i> Lưu thay đổi
-                            </button>
-                            <a asp-action="Index" class="btn btn-secondary btn-icon">
-                                <i class="bi bi-x-lg"></i> Hủy
-                            </a>
-                        </div>
-                    </form>
+        <div class="col-12">
+            <label class="form-label">Giảm giá nhanh (%)</label>
+            <div class="row g-2 align-items-end">
+                <div class="col-12 col-lg-8">
+                    <div class="d-flex flex-wrap gap-1" role="group" aria-label="Chọn mức giảm giá">
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="0">0%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="5">5%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="10">10%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="15">15%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="20">20%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="25">25%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="30">30%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="40">40%</button>
+                        <button type="button" class="btn btn-sm btn-outline-secondary disc-btn" data-pct="50">50%</button>
+                    </div>
+                </div>
+                <div class="col-12 col-lg-4">
+                    <div class="input-group input-group-sm">
+                        <input type="number" id="customDiscPct" class="form-control" min="0" max="99" placeholder="Nhập %" aria-label="Phần trăm giảm tùy chỉnh" />
+                        <button type="button" id="applyCustomDisc" class="btn btn-secondary">Áp dụng</button>
+                    </div>
                 </div>
             </div>
+            <div id="discountPreview" class="mt-2 d-none">
+                <small class="text-success fw-medium">
+                    <i class="bi bi-tag"></i>
+                    Giảm <span id="discPctDisplay"></span>% → Giá sale: <span id="discPriceDisplay" class="fw-bold"></span>
+                    <span id="discRoundNote" class="text-muted"></span>
+                </small>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="SalePrice" class="form-label" for="salePriceInput">Giá khuyến mãi</label>
+            <div class="input-group">
+                <input asp-for="SalePrice" class="form-control" type="number" step="1000" id="salePriceInput" />
+                <span class="input-group-text">₫</span>
+            </div>
+            <small class="text-muted" id="salePriceHint">Nhập trực tiếp hoặc dùng nút % ở trên</small>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="SaleEndDate" class="form-label">Khuyến mãi kết thúc lúc</label>
+            <input asp-for="SaleEndDate" type="datetime-local" class="form-control" />
+            <div class="form-text">Để trống nếu khuyến mãi không giới hạn.</div>
+        </div>
+
+        <partial name="_TechSpecsEditor" model="Model" />
+
+        <div class="col-12">
+            <label asp-for="Description" class="form-label">Mô tả sản phẩm</label>
+            <textarea asp-for="Description" class="form-control" rows="6"
+                      placeholder="Nhập mô tả chi tiết về sản phẩm. Hỗ trợ HTML."></textarea>
+            <div class="form-text">Hỗ trợ HTML để định dạng: in đậm, danh sách, ảnh, tiêu đề...</div>
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label" for="imageFile">Ảnh sản phẩm</label>
+            @if (!string.IsNullOrEmpty(Model.ImageUrl))
+            {
+                <div class="mb-2">
+                    <img src="@Model.ImageUrl" alt="Ảnh hiện tại" class="img-thumbnail" width="180" />
+                </div>
+            }
+            <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" onchange="previewImage(this)" />
+            <div class="form-text">Để trống nếu không muốn thay đổi ảnh.</div>
+            <div id="imagePreview" class="mt-2 d-none">
+                <img id="previewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Xem trước ảnh" class="img-thumbnail" width="180" />
+            </div>
+        </div>
+        <div class="col-md-6">
+            <label class="form-label" for="galleryFiles">Ảnh bộ sưu tập</label>
+            @if (Model.Images?.Any() == true)
+            {
+                <div class="mb-2">
+                    <div class="d-flex flex-wrap gap-2" id="existingGallery">
+                        @foreach (var img in Model.Images.OrderBy(i => i.SortOrder))
+                        {
+                            <div class="position-relative gallery-edit-item" data-image-id="@img.Id">
+                                <img src="@img.ImageUrl" alt="Ảnh bộ sưu tập" class="img-thumbnail" width="96" height="96" />
+                                <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 btn-del-gallery"
+                                        onclick="markDeleteGallery(this, @img.Id)" title="Xóa ảnh">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </div>
+                        }
+                    </div>
+                    <input type="hidden" name="DeleteGalleryIds" id="deleteGalleryIds" value="" />
+                    <div class="form-text">Nhấn <i class="bi bi-x-lg"></i> để đánh dấu xóa. Ảnh sẽ bị xóa khi lưu.</div>
+                </div>
+            }
+            <input type="file" name="galleryFiles" id="galleryFiles" class="form-control" accept="image/*" multiple onchange="previewGalleryFiles(this)" />
+            <div class="form-text">Chọn nhiều ảnh để thêm vào bộ sưu tập.</div>
+            <div id="galleryPreview" class="mt-2 d-flex flex-wrap gap-2"></div>
         </div>
     </div>
-</div>
+
+    <hr />
+
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <h2 class="h5 mb-0"><i class="bi bi-palette"></i> Biến thể sản phẩm</h2>
+    </div>
+    <p class="text-muted small mb-3">
+        Kiểu giá:
+        <span class="badge bg-secondary">Theo giá gốc</span> tự động theo giá sale/gốc,
+        <span class="badge bg-info">+ Phụ thu</span> giá gốc cộng thêm,
+        <span class="badge bg-warning">Giá riêng</span> cố định, không đổi khi sale.
+    </p>
+
+    <div class="admin-table-wrap">
+        <table class="admin-table" id="variantsTable">
+            <thead>
+                <tr>
+                    <th>Màu sắc</th>
+                    <th>Tùy chọn</th>
+                    <th>Kiểu giá</th>
+                    <th>Giá / Phụ thu</th>
+                    <th>Tồn kho</th>
+                    <th>SKU</th>
+                    <th><span class="visually-hidden">Thao tác</span></th>
+                </tr>
+            </thead>
+            <tbody id="variantsBody">
+                @if (Model.Variants != null)
+                {
+                    var vIndex = 0;
+                    foreach (var v in Model.Variants)
+                    {
+                        var isBase = v.PriceType == "base";
+                        var isExtra = v.PriceType == "extra";
+                        var isFixed = v.PriceType == "fixed";
+                        <tr class="variant-row">
+                            <td>
+                                <input type="hidden" data-field="Id" name="Variants[@vIndex].Id" value="@v.Id" />
+                                <input type="hidden" data-field="PriceType" name="Variants[@vIndex].PriceType" value="@v.PriceType" />
+                                <input type="text" data-field="Color" name="Variants[@vIndex].Color" value="@v.Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." aria-label="Màu sắc" required />
+                            </td>
+                            <td>
+                                <input type="text" data-field="OptionName" name="Variants[@vIndex].OptionName" value="@v.OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" aria-label="Tùy chọn" required />
+                            </td>
+                            <td>
+                                <select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá" onchange="onPriceTypeChange(this)">
+                                    <option value="base" selected="@isBase">Theo giá gốc</option>
+                                    <option value="extra" selected="@isExtra">+ Phụ thu</option>
+                                    <option value="fixed" selected="@isFixed">Giá riêng</option>
+                                </select>
+                            </td>
+                            <td>
+                                <input type="number" data-field="Price" name="Variants[@vIndex].Price" value="@v.Price" class="form-control form-control-sm variant-price-input @(isFixed ? "" : "d-none")" step="1000" min="1" aria-label="Giá riêng" />
+                                <input type="number" data-field="ExtraPrice" name="Variants[@vIndex].ExtraPrice" value="@v.ExtraPrice" class="form-control form-control-sm variant-extra-input @(isExtra ? "" : "d-none")" step="1000" min="0" placeholder="+50,000" aria-label="Phụ thu" />
+                                <span class="variant-base-label text-success small @(isBase ? "" : "d-none")"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>
+                                <span class="variant-extra-label text-info small @(isExtra ? "" : "d-none")"><i class="bi bi-plus-circle"></i> + phụ thu so với giá sản phẩm</span>
+                            </td>
+                            <td>
+                                <input type="number" data-field="Stock" name="Variants[@vIndex].Stock" value="@v.Stock" class="form-control form-control-sm" min="0" aria-label="Tồn kho" required />
+                            </td>
+                            <td>
+                                <input type="text" data-field="SKU" name="Variants[@vIndex].SKU" value="@v.SKU" class="form-control form-control-sm" placeholder="SKU-001" aria-label="SKU" required />
+                            </td>
+                            <td class="text-end">
+                                <button type="button" class="btn btn-ghost btn-sm text-danger btn-remove-variant" title="Xóa biến thể" aria-label="Xóa biến thể">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </td>
+                        </tr>
+                        vIndex++;
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+    <button type="button" id="btnAddVariant" class="btn btn-secondary btn-sm mt-2">
+        <i class="bi bi-plus-lg"></i> Thêm biến thể
+    </button>
+
+    <div class="admin-form__actions">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg"></i> Lưu thay đổi
+        </button>
+        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </div>
+</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
@@ -287,7 +279,7 @@
     // ===== PriceType toggle (global function, called via onchange) =====
     function onPriceTypeChange(sel) {
         var row = sel.closest('tr');
-        var hiddenPT = row.querySelector('input[name="Variants.PriceType"]');
+        var hiddenPT = row.querySelector('input[data-field="PriceType"]');
         var priceInput = row.querySelector('.variant-price-input');
         var extraInput = row.querySelector('.variant-extra-input');
         var baseLabel = row.querySelector('.variant-base-label');
@@ -295,10 +287,10 @@
         var val = sel.value;
         hiddenPT.value = val;
 
-        priceInput.style.display = val === 'fixed' ? '' : 'none';
-        extraInput.style.display = val === 'extra' ? '' : 'none';
-        baseLabel.style.display = val === 'base' ? '' : 'none';
-        extraLabel.style.display = val === 'extra' ? '' : 'none';
+        priceInput.classList.toggle('d-none', val !== 'fixed');
+        extraInput.classList.toggle('d-none', val !== 'extra');
+        baseLabel.classList.toggle('d-none', val !== 'base');
+        extraLabel.classList.toggle('d-none', val !== 'extra');
 
         // Ensure hidden inputs still have valid values for form submission
         if (val === 'base') { priceInput.value = '0'; extraInput.value = '0'; }
@@ -315,32 +307,41 @@
             var tr = document.createElement('tr');
             tr.className = 'variant-row';
             tr.innerHTML = '<td>' +
-                '<input type="hidden" name="Variants.Id" value="0" />' +
-                '<input type="hidden" name="Variants.PriceType" value="fixed" />' +
-                '<input type="text" name="Variants.Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." required />' +
+                '<input type="hidden" data-field="Id" value="0" />' +
+                '<input type="hidden" data-field="PriceType" value="fixed" />' +
+                '<input type="text" data-field="Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." aria-label="Màu sắc" required />' +
                 '</td>' +
-                '<td><input type="text" name="Variants.OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" required /></td>' +
-                '<td><select class="form-select form-select-sm variant-price-type" onchange="onPriceTypeChange(this)">' +
+                '<td><input type="text" data-field="OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" aria-label="Tùy chọn" required /></td>' +
+                '<td><select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá" onchange="onPriceTypeChange(this)">' +
                     '<option value="base">Theo giá gốc</option>' +
                     '<option value="extra">+ Phụ thu</option>' +
                     '<option value="fixed" selected>Giá riêng</option>' +
                 '</select></td>' +
                 '<td>' +
-                    '<input type="number" name="Variants.Price" class="form-control form-control-sm variant-price-input" step="1000" min="1" />' +
-                    '<input type="number" name="Variants.ExtraPrice" value="0" class="form-control form-control-sm variant-extra-input" step="1000" min="0" placeholder="+50,000" style="display:none" />' +
-                    '<span class="variant-base-label text-success small" style="display:none"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>' +
-                    '<span class="variant-extra-label text-info small" style="display:none"><i class="bi bi-plus-circle"></i> + phụ thu so với giá SP</span>' +
+                    '<input type="number" data-field="Price" class="form-control form-control-sm variant-price-input" step="1000" min="1" aria-label="Giá riêng" />' +
+                    '<input type="number" data-field="ExtraPrice" value="0" class="form-control form-control-sm variant-extra-input d-none" step="1000" min="0" placeholder="+50,000" aria-label="Phụ thu" />' +
+                    '<span class="variant-base-label text-success small d-none"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>' +
+                    '<span class="variant-extra-label text-info small d-none"><i class="bi bi-plus-circle"></i> + phụ thu so với giá sản phẩm</span>' +
                 '</td>' +
-                '<td><input type="number" name="Variants.Stock" class="form-control form-control-sm" min="0" value="0" required /></td>' +
-                '<td><input type="text" name="Variants.SKU" class="form-control form-control-sm" placeholder="SKU-001" required /></td>' +
-                '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-remove-variant" title="Xóa"><i class="bi bi-trash"></i></button></td>';
+                '<td><input type="number" data-field="Stock" class="form-control form-control-sm" min="0" value="0" aria-label="Tồn kho" required /></td>' +
+                '<td><input type="text" data-field="SKU" class="form-control form-control-sm" placeholder="SKU-001" aria-label="SKU" required /></td>' +
+                '<td class="text-end"><button type="button" class="btn btn-ghost btn-sm text-danger btn-remove-variant" title="Xóa" aria-label="Xóa biến thể"><i class="bi bi-trash"></i></button></td>';
             return tr;
+        }
+
+        // Đánh lại index liên tục cho tên field Variants[i].X để MVC model binder bind đúng danh sách
+        function reindexVariants() {
+            tbody.querySelectorAll('tr.variant-row').forEach(function(row, idx) {
+                row.querySelectorAll('[data-field]').forEach(function(el) {
+                    el.name = 'Variants[' + idx + '].' + el.dataset.field;
+                });
+            });
         }
 
         // Live-update stock total when variant stocks change
         function updateStockTotal() {
             var total = 0;
-            tbody.querySelectorAll('input[name="Variants.Stock"]').forEach(function(inp) {
+            tbody.querySelectorAll('input[data-field="Stock"]').forEach(function(inp) {
                 total += parseInt(inp.value) || 0;
             });
             var span = document.getElementById('variantStockTotal');
@@ -351,13 +352,14 @@
         }
 
         function bindStockListeners() {
-            tbody.querySelectorAll('input[name="Variants.Stock"]').forEach(function(inp) {
+            tbody.querySelectorAll('input[data-field="Stock"]').forEach(function(inp) {
                 inp.oninput = updateStockTotal;
             });
         }
 
         addBtn.addEventListener('click', function() {
             tbody.appendChild(createRow());
+            reindexVariants();
             bindRemoveButtons();
             bindStockListeners();
             updateStockTotal();
@@ -368,11 +370,13 @@
                 btn.onclick = function() {
                     if (confirm('Xóa biến thể này?')) {
                         btn.closest('tr').remove();
+                        reindexVariants();
                         updateStockTotal();
                     }
                 };
             });
         }
+        reindexVariants();
         bindRemoveButtons();
         bindStockListeners();
     })();
@@ -388,6 +392,10 @@
         var customInput = document.getElementById('customDiscPct');
         var applyBtn = document.getElementById('applyCustomDisc');
 
+        function showPreview(show) {
+            preview.classList.toggle('d-none', !show);
+        }
+
         function roundPrice(val) {
             if (val >= 1000000) return Math.round(val / 10000) * 10000;   // làm tròn 10.000
             if (val >= 100000)  return Math.round(val / 1000) * 1000;     // làm tròn 1.000
@@ -398,7 +406,7 @@
             var price = parseInt(priceEl.value) || 0;
             if (price <= 0 || pct <= 0) {
                 saleEl.value = '';
-                preview.style.display = 'none';
+                showPreview(false);
                 highlightBtn(0);
                 return;
             }
@@ -408,7 +416,7 @@
             pctDisplay.textContent = pct;
             priceDisplay.textContent = rounded.toLocaleString('vi') + '₫';
             roundNote.textContent = (rounded !== Math.round(raw)) ? ' (làm tròn từ ' + Math.round(raw).toLocaleString('vi') + ')' : '';
-            preview.style.display = 'block';
+            showPreview(true);
             highlightBtn(pct);
         }
 
@@ -441,6 +449,7 @@
         });
 
         var autoMode = false; // true = discount % controls SalePrice; false = manual
+        var salePriceHint = document.getElementById('salePriceHint');
 
         function enterAutoMode(pct) {
             autoMode = true;
@@ -455,8 +464,6 @@
             salePriceHint.innerHTML = 'Nhập trực tiếp hoặc dùng nút % ở trên';
             salePriceHint.className = 'text-muted small';
         }
-
-        var salePriceHint = document.getElementById('salePriceHint');
 
         // Override applyDiscount to also set autoMode
         var _origApplyDiscount = applyDiscount;
@@ -476,7 +483,7 @@
                 pctDisplay.textContent = pct;
                 priceDisplay.textContent = sale.toLocaleString('vi') + '₫';
                 roundNote.textContent = '';
-                preview.style.display = 'block';
+                showPreview(true);
                 highlightBtn(pct);
                 // Start in manual mode — user can freely edit Price/SalePrice
                 autoMode = false;
@@ -495,9 +502,9 @@
                 pctDisplay.textContent = pct;
                 priceDisplay.textContent = sale.toLocaleString('vi') + '₫';
                 roundNote.textContent = '';
-                preview.style.display = 'block';
+                showPreview(true);
             } else {
-                preview.style.display = 'none';
+                showPreview(false);
             }
         });
 
@@ -515,7 +522,7 @@
                     pctDisplay.textContent = pct;
                     priceDisplay.textContent = sale.toLocaleString('vi') + '₫';
                     roundNote.textContent = '';
-                    preview.style.display = 'block';
+                    showPreview(true);
                 }
             }
         });

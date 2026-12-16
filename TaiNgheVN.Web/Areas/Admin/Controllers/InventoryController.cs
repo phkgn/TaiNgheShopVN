@@ -32,7 +32,7 @@ public class InventoryController : Controller
         if (type.HasValue) q = q.Where(s => s.Type == type.Value);
         var total = await q.CountAsync();
         var logs = await q.OrderByDescending(s => s.Id).Skip((page - 1) * size).Take(size).ToListAsync();
-        ViewBag.Products = await _db.Products.OrderBy(p => p.Name).ToListAsync();
+        ViewBag.Products = await _db.Products.Include(p => p.Variants).OrderBy(p => p.Name).ToListAsync();
         ViewBag.LowStock = await _stock.GetLowStockAsync();
         ViewBag.Threshold = StockService.LowStockThreshold;
         ViewBag.Total = total; ViewBag.Page = page;

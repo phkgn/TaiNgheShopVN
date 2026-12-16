@@ -40,7 +40,7 @@ public class CheckoutViewModel
 
     [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
     [StringLength(20, ErrorMessage = "Số điện thoại tối đa 20 ký tự.")]
-    [Phone(ErrorMessage = "Số điện thoại không hợp lệ.")]
+    [VnPhone]
     [Display(Name = "Số điện thoại")]
     public string ShippingPhone { get; set; } = string.Empty;
 

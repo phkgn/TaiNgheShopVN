@@ -3,355 +3,298 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - Admin TaiNgheVN</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <title>@ViewData["Title"] - Quản trị TaiNgheVN</title>
+    <meta name="robots" content="noindex,nofollow" />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <script>
+        // Admin defaults to the unified Porcelain Light + Midnight Sidebar design; optional dark console toggle preserved.
+        (function () {
+            try {
+                var saved = localStorage.getItem('tainghevn-admin-theme');
+                if (saved === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+            } catch (e) { }
+        })();
+    </script>
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            prefix: 'tw-',
-            important: false,
-            corePlugins: { preflight: false },
-            theme: {
-                extend: {
-                    colors: {
-                        brand: {
-                            50:  '#EEF4FF',
-                            100: '#DBE7FD',
-                            200: '#BFD3FE',
-                            300: '#93B4FD',
-                            400: '#5B8CFF',
-                            500: '#1D4ED8',
-                            600: '#1E40AF',
-                            700: '#1E3A8A',
-                            800: '#172F6B',
-                            900: '#14264F',
-                        },
-                        accent: '#B3402A',
-                        surface: '#FFFFFF',
-                        bgalt: '#F5F7FA',
-                        ink: {
-                            DEFAULT: '#1A1A1A',
-                            secondary: '#4A5568',
-                            muted: '#94A3B8',
-                        },
-                        edge: {
-                            DEFAULT: '#E2E8F0',
-                            strong: '#CBD5E1',
-                        }
-                    },
-                    fontFamily: {
-                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'sans-serif'],
-                    },
-                    borderRadius: {
-                        'DEFAULT': '12px',
-                        'sm': '8px',
-                        'lg': '16px',
-                        'xl': '24px',
-                    },
-                    boxShadow: {
-                        'xs':   '0 1px 2px rgba(0,0,0,0.04)',
-                        'soft': '0 2px 8px rgba(0,0,0,0.05)',
-                        'md':   '0 4px 20px rgba(0,0,0,0.05)',
-                        'lg':   '0 8px 30px rgba(0,0,0,0.08)',
-                        'xl':   '0 16px 48px rgba(0,0,0,0.1)',
-                    },
-                }
-            }
-        }
-    </script>
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
 </head>
-<body class="tw-font-sans tw-bg-bgalt tw-text-ink-secondary tw-antialiased tw-min-h-screen tw-flex tw-flex-col" style="line-height:1.7;">
-    <!-- Admin Top Bar -->
-    <nav class="navbar navbar-expand-lg admin-navbar tw-py-2 tw-border-0" id="adminNavbar">
-        <div class="container-fluid tw-px-4 lg:tw-px-6">
-            <a class="navbar-brand tw-text-ink tw-font-bold tw-text-lg tw-flex tw-items-center tw-gap-2" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
-                <i class="bi bi-speedometer2 tw-text-brand-400"></i> Admin Panel
-            </a>
-            <button class="navbar-toggler tw-border tw-border-edge tw-text-ink" type="button" data-bs-toggle="collapse"
-                    data-bs-target="#adminNav" aria-controls="adminNav"
-                    aria-expanded="false" aria-label="Toggle navigation">
-                <span class="navbar-toggler-icon" style="filter:invert(1);"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="adminNav">
-                <ul class="navbar-nav me-auto tw-gap-1">
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
-                            <i class="bi bi-grid-1x2"></i> Dashboard
+<body class="admin-body">
+    <div class="admin-prism-glare" aria-hidden="true"></div>
+    <form id="adminCsrf" class="d-none" aria-hidden="true">@Html.AntiForgeryToken()</form>
+    @{
+        var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+        var isAdmin = User.IsInRole("Admin");
+    }
+    <a class="skip-link" href="#admin-content">Bỏ qua điều hướng</a>
+
+    <div class="admin-shell">
+        <aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng quản trị">
+            <div class="admin-sidebar__brand">
+                <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" aria-label="TaiNgheVN — quản trị">
+                    <span class="admin-brand-mark" aria-hidden="true">TN</span>
+                    <span class="admin-brand-text">
+                        <strong>TaiNgheVN</strong>
+                        <small>Quản trị</small>
+                    </span>
+                </a>
+            </div>
+
+            <nav class="admin-nav">
+                <div class="admin-nav__group">
+                    <span class="admin-nav__label">Tổng quan</span>
+                    <a class="admin-nav__link @(currentController == "Dashboard" ? "active" : "")" asp-area="Admin" asp-controller="Dashboard" asp-action="Index">
+                        <i class="bi bi-grid-1x2"></i> Tổng quan
+                    </a>
+                </div>
+
+                <div class="admin-nav__group">
+                    <span class="admin-nav__label">Bán hàng</span>
+                    <a class="admin-nav__link @(currentController == "Orders" ? "active" : "")" asp-area="Admin" asp-controller="Orders" asp-action="Index">
+                        <i class="bi bi-box-seam"></i> Đơn hàng
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Returns" ? "active" : "")" asp-area="Admin" asp-controller="Returns" asp-action="Index">
+                        <i class="bi bi-arrow-repeat"></i> Đổi trả
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Chat" ? "active" : "")" asp-area="Admin" asp-controller="Chat" asp-action="Index">
+                        <i class="bi bi-chat-dots"></i> Hỗ trợ
+                    </a>
+                </div>
+
+                <div class="admin-nav__group">
+                    <span class="admin-nav__label">Danh mục</span>
+                    <a class="admin-nav__link @(currentController == "Products" ? "active" : "")" asp-area="" asp-controller="Products" asp-action="Index">
+                        <i class="bi bi-headphones"></i> Sản phẩm
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Categories" ? "active" : "")" asp-area="Admin" asp-controller="Categories" asp-action="Index">
+                        <i class="bi bi-tags"></i> Danh mục
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Banners" ? "active" : "")" asp-area="Admin" asp-controller="Banners" asp-action="Index">
+                        <i class="bi bi-image"></i> Banner
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Coupons" ? "active" : "")" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
+                        <i class="bi bi-ticket-perforated"></i> Mã giảm giá
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Reviews" ? "active" : "")" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
+                        <i class="bi bi-star"></i> Đánh giá
+                    </a>
+                </div>
+
+                <div class="admin-nav__group">
+                    <span class="admin-nav__label">Vận hành</span>
+                    <a class="admin-nav__link @(currentController == "Inventory" ? "active" : "")" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
+                        <i class="bi bi-boxes"></i> Kho
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Reports" ? "active" : "")" asp-area="Admin" asp-controller="Reports" asp-action="Index">
+                        <i class="bi bi-graph-up"></i> Báo cáo
+                    </a>
+                    <a class="admin-nav__link @(currentController == "Subscribers" ? "active" : "")" asp-area="Admin" asp-controller="Subscribers" asp-action="Index">
+                        <i class="bi bi-envelope"></i> Người đăng ký
+                    </a>
+                </div>
+
+                @if (isAdmin)
+                {
+                    <div class="admin-nav__group">
+                        <span class="admin-nav__label">Hệ thống</span>
+                        <a class="admin-nav__link @(currentController == "Users" ? "active" : "")" asp-area="Admin" asp-controller="Users" asp-action="Index">
+                            <i class="bi bi-people"></i> Người dùng
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="" asp-controller="Products" asp-action="Index">
-                            <i class="bi bi-headphones"></i> Sản phẩm
+                        <a class="admin-nav__link @(currentController == "AuditLogs" ? "active" : "")" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">
+                            <i class="bi bi-journal-text"></i> Nhật ký
                         </a>
-                    </li>
-                    @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
-                    {
-                        <li class="nav-item">
-                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Orders" asp-action="Index">
-                                <i class="bi bi-box-seam"></i> Đơn hàng
-                            </a>
-                        </li>
-                    }
-                    @if (User.IsInRole("Admin"))
-                    {
-                        <li class="nav-item">
-                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Users" asp-action="Index">
-                                <i class="bi bi-people"></i> Người dùng
-                            </a>
-                        </li>
-                    }
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Categories" asp-action="Index">
-                            <i class="bi bi-tags"></i> Danh mục
+                    </div>
+                }
+            </nav>
+
+            <div class="admin-sidebar__footer">
+                <a asp-area="" asp-controller="Products" asp-action="Index" class="d-inline-flex align-items-center gap-1">
+                    <i class="bi bi-arrow-up-right"></i> Về cửa hàng
+                </a>
+            </div>
+        </aside>
+
+        <div class="admin-overlay" id="adminOverlay"></div>
+
+        <div class="admin-main">
+            <header class="admin-topbar">
+                <button class="admin-menu-toggle" type="button" id="adminMenuToggle" aria-label="Mở menu quản trị" aria-controls="adminSidebar" aria-expanded="false">
+                    <i class="bi bi-list"></i>
+                </button>
+                <div class="admin-topbar__title"><span>Quản trị</span><span class="sep">/</span><strong>@ViewData["Title"]</strong></div>
+
+                <div class="admin-topbar__actions">
+                    <button class="icon-btn" type="button" id="adminThemeToggle" aria-label="Chuyển chế độ sáng/tối">
+                        <i class="bi bi-moon-stars" id="adminThemeIcon"></i>
+                    </button>
+
+                    <div class="dropdown">
+                        <a class="nav-link position-relative" href="#" id="notifBell" role="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Thông báo đơn hàng">
+                            <i class="bi bi-bell"></i>
+                            <span class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle d-none admin-notif-badge" id="notifBadge">0</span>
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Banners" asp-action="Index">
-                            <i class="bi bi-image"></i> Banners
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Reviews" asp-action="Index">
-                            <i class="bi bi-star"></i> Đánh giá
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
-                            <i class="bi bi-ticket-perforated"></i> Coupons
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Subscribers" asp-action="Index">
-                            <i class="bi bi-envelope"></i> Newsletter
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="Inventory" asp-action="Index">
-                            <i class="bi bi-boxes"></i> Kho
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Reports" asp-action="Index">
-                            <i class="bi bi-graph-up"></i> Báo cáo
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Returns" asp-action="Index">
-                            <i class="bi bi-arrow-repeat"></i> Đổi trả
-                        </a>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-white/65 tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-white hover:tw-bg-white/10" asp-area="Admin" asp-controller="Chat" asp-action="Index">
-                            <i class="bi bi-chat-dots"></i> Chat
-                        </a>
-                    </li>
-                    @if (User.IsInRole("Admin"))
-                    {
-                        <li class="nav-item">
-                            <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt" asp-area="Admin" asp-controller="AuditLogs" asp-action="Index">
-                                <i class="bi bi-journal-text"></i> Audit
-                            </a>
-                        </li>
-                    }
-                </ul>
-                <ul class="navbar-nav tw-gap-1">
-                    <li class="nav-item dropdown">
-                        <a class="nav-link tw-text-ink-secondary tw-relative tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink" href="#" id="notifBell" role="button" data-bs-toggle="dropdown" aria-expanded="false">
-                            <i class="bi bi-bell tw-text-lg"></i>
-                            <span class="badge bg-danger rounded-pill position-absolute top-0 start-100 translate-middle d-none" id="notifBadge" style="font-size:10px;">0</span>
-                        </a>
-                        <ul class="dropdown-menu dropdown-menu-end tw-shadow-lg tw-rounded-lg tw-border-edge" id="notifDropdown" style="width:340px; max-height:400px; overflow-y:auto;">
-                            <li><h6 class="dropdown-header"><i class="bi bi-bell"></i> Thông báo đơn hàng</h6></li>
+                        <ul class="dropdown-menu dropdown-menu-end admin-notif" id="notifDropdown">
+                            <li><h6 class="dropdown-header">Thông báo đơn hàng</h6></li>
                             <li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>
                         </ul>
-                    </li>
-                    <li class="nav-item">
-                        <a class="nav-link tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink hover:tw-bg-bgalt tw-rounded-sm" asp-area="" asp-controller="Products" asp-action="Index">
-                            <i class="bi bi-house-door"></i> Về trang chính
+                    </div>
+
+                    <a class="nav-link d-none d-md-inline-flex" asp-area="" asp-controller="Products" asp-action="Index" aria-label="Về cửa hàng" title="Về cửa hàng">
+                        <i class="bi bi-house-door"></i>
+                        <span class="d-none d-lg-inline">Cửa hàng</span>
+                    </a>
+
+                    <div class="dropdown">
+                        <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Tài khoản quản trị: @User.Identity?.Name">
+                            <i class="bi bi-person-circle"></i>
+                            <span class="d-none d-xl-inline admin-topbar__user">@User.Identity?.Name</span>
                         </a>
-                    </li>
-                    <li class="nav-item">
-                        <span class="nav-link tw-text-ink-secondary tw-text-sm tw-py-2 tw-px-3">
-                            <i class="bi bi-shield-check tw-text-green-400"></i> @User.Identity?.Name
-                        </span>
-                    </li>
-                    <li class="nav-item">
-                        <form asp-area="" asp-controller="Account" asp-action="Logout" method="post" class="d-inline">
-                            @Html.AntiForgeryToken()
-                            <button type="submit" class="nav-link btn btn-link tw-no-underline tw-text-ink-secondary tw-text-sm tw-py-2 tw-px-3 tw-transition-all hover:tw-text-ink" style="border:none;cursor:pointer;">
-                                <i class="bi bi-box-arrow-right"></i> Đăng xuất
-                            </button>
-                        </form>
-                    </li>
-                </ul>
-            </div>
+                        <ul class="dropdown-menu dropdown-menu-end">
+                            <li><span class="dropdown-item-text small text-muted">@User.Identity?.Name</span></li>
+                            <li><hr class="dropdown-divider" /></li>
+                            <li>
+                                <form asp-area="" asp-controller="Account" asp-action="Logout" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="dropdown-item w-100 text-start"><i class="bi bi-box-arrow-right"></i>Đăng xuất</button>
+                                </form>
+                            </li>
+                        </ul>
+                    </div>
+                </div>
+            </header>
+
+            <main class="admin-content" id="admin-content">
+                @RenderBody()
+            </main>
         </div>
-    </nav>
+    </div>
 
-    <main class="tw-flex-1 tw-min-h-[calc(100vh-120px)]">
-        @RenderBody()
-    </main>
-
-    <!-- Toast container for admin notifications -->
-    <div id="toastContainer" class="toast-container position-fixed bottom-0 end-0 p-3" style="z-index:9999;"></div>
-
-    <footer class="tw-py-3 tw-text-sm" style="background:var(--text);color:var(--bg);opacity:0.92;">
-        <div class="container-fluid tw-px-4">
-            <i class="bi bi-headphones"></i> <strong>TaiNgheVN</strong> Admin &mdash; &copy; 2026
-        </div>
-    </footer>
+    <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
     <script>
-        // Định nghĩa hàm showToast nếu chưa có
-        window.showToast = function(message, type = 'info') {
-            const container = document.getElementById('toastContainer');
-            if (!container) return;
-            const toastId = 'admin-toast-' + Date.now();
-            const bgClass = type === 'success' ? 'bg-success text-white' : (type === 'error' ? 'bg-danger text-white' : 'bg-primary text-white');
-            const toastHtml = `
-                <div id="${toastId}" class="toast align-items-center ${bgClass} border-0" role="alert" aria-live="assertive" aria-atomic="true">
-                    <div class="d-flex">
-                        <div class="toast-body">${message}</div>
-                        <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
-                    </div>
-                </div>
-            `;
-            container.insertAdjacentHTML('beforeend', toastHtml);
-            const toastEl = document.getElementById(toastId);
-            if (typeof bootstrap !== 'undefined' && bootstrap.Toast) {
-                const toast = new bootstrap.Toast(toastEl, { delay: 5000 });
-                toast.show();
-                toastEl.addEventListener('hidden.bs.toast', () => toastEl.remove());
+        (function () {
+            var sidebar = document.getElementById('adminSidebar');
+            var overlay = document.getElementById('adminOverlay');
+            var toggle = document.getElementById('adminMenuToggle');
+            function closeSidebar() {
+                if (!sidebar) return;
+                sidebar.classList.remove('open');
+                if (overlay) overlay.classList.remove('show');
+                if (toggle) toggle.setAttribute('aria-expanded', 'false');
             }
+            if (toggle && sidebar) {
+                toggle.addEventListener('click', function () {
+                    var open = sidebar.classList.toggle('open');
+                    if (overlay) overlay.classList.toggle('show', open);
+                    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+                });
+            }
+            if (overlay) overlay.addEventListener('click', closeSidebar);
+
+            var root = document.documentElement;
+            function syncTheme() {
+                var icon = document.getElementById('adminThemeIcon');
+                if (icon) icon.className = root.getAttribute('data-theme') === 'dark' ? 'bi bi-sun' : 'bi bi-moon-stars';
+            }
+            syncTheme();
+            var themeBtn = document.getElementById('adminThemeToggle');
+            if (themeBtn) themeBtn.addEventListener('click', function () {
+                var dark = root.getAttribute('data-theme') === 'dark';
+                if (dark) root.removeAttribute('data-theme'); else root.setAttribute('data-theme', 'dark');
+                try { localStorage.setItem('tainghevn-admin-theme', dark ? 'light' : 'dark'); } catch (e) { }
+                syncTheme();
+            });
+        })();
+
+        window.showToast = function (message, type) {
+            var container = document.getElementById('toastContainer');
+            if (!container) return;
+            var el = document.createElement('div');
+            el.className = 'toast-notification toast-' + (type || 'info');
+            var icon = type === 'success' ? 'bi-check-circle' : (type === 'error' ? 'bi-exclamation-circle' : 'bi-info-circle');
+            el.innerHTML = '<i class="bi ' + icon + '"></i><span></span><button type="button" class="toast-close" aria-label="Đóng">&times;</button>';
+            el.querySelector('span').textContent = message;
+            el.querySelector('.toast-close').addEventListener('click', function () { el.remove(); });
+            container.appendChild(el);
+            setTimeout(function () { if (el.parentNode) el.remove(); }, 5000);
         };
 
-        // Wait for DOM and all scripts to load
-        window.addEventListener('DOMContentLoaded', function() {
-            // Verify dependencies
-            if (typeof signalR === 'undefined') {
-                console.error('[SignalR] Library not loaded!');
-                return;
-            }
-            if (typeof showToast === 'undefined') {
-                console.error('[SignalR] showToast function not found!');
-                return;
-            }
-            const toastContainer = document.getElementById('toastContainer');
-            if (!toastContainer) {
-                console.error('[SignalR] toastContainer not found!');
-                return;
-            }
-
-            // ===== SignalR Admin Real-time Notifications =====
-            const connection = new signalR.HubConnectionBuilder()
-                .withUrl("/hubs/admin")
+        window.addEventListener('DOMContentLoaded', function () {
+            if (typeof signalR === 'undefined') return;
+            var connection = new signalR.HubConnectionBuilder()
+                .withUrl('/hubs/admin')
                 .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
                 .configureLogging(signalR.LogLevel.Warning)
                 .build();
 
-            let notifCount = 0;
+            function escapeHtml(value) {
+                return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+                    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+                });
+            }
 
             function refreshNotifications() {
                 fetch('/Admin/Orders/GetUnreadNotifications')
-                    .then(r => r.json())
-                    .then(data => {
-                        notifCount = data.length;
-                        const badge = document.getElementById('notifBadge');
-                        const dropdown = document.getElementById('notifDropdown');
-                        
+                    .then(function (r) { return r.json(); })
+                    .then(function (data) {
+                        var badge = document.getElementById('notifBadge');
+                        var dropdown = document.getElementById('notifDropdown');
                         if (badge) {
-                            badge.textContent = notifCount;
-                            if (notifCount > 0) badge.classList.remove('d-none');
-                            else badge.classList.add('d-none');
+                            badge.textContent = data.length;
+                            badge.classList.toggle('d-none', data.length === 0);
                         }
-
-                        if (dropdown) {
-                            dropdown.innerHTML = '<li><h6 class="dropdown-header"><i class="bi bi-bell"></i> Thông báo đơn hàng</h6></li>';
-                            
-                            if (notifCount === 0) {
-                                dropdown.innerHTML += '<li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>';
-                            } else {
-                                dropdown.innerHTML += `<li id="markAllAction"><a class="dropdown-item text-center fw-bold text-primary small py-1" href="#" onclick="event.preventDefault(); window.markAllAsRead()">Đánh dấu tất cả đã đọc</a><hr class="dropdown-divider"></li>`;
-                                data.forEach(item => {
-                                    dropdown.innerHTML += `<li><a class="dropdown-item small py-2 border-bottom" href="/Admin/Orders/Details/${item.orderId}" onclick="window.markAsRead(${item.orderId});">
-                                        <div class="fw-semibold text-primary"><i class="bi bi-bag-check"></i> Đơn hàng mới #${item.orderId}</div>
-                                        <div class="text-muted">${item.customerName} — ${item.totalFormatted}</div>
-                                        <div class="text-muted" style="font-size:11px;">Mua bằng: ${item.paymentMethod} \u2022 ${item.time}</div>
-                                    </a></li>`;
-                                });
-                            }
+                        if (!dropdown) return;
+                        dropdown.innerHTML = '<li><h6 class="dropdown-header">Thông báo đơn hàng</h6></li>';
+                        if (data.length === 0) {
+                            dropdown.innerHTML += '<li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>';
+                            return;
                         }
+                        dropdown.innerHTML += '<li><a class="dropdown-item text-center small py-1" href="#" onclick="event.preventDefault(); window.markAllAsRead()">Đánh dấu tất cả đã đọc</a></li>';
+                        data.forEach(function (item) {
+                            dropdown.innerHTML += '<li><a class="dropdown-item admin-notif__item" href="/Admin/Orders/Details/' + item.orderId + '" onclick="window.markAsRead(' + item.orderId + ');">'
+                                + '<strong>Đơn hàng mới #' + item.orderId + '</strong>'
+                                + '<span>' + escapeHtml(item.customerName) + ' — ' + escapeHtml(item.totalFormatted) + '</span>'
+                                + '</a></li>';
+                        });
                     });
             }
 
-            window.markAsRead = function(id) {
-                fetch('/Admin/Orders/MarkAsRead/' + id, { method: 'POST' });
+            function adminCsrf() {
+                return document.querySelector('#adminCsrf input[name="__RequestVerificationToken"]')?.value || '';
+            }
+            window.markAsRead = function (id) {
+                fetch('/Admin/Orders/MarkAsRead/' + id, {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': adminCsrf() }
+                });
             };
-            window.markAllAsRead = function() {
-                fetch('/Admin/Orders/MarkAllAsRead', { method: 'POST' });
+            window.markAllAsRead = function () {
+                fetch('/Admin/Orders/MarkAllAsRead', {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': adminCsrf() }
+                });
             };
+
+            connection.on('NewOrder', function (data) {
+                showToast('Đơn hàng mới #' + data.orderId + ' — ' + data.totalFormatted, 'success');
+                refreshNotifications();
+            });
+            connection.on('NotificationsRead', refreshNotifications);
 
             refreshNotifications();
-
-            function updateConnectionStatus(state) {
-                const bell = document.getElementById('notifBell');
-                if (!bell) return;
-                bell.title = 'Thông báo — ' + state;
-                const icon = bell.querySelector('i.bi-bell, i.bi-bell-slash');
-                if (icon) {
-                    icon.className = state === 'Connected' ? 'bi bi-bell tw-text-lg' : 'bi bi-bell-slash tw-text-lg';
-                    icon.style.color = state === 'Connected' ? '' : '#dc3545';
-                }
-            }
-
-            connection.onreconnecting(function (error) {
-                updateConnectionStatus('Reconnecting');
+            connection.start().catch(function () {
+                setTimeout(function () { connection.start().catch(function () { }); }, 5000);
             });
-
-            connection.onreconnected(function (connectionId) {
-                updateConnectionStatus('Connected');
-                showToast('✅ Kết nối thông báo đã khôi phục', 'success');
-            });
-
-            connection.onclose(function (error) {
-                console.error('[SignalR] Disconnected:', error);
-                updateConnectionStatus('Disconnected');
-            });
-
-            connection.on("NewOrder", function (data) {
-                try { new Audio('data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdH2JkZeXk4x/cGBRSEBBRk5YZHKAi5OWlZGKgXRnWU1ERUZPW2d1goyVmJaTjIF0ZVdMQ0NJUl1peIWPlZeUkIh+c2VYTEdFRk5YZHKAi5OXlZGJf3JhVUpBQUZPWGR0gYyUl5eSkIh+cmRXS0ZFR05YZHKAi5OXlZKJgHRlWEtDQ0lSXWl4hY+VmJSTjIJ0ZVdMRERIUl1peYWQlpeTkIh9cmRXTEVFRk5YZHKBi5OXlZKKgHRlWExEQ0lSXWl4hY+VmJSTjIJ0ZVhMRERIUl1peYWQlpeUkIh+cmRXTEZFR09YZHKAi5OXlZKJgHNlV0tDQ0lSXWl4hY+VmJSTjIJ1ZVhMRERIUl1peYWQlpeTkIh+cmRXTEVFR09YZHKAi5OXlZKKgHRlWEtEQ0lTXWl4hY+VmJSTjIJ0ZldMRERIUl1peYWQlpeUkIh+cmRXTEZFR09YZHKAjJOXlZKJgHNlV0tDQ0lSXWp5hY+VmJSTjIJ1ZVhMRERIUl1peYWQlpeUkol+cmRYTEVFR09YZHGAjJOXlZKKgHVlWExEQ0lTXGl4hY+WmJWTjIN0ZldMRENIUl1peIWQlpeUkYl+cmRXTEVFR09YZHGBjJOXlZKKgHRlWExEQ0dSXWl4hY+WmJSTjIJ0ZldMRENIUl1peYWQlpeUkol+c2RYTEZGRk9YZHGAjJOXlZKJgHVmWExDQ0lTXGl4hY+WmJWTjIJ0ZldMRENIUl1peYWQlpiUkol+cmRYTEVFR09YZHGBi5OXlZKKgHVlWExEQ0dTXWl4hY+WmJWTjYN0ZldMRERIUl1peYWQl5eUkYl+cmRXTEVFR09ZZHGAi5OXlZKKgHVlWExEQ0lTXGl4hY+WmJWTjIJ0ZlhMRENIUl1peYWQlpiUkYl+cmRXTEVFR09YZHKAi5OXlZKKgHVlWExEQ0dSXWl4hY+VmJWTjYN0ZlhMRENIUl1peYWQl5eUkYl+cmRXTEVGR09YZHGAi5OXlZOKgHVlWExEQ0dSXWl4hI+WmJWTjYN1ZlhMRENIU11peYWQl5eUkYl+cmRXTEVGR09ZZHKAi5OXlZKKgHVlWExEQ0dSXWl4hY+WmJWTjYN0ZldMRENHUl1peYWQl5eUkYl+cmVXTEVFR09YZHGBjJOXlZKKgHVlWExEQ0dTXGl4hY+WmJWTjYN0ZldMRERHUl1peYWQl5eUkYl+cmRXTEVGR09YZHKBi5SXlZKKgHVlWExEQ0lTXWl4hY+WmJWTjYJ0ZlhMRENIUl1peYWQl5eUkYl+c2RXTEVGRk9YZHGBjJOXlZKKgHVlWExEQ0dTXWl4hI+WmJWTjIN0ZldMRERIUl1peYWQl5eUkYl+cmRXTEVGR09YZHGBjJOXlZKKgHVlWExEQ0dTXGl4hI+WmJWTjYN0ZlhMRENIUl1peYWQl5eUkYh+cmRXTEVGR09YZHKBi5SXlZKKgHVlWExEQ0dTXGl4hY+WmJWTjYN0ZldMRENIUl1peYWQl5eUkYl+cmRXTEVFR09YZHKBi5OXlZKKgHVlWExEQ0dTXGl4hI+WmJWTjIN0ZldMRENIUl1peYWQl5eUkYl+cmRXTEVGR09YZHKBi5SXlZKKgHVlWExEQ0dTXGl4hY+WmJWTjYN1ZldMRENIUl1peYWQl5eUkYl+cmRXTEVGR09YZHGBjJOXlZKKgHVlWExEQ0dTXGl4hI+WmJWTjYN0ZldMRENIUl1peYWQl5eUkYl+cmRXTEVGR09YZHKA').play(); } catch(e) {}
-                showToast('\ud83d\uded2 Đơn hàng mới #' + data.orderId + ' — ' + data.totalFormatted, 'success');
-                refreshNotifications();
-            });
-
-            connection.on("NotificationsRead", function () {
-                refreshNotifications();
-            });
-
-            async function startConnection() {
-                try {
-                    await connection.start();
-                    updateConnectionStatus('Connected');
-                } catch (err) {
-                    console.error('[SignalR] Failed to connect:', err);
-                    updateConnectionStatus('Disconnected');
-                    setTimeout(startConnection, 5000);
-                }
-            }
-            startConnection();
-        }); // End DOMContentLoaded
+        });
     </script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
-

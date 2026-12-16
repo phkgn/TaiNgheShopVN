@@ -1,30 +1,46 @@
 @model Category
-@{ ViewData["Title"] = "Thêm danh mục"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
+@{
+    ViewData["Title"] = "Thêm danh mục";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+}
 
-<div class="container-fluid py-4">
-    <h2><i class="bi bi-plus-lg"></i> Thêm danh mục</h2>
-    <div class="card mt-3" style="max-width:600px;">
-        <div class="card-body">
-            <form asp-action="Create" method="post">
-                @Html.AntiForgeryToken()
-                <div class="mb-3">
-                    <label asp-for="Name" class="form-label">Tên danh mục *</label>
-                    <input asp-for="Name" class="form-control" />
-                    <span asp-validation-for="Name" class="text-danger"></span>
-                </div>
-                <div class="mb-3">
-                    <label asp-for="Description" class="form-label">Mô tả</label>
-                    <textarea asp-for="Description" class="form-control" rows="3"></textarea>
-                </div>
-                <div class="mb-3">
-                    <label asp-for="SortOrder" class="form-label">Thứ tự hiển thị</label>
-                    <input asp-for="SortOrder" type="number" class="form-control" value="0" />
-                </div>
-                <div class="d-flex gap-2">
-                    <button type="submit" class="btn btn-primary"><i class="bi bi-check-lg"></i> Lưu</button>
-                    <a asp-action="Index" class="btn btn-secondary">Hủy</a>
-                </div>
-            </form>
-        </div>
+<div class="admin-page-head">
+    <div>
+        <h1>Thêm danh mục</h1>
+        <p>Tạo nhóm sản phẩm mới cho cửa hàng</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
     </div>
 </div>
+
+<form asp-action="Create" method="post" class="admin-form">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+
+    <div class="row">
+        <div class="col-md-8">
+            <label asp-for="Name" class="form-label">Tên danh mục <span class="text-danger">*</span></label>
+            <input asp-for="Name" class="form-control" placeholder="VD: Tai nghe chụp tai" />
+            <span asp-validation-for="Name" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="SortOrder" class="form-label">Thứ tự hiển thị</label>
+            <input asp-for="SortOrder" type="number" class="form-control" value="0" />
+            <div class="form-text">Số nhỏ hiển thị trước.</div>
+        </div>
+        <div class="col-12">
+            <label asp-for="Description" class="form-label">Mô tả</label>
+            <textarea asp-for="Description" class="form-control" rows="4" placeholder="Mô tả ngắn về danh mục"></textarea>
+        </div>
+    </div>
+
+    <div class="admin-form__actions">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg"></i> Lưu danh mục
+        </button>
+        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </div>
+</form>

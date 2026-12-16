@@ -6,6 +6,7 @@ obj/
 *.db
 *.db-shm
 *.db-wal
+*.db.e2e-backup
 
 ## IDE
 .vs/
@@ -17,3 +18,8 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 .DS_Store
+
+## Runtime & Local Tooling
+TaiNgheVN.Web/wwwroot/sent-emails/
+test-results/
+.opencode/skills/pixel-art-studio/

@@ -29,6 +29,28 @@ public class BannersController : Controller
 
     public IActionResult Create() => View();
 
+    private async Task<string?> TrySaveUploadAsync(IFormFile file)
+    {
+        const long maxBytes = 5 * 1024 * 1024;
+        if (file.Length > maxBytes)
+        {
+            ModelState.AddModelError("", $"Ảnh \"{file.FileName}\" vượt quá 5MB.");
+            return null;
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            return await _fileStorage.SaveFileAsync(
+                new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
+                "banners");
+        }
+        catch (ArgumentException ex)
+        {
+            ModelState.AddModelError("", ex.Message);
+            return null;
+        }
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Banner banner, IFormFile? imageFile)
     {
@@ -36,10 +58,9 @@ public class BannersController : Controller
 
         if (imageFile is not null && imageFile.Length > 0)
         {
-            await using var stream = imageFile.OpenReadStream();
-            banner.ImageUrl = await _fileStorage.SaveFileAsync(
-                new FileUploadData { Content = stream, FileName = imageFile.FileName, Length = imageFile.Length },
-                "banners");
+            var url = await TrySaveUploadAsync(imageFile);
+            if (url is null) return View(banner);
+            banner.ImageUrl = url;
         }
 
         _db.Banners.Add(banner);
@@ -74,13 +95,15 @@ public class BannersController : Controller
 
         if (imageFile is not null && imageFile.Length > 0)
         {
+            var newUrl = await TrySaveUploadAsync(imageFile);
+            if (newUrl is null)
+            {
+                TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+                return RedirectToAction(nameof(Edit), new { id });
+            }
             if (!string.IsNullOrEmpty(existing.ImageUrl))
                 await _fileStorage.DeleteFileAsync(existing.ImageUrl);
-
-            await using var stream = imageFile.OpenReadStream();
-            existing.ImageUrl = await _fileStorage.SaveFileAsync(
-                new FileUploadData { Content = stream, FileName = imageFile.FileName, Length = imageFile.Length },
-                "banners");
+            existing.ImageUrl = newUrl;
         }
 
         await _db.SaveChangesAsync();

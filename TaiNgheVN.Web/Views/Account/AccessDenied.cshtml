@@ -2,27 +2,25 @@
     ViewData["Title"] = "Truy cập bị từ chối";
 }
 
-<section class="py-5">
-    <div class="container">
-        <div class="row justify-content-center">
-            <div class="col-md-6 text-center">
-                <div class="card-custom p-5">
-                    <i class="bi bi-shield-lock" style="font-size: 4rem; color: var(--danger);"></i>
-                    <h2 class="fw-bold mt-3">Truy cập bị từ chối</h2>
-                    <p class="text-muted mb-4">
-                        Bạn không có quyền truy cập trang này.
-                        Vui lòng liên hệ quản trị viên nếu bạn cho rằng đây là lỗi.
-                    </p>
-                    <div class="d-flex gap-3 justify-content-center">
-                        <a asp-controller="Products" asp-action="Index" class="btn btn-primary-custom">
-                            <i class="bi bi-house"></i> Trang chủ
-                        </a>
-                        <a asp-controller="Account" asp-action="Login" class="btn btn-outline-secondary">
-                            <i class="bi bi-box-arrow-in-right"></i> Đăng nhập
-                        </a>
-                    </div>
-                </div>
-            </div>
+<div class="auth-page">
+    <div class="auth-card text-center">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <h1>Truy cập bị từ chối</h1>
+        <p class="auth-card__sub">
+            Bạn không có quyền truy cập trang này. Vui lòng liên hệ quản trị viên nếu bạn cho rằng đây là lỗi.
+        </p>
+
+        <div class="d-grid gap-2">
+            <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-icon">
+                <i class="bi bi-house" aria-hidden="true"></i> Về trang chủ
+            </a>
+            <a asp-controller="Account" asp-action="Login" class="btn btn-secondary btn-icon">
+                <i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Đăng nhập
+            </a>
         </div>
     </div>
-</section>
+</div>

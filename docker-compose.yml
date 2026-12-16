@@ -4,22 +4,23 @@ services:
     ports:
       - "5037:8080"
     environment:
+      - ASPNETCORE_ENVIRONMENT=Production
       - DatabaseProvider=Sqlite
-      - ConnectionStrings__DefaultConnection=Data Source=/app/TaiNgheVN.db
+      - ConnectionStrings__DefaultConnection=Data Source=/app/data/TaiNgheVN.db
+      - DataProtection__KeysPath=/app/keys
     volumes:
-      - sqlite-data:/app/TaiNgheVN.db
+      - sqlite-data:/app/data
+      - dataprotection-keys:/app/keys
       - user-uploads:/app/wwwroot/user-uploads
     restart: unless-stopped
-    # Redis (khi cần cache phân tán): mở comment 2 khối dưới + đổi
-    # IDistributedCache sang Redis trong Program.cs
-    #redis:
-    #  image: redis:7-alpine
-    #  ports:
-    #    - "6379:6379"
-    #  volumes:
-    #    - redis-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
 
 volumes:
   sqlite-data:
+  dataprotection-keys:
   user-uploads:
-  #redis-data:

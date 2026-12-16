@@ -1,67 +1,253 @@
 @model List<TaiNgheVN.Core.Entities.StockLog>
 @using TaiNgheVN.Core.Entities
-@{ ViewData["Title"] = "Tồn kho & Biến động"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-        <h2><i class="bi bi-boxes"></i> Kho &amp; Biến động</h2>
-        <div class="d-flex gap-2">
-            <a asp-action="PurchaseOrders" class="btn btn-sm btn-outline-primary"><i class="bi bi-clipboard-data"></i> Phiếu nhập</a>
-            <a asp-action="CreatePO" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Tạo phiếu nhập</a>
+@{
+    ViewData["Title"] = "Kho hàng";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+
+    var products = ViewBag.Products as List<Product> ?? new List<Product>();
+    var lowStock = ViewBag.LowStock as List<Product> ?? new List<Product>();
+    int threshold = ViewBag.Threshold is int th ? th : 0;
+    int currentPage = ViewBag.Page is int pageNumber ? pageNumber : 1;
+    int totalPages = ViewBag.TotalPages is int pages ? pages : 1;
+    int totalRows = ViewBag.Total is int total ? total : 0;
+    int? filterProduct = ViewBag.FilterProduct as int?;
+    var filterType = ViewBag.FilterType is StockChangeType typeValue ? (StockChangeType?)typeValue : null;
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Kho hàng</h1>
+        <p>Biến động tồn kho và cảnh báo sắp hết hàng</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="PurchaseOrders" class="btn btn-secondary btn-sm">
+            <i class="bi bi-clipboard-data"></i> Phiếu nhập
+        </a>
+        <a asp-action="CreatePO" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> Tạo phiếu nhập
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+@if (User.IsInRole("Admin"))
+{
+    var adjustTargets = new List<(int ProductId, int VariantId, string Label, int Stock)>();
+    foreach (var p in products)
+    {
+        if (p.Variants is { Count: > 0 })
+        {
+            foreach (var v in p.Variants)
+            {
+                adjustTargets.Add((p.Id, v.Id, $"{p.Name} — {v.Color}/{v.OptionName} ({v.SKU})", v.Stock));
+            }
+        }
+        else
+        {
+            adjustTargets.Add((p.Id, 0, $"{p.Name} (toàn sản phẩm)", p.Stock));
+        }
+    }
+    <section class="admin-card mb-4">
+        <div class="admin-card__head">
+            <h2>Điều chỉnh tồn kho</h2>
+            <span class="text-muted small">Kiểm kê thủ công — ghi log + nhật ký</span>
+        </div>
+        <div class="admin-card__body">
+            <form asp-action="Adjust" method="post" class="admin-toolbar" id="adjustForm">
+                @Html.AntiForgeryToken()
+                <select class="form-select form-select-sm" id="adjustTarget" aria-label="Chọn sản phẩm / biến thể" required>
+                    @foreach (var t in adjustTargets)
+                    {
+                        <option value="@t.ProductId:@t.VariantId">@t.Label — kho: @t.Stock</option>
+                    }
+                </select>
+                <input type="hidden" name="productId" id="adjustProductId" />
+                <input type="hidden" name="variantId" id="adjustVariantId" />
+                <input type="number" name="newStock" min="0" class="form-control form-control-sm" placeholder="Tồn mới" required aria-label="Tồn kho mới" />
+                <input type="text" name="note" class="form-control form-control-sm" placeholder="Lý do / ghi chú" maxlength="300" aria-label="Ghi chú điều chỉnh" />
+                <button type="submit" class="btn btn-primary btn-sm">
+                    <i class="bi bi-sliders"></i> Lưu điều chỉnh
+                </button>
+            </form>
+        </div>
+    </section>
+    <script>
+        (function () {
+            var sel = document.getElementById('adjustTarget');
+            var pid = document.getElementById('adjustProductId');
+            var vid = document.getElementById('adjustVariantId');
+            function sync() {
+                var parts = (sel.value || '0:0').split(':');
+                pid.value = parts[0] || '0';
+                vid.value = parts[1] || '0';
+            }
+            if (sel) { sel.addEventListener('change', sync); sync(); }
+        })();
+    </script>
+}
+
+@if (lowStock.Any())
+{
+    <div class="alert alert-warning" role="alert">
+        <div class="d-flex align-items-center gap-2 mb-2">
+            <i class="bi bi-exclamation-triangle"></i>
+            <strong>Sắp hết hàng (dưới @threshold)</strong>
+            <span class="badge bg-warning">@lowStock.Count sản phẩm</span>
+        </div>
+        <ul class="mb-0 ps-3">
+            @foreach (var p in lowStock)
+            {
+                <li>
+                    <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@p.Id">@p.Name</a>
+                    <span class="text-muted">— còn @p.Stock</span>
+                </li>
+            }
+        </ul>
+    </div>
+}
+
+<form method="get" asp-action="Index" class="admin-toolbar">
+    <select name="productId" class="form-select form-select-sm" aria-label="Lọc theo sản phẩm">
+        <option value="">Tất cả sản phẩm</option>
+        @foreach (var p in products)
+        {
+            <option value="@p.Id" selected="@(filterProduct == p.Id)">@p.Name (kho: @p.Stock)</option>
+        }
+    </select>
+    <select name="type" class="form-select form-select-sm" aria-label="Lọc theo loại biến động">
+        <option value="">Mọi loại biến động</option>
+        @foreach (var t in Enum.GetValues<StockChangeType>())
+        {
+            var typeLabel = t switch
+            {
+                StockChangeType.Import => "Nhập hàng",
+                StockChangeType.Sale => "Bán hàng",
+                StockChangeType.CancelReturn => "Hoàn kho",
+                StockChangeType.Adjust => "Điều chỉnh",
+                _ => t.ToString()
+            };
+            <option value="@t" selected="@(filterType == t)">@typeLabel</option>
+        }
+    </select>
+    <button type="submit" class="btn btn-secondary btn-sm">
+        <i class="bi bi-funnel"></i> Lọc
+    </button>
+    @if (filterProduct.HasValue || filterType.HasValue)
+    {
+        <a asp-action="Index" class="btn btn-ghost btn-sm">Xóa lọc</a>
+    }
+    <span class="admin-toolbar__spacer"></span>
+    <span class="text-muted small">@totalRows dòng</span>
+</form>
+
+@if (Model.Any())
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Thời gian</th>
+                    <th>Sản phẩm</th>
+                    <th>Biến thể</th>
+                    <th>Thay đổi</th>
+                    <th>Tồn trước → sau</th>
+                    <th>Loại</th>
+                    <th>Tham chiếu</th>
+                    <th>Người thực hiện</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var l in Model)
+                {
+                    var typeBadge = l.Type switch
+                    {
+                        StockChangeType.Import => "bg-success",
+                        StockChangeType.Sale => "bg-info",
+                        StockChangeType.CancelReturn => "bg-warning",
+                        _ => "bg-secondary"
+                    };
+                    var typeName = l.Type switch
+                    {
+                        StockChangeType.Import => "Nhập hàng",
+                        StockChangeType.Sale => "Bán hàng",
+                        StockChangeType.CancelReturn => "Hoàn kho",
+                        _ => "Điều chỉnh"
+                    };
+                    <tr>
+                        <td class="text-muted tnum">#@l.Id</td>
+                        <td class="text-nowrap">@l.CreatedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>@(l.Product?.Name ?? $"SP#{l.ProductId}")</td>
+                        <td>@(l.Variant?.SKU ?? (l.VariantId.HasValue ? $"V#{l.VariantId}" : "—"))</td>
+                        <td>
+                            <span class="badge @(l.ChangeQty >= 0 ? "bg-success" : "bg-danger")">
+                                @(l.ChangeQty >= 0 ? "+" : "")@l.ChangeQty
+                            </span>
+                        </td>
+                        <td class="tnum">@l.OldStock → <strong>@l.NewStock</strong></td>
+                        <td><span class="badge @typeBadge">@typeName</span></td>
+                        <td>@(l.ReferenceId ?? "—")</td>
+                        <td>
+                            @l.PerformedBy
+                            @if (!string.IsNullOrWhiteSpace(l.Note))
+                            {
+                                <small class="text-muted d-block">@l.Note</small>
+                            }
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    @if (totalPages > 1)
+    {
+        var startPage = Math.Max(1, currentPage - 2);
+        var endPage = Math.Min(totalPages, currentPage + 2);
+        <nav class="mt-3 d-flex align-items-center justify-content-between" aria-label="Phân trang kho hàng">
+            <span class="text-muted small">Trang @currentPage / @totalPages</span>
+            <ul class="pagination">
+                <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-productId="@filterProduct" asp-route-type="@filterType" asp-route-page="@(currentPage - 1)" aria-label="Trang trước">
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                </li>
+                @for (int p = startPage; p <= endPage; p++)
+                {
+                    <li class="page-item @(p == currentPage ? "active" : "")">
+                        <a class="page-link" asp-action="Index" asp-route-productId="@filterProduct" asp-route-type="@filterType" asp-route-page="@p">@p</a>
+                    </li>
+                }
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-productId="@filterProduct" asp-route-type="@filterType" asp-route-page="@(currentPage + 1)" aria-label="Trang sau">
+                        <i class="bi bi-chevron-right"></i>
+                    </a>
+                </li>
+            </ul>
+        </nav>
+    }
+}
+else
+{
+    <div class="admin-table-wrap">
+        <div class="admin-empty">
+            <p class="mb-2">Chưa có biến động kho nào.</p>
+            @if (filterProduct.HasValue || filterType.HasValue)
+            {
+                <a asp-action="Index" class="btn btn-secondary btn-sm">Xóa bộ lọc</a>
+            }
         </div>
     </div>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-
-    @if (ViewBag.LowStock is List<Product> low && low.Count > 0)
-    {
-        <div class="alert alert-warning"><strong><i class="bi bi-exclamation-triangle"></i> Sắp hết hàng (dưới @ViewBag.Threshold):</strong>
-            @string.Join(", ", low.Select(p => $"{p.Name} ({p.Stock})"))
-        </div>
-    }
-
-    <div class="card mb-3"><div class="card-body">
-        <form method="get" class="row g-2">
-            <div class="col-md-5">
-                <select name="productId" class="form-select form-select-sm">
-                    <option value="">-- Tất cả sản phẩm --</option>
-                    @foreach (var p in (List<Product>)ViewBag.Products)
-                    {
-                        <option value="@p.Id" selected="@(ViewBag.FilterProduct == p.Id)">@p.Name (kho: @p.Stock)</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-4">
-                <select name="type" class="form-select form-select-sm">
-                    <option value="">-- Mọi loại --</option>
-                    @foreach (var t in Enum.GetValues<StockChangeType>())
-                    {
-                        <option value="@t" selected="@(ViewBag.FilterType == t)">@t</option>
-                    }
-                </select>
-            </div>
-            <div class="col-md-3"><button class="btn btn-sm btn-secondary w-100">Lọc</button></div>
-        </form>
-    </div></div>
-
-    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-        <thead><tr><th>#</th><th>Thời gian</th><th>Sản phẩm</th><th>Variant</th><th>Thay đổi</th><th>Tồn trước → sau</th><th>Loại</th><th>Tham chiếu</th><th>Người làm</th></tr></thead>
-        <tbody>
-        @foreach (var l in Model)
-        {
-            <tr>
-                <td>@l.Id</td>
-                <td class="text-nowrap">@l.CreatedAt.ToLocalTime().ToString("HH:mm dd/MM")</td>
-                <td>@(l.Product?.Name ?? $"SP#{l.ProductId}")</td>
-                <td>@(l.Variant?.SKU ?? (l.VariantId.HasValue ? $"V#{l.VariantId}" : "—"))</td>
-                <td><span class="badge @(l.ChangeQty >= 0 ? "bg-success" : "bg-danger")">@(l.ChangeQty >= 0 ? "+" : "")@l.ChangeQty</span></td>
-                <td>@l.OldStock → <strong>@l.NewStock</strong></td>
-                <td><span class="badge bg-info text-dark">@l.Type</span></td>
-                <td>@(l.ReferenceId ?? "—")</td>
-                <td>@l.PerformedBy<small class="text-muted d-block">@l.Note</small></td>
-            </tr>
-        }
-        @if (!Model.Any()) { <tr><td colspan="9" class="text-center text-muted py-4">Chưa có biến động nào.</td></tr> }
-        </tbody>
-    </table></div></div>
-    <div class="mt-2 text-muted">Trang @ViewBag.Page / @ViewBag.TotalPages — Tổng @ViewBag.Total dòng</div>
-</div>
+}

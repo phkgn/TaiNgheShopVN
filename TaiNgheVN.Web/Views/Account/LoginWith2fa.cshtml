@@ -1,18 +1,45 @@
-@{ ViewData["Title"] = "Xác thực 2 bước"; }
-<div class="container py-5" style="max-width:440px;">
-    <h1 class="page-title">Nhập mã xác thực</h1>
-    <p class="page-subtitle">Mở app Authenticator lấy mã 6 số (hoặc dùng mã recovery).</p>
-    <div asp-validation-summary="All" class="text-danger mb-2"></div>
-    <form asp-action="LoginWith2fa" method="post">
-        <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
-        <input type="hidden" name="rememberMe" value="@(ViewBag.RememberMe == true ? "true" : "false")" />
-        <div class="mb-3">
-            <input name="code" class="form-control form-control-lg text-center" placeholder="123 456" autocomplete="one-time-code" autofocus style="letter-spacing:0.3em;" />
+@{
+    ViewData["Title"] = "Xác thực 2 bước";
+}
+
+<div class="auth-page">
+    <div class="auth-card rounded-4">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <p class="sec-kicker mb-2">Xác thực / 2FA</p>
+        <h1>Nhập mã xác thực</h1>
+        <p class="auth-card__sub">Mở ứng dụng Authenticator để lấy mã 6 số, hoặc dùng mã recovery.</p>
+
+        <div asp-validation-summary="All" class="alert alert-danger rounded-3" role="alert"></div>
+
+        <form asp-action="LoginWith2fa" method="post">
+            <input type="hidden" name="returnUrl" value="@ViewBag.ReturnUrl" />
+            <input type="hidden" name="rememberMe" value="@(ViewBag.RememberMe == true ? "true" : "false")" />
+
+            <div class="mb-3">
+                <label class="form-label" for="code">Mã xác thực</label>
+                <input name="code" id="code" class="form-control form-control-lg text-center mono"
+                       style="letter-spacing: 0.16em;"
+                       placeholder="123 456" autocomplete="one-time-code" inputmode="numeric" autofocus />
+            </div>
+
+            <div class="form-check mb-4">
+                <input type="checkbox" name="rememberMachine" value="true" class="form-check-input" id="rm" />
+                <label class="form-check-label" for="rm">Tin thiết bị này (bỏ qua 2FA lần sau)</label>
+            </div>
+
+            <button type="submit" class="btn btn-primary">Xác nhận</button>
+        </form>
+
+        <div class="auth-card__links">
+            <a asp-action="Login">Quay lại đăng nhập</a>
         </div>
-        <div class="form-check mb-3">
-            <input type="checkbox" name="rememberMachine" value="true" class="form-check-input" id="rm" />
-            <label class="form-check-label small" for="rm">Tin thiết bị này (bỏ qua 2FA lần sau)</label>
-        </div>
-        <button class="btn btn-primary btn-lg w-100">Xác nhận</button>
-    </form>
+    </div>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

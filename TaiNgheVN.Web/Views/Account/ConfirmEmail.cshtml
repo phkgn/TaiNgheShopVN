@@ -1,0 +1,19 @@
+@{
+    ViewData["Title"] = "Xác thực email";
+    var confirmed = ViewBag.Confirmed is true;
+    var message = ViewBag.Message as string ?? "Không thể xác thực email.";
+}
+
+<div class="auth-page">
+    <div class="auth-card rounded-4 text-center">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <h1>@(confirmed ? "Xác thực thành công" : "Xác thực thất bại")</h1>
+        <p class="auth-card__sub">@message</p>
+
+        <a asp-action="Login" class="btn btn-primary w-100 mt-3">Đăng nhập</a>
+    </div>
+</div>

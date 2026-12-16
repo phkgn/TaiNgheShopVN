@@ -2,154 +2,163 @@
     Layout = null;
     var orderId = ViewBag.OrderId;
     var amount = (long)ViewBag.Amount;
-    var returnUrl = (string)ViewBag.ReturnUrl;
-    var txnId = (string)ViewBag.TransactionId;
+    var returnUrl = ViewBag.ReturnUrl as string ?? "";
+    var txnId = ViewBag.TransactionId as string ?? "";
 }
 <!DOCTYPE html>
 <html lang="vi">
 <head>
-    <meta charset="UTF-8" />
+    <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
     <title>Thanh toán ngân hàng — TaiNgheVN</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
+    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
     <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        body {
-            font-family: 'Segoe UI', Tahoma, sans-serif;
-            background: linear-gradient(135deg, #1a237e 0%, #0d47a1 50%, #01579b 100%);
-            min-height: 100vh;
+        .bank-page {
             display: flex;
             align-items: center;
             justify-content: center;
-            color: #fff;
+            min-height: 100vh;
+            padding: var(--s-8) var(--gutter);
+            background:
+                radial-gradient(640px 380px at 50% 0%, rgba(0, 149, 255, 0.10), transparent 70%),
+                var(--bench);
         }
-        .bank-card {
-            background: #fff;
-            color: #333;
-            border-radius: 16px;
-            box-shadow: 0 20px 60px rgba(0,0,0,.3);
-            max-width: 440px;
+
+        .bank-panel {
+            width: min(100%, 480px);
+            padding: var(--s-8);
+            border: 0;
+            border-radius: var(--r-lg);
+            background: var(--surface);
+            box-shadow: var(--shadow-card);
+        }
+
+        .bank-kicker {
+            margin: 0 0 var(--s-2);
+            font: 600 11.5px/1 var(--font-mono);
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--accent);
+        }
+
+        .qr-placeholder {
+            width: 168px;
+            height: 168px;
+            margin: 0 auto var(--s-5);
+            padding: 12px;
+            border: 1px solid var(--line);
+            border-radius: var(--r-md);
+            background: var(--surface);
+            box-shadow: var(--shadow-xs);
+        }
+
+        .qr-grid {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            gap: 2px;
             width: 100%;
+            height: 100%;
+        }
+
+        .qr-cell {
+            border-radius: 2px;
+        }
+
+        .qr-cell.dark {
+            background: var(--ink);
+        }
+
+        .qr-cell.light {
+            background: var(--surface);
+        }
+
+        .bank-progress {
+            height: 3px;
+            border-radius: 999px;
+            background: var(--line);
             overflow: hidden;
         }
-        .bank-header {
-            background: linear-gradient(135deg, #1565c0, #0d47a1);
-            padding: 20px 24px;
-            text-align: center;
-            color: #fff;
+
+        .bank-progress .progress-bar {
+            width: 0;
+            height: 100%;
+            border-radius: 999px;
+            background: var(--accent);
+            transition: width 3s linear;
         }
-        .bank-header h1 { font-size: 20px; margin-bottom: 4px; }
-        .bank-header small { opacity: .8; font-size: 13px; }
-        .bank-body { padding: 28px 24px; }
-        .qr-box {
-            width: 180px; height: 180px;
-            margin: 0 auto 20px;
-            background: #f5f5f5;
-            border: 3px solid #1565c0;
-            border-radius: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            position: relative;
-        }
-        .qr-grid { display: grid; grid-template-columns: repeat(9,1fr); gap: 2px; width: 140px; height: 140px; }
-        .qr-cell { border-radius: 2px; }
-        .qr-cell.dark { background: #1a237e; }
-        .qr-cell.light { background: #e8eaf6; }
-        .info-row {
-            display: flex; justify-content: space-between;
-            padding: 10px 0;
-            border-bottom: 1px solid #eee;
-            font-size: 14px;
-        }
-        .info-row:last-child { border-bottom: none; }
-        .info-label { color: #888; }
-        .info-value { font-weight: 600; color: #333; }
-        .amount-big {
-            text-align: center; font-size: 28px; font-weight: 700;
-            color: #1565c0; margin: 16px 0;
-        }
-        .bank-footer {
-            background: #f8f9fa;
-            padding: 16px 24px;
-            text-align: center;
-        }
-        .countdown {
-            font-size: 14px; color: #666; margin-bottom: 8px;
-        }
-        .countdown span { font-weight: 700; color: #1565c0; font-size: 18px; }
-        .progress-bar {
-            height: 4px; background: #e0e0e0; border-radius: 2px; overflow: hidden;
-        }
-        .progress-fill {
-            height: 100%; background: linear-gradient(90deg, #1565c0, #42a5f5);
-            width: 0%; transition: width 3s linear;
-        }
-        .status-badge {
-            display: inline-block; padding: 4px 12px; border-radius: 20px;
-            font-size: 12px; font-weight: 600; margin-top: 8px;
-        }
-        .status-processing { background: #fff3e0; color: #e65100; }
-        .status-success { background: #e8f5e9; color: #2e7d32; }
-        .btn-group { margin-top: 12px; display: flex; gap: 8px; justify-content: center; }
-        .btn-sim {
-            padding: 8px 20px; border-radius: 8px; border: none; cursor: pointer;
-            font-size: 14px; font-weight: 600; transition: all .2s;
-        }
-        .btn-success-sim { background: #4caf50; color: #fff; }
-        .btn-success-sim:hover { background: #388e3c; }
-        .btn-fail-sim { background: #ef5350; color: #fff; }
-        .btn-fail-sim:hover { background: #c62828; }
-        .lock-icon { font-size: 12px; color: #888; margin-top: 12px; }
     </style>
 </head>
 <body>
-    <div class="bank-card">
-        <div class="bank-header">
-            <h1>🏦 VN Payment Gateway</h1>
-            <small>Cổng thanh toán mô phỏng — TaiNgheVN Dev</small>
-        </div>
-        <div class="bank-body">
-            <div class="qr-box">
+    <main class="bank-page">
+        <div class="bank-panel rounded-4">
+            <div class="text-center">
+                <p class="bank-kicker">Cổng thanh toán / Mô phỏng</p>
+                <h1 class="page-title mb-1">Thanh toán ngân hàng</h1>
+                <p class="text-muted small mb-4">Cổng thanh toán mô phỏng cho môi trường phát triển.</p>
+            </div>
+
+            <div class="qr-placeholder rounded-4" aria-hidden="true">
                 <div class="qr-grid" id="qrGrid"></div>
             </div>
-            <div class="amount-big">@amount.ToString("N0") ₫</div>
-            <div class="info-row">
-                <span class="info-label">Mã đơn hàng</span>
-                <span class="info-value">#@orderId</span>
+
+            <div class="text-center mb-4">
+                <div class="price price--xl mono">@amount.ToString("N0")₫</div>
+                <div class="text-muted small">Số tiền cần thanh toán</div>
             </div>
-            <div class="info-row">
-                <span class="info-label">Mã giao dịch</span>
-                <span class="info-value">@txnId</span>
+
+            <table class="spec-table">
+                <tbody>
+                    <tr>
+                        <th scope="row">Mã đơn hàng</th>
+                        <td class="text-end mono">#@orderId</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Mã giao dịch</th>
+                        <td class="text-end mono">@txnId</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Thụ hưởng</th>
+                        <td class="text-end">Công ty TaiNgheVN</td>
+                    </tr>
+                    <tr>
+                        <th scope="row">Ngân hàng</th>
+                        <td class="text-end">VN Fake Bank</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="text-center mt-3">
+                <span class="badge badge--warning" id="statusBadge" aria-live="polite">Đang xử lý</span>
             </div>
-            <div class="info-row">
-                <span class="info-label">Thụ hưởng</span>
-                <span class="info-value">CONG TY TAINGHE VN</span>
-            </div>
-            <div class="info-row">
-                <span class="info-label">Ngân hàng</span>
-                <span class="info-value">VN Fake Bank</span>
-            </div>
-            <div style="text-align:center;">
-                <span class="status-badge status-processing" id="statusBadge">⏳ Đang xử lý...</span>
+
+            <div class="text-center mt-4">
+                <p class="text-muted small mb-0" id="countdownText">Tự động xác nhận sau <strong id="timer" class="mono">3</strong> giây.</p>
+                <div class="bank-progress mt-2" aria-hidden="true">
+                    <div class="progress-bar" id="progressFill"></div>
+                </div>
+                <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
+                    <button type="button" class="btn btn-primary" onclick="complete('Success')">
+                        <i class="bi bi-check2" aria-hidden="true"></i> Thanh toán thành công
+                    </button>
+                    <button type="button" class="btn btn-secondary" onclick="complete('Failed')">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i> Huỷ giao dịch
+                    </button>
+                </div>
+                <p class="text-muted small mt-4 mb-0"><i class="bi bi-shield-lock" aria-hidden="true"></i> Kết nối bảo mật (mô phỏng)</p>
             </div>
         </div>
-        <div class="bank-footer">
-            <div class="countdown" id="countdownText">
-                Tự động xác nhận sau <span id="timer">3</span> giây
-            </div>
-            <div class="progress-bar">
-                <div class="progress-fill" id="progressFill"></div>
-            </div>
-            <div class="btn-group">
-                <button class="btn-sim btn-success-sim" onclick="complete('Success')">✅ Thanh toán thành công</button>
-                <button class="btn-sim btn-fail-sim" onclick="complete('Failed')">❌ Huỷ giao dịch</button>
-            </div>
-            <div class="lock-icon">🔒 Kết nối bảo mật SSL (mô phỏng)</div>
-        </div>
-    </div>
+    </main>
 
     <script>
-        // Generate fake QR grid
+        // QR placeholder: monochrome random grid.
         const grid = document.getElementById('qrGrid');
         for (let i = 0; i < 81; i++) {
             const cell = document.createElement('div');
@@ -157,12 +166,10 @@
             grid.appendChild(cell);
         }
 
-        // Start progress bar animation
         requestAnimationFrame(() => {
             document.getElementById('progressFill').style.width = '100%';
         });
 
-        // Countdown timer
         let seconds = 3;
         const timerEl = document.getElementById('timer');
         const interval = setInterval(() => {
@@ -174,27 +181,27 @@
             }
         }, 1000);
 
+        const returnUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(returnUrl));
+        const transactionId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(txnId));
+
         function complete(status) {
             clearInterval(interval);
             const badge = document.getElementById('statusBadge');
             const countdown = document.getElementById('countdownText');
 
             if (status === 'Success') {
-                badge.className = 'status-badge status-success';
-                badge.textContent = '✅ Thanh toán thành công!';
-                countdown.innerHTML = 'Đang chuyển hướng về TaiNgheVN...';
+                badge.className = 'badge badge--success';
+                badge.textContent = 'Thanh toán thành công';
+                countdown.textContent = 'Đang chuyển hướng về TaiNgheVN…';
             } else {
-                badge.className = 'status-badge';
-                badge.style.background = '#ffebee';
-                badge.style.color = '#c62828';
-                badge.textContent = '❌ Giao dịch đã huỷ';
-                countdown.innerHTML = 'Đang quay lại...';
+                badge.className = 'badge badge--danger';
+                badge.textContent = 'Giao dịch đã huỷ';
+                countdown.textContent = 'Đang quay lại…';
             }
 
-            const returnUrl = '@Html.Raw(returnUrl)';
-            const sep = returnUrl.includes('?') ? '&' : '?';
+            const separator = returnUrl.includes('?') ? '&' : '?';
             setTimeout(() => {
-                window.location.href = returnUrl + sep + 'status=' + status + '&txnId=@txnId';
+                window.location.href = returnUrl + separator + 'status=' + status + '&txnId=' + encodeURIComponent(transactionId);
             }, 800);
         }
     </script>

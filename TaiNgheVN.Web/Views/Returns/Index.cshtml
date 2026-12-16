@@ -1,29 +1,111 @@
 @model List<TaiNgheVN.Core.Entities.ReturnRequest>
 @using TaiNgheVN.Core.Entities
-@{ ViewData["Title"] = "Yêu cầu đổi trả"; }
-<div class="container py-4">
-    <h1 class="page-title">Đổi trả của tôi</h1>
-    <p class="page-subtitle">Theo dõi các yêu cầu đổi trả / hoàn tiền.</p>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (!Model.Any()) { <div class="empty-state"><i class="bi bi-arrow-repeat"></i><h3>Chưa có yêu cầu nào</h3><p class="mb-3">Đơn đã giao trong 7 ngày có thể yêu cầu đổi trả.</p><a asp-controller="Account" asp-action="MyOrders" class="btn btn-primary btn-sm">Xem đơn hàng</a></div> }
-    else
-    {
-        <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-            <thead><tr><th>#</th><th>Đơn</th><th>Lý do</th><th>Hoàn tiền</th><th>Trạng thái</th><th>Ngày gửi</th></tr></thead>
-            <tbody>
-            @foreach (var r in Model)
+@{
+    ViewData["Title"] = "Yêu cầu đổi trả";
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    var isOrders = (currentController == "Account" && (currentAction == "MyOrders" || currentAction == "OrderDetails"))
+        || currentController == "Orders";
+    var isAddresses = currentController == "Addresses";
+    var isReturns = currentController == "Returns";
+    var isWishlist = currentController == "Wishlist";
+    var isSecurity = currentController == "Account"
+        && (currentAction == "TwoFactor" || currentAction == "EnableAuthenticator" || currentAction == "ShowRecoveryCodes");
+}
+
+<div class="account-page">
+    <div class="account-layout">
+        <aside class="account-nav" aria-label="Tài khoản">
+            <a asp-controller="Account" asp-action="Profile">
+                <i class="bi bi-person" aria-hidden="true"></i>Tổng quan
+            </a>
+            <a class="@(isOrders ? "active" : "")" asp-controller="Account" asp-action="MyOrders">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>Đơn hàng
+            </a>
+            <a class="@(isAddresses ? "active" : "")" asp-controller="Addresses" asp-action="Index">
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>Địa chỉ
+            </a>
+            <a class="@(isReturns ? "active" : "")" asp-controller="Returns" asp-action="Index">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>Đổi trả
+            </a>
+            <a class="@(isWishlist ? "active" : "")" asp-controller="Wishlist" asp-action="Index">
+                <i class="bi bi-heart" aria-hidden="true"></i>Yêu thích
+            </a>
+            <a class="@(isSecurity ? "active" : "")" asp-controller="Account" asp-action="TwoFactor">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>Bảo mật
+            </a>
+        </aside>
+
+        <div class="account-content">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-title">Đổi trả của tôi</h1>
+                    <p class="page-subtitle mb-0">Theo dõi các yêu cầu đổi trả và hoàn tiền.</p>
+                </div>
+            </div>
+
+            @if (!Model.Any())
             {
-                <tr>
-                    <td><strong>#@r.Id</strong></td>
-                    <td><a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@r.OrderId">#@r.OrderId</a></td>
-                    <td style="max-width:280px;">@r.Reason</td>
-                    <td>@(r.RefundAmount > 0 ? r.RefundAmount.ToString("N0") + "₫" : "—")</td>
-                    <td><span class="badge @(r.Status == ReturnStatus.Completed ? "bg-success" : r.Status == ReturnStatus.Approved ? "bg-primary" : r.Status == ReturnStatus.Rejected ? "bg-danger" : "bg-warning text-dark")">@r.Status</span></td>
-                    <td class="text-muted small">@r.RequestedAt.ToLocalTime().ToString("dd/MM/yyyy")</td>
-                </tr>
-                @if (!string.IsNullOrEmpty(r.AdminNote)) { <tr><td></td><td colspan="5" class="small text-muted">Phản hồi shop: @r.AdminNote</td></tr> }
+                <div class="account-panel">
+                    <div class="empty-state">
+                        <h2>Chưa có yêu cầu nào</h2>
+                        <p>Đơn đã giao trong 7 ngày có thể gửi yêu cầu đổi trả.</p>
+                        <a asp-controller="Account" asp-action="MyOrders" class="btn btn-primary btn-sm">Xem đơn hàng</a>
+                    </div>
+                </div>
             }
-            </tbody>
-        </table></div></div>
-    }
+            else
+            {
+                <div class="account-panel">
+                    <div class="table-responsive">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Mã</th>
+                                    <th>Đơn hàng</th>
+                                    <th>Lý do</th>
+                                    <th>Hoàn tiền</th>
+                                    <th>Trạng thái</th>
+                                    <th>Ngày gửi</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var request in Model)
+                                {
+                                    var (statusLabel, statusBadge) = request.Status switch
+                                    {
+                                        ReturnStatus.Pending => ("Chờ duyệt", "badge--warning"),
+                                        ReturnStatus.Approved => ("Đã duyệt", "badge--info"),
+                                        ReturnStatus.Rejected => ("Từ chối", "badge--danger"),
+                                        ReturnStatus.Completed => ("Hoàn tất", "badge--success"),
+                                        _ => (request.Status.ToString(), "badge--neutral")
+                                    };
+
+                                    <tr>
+                                        <td class="fw-semibold">#@request.Id</td>
+                                        <td>
+                                            <a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@request.OrderId">#@request.OrderId</a>
+                                        </td>
+                                        <td class="small">@request.Reason</td>
+                                        <td class="tnum">@(request.RefundAmount > 0 ? request.RefundAmount.ToString("N0") + "₫" : "—")</td>
+                                        <td><span class="badge @statusBadge">@statusLabel</span></td>
+                                        <td class="text-muted small">@request.RequestedAt.ToLocalFromUtc().ToString("dd/MM/yyyy")</td>
+                                    </tr>
+                                    @if (!string.IsNullOrEmpty(request.AdminNote))
+                                    {
+                                        <tr>
+                                            <td></td>
+                                            <td colspan="5" class="small text-muted">Phản hồi từ shop: @request.AdminNote</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            }
+        </div>
+    </div>
 </div>

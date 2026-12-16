@@ -6,144 +6,133 @@
     ViewData["WishlistIds"] = Model.WishlistIds;
 }
 
-<div class="container py-4">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="breadcrumb-custom">
+<div class="catalog-page">
+    <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
-            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index"><i class="bi bi-house"></i> Trang chủ</a></li>
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Trang chủ</a></li>
             <li class="breadcrumb-item active">Sản phẩm</li>
             @if (Model.CategoryId.HasValue)
             {
-                var cat = Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId);
-                if (cat != null)
+                var currentCategory = Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId);
+                if (currentCategory != null)
                 {
-                    <li class="breadcrumb-item active">@cat.Name</li>
+                    <li class="breadcrumb-item active">@currentCategory.Name</li>
                 }
             }
         </ol>
     </nav>
 
-    <div class="page-header">
-        <h1><i class="bi bi-headphones"></i> Sản phẩm <small class="text-muted fs-6">(@Model.TotalCount kết quả)</small></h1>
-        @if (User.IsInRole("Admin") || User.IsInRole("Manager"))
-        {
-            <a asp-action="Create" class="btn btn-primary btn-icon">
-                <i class="bi bi-plus-lg"></i> Thêm sản phẩm
-            </a>
-        }
+    <div class="catalog-head flex-wrap">
+        <div>
+            <p class="sec-kicker">Danh mục — Bộ lọc thông số</p>
+            <h1 class="page-title">Sản phẩm</h1>
+            <p class="page-subtitle mb-0">@Model.TotalCount sản phẩm phù hợp với bộ lọc.</p>
+        </div>
     </div>
 
-    <!-- Toast Messages -->
-    @if (TempData["Error"] is string error)
-    {
-        <div class="toast-notification toast-error" id="toastMsg"><i class="bi bi-exclamation-triangle-fill"></i> @error</div>
-    }
-    @if (TempData["Success"] is string success)
-    {
-        <div class="toast-notification toast-success" id="toastMsg"><i class="bi bi-check-circle-fill"></i> @success</div>
-    }
+    <div class="catalog-layout">
+        <form asp-action="Index" method="get" class="filter-rail" id="filterRail">
+            <div class="filter-group">
+                <label class="filter-group__title" for="filterKeyword">Tìm kiếm</label>
+                <input type="text" id="filterKeyword" name="keyword" value="@Model.Keyword" class="form-control"
+                       placeholder="Tên sản phẩm, thương hiệu…" autocomplete="off" />
+            </div>
 
-    <div class="row">
-        <!-- Sidebar Filters -->
-        <div class="col-lg-3 mb-4">
-            <form asp-action="Index" method="get" class="filter-sidebar">
-                <!-- Search -->
-                <div class="filter-group">
-                    <label class="filter-label"><i class="bi bi-search"></i> Tìm kiếm</label>
-                    <input type="text" name="keyword" value="@Model.Keyword" class="form-control"
-                           placeholder="Tên sản phẩm, thương hiệu..." autocomplete="off" />
-                </div>
+            <div class="filter-group">
+                <label class="filter-group__title" for="filterCategory">Danh mục</label>
+                <select id="filterCategory" name="category" class="form-select">
+                    <option value="">Tất cả danh mục</option>
+                    @foreach (var category in Model.Categories)
+                    {
+                        <option value="@category.Id" selected="@(Model.CategoryId == category.Id)">@category.Name</option>
+                    }
+                </select>
+            </div>
 
-                <!-- Category -->
-                <div class="filter-group">
-                    <label class="filter-label"><i class="bi bi-grid"></i> Danh mục</label>
-                    <select name="category" class="form-select">
-                        <option value="">Tất cả danh mục</option>
-                        @foreach (var cat in Model.Categories)
-                        {
-                            <option value="@cat.Id" selected="@(Model.CategoryId == cat.Id)">@cat.Name</option>
-                        }
-                    </select>
-                </div>
+            <div class="filter-group">
+                <label class="filter-group__title" for="filterBrand">Thương hiệu</label>
+                <select id="filterBrand" name="brand" class="form-select">
+                    <option value="">Tất cả thương hiệu</option>
+                    @foreach (var brand in Model.Brands)
+                    {
+                        <option value="@brand" selected="@(Model.Brand == brand)">@brand</option>
+                    }
+                </select>
+            </div>
 
-                <!-- Brand -->
-                <div class="filter-group">
-                    <label class="filter-label"><i class="bi bi-tag"></i> Thương hiệu</label>
-                    <select name="brand" class="form-select">
-                        <option value="">Tất cả</option>
-                        @foreach (var b in Model.Brands)
-                        {
-                            <option value="@b" selected="@(Model.Brand == b)">@b</option>
-                        }
-                    </select>
-                </div>
-
-                <!-- Price Range Quick Select -->
-                <div class="filter-group">
-                    <label class="filter-label"><i class="bi bi-currency-exchange"></i> Khoảng giá</label>
-                    <div class="d-flex flex-column gap-1 mb-2">
-                        @{
-                            var priceRanges = new[] {
-                                (Min: (long?)null, Max: (long?)null, Label: "Tất cả mức giá"),
-                                (Min: (long?)0, Max: (long?)1000000, Label: "Dưới 1 triệu"),
-                                (Min: (long?)1000000, Max: (long?)3000000, Label: "1 - 3 triệu"),
-                                (Min: (long?)3000000, Max: (long?)6000000, Label: "3 - 6 triệu"),
-                                (Min: (long?)6000000, Max: (long?)9000000, Label: "6 - 9 triệu"),
-                                (Min: (long?)9000000, Max: (long?)12000000, Label: "9 - 12 triệu"),
-                                (Min: (long?)12000000, Max: (long?)null, Label: "Trên 12 triệu")
-                            };
-                        }
-                        @foreach (var range in priceRanges)
-                        {
-                            var isActive = Model.MinPrice == range.Min && Model.MaxPrice == range.Max;
-                            <div class="form-check">
-                                <input class="form-check-input price-range-radio" type="radio" name="priceRange"
-                                       id="price_@(range.Min)_@(range.Max)"
-                                       data-min="@range.Min" data-max="@range.Max"
-                                       @(isActive ? "checked" : "") />
-                                <label class="form-check-label small" for="price_@(range.Min)_@(range.Max)">@range.Label</label>
-                            </div>
-                        }
-                    </div>
-                    <details class="mt-1">
-                        <summary class="small text-muted" style="cursor:pointer;"><i class="bi bi-sliders"></i> Tùy chỉnh khoảng giá</summary>
-                        <div class="d-flex gap-2 mt-2">
-                            <input type="number" name="minPrice" id="minPriceInput" value="@Model.MinPrice" class="form-control form-control-sm" placeholder="Từ" step="100000" />
-                            <input type="number" name="maxPrice" id="maxPriceInput" value="@Model.MaxPrice" class="form-control form-control-sm" placeholder="Đến" step="100000" />
+            <div class="filter-group">
+                <div class="filter-group__title">Khoảng giá</div>
+                @{
+                    var priceRanges = new[]
+                    {
+                        (Min: (long?)null, Max: (long?)null, Label: "Tất cả mức giá"),
+                        (Min: (long?)0, Max: (long?)1000000, Label: "Dưới 1 triệu"),
+                        (Min: (long?)1000000, Max: (long?)3000000, Label: "1 – 3 triệu"),
+                        (Min: (long?)3000000, Max: (long?)6000000, Label: "3 – 6 triệu"),
+                        (Min: (long?)6000000, Max: (long?)9000000, Label: "6 – 9 triệu"),
+                        (Min: (long?)9000000, Max: (long?)12000000, Label: "9 – 12 triệu"),
+                        (Min: (long?)12000000, Max: (long?)null, Label: "Trên 12 triệu")
+                    };
+                }
+                <div class="d-flex flex-column gap-1">
+                    @foreach (var range in priceRanges)
+                    {
+                        var isActive = Model.MinPrice == range.Min && Model.MaxPrice == range.Max;
+                        <div class="form-check">
+                            <input class="form-check-input price-range-radio" type="radio"
+                                   id="price_@(range.Min)_@(range.Max)"
+                                   data-min="@range.Min" data-max="@range.Max"
+                                   checked="@isActive" />
+                            <label class="form-check-label" for="price_@(range.Min)_@(range.Max)">@range.Label</label>
                         </div>
-                    </details>
+                    }
                 </div>
+                <details class="mt-2">
+                    <summary class="small text-muted">Tùy chỉnh khoảng giá</summary>
+                    <div class="d-flex gap-2 mt-2">
+                        <input type="number" name="minPrice" id="minPriceInput" value="@Model.MinPrice" class="form-control form-control-sm" placeholder="Từ" step="100000" aria-label="Giá từ" />
+                        <input type="number" name="maxPrice" id="maxPriceInput" value="@Model.MaxPrice" class="form-control form-control-sm" placeholder="Đến" step="100000" aria-label="Giá đến" />
+                    </div>
+                </details>
+            </div>
 
-                <!-- Sort -->
-                <div class="filter-group">
-                    <label class="filter-label"><i class="bi bi-sort-down"></i> Sắp xếp</label>
-                    <select name="sort" class="form-select">
-                        <option value="" selected="@(Model.Sort == null)">Mặc định</option>
-                        <option value="price_asc" selected="@(Model.Sort == "price_asc")">Giá tăng dần</option>
-                        <option value="price_desc" selected="@(Model.Sort == "price_desc")">Giá giảm dần</option>
-                        <option value="name" selected="@(Model.Sort == "name")">Tên A-Z</option>
-                        <option value="newest" selected="@(Model.Sort == "newest")">Mới nhất</option>
-                        <option value="sale" selected="@(Model.Sort == "sale")">Đang giảm giá</option>
-                    </select>
-                </div>
+            <div class="filter-group">
+                <label class="filter-group__title" for="filterSort">Sắp xếp</label>
+                <select id="filterSort" name="sort" class="form-select">
+                    <option value="" selected="@(Model.Sort == null)">Mặc định</option>
+                    <option value="price_asc" selected="@(Model.Sort == "price_asc")">Giá tăng dần</option>
+                    <option value="price_desc" selected="@(Model.Sort == "price_desc")">Giá giảm dần</option>
+                    <option value="name" selected="@(Model.Sort == "name")">Tên A–Z</option>
+                    <option value="newest" selected="@(Model.Sort == "newest")">Mới nhất</option>
+                    <option value="sale" selected="@(Model.Sort == "sale")">Đang giảm giá</option>
+                </select>
+            </div>
 
-                <button type="submit" class="btn btn-primary w-100 btn-icon">
-                    <i class="bi bi-funnel"></i> Lọc sản phẩm
+            <div class="filter-rail__actions">
+                <button type="submit" class="btn btn-primary btn-icon">
+                    <i class="bi bi-funnel" aria-hidden="true"></i> Lọc sản phẩm
                 </button>
-                <a asp-action="Index" class="btn btn-outline-secondary w-100 btn-icon mt-2">
-                    <i class="bi bi-x-lg"></i> Xóa bộ lọc
+                <a asp-action="Index" class="btn btn-secondary btn-icon">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i> Xóa bộ lọc
                 </a>
-            </form>
-        </div>
+            </div>
+        </form>
 
-        <!-- Product Grid -->
-        <div class="col-lg-9" id="productGridContainer">
-            <!-- Top bar: result count + page size selector -->
-            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                <span class="text-muted small">Hiển thị @Model.Products.Count() / @Model.TotalCount sản phẩm</span>
-                <div class="d-flex align-items-center gap-2">
-                    <label class="form-label mb-0 small text-muted">Hiển thị:</label>
-                    <select id="pageSizeSelector" class="form-select form-select-sm" style="width:auto;">
+        <div id="productGridContainer">
+            <div class="catalog-toolbar flex-wrap">
+                @{
+                    var perPage = Model.PageSize > 0 ? Model.PageSize : Math.Max(Model.TotalCount, 1);
+                    var firstOnPage = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * perPage) + 1;
+                    var lastOnPage = Math.Min(Model.CurrentPage * perPage, Model.TotalCount);
+                }
+                <span class="catalog-toolbar__count">Hiển thị @firstOnPage–@lastOnPage trên @Model.TotalCount</span>
+                <div class="catalog-toolbar__controls flex-wrap justify-content-end">
+                    <button type="button" id="btnFilterToggle" class="btn btn-secondary btn-sm btn-icon d-lg-none"
+                            aria-controls="filterRail" aria-expanded="false">
+                        <i class="bi bi-funnel" aria-hidden="true"></i> Bộ lọc
+                    </button>
+                    <label class="form-label mb-0" for="pageSizeSelector">Mỗi trang</label>
+                    <select id="pageSizeSelector" class="form-select w-auto" aria-label="Số sản phẩm mỗi trang">
                         <option value="9" selected="@(Model.PageSize == 9)">9</option>
                         <option value="18" selected="@(Model.PageSize == 18)">18</option>
                         <option value="27" selected="@(Model.PageSize == 27)">27</option>
@@ -154,48 +143,36 @@
 
             @if (!Model.Products.Any())
             {
-                <div class="empty-state">
-                    <i class="bi bi-search"></i>
-                    <h3>Không tìm thấy sản phẩm</h3>
-                    <p class="mb-3">Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm</p>
-                    <a asp-action="Index" class="btn btn-primary btn-icon">
-                        <i class="bi bi-arrow-left"></i> Xem tất cả
+                <div class="catalog-empty">
+                    <h2>Không tìm thấy sản phẩm</h2>
+                    <p>Thử thay đổi bộ lọc hoặc từ khóa tìm kiếm.</p>
+                    <a asp-action="Index" class="btn btn-primary">
+                        <i class="bi bi-arrow-left" aria-hidden="true"></i> Xem tất cả
                     </a>
                 </div>
             }
             else
             {
-                <div class="row g-4" id="productGrid">
+                <div class="product-grid" id="productGrid">
                     @foreach (var item in Model.Products)
                     {
-                        <div class="col-6 col-md-4 col-lg-4">
-                            <partial name="_ProductCard" model="item" />
-                        </div>
+                        <partial name="_ProductCard" model="item" />
                     }
                 </div>
 
-                <!-- Pagination numbers (SEO) + Load More (UX) -->
                 @if (Model.TotalPages > 1)
                 {
                     <nav aria-label="Phân trang sản phẩm" class="mt-4">
                         <ul class="pagination justify-content-center flex-wrap">
                             @for (int p = 1; p <= Model.TotalPages; p++)
                             {
-                                var qs = Context.Request.QueryString.Value ?? "";
                                 <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
                                     <a class="page-link" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = p, pageSize = Model.PageSize })">@p</a>
                                 </li>
                             }
                         </ul>
                     </nav>
-                    @if (Model.CurrentPage < Model.TotalPages)
-                    {
-                        <div class="text-center mt-3 mb-3" id="loadMoreWrapper">
-                            <button id="btnLoadMore" class="btn btn-outline-primary px-5 py-2 rounded-pill ripple-btn fw-bold" data-next-page="@(Model.CurrentPage + 1)">
-                                Tải thêm sản phẩm <i class="bi bi-arrow-down ms-1"></i>
-                            </button>
-                        </div>
-                    }
+
                 }
             }
         </div>
@@ -203,232 +180,192 @@
 </div>
 
 @section Scripts {
-<script>
-// Page size selector
-(function() {
-    var selector = document.getElementById('pageSizeSelector');
-    if (!selector) return;
-    selector.addEventListener('change', function() {
-        var url = new URL(window.location.href);
-        url.searchParams.set('pageSize', this.value);
-        url.searchParams.set('page', '1');
-        window.location.href = url.toString();
-    });
-})();
+    <script>
+        // Price range radio buttons sync with the custom min/max inputs.
+        (function () {
+            var radios = document.querySelectorAll('.price-range-radio');
+            var minInput = document.getElementById('minPriceInput');
+            var maxInput = document.getElementById('maxPriceInput');
 
-// Price range radio buttons sync with min/max inputs
-(function() {
-    var radios = document.querySelectorAll('.price-range-radio');
-    var minInput = document.getElementById('minPriceInput');
-    var maxInput = document.getElementById('maxPriceInput');
-    radios.forEach(function(radio) {
-        radio.addEventListener('change', function() {
-            var min = this.dataset.min;
-            var max = this.dataset.max;
-            if (minInput) minInput.value = (min && min !== '') ? min : '';
-            if (maxInput) maxInput.value = (max && max !== '') ? max : '';
-        });
-    });
-    // If custom inputs change, uncheck radios
-    [minInput, maxInput].forEach(function(inp) {
-        if (!inp) return;
-        inp.addEventListener('input', function() {
-            radios.forEach(function(r) { r.checked = false; });
-        });
-    });
-})();
+            radios.forEach(function (radio) {
+                radio.addEventListener('change', function () {
+                    var min = this.dataset.min;
+                    var max = this.dataset.max;
+                    if (minInput) minInput.value = (min && min !== '') ? min : '';
+                    if (maxInput) maxInput.value = (max && max !== '') ? max : '';
+                });
+            });
 
+            [minInput, maxInput].forEach(function (input) {
+                if (!input) return;
+                input.addEventListener('input', function () {
+                    radios.forEach(function (radio) { radio.checked = false; });
+                });
+            });
+        })();
 
-// ===== AJAX FILTER & LOAD MORE =====
-(function() {
-    const filterForm = document.querySelector('.filter-sidebar');
-    const gridContainer = document.getElementById('productGridContainer');
-    
-    // Auto-submit form when selects or inputs (like price range) change
-    filterForm.querySelectorAll('select, input[type="radio"], input[type="number"]').forEach(input => {
-        input.addEventListener('change', function() {
-            // Give custom input logic time to finish (like price radio unchecking)
-            setTimeout(() => submitFilter(), 50);
-        });
-    });
+        // AJAX filtering, mobile filter toggle and load more.
+        (function () {
+            var filterForm = document.querySelector('.filter-rail');
+            var gridContainer = document.getElementById('productGridContainer');
+            if (!filterForm || !gridContainer) return;
 
-    const searchInput = filterForm.querySelector('input[name="keyword"]');
-    let typingTimer;
-    if(searchInput) {
-        searchInput.addEventListener('input', function() {
-            clearTimeout(typingTimer);
-            typingTimer = setTimeout(submitFilter, 600);
-        });
-    }
+            document.addEventListener('click', function (e) {
+                var toggle = e.target.closest('#btnFilterToggle');
+                if (!toggle) return;
+                var rail = document.getElementById('filterRail');
+                if (!rail) return;
+                var open = rail.classList.toggle('show');
+                toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+            });
 
-    // Function to submit filter via AJAX
-    function submitFilter(isLoadMore = false, nextPage = 1, appendBtn = null) {
-        const url = new URL(filterForm.action, window.location.origin);
-        const formData = new FormData(filterForm);
-        
-        for (const [key, value] of formData.entries()) {
-            if (value) url.searchParams.append(key, value);
-        }
-        
-        // Ensure pageSize persists
-        const pageSize = document.getElementById('pageSizeSelector')?.value || '9';
-        url.searchParams.set('pageSize', pageSize);
-        
-        if (isLoadMore) {
-            url.searchParams.set('page', nextPage);
-            if(appendBtn) {
-                appendBtn.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Đang tải...';
-                appendBtn.disabled = true;
+            filterForm.querySelectorAll('select, input[type="radio"], input[type="number"]').forEach(function (input) {
+                input.addEventListener('change', function () {
+                    // Let the custom price logic finish before submitting.
+                    setTimeout(function () { submitFilter(); }, 50);
+                });
+            });
+
+            var searchInput = filterForm.querySelector('input[name="keyword"]');
+            var typingTimer;
+            if (searchInput) {
+                searchInput.addEventListener('input', function () {
+                    clearTimeout(typingTimer);
+                    typingTimer = setTimeout(function () { submitFilter(); }, 600);
+                });
             }
-        } else {
-            url.searchParams.set('page', '1');
-            gridContainer.style.opacity = '0.5'; // Loading state
-        }
 
-        // Fetch new HTML
-        fetch(url)
-            .then(res => res.text())
-            .then(html => {
-                const parser = new DOMParser();
-                const doc = parser.parseFromString(html, 'text/html');
-                const newGrid = doc.getElementById('productGridContainer');
-                
-                if (newGrid) {
-                    if (isLoadMore) {
-                        // Append items to existing grid
-                        const currentList = gridContainer.querySelector('.row.g-4');
-                        const newListItems = newGrid.querySelector('.row.g-4')?.innerHTML || '';
-                        if (currentList && newListItems) {
-                            currentList.insertAdjacentHTML('beforeend', newListItems);
-                            
-                            // Apply animation class to new items
-                            const newElements = currentList.querySelectorAll('.card:not(.fade-up-element)');
-                            newElements.forEach(el => el.classList.add('fade-up-element', 'visible'));
-                        }
+            var fetchSeq = 0;
+            var activeController = null;
 
-                        // Replace Load More button wrapper
-                        const oldWrapper = document.getElementById('loadMoreWrapper');
-                        const newWrapper = newGrid.querySelector('#loadMoreWrapper');
-                        if (oldWrapper) {
-                            if (newWrapper) {
-                                oldWrapper.outerHTML = newWrapper.outerHTML;
-                                bindLoadMore(); // Rebind event
-                            } else {
-                                oldWrapper.remove(); // No more pages
+            // Đồng bộ các control bộ lọc theo URL hiện tại (khi Back/Forward)
+            function syncControlsFromUrl() {
+                var params = new URLSearchParams(window.location.search);
+                var kw = filterForm.querySelector('input[name="keyword"]');
+                if (kw) kw.value = params.get('keyword') || '';
+                var cat = filterForm.querySelector('select[name="category"]');
+                if (cat) cat.value = params.get('category') || '';
+                var brand = filterForm.querySelector('select[name="brand"]');
+                if (brand) brand.value = params.get('brand') || '';
+                var sort = filterForm.querySelector('select[name="sort"]');
+                if (sort) sort.value = params.get('sort') || '';
+                var minP = document.getElementById('minPriceInput');
+                var maxP = document.getElementById('maxPriceInput');
+                var curMin = params.get('minPrice') || '';
+                var curMax = params.get('maxPrice') || '';
+                if (minP) minP.value = curMin;
+                if (maxP) maxP.value = curMax;
+                filterForm.querySelectorAll('.price-range-radio').forEach(function (r) {
+                    r.checked = ((r.dataset.min || '') === curMin) && ((r.dataset.max || '') === curMax);
+                });
+                var ps = document.getElementById('pageSizeSelector');
+                if (ps && params.get('pageSize')) ps.value = params.get('pageSize');
+            }
+
+            function fetchGrid(url, opts) {
+                opts = opts || {};
+                if (activeController) activeController.abort();
+                activeController = new AbortController();
+                var seq = ++fetchSeq;
+                fetch(url, { signal: activeController.signal, headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (res) { if (!res.ok) throw new Error('HTTP ' + res.status); return res.text(); })
+                    .then(function (html) {
+                        if (seq !== fetchSeq) return; // bỏ qua response cũ khi filter thay đổi nhanh
+                        var doc = new DOMParser().parseFromString(html, 'text/html');
+                        var newGrid = doc.getElementById('productGridContainer');
+                        if (!newGrid) return;
+
+                        if (opts.isLoadMore) {
+                            var currentGrid = gridContainer.querySelector('.product-grid');
+                            var newItems = newGrid.querySelector('.product-grid')?.innerHTML || '';
+                            if (currentGrid && newItems) {
+                                currentGrid.insertAdjacentHTML('beforeend', newItems);
                             }
+
+                            var oldWrapper = document.getElementById('loadMoreWrapper');
+                            var newWrapper = newGrid.querySelector('#loadMoreWrapper');
+                            if (oldWrapper) {
+                                if (newWrapper) {
+                                    oldWrapper.outerHTML = newWrapper.outerHTML;
+                                    bindLoadMore();
+                                } else {
+                                    oldWrapper.remove();
+                                }
+                            }
+                        } else {
+                            gridContainer.innerHTML = newGrid.innerHTML;
+                            gridContainer.classList.remove('opacity-50');
+                            bindLoadMore();
                         }
-                    } else {
-                        // Replace entire grid
-                        gridContainer.innerHTML = newGrid.innerHTML;
-                        gridContainer.style.opacity = '1';
-                        bindLoadMore();
-                        // Re-trigger scroll animations
-                        if (window.innerWidth > 0) window.dispatchEvent(new Event('scroll'));
+
+                        if (!opts.skipHistory) window.history.pushState({}, '', url);
+                    })
+                    .catch(function (err) {
+                        if (err && err.name === 'AbortError') return;
+                        gridContainer.classList.remove('opacity-50');
+                        if (opts.appendBtn) {
+                            opts.appendBtn.innerHTML = 'Tải thêm sản phẩm <i class="bi bi-arrow-down" aria-hidden="true"></i>';
+                            opts.appendBtn.disabled = false;
+                        }
+                    });
+            }
+
+            function submitFilter(isLoadMore, nextPage, appendBtn) {
+                isLoadMore = isLoadMore === true;
+                nextPage = nextPage || 1;
+
+                var url = new URL(filterForm.action, window.location.origin);
+                var formData = new FormData(filterForm);
+
+                for (var pair of formData.entries()) {
+                    if (pair[1] !== '' && pair[1] !== null && pair[1] !== undefined) {
+                        url.searchParams.append(pair[0], pair[1]);
                     }
-                    
-                    // Update URL silently
-                    window.history.pushState({}, '', url);
                 }
-            })
-            .catch(() => {
-                gridContainer.style.opacity = '1';
-                if(appendBtn) {
-                    appendBtn.innerHTML = 'Tải thêm sản phẩm <i class="bi bi-arrow-down ms-1"></i>';
-                    appendBtn.disabled = false;
+
+                var pageSize = document.getElementById('pageSizeSelector')?.value || '9';
+                url.searchParams.set('pageSize', pageSize);
+
+                if (isLoadMore) {
+                    url.searchParams.set('page', nextPage);
+                    if (appendBtn) {
+                        appendBtn.innerHTML = '<span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Đang tải…';
+                        appendBtn.disabled = true;
+                    }
+                } else {
+                    url.searchParams.set('page', '1');
+                    gridContainer.classList.add('opacity-50');
                 }
+
+                fetchGrid(url, { isLoadMore: isLoadMore, appendBtn: appendBtn });
+            }
+
+            window.addEventListener('popstate', function () {
+                syncControlsFromUrl();
+                fetchGrid(new URL(window.location.href), { skipHistory: true });
             });
-    }
 
-    // Handle form manual submit
-    filterForm.addEventListener('submit', function(e) {
-        e.preventDefault();
-        submitFilter();
-    });
-
-    // Handle initial Page Size selector
-    document.getElementById('pageSizeSelector')?.addEventListener('change', function() {
-        submitFilter();
-    });
-
-    function bindLoadMore() {
-        const btn = document.getElementById('btnLoadMore');
-        if (btn) {
-            btn.addEventListener('click', function(e) {
+            filterForm.addEventListener('submit', function (e) {
                 e.preventDefault();
-                const nextPage = this.dataset.nextPage;
-                submitFilter(true, nextPage, this);
+                submitFilter();
             });
-        }
-    }
-    bindLoadMore();
-    // Re-bind AJAX buttons after grid replace
-    const origSubmit = submitFilter;
-    document.addEventListener('click', function() { bindAjaxCardButtons(); });
-})();
 
-// ===== Wishlist AJAX + Add-to-cart AJAX + QuickView (partial) =====
-function getAntiForgeryToken() {
-    const t = document.querySelector('input[name="__RequestVerificationToken"]');
-    return t ? t.value : '';
-}
-function bindAjaxCardButtons() {
-    document.querySelectorAll('.js-wishlist-toggle:not([data-bound])').forEach(btn => {
-        btn.dataset.bound = '1';
-        btn.addEventListener('click', async () => {
-            const id = btn.dataset.productId;
-            try {
-                const res = await fetch('/Wishlist/ToggleJson', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': getAntiForgeryToken() },
-                    body: new URLSearchParams({ productId: id })
+            document.addEventListener('change', function (e) {
+                if (e.target && e.target.id === 'pageSizeSelector') {
+                    submitFilter();
+                }
+            });
+
+            function bindLoadMore() {
+                var btn = document.getElementById('btnLoadMore');
+                if (!btn) return;
+                btn.addEventListener('click', function (e) {
+                    e.preventDefault();
+                    submitFilter(true, this.dataset.nextPage, this);
                 });
-                const data = await res.json();
-                if (data.success) {
-                    btn.classList.toggle('active', data.added);
-                    btn.querySelector('i').className = 'bi ' + (data.added ? 'bi-heart-fill' : 'bi-heart');
-                    btn.classList.remove('pop'); void btn.offsetWidth; btn.classList.add('pop');
-                    if (window.showToast) showToast(data.message, 'success'); else alert(data.message);
-                } else if (window.showToast) showToast(data.message, 'error');
-            } catch { if (window.showToast) showToast('Lỗi kết nối.', 'error'); }
-        });
-    });
-    document.querySelectorAll('.js-add-cart-form:not([data-bound])').forEach(f => {
-        f.dataset.bound = '1';
-        f.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            const fd = new FormData(f);
-            try {
-                const res = await fetch('/Cart/AddJson', {
-                    method: 'POST',
-                    headers: { 'RequestVerificationToken': getAntiForgeryToken() },
-                    body: new URLSearchParams({ productId: fd.get('productId'), quantity: fd.get('quantity') || 1 })
-                });
-                const data = await res.json();
-                if (data.success) {
-                    if (window.showToast) showToast(data.message, 'success');
-                    var link = document.getElementById('cartNavLink');
-                    var badge = document.querySelector('#cartNavLink .cart-badge-nav');
-                    var qty = parseInt(fd.get('quantity'), 10) || 1;
-                    if (!badge && link) {
-                        badge = document.createElement('span');
-                        badge.className = 'cart-badge-nav';
-                        badge.textContent = '0';
-                        link.appendChild(badge);
-                    }
-                    if (badge) {
-                        var n = parseInt(badge.textContent, 10);
-                        badge.textContent = (isNaN(n) ? 0 : n) + qty;
-                        badge.classList.remove('bump'); void badge.offsetWidth; badge.classList.add('bump');
-                    }
-                    if (data.cart) {
-                        const totalEl = document.getElementById('minicartTotal');
-                        if (totalEl && data.cart.finalTotalFormatted) totalEl.innerText = data.cart.finalTotalFormatted;
-                    }
-                } else if (window.showToast) showToast(data.message, 'error');
-            } catch { if (window.showToast) showToast('Lỗi thêm giỏ hàng.', 'error'); }
-        });
-    });
-}
-document.addEventListener('DOMContentLoaded', bindAjaxCardButtons);
-</script>
+            }
+
+            bindLoadMore();
+        })();
+    </script>
 }

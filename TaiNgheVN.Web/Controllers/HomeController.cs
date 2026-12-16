@@ -14,13 +14,15 @@ public class HomeController : Controller
     private readonly IProductRepository _productRepo;
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
+    private readonly IConfiguration _config;
     private const string HomeCacheKey = "home:index:v1";
 
-    public HomeController(IProductRepository productRepo, AppDbContext db, IMemoryCache cache)
+    public HomeController(IProductRepository productRepo, AppDbContext db, IMemoryCache cache, IConfiguration config)
     {
         _productRepo = productRepo;
         _db = db;
         _cache = cache;
+        _config = config;
     }
 
     public async Task<IActionResult> Index()
@@ -71,31 +73,46 @@ public class HomeController : Controller
 
     // POST: Home/Subscribe
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Subscribe(string email)
+    public async Task<IActionResult> Subscribe(string? email)
     {
-        if (string.IsNullOrWhiteSpace(email) || !email.Contains('@'))
+        // Chuẩn hóa trước khi so trùng (tránh "An.Nguyen@gmail.com" lọt qua rồi trùng unique index → 500)
+        var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
+        if (normalized.Length == 0 || normalized.Length > 254
+            || !System.Net.Mail.MailAddress.TryCreate(normalized, out var parsed)
+            || !string.Equals(parsed.Address, normalized, StringComparison.OrdinalIgnoreCase))
         {
             TempData["NewsletterError"] = "Email không hợp lệ.";
             return RedirectToAction(nameof(Index));
         }
 
-        var exists = await _db.Subscribers.AnyAsync(s => s.Email == email);
+        var exists = await _db.Subscribers.AnyAsync(s => s.Email == normalized);
         if (exists)
         {
             TempData["NewsletterSuccess"] = "Email này đã đăng ký nhận tin!";
             return RedirectToAction(nameof(Index));
         }
 
-        _db.Subscribers.Add(new Subscriber { Email = email.Trim().ToLower() });
-        await _db.SaveChangesAsync();
-        TempData["NewsletterSuccess"] = "Đăng ký nhận tin thành công! 🎉";
+        try
+        {
+            _db.Subscribers.Add(new Subscriber { Email = normalized });
+            await _db.SaveChangesAsync();
+            TempData["NewsletterSuccess"] = "Đăng ký nhận tin thành công! 🎉";
+        }
+        catch (DbUpdateException)
+        {
+            // Request đồng thời có thể chèn trùng — coi như đã đăng ký thay vì 500
+            _db.ChangeTracker.Clear();
+            TempData["NewsletterSuccess"] = "Email này đã đăng ký nhận tin!";
+        }
         return RedirectToAction(nameof(Index));
     }
 
     [HttpGet("/sitemap.xml")]
     public async Task<IActionResult> Sitemap()
     {
-        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        // Ưu tiên Site:BaseUrl cố định để tránh Host Header Injection khi sinh sitemap
+        var configuredBase = _config["Site:BaseUrl"]?.Trim().TrimEnd('/');
+        var baseUrl = !string.IsNullOrEmpty(configuredBase) ? configuredBase : $"{Request.Scheme}://{Request.Host}";
         var urls = new List<string> { "", "/Home", "/Products", "/Home/About", "/Home/Faq", "/Home/ShippingPolicy", "/Home/ReturnPolicy", "/Home/Privacy" };
         var products = await _db.Products.Select(p => $"/Products/Details/{p.Id}").Take(500).ToListAsync();
         urls.AddRange(products);
@@ -112,8 +129,12 @@ public class HomeController : Controller
     public IActionResult Privacy() => View();
 
     [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-    public IActionResult Error()
+    public IActionResult Error(int? code)
     {
-        return View(new ErrorViewModel { RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier });
+        return View(new ErrorViewModel
+        {
+            RequestId = Activity.Current?.Id ?? HttpContext.TraceIdentifier,
+            StatusCode = code ?? 500
+        });
     }
 }

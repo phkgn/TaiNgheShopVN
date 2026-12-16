@@ -1,66 +1,208 @@
 @model TaiNgheVN.Core.Entities.ReturnRequest
 @using TaiNgheVN.Core.Entities
 @using TaiNgheVN.Web.Areas.Admin.Controllers
-@{ ViewData["Title"] = $"Đổi trả #{Model.Id}"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
-   var lines = ReturnsController.ParseLines(Model.ItemsJson);
-   var order = Model.Order!;
+@{
+    ViewData["Title"] = $"Đổi trả #{Model.Id}";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var lines = ReturnsController.ParseLines(Model.ItemsJson);
+    var order = Model.Order!;
 }
-<div class="container-fluid py-4">
-    <h2>Đổi trả #@Model.Id <span class="badge bg-secondary">@Model.Status</span></h2>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-    <div class="row g-3">
-        <div class="col-md-7">
-            <div class="card"><div class="card-body">
-                <p><strong>Đơn:</strong> <a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId">#@Model.OrderId</a>
-                   · <strong>Khách:</strong> @(Model.User?.FullName ?? Model.User?.Email) (@Model.User?.PhoneNumber)</p>
-                <p><strong>Lý do khách:</strong> @Model.Reason</p>
-                <table class="table table-sm">
-                    <thead><tr><th>Món</th><th>Yêu cầu trả</th><th>Đơn giá</th><th class="text-end">Tiền hoàn</th></tr></thead>
-                    <tbody>
-                    @{ long total = 0; }
-                    @foreach (var l in lines)
+
+@functions {
+    static string ReturnStatusName(ReturnStatus status) => status switch
+    {
+        ReturnStatus.Pending => "Chờ duyệt",
+        ReturnStatus.Approved => "Đã duyệt",
+        ReturnStatus.Rejected => "Từ chối",
+        ReturnStatus.Completed => "Hoàn tất",
+        _ => status.ToString()
+    };
+
+    static string ReturnStatusBadge(ReturnStatus status) => status switch
+    {
+        ReturnStatus.Pending => "bg-warning",
+        ReturnStatus.Approved => "bg-primary",
+        ReturnStatus.Rejected => "bg-danger",
+        ReturnStatus.Completed => "bg-success",
+        _ => "bg-secondary"
+    };
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb">
+        <li class="breadcrumb-item">
+            <a asp-action="Index"><i class="bi bi-arrow-repeat"></i> Đổi trả</a>
+        </li>
+        <li class="breadcrumb-item active" aria-current="page">#@Model.Id</li>
+    </ol>
+</nav>
+
+@if (TempData["Success"] is string successMsg)
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        <i class="bi bi-check-circle"></i> @successMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+@if (TempData["Error"] is string errorMsg)
+{
+    <div class="alert alert-danger alert-dismissible fade show" role="alert">
+        <i class="bi bi-exclamation-triangle"></i> @errorMsg
+        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Đóng"></button>
+    </div>
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Đổi trả #@Model.Id</h1>
+        <p>Đơn hàng #@Model.OrderId — gửi @Model.RequestedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <span class="badge @ReturnStatusBadge(Model.Status)">@ReturnStatusName(Model.Status)</span>
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Danh sách
+        </a>
+    </div>
+</div>
+
+<div class="admin-detail-grid">
+    <div>
+        <section class="admin-card">
+            <div class="admin-card__head">
+                <h2>Thông tin yêu cầu</h2>
+            </div>
+            <div class="admin-card__body">
+                <div class="d-grid gap-2">
+                    <div>
+                        <span class="text-muted">Đơn hàng:</span>
+                        <a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId">#@Model.OrderId</a>
+                    </div>
+                    <div>
+                        <span class="text-muted">Khách hàng:</span>
+                        @(Model.User?.FullName ?? Model.User?.Email ?? Model.UserId)
+                        @if (!string.IsNullOrEmpty(Model.User?.PhoneNumber))
+                        {
+                            <span class="text-muted">— @Model.User.PhoneNumber</span>
+                        }
+                    </div>
+                    <div>
+                        <span class="text-muted">Lý do:</span> @Model.Reason
+                    </div>
+                    @if (!string.IsNullOrEmpty(Model.AdminNote))
                     {
-                        var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
-                        if (oi is null) continue;
-                        var amt = oi.UnitPrice * l.Quantity; total += amt;
-                        <tr><td>@(oi.Product?.Name ?? "SP")@(string.IsNullOrEmpty(oi.VariantInfo) ? "" : $" ({oi.VariantInfo})")</td><td>x@(l.Quantity) / @(oi.Quantity)</td><td>@oi.UnitPrice.ToString("N0")₫</td><td class="text-end">@amt.ToString("N0")₫</td></tr>
+                        <div>
+                            <span class="text-muted">Ghi chú xử lý:</span> @Model.AdminNote
+                        </div>
                     }
+                    @if (Model.RefundAmount > 0)
+                    {
+                        <div>
+                            <span class="text-muted">Đã hoàn:</span>
+                            <strong>@Model.RefundAmount.ToString("N0") ₫</strong>
+                            <span class="text-muted">
+                                — @Model.ResolvedBy
+                                @if (Model.ResolvedAt.HasValue)
+                                {
+                                    <span>— @Model.ResolvedAt.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                                }
+                            </span>
+                        </div>
+                    }
+                </div>
+            </div>
+            <div class="table-responsive">
+                <table class="admin-table">
+                    <thead>
+                        <tr>
+                            <th>Món</th>
+                            <th>Yêu cầu trả</th>
+                            <th class="text-end">Đơn giá</th>
+                            <th class="text-end">Tiền hoàn</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ long total = 0; }
+                        @foreach (var l in lines)
+                        {
+                            var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
+                            if (oi is null) { continue; }
+                            var amt = oi.UnitPrice * l.Quantity;
+                            total += amt;
+                            <tr>
+                                <td>
+                                    @(oi.Product?.Name ?? "SP")
+                                    @if (!string.IsNullOrEmpty(oi.VariantInfo))
+                                    {
+                                        <span class="text-muted">(@oi.VariantInfo)</span>
+                                    }
+                                </td>
+                                <td>x@(l.Quantity) / @(oi.Quantity)</td>
+                                <td class="text-end">@oi.UnitPrice.ToString("N0") ₫</td>
+                                <td class="text-end">@amt.ToString("N0") ₫</td>
+                            </tr>
+                        }
                     </tbody>
-                    <tfoot><tr><th colspan="3">Tổng hoàn dự tính</th><th class="text-end">@total.ToString("N0")₫</th></tr></tfoot>
+                    <tfoot>
+                        <tr>
+                            <td colspan="3" class="text-end fw-semibold">Tổng hoàn dự tính</td>
+                            <td class="text-end fw-semibold">@total.ToString("N0") ₫</td>
+                        </tr>
+                    </tfoot>
                 </table>
-                @if (!string.IsNullOrEmpty(Model.AdminNote)) { <p><strong>Ghi chú đã lưu:</strong> @Model.AdminNote</p> }
-                @if (Model.RefundAmount > 0) { <p><strong>Đã hoàn:</strong> @Model.RefundAmount.ToString("N0")₫ bởi @Model.ResolvedBy (@Model.ResolvedAt?.ToLocalTime().ToString("dd/MM HH:mm"))</p> }
-            </div></div>
-        </div>
-        <div class="col-md-5">
-            @if (Model.Status == ReturnStatus.Pending)
-            {
-                <div class="card"><div class="card-body">
-                    <h5>Duyệt / Từ chối</h5>
-                    <form asp-action="Approve" asp-route-id="@Model.Id" method="post" class="mb-2">
+            </div>
+        </section>
+    </div>
+
+    <aside class="admin-detail-side">
+        @if (Model.Status == ReturnStatus.Pending)
+        {
+            <section class="admin-card">
+                <div class="admin-card__head">
+                    <h2>Duyệt yêu cầu</h2>
+                </div>
+                <div class="admin-card__body">
+                    <form asp-action="Approve" asp-route-id="@Model.Id" method="post" class="mb-3">
                         @Html.AntiForgeryToken()
-                        <input name="adminNote" class="form-control form-control-sm mb-2" placeholder="Ghi chú duyệt (tùy chọn)" />
-                        <button class="btn btn-success btn-sm" onclick="return confirm('Duyệt? Kho +đúng SL, trừ điểm tương ứng.')">Duyệt + hoàn kho</button>
+                        <label class="form-label" for="approveNote">Ghi chú duyệt (tuỳ chọn)</label>
+                        <input id="approveNote" name="adminNote" class="form-control mb-2"
+                               placeholder="Ví dụ: đã kiểm tra hàng" />
+                        <button type="submit" class="btn btn-primary"
+                                onclick="return confirm('Duyệt? Kho +đúng SL, trừ điểm tương ứng.')">
+                            Duyệt + hoàn kho
+                        </button>
                     </form>
+
+                    <hr class="my-3" />
+
                     <form asp-action="Reject" asp-route-id="@Model.Id" method="post">
                         @Html.AntiForgeryToken()
-                        <input name="adminNote" class="form-control form-control-sm mb-2" placeholder="Lý do từ chối (bắt buộc)" required />
-                        <button class="btn btn-outline-danger btn-sm">Từ chối</button>
+                        <label class="form-label" for="rejectNote">Lý do từ chối (bắt buộc)</label>
+                        <input id="rejectNote" name="adminNote" class="form-control mb-2"
+                               placeholder="Nhập lý do từ chối" required />
+                        <button type="submit" class="btn btn-outline-danger">Từ chối</button>
                     </form>
-                </div></div>
-            }
-            @if (Model.Status == ReturnStatus.Approved)
-            {
-                <div class="card"><div class="card-body">
-                    <p class="small text-muted">Đã duyệt. Sau khi chuyển tiền/khách trả hàng xong, bấm hoàn tất (Admin).</p>
+                </div>
+            </section>
+        }
+        @if (Model.Status == ReturnStatus.Approved)
+        {
+            <section class="admin-card">
+                <div class="admin-card__head">
+                    <h2>Hoàn tất</h2>
+                </div>
+                <div class="admin-card__body">
+                    <p class="text-muted small">
+                        Đã duyệt. Sau khi chuyển tiền hoặc nhận hàng trả xong, đánh dấu hoàn tất.
+                    </p>
                     <form asp-action="Complete" asp-route-id="@Model.Id" method="post">
                         @Html.AntiForgeryToken()
-                        <button class="btn btn-primary btn-sm">Đánh dấu hoàn tất</button>
+                        <button type="submit" class="btn btn-primary">Đánh dấu hoàn tất</button>
                     </form>
-                </div></div>
-            }
-            <a asp-action="Index" class="btn btn-secondary btn-sm mt-2">Quay lại</a>
-        </div>
-    </div>
+                </div>
+            </section>
+        }
+        <a asp-action="Index" class="btn btn-ghost">
+            <i class="bi bi-arrow-left"></i> Quay lại danh sách
+        </a>
+    </aside>
 </div>

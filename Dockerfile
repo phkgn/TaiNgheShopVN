@@ -13,14 +13,21 @@ RUN dotnet publish TaiNgheVN.Web/TaiNgheVN.Web.csproj -c Release -o /app/publish
 # Runtime stage
 FROM mcr.microsoft.com/dotnet/aspnet:8.0 AS runtime
 WORKDIR /app
-# SQLite cần thư viện native + timezone VN
-RUN apt-get update && apt-get install -y --no-install-recommends tzdata libsqlite3-0 \
+# SQLite native lib + curl (cho HEALTHCHECK) + timezone VN
+RUN apt-get update && apt-get install -y --no-install-recommends tzdata libsqlite3-0 curl \
     && cp /usr/share/zoneinfo/Asia/Ho_Chi_Minh /etc/localtime \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
-# DB + uploads persist qua volume
-VOLUME ["/app/TaiNgheVN.db", "/app/wwwroot/user-uploads"]
+# Thư mục dữ liệu bền vững cho SQLite (gồm .db, -wal, -shm), DataProtection keys và uploads
+RUN mkdir -p /app/data /app/keys /app/wwwroot/user-uploads \
+    && chown -R app:app /app/data /app/keys /app/wwwroot/user-uploads
+USER app
+VOLUME ["/app/data", "/app/keys", "/app/wwwroot/user-uploads"]
 EXPOSE 8080
 ENV ASPNETCORE_URLS=http://+:8080
 ENV DatabaseProvider=Sqlite
+ENV ConnectionStrings__DefaultConnection="Data Source=/app/data/TaiNgheVN.db"
+ENV DataProtection__KeysPath=/app/keys
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://localhost:8080/health || exit 1
 ENTRYPOINT ["dotnet", "TaiNgheVN.Web.dll"]

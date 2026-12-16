@@ -56,17 +56,27 @@ public class Product
         ? (int)Math.Round((1.0 - (double)SalePrice!.Value / Price) * 100)
         : 0;
 
+    public bool HasVariants => Variants is { Count: > 0 };
+
+    // Không phụ thuộc navigation Product trên từng variant để luôn đúng kể cả khi
+    // variant được nạp rời hoặc entity bị detach khỏi DbContext.
+    private long EffectiveVariantPrice(ProductVariant v) => v.PriceType switch
+    {
+        "base" => CurrentPrice,
+        "extra" => CurrentPrice + v.ExtraPrice,
+        _ => v.Price
+    };
+
     /// <summary>
     /// Giá thấp nhất từ các variant (null nếu chưa có variant).
-    /// Sử dụng EffectivePrice để tính theo PriceType.
+    /// Sử dụng PriceType để tính (fixed/base/extra).
     /// </summary>
-    public long? MinVariantPrice => Variants?.Any() == true ? Variants.Min(v => v.EffectivePrice) : null;
+    public long? MinVariantPrice => HasVariants ? Variants.Min(EffectiveVariantPrice) : null;
 
     /// <summary>
     /// Giá cao nhất từ các variant (null nếu chưa có variant).
-    /// Sử dụng EffectivePrice để tính theo PriceType.
     /// </summary>
-    public long? MaxVariantPrice => Variants?.Any() == true ? Variants.Max(v => v.EffectivePrice) : null;
+    public long? MaxVariantPrice => HasVariants ? Variants.Max(EffectiveVariantPrice) : null;
 
     /// <summary>
     /// Tổng tồn kho từ tất cả variant.
@@ -77,6 +87,19 @@ public class Product
     /// Giá hiển thị trên catalog: min variant price nếu có variant, otherwise CurrentPrice.
     /// </summary>
     public long DisplayPrice => MinVariantPrice ?? CurrentPrice;
+
+    /// <summary>
+    /// Sale có thực sự ảnh hưởng tới giá người mua trả hay không.
+    /// Variant "fixed" không theo sale sản phẩm, nên sản phẩm chỉ có variant fixed
+    /// không được quảng cáo "-x%" (tránh giá ảo).
+    /// </summary>
+    public bool DisplayIsOnSale => IsOnSale && (!HasVariants || Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"));
+
+    /// <summary>Phần trăm giảm thực tế theo giá hiển thị (0 nếu sale không áp dụng).</summary>
+    public int DisplayDiscountPercentage => DisplayIsOnSale ? DiscountPercentage : 0;
+
+    /// <summary>Giá gốc gạch ngang tương ứng giá hiển thị (null khi không có sale thực).</summary>
+    public long? DisplayOriginalPrice => DisplayIsOnSale && !HasVariants ? Price : null;
 
     // Navigation
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();

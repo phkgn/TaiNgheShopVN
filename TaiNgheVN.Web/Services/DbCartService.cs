@@ -111,12 +111,43 @@ public class DbCartService : ICartService
             _db.UserCarts.Add(cart);
         }
 
+        // Chỉ merge các dòng còn hợp lệ (sản phẩm/biến thể còn tồn tại và đúng quy tắc
+        // sản phẩm có biến thể phải chọn biến thể) để tránh FK violation / dữ liệu rác.
+        var productIds = sessionItems.Select(i => i.ProductId).Distinct().ToList();
+        var products = _db.Products
+            .Where(p => productIds.Contains(p.Id))
+            .Include(p => p.Variants)
+            .ToDictionary(p => p.Id);
+
+        var validItems = new List<CartItem>();
         foreach (var sessionItem in sessionItems)
         {
+            if (sessionItem.Quantity <= 0) continue;
+            if (!products.TryGetValue(sessionItem.ProductId, out var product)) continue;
+            if (sessionItem.VariantId > 0)
+            {
+                if (product.Variants.All(v => v.Id != sessionItem.VariantId)) continue;
+            }
+            else if (product.Variants.Count > 0)
+            {
+                continue; // sản phẩm có biến thể nhưng dòng giỏ không chọn biến thể
+            }
+            validItems.Add(sessionItem);
+        }
+
+        if (validItems.Count == 0)
+        {
+            Session.Remove(SessionCartKey);
+            return;
+        }
+
+        foreach (var sessionItem in validItems)
+        {
+            // Unique index DB là (UserCartId, ProductId, VariantId) — cho phép nhiều biến thể cùng sản phẩm.
             var existing = cart.Items.FirstOrDefault(i => i.ProductId == sessionItem.ProductId && i.VariantId == sessionItem.VariantId);
             if (existing is not null)
             {
-                existing.Quantity += sessionItem.Quantity;
+                existing.Quantity = SafeAdd(existing.Quantity, sessionItem.Quantity);
             }
             else
             {
@@ -135,6 +166,13 @@ public class DbCartService : ICartService
 
         // Clear session cart after merge
         Session.Remove(SessionCartKey);
+    }
+
+    private static int SafeAdd(int current, int delta)
+    {
+        var sum = (long)current + delta;
+        if (sum <= 0) return 0;
+        return sum > int.MaxValue ? int.MaxValue : (int)sum;
     }
 
     // ───────────── DB-backed methods (authenticated) ─────────────
@@ -199,12 +237,14 @@ public class DbCartService : ICartService
 
     private void AddItemDb(int productId, string productName, long unitPrice, string? imageUrl, int quantity, int variantId = 0, string? variantInfo = null)
     {
+        if (quantity <= 0) return;
         var cart = GetOrCreateDbCart();
+        // Match theo (ProductId, VariantId) khớp unique index (UserCartId, ProductId, VariantId)
         var existing = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
 
         if (existing is not null)
         {
-            existing.Quantity += quantity;
+            existing.Quantity = SafeAdd(existing.Quantity, quantity);
         }
         else
         {
@@ -290,12 +330,13 @@ public class DbCartService : ICartService
 
     private void AddItemSession(int productId, string productName, long unitPrice, string? imageUrl, int quantity, int variantId = 0, string? variantInfo = null)
     {
+        if (quantity <= 0) return;
         var cart = GetSessionCart();
         var existing = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId);
 
         if (existing is not null)
         {
-            existing.Quantity += quantity;
+            existing.Quantity = SafeAdd(existing.Quantity, quantity);
         }
         else
         {

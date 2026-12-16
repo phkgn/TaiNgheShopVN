@@ -1,21 +1,31 @@
 @using Microsoft.AspNetCore.Identity
 @using TaiNgheVN.Core.Entities
 @inject SignInManager<AppUser> SignInManager
-@if (SignInManager.IsSignedIn(User) && !User.IsInRole("Admin") && !User.IsInRole("Manager"))
+@{
+    var chatController = ViewContext.RouteData.Values["controller"]?.ToString();
+    var hideChat = chatController == "Cart" || chatController == "Checkout";
+}
+@if (!hideChat && SignInManager.IsSignedIn(User) && !User.IsInRole("Admin") && !User.IsInRole("Manager"))
 {
-    <button id="chatFab" class="compare-fab" style="right:1.5rem;bottom:5.5rem;background:var(--primary);" aria-label="Chat hỗ trợ" title="Chat với shop">
-        <i class="bi bi-chat-dots"></i>
-        <span id="chatFabBadge" class="fab-badge d-none">0</span>
+    <button id="chatFab" class="chat-fab" aria-label="Chat hỗ trợ" title="Chat với shop">
+        <i class="bi bi-chat-dots" aria-hidden="true"></i>
+        <span id="chatFabBadge" class="chat-fab__badge d-none">0</span>
     </button>
-    <div id="chatPanel" class="card d-none" style="position:fixed;right:1.5rem;bottom:9.5rem;z-index:1060;width:min(360px,calc(100vw - 3rem));">
-        <div class="card-header d-flex justify-content-between align-items-center">
-            <strong><i class="bi bi-headset"></i> Hỗ trợ TaiNgheVN</strong>
-            <button id="chatClose" class="btn btn-sm btn-outline-secondary" aria-label="Đóng chat">✕</button>
-        </div>
-        <div id="chatMessages" style="height:320px;overflow-y:auto;padding:0.75rem;background:var(--bg-alt);"></div>
-        <div class="card-footer d-flex gap-2">
-            <input id="chatInput" class="form-control form-control-sm" placeholder="Nhắn tin..." maxlength="2000" />
-            <button id="chatSend" class="btn btn-sm btn-primary">Gửi</button>
-        </div>
-    </div>
+
+    <section id="chatPanel" class="chat-panel rounded-4 d-none" aria-label="Hỗ trợ TaiNgheVN">
+        <header class="chat-panel__head">
+            <div>
+                <strong class="d-block">Hỗ trợ TaiNgheVN</strong>
+                <span class="small text-muted">Tư vấn sản phẩm — 8:00–21:00</span>
+            </div>
+            <button id="chatClose" class="icon-btn" type="button" aria-label="Đóng chat">
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+        </header>
+        <div id="chatMessages" class="chat-panel__messages" data-lenis-prevent></div>
+        <footer class="chat-panel__form">
+            <input id="chatInput" class="form-control rounded-3" placeholder="Nhắn tin…" maxlength="2000" aria-label="Nội dung tin nhắn" />
+            <button id="chatSend" class="btn btn-primary btn-sm rounded-3" type="button">Gửi</button>
+        </footer>
+    </section>
 }

@@ -1,38 +1,130 @@
 @model List<TaiNgheVN.Core.Entities.Coupon>
-@{ ViewData["Title"] = "Mã giảm giá"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <h2><i class="bi bi-ticket-perforated"></i> Mã giảm giá</h2>
-        <div class="d-flex gap-2">
-            <form method="get" class="d-flex gap-1">
-                <input type="text" name="q" value="@ViewBag.Query" class="form-control form-control-sm" placeholder="Tìm mã..." />
-                <button class="btn btn-sm btn-outline-primary">Tìm</button>
-            </form>
-            <a asp-action="ExportCsv" class="btn btn-sm btn-outline-success"><i class="bi bi-download"></i> CSV</a>
-            <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Tạo mã</a>
+@{
+    ViewData["Title"] = "Mã giảm giá";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var keyword = ViewBag.Query as string ?? "";
+    var activeCount = Model.Count(c => c.IsValid);
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Mã giảm giá</h1>
+        <p>@Model.Count mã — @activeCount đang hiệu lực</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="ExportCsv" class="btn btn-secondary btn-sm">
+            <i class="bi bi-download"></i> Xuất CSV
+        </a>
+        <a asp-action="Create" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> Tạo mã
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+<form method="get" asp-action="Index" class="admin-toolbar">
+    <input type="search" name="q" value="@keyword" class="form-control form-control-sm"
+           placeholder="Tìm theo mã..." aria-label="Tìm mã giảm giá" />
+    <button type="submit" class="btn btn-secondary btn-sm">
+        <i class="bi bi-search"></i> Tìm
+    </button>
+    @if (!string.IsNullOrWhiteSpace(keyword))
+    {
+        <a asp-action="Index" class="btn btn-ghost btn-sm">Xóa lọc</a>
+    }
+    <span class="admin-toolbar__spacer"></span>
+    <span class="text-muted small">@Model.Count kết quả</span>
+</form>
+
+@if (Model.Any())
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>Mã</th>
+                    <th>Giảm giá</th>
+                    <th>Đơn tối thiểu</th>
+                    <th>Đã dùng</th>
+                    <th>Hạn dùng</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var c in Model)
+                {
+                    <tr>
+                        <td><strong class="mono">@c.Code</strong></td>
+                        <td><span class="badge bg-success">-@c.DiscountPercent%</span></td>
+                        <td class="tnum">@c.MinOrderAmount.ToString("N0")₫</td>
+                        <td class="tnum">@c.TimesUsed / @(c.MaxUsage == 0 ? "∞" : c.MaxUsage.ToString())</td>
+                        <td class="text-nowrap">@(c.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td>
+                            @if (c.IsValid)
+                            {
+                                <span class="badge bg-success">Hiệu lực</span>
+                            }
+                            else if (!c.IsActive)
+                            {
+                                <span class="badge bg-secondary">Đã tắt</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning">Hết hạn</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="actions">
+                                <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-ghost btn-sm" title="Sửa mã" aria-label="Sửa mã @c.Code">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <form asp-action="Toggle" asp-route-id="@c.Id" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-ghost btn-sm" title="@(c.IsActive ? "Tắt mã" : "Bật mã")">
+                                        <i class="bi @(c.IsActive ? "bi-pause-circle" : "bi-play-circle")"></i>
+                                    </button>
+                                </form>
+                                <form asp-action="Delete" asp-route-id="@c.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('Xóa mã @c.Code?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa mã" aria-label="Xóa mã @c.Code">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <div class="admin-empty">
+            <p class="mb-2">@(string.IsNullOrWhiteSpace(keyword) ? "Chưa có mã giảm giá nào." : "Không tìm thấy mã phù hợp.")</p>
+            @if (string.IsNullOrWhiteSpace(keyword))
+            {
+                <a asp-action="Create" class="btn btn-primary btn-sm">Tạo mã đầu tiên</a>
+            }
+            else
+            {
+                <a asp-action="Index" class="btn btn-secondary btn-sm">Xóa bộ lọc</a>
+            }
         </div>
     </div>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-        <thead><tr><th>Mã</th><th>Giảm</th><th>Min đơn</th><th>Đã dùng</th><th>Hạn</th><th>Trạng thái</th><th></th></tr></thead>
-        <tbody>
-        @foreach (var c in Model)
-        {
-            <tr>
-                <td><strong>@c.Code</strong></td>
-                <td><span class="badge bg-success">-@c.DiscountPercent%</span></td>
-                <td>@c.MinOrderAmount.ToString("N0")₫</td>
-                <td>@c.TimesUsed / @(c.MaxUsage == 0 ? "∞" : c.MaxUsage.ToString())</td>
-                <td>@(c.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
-                <td>@(c.IsValid ? Html.Raw("<span class='badge bg-success'>Hiệu lực</span>") : Html.Raw("<span class='badge bg-secondary'>Hết hiệu lực</span>"))</td>
-                <td><div class="d-flex gap-1">
-                    <a asp-action="Edit" asp-route-id="@c.Id" class="btn btn-sm btn-warning"><i class="bi bi-pencil"></i></a>
-                    <form asp-action="Toggle" asp-route-id="@c.Id" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-secondary" title="Bật/tắt">@(c.IsActive ? "Tắt" : "Bật")</button></form>
-                    <form asp-action="Delete" asp-route-id="@c.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa mã @c.Code?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button></form>
-                </div></td>
-            </tr>
-        }
-        </tbody>
-    </table></div></div>
-</div>
+}

@@ -1,126 +1,81 @@
 @model CreateUserViewModel
 @{
-    ViewData["Title"] = "Tạo tài khoản mới";
+    ViewData["Title"] = "Thêm tài khoản";
     var roles = ViewBag.Roles as List<string> ?? new List<string>();
 }
 
-<div class="container-fluid px-4 py-4">
-    <!-- Breadcrumb -->
-    <nav aria-label="breadcrumb" class="mb-3">
-        <ol class="breadcrumb mb-0">
-            <li class="breadcrumb-item">
-                <a asp-action="Index" class="text-decoration-none">
-                    <i class="bi bi-people"></i> Người dùng
-                </a>
-            </li>
-            <li class="breadcrumb-item active">Tạo mới</li>
-        </ol>
-    </nav>
+<div class="admin-page-head">
+    <div>
+        <h1>Thêm tài khoản</h1>
+        <p>Tạo tài khoản quản trị hoặc khách hàng mới</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
+    </div>
+</div>
 
-    <div class="row justify-content-center">
-        <div class="col-lg-6">
-            <div class="dash-panel">
-                <div class="dash-panel-header">
-                    <h5 class="fw-bold mb-1"><i class="bi bi-person-plus-fill"></i> Tạo tài khoản mới</h5>
-                    <p class="text-muted small mb-0">Điền thông tin để tạo tài khoản người dùng</p>
-                </div>
-                <div class="dash-panel-body">
-                    <form asp-action="Create" method="post">
-                        @Html.AntiForgeryToken()
-                        <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
+<form asp-action="Create" method="post" class="admin-form">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="ModelOnly" class="alert alert-danger"></div>
 
-                        <div class="mb-3">
-                            <label asp-for="FullName" class="form-label fw-semibold">Họ tên *</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-person"></i></span>
-                                <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" />
-                            </div>
-                            <span asp-validation-for="FullName" class="text-danger small"></span>
-                        </div>
+    <div class="row">
+        <div class="col-md-6">
+            <label asp-for="FullName" class="form-label">Họ tên <span class="text-danger">*</span></label>
+            <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" />
+            <span asp-validation-for="FullName" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="Email" class="form-label">Email <span class="text-danger">*</span></label>
+            <input asp-for="Email" class="form-control" type="email" placeholder="user@example.com" />
+            <span asp-validation-for="Email" class="text-danger small"></span>
+        </div>
 
-                        <div class="mb-3">
-                            <label asp-for="Email" class="form-label fw-semibold">Email *</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-envelope"></i></span>
-                                <input asp-for="Email" class="form-control" type="email" placeholder="user@example.com" />
-                            </div>
-                            <span asp-validation-for="Email" class="text-danger small"></span>
-                        </div>
+        <div class="col-md-6">
+            <label asp-for="Password" class="form-label">Mật khẩu <span class="text-danger">*</span></label>
+            <input asp-for="Password" class="form-control" type="password" placeholder="Tối thiểu 6 ký tự" />
+            <span asp-validation-for="Password" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="ConfirmPassword" class="form-label">Xác nhận mật khẩu <span class="text-danger">*</span></label>
+            <input asp-for="ConfirmPassword" class="form-control" type="password" placeholder="Nhập lại mật khẩu" />
+            <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
+        </div>
 
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-6">
-                                <label asp-for="Password" class="form-label fw-semibold">Mật khẩu *</label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bi bi-lock"></i></span>
-                                    <input asp-for="Password" class="form-control" type="password" placeholder="Tối thiểu 6 ký tự" />
-                                </div>
-                                <span asp-validation-for="Password" class="text-danger small"></span>
-                            </div>
-                            <div class="col-md-6">
-                                <label asp-for="ConfirmPassword" class="form-label fw-semibold">Xác nhận mật khẩu *</label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bi bi-lock-fill"></i></span>
-                                    <input asp-for="ConfirmPassword" class="form-control" type="password" placeholder="Nhập lại mật khẩu" />
-                                </div>
-                                <span asp-validation-for="ConfirmPassword" class="text-danger small"></span>
-                            </div>
-                        </div>
+        <div class="col-md-6">
+            <label asp-for="PhoneNumber" class="form-label">Số điện thoại</label>
+            <input asp-for="PhoneNumber" class="form-control" placeholder="0912345678" />
+            <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="Address" class="form-label">Địa chỉ</label>
+            <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện..." />
+            <span asp-validation-for="Address" class="text-danger small"></span>
+        </div>
 
-                        <div class="mb-3">
-                            <label asp-for="PhoneNumber" class="form-label fw-semibold">Số điện thoại</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-telephone"></i></span>
-                                <input asp-for="PhoneNumber" class="form-control" placeholder="0912345678" />
-                            </div>
-                            <span asp-validation-for="PhoneNumber" class="text-danger small"></span>
-                        </div>
-
-                        <div class="mb-3">
-                            <label asp-for="Address" class="form-label fw-semibold">Địa chỉ</label>
-                            <div class="input-group">
-                                <span class="input-group-text"><i class="bi bi-geo-alt"></i></span>
-                                <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện..." />
-                            </div>
-                            <span asp-validation-for="Address" class="text-danger small"></span>
-                        </div>
-
-                        <div class="mb-4">
-                            <label asp-for="Role" class="form-label fw-semibold">Vai trò *</label>
-                            <select asp-for="Role" class="form-select">
-                                @foreach (var role in roles)
-                                {
-                                    var icon = role switch
-                                    {
-                                        "Admin" => "🛡️",
-                                        "Manager" => "💼",
-                                        "Customer" => "🛒",
-                                        _ => "👤"
-                                    };
-                                    <option value="@role" selected="@(role == "Customer")">@icon @role</option>
-                                }
-                            </select>
-                            <span asp-validation-for="Role" class="text-danger small"></span>
-                            <small class="text-muted">
-                                <strong>Admin</strong> = Toàn quyền &bull;
-                                <strong>Manager</strong> = Quản lý SP & đơn &bull;
-                                <strong>Customer</strong> = Khách hàng
-                            </small>
-                        </div>
-
-                        <div class="d-flex gap-2">
-                            <button type="submit" class="btn btn-primary px-4">
-                                <i class="bi bi-person-plus"></i> Tạo tài khoản
-                            </button>
-                            <a asp-action="Index" class="btn btn-outline-secondary px-4">
-                                <i class="bi bi-x-lg"></i> Huỷ
-                            </a>
-                        </div>
-                    </form>
-                </div>
+        <div class="col-md-6">
+            <label asp-for="Role" class="form-label">Vai trò <span class="text-danger">*</span></label>
+            <select asp-for="Role" class="form-select">
+                @foreach (var role in roles)
+                {
+                    <option value="@role" selected="@(role == "Customer")">@role</option>
+                }
+            </select>
+            <span asp-validation-for="Role" class="text-danger small"></span>
+            <div class="form-text">
+                Admin toàn quyền, Manager quản lý sản phẩm và đơn hàng, Customer mua sắm.
             </div>
         </div>
     </div>
-</div>
+
+    <div class="admin-form__actions">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-person-plus"></i> Tạo tài khoản
+        </button>
+        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </div>
+</form>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />

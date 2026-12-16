@@ -23,6 +23,7 @@ public class StockService
 
     public async Task<bool> CanSellAsync(int productId, int variantId, int qty)
     {
+        if (qty <= 0) return false;
         if (variantId > 0)
         {
             var v = await _db.ProductVariants.FirstOrDefaultAsync(x => x.Id == variantId && x.ProductId == productId);
@@ -43,11 +44,69 @@ public class StockService
         });
     }
 
+    private async Task ReloadProductWithVariantsAsync(Product product)
+    {
+        await _db.Entry(product).ReloadAsync();
+        await _db.Entry(product).Collection(p => p.Variants).LoadAsync();
+        foreach (var trackedVariant in product.Variants.ToList())
+            await _db.Entry(trackedVariant).ReloadAsync();
+    }
+
     /// <summary>Trừ kho khi bán (gọi trong transaction của Checkout). Tự ghi StockLog Type=Sale.</summary>
     public async Task<(bool ok, string? error)> DeductForSaleAsync(
         Product product, int variantId, int qty, string orderRef, string performedBy, string? userId)
     {
-        await _db.Entry(product).Collection(p => p.Variants).LoadAsync();
+        if (qty <= 0)
+            return (false, "Số lượng sản phẩm không hợp lệ.");
+
+        if (_db.Database.IsRelational())
+        {
+            if (variantId > 0)
+            {
+                var affected = await _db.ProductVariants
+                    .Where(x => x.Id == variantId && x.ProductId == product.Id && x.Stock >= qty)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Stock, x => x.Stock - qty));
+                if (affected == 0)
+                {
+                    var currentStock = await _db.ProductVariants.AsNoTracking()
+                        .Where(x => x.Id == variantId && x.ProductId == product.Id)
+                        .Select(x => (int?)x.Stock)
+                        .FirstOrDefaultAsync() ?? 0;
+                    return (false, $"\"{product.Name}\" không đủ hàng (kho: {currentStock}).");
+                }
+
+                await ReloadProductWithVariantsAsync(product);
+                var v = product.Variants.FirstOrDefault(x => x.Id == variantId);
+                var newV = v?.Stock ?? 0;
+                var oldV = newV + qty;
+                AddLog(product.Id, variantId, -qty, oldV, newV, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
+                var oldP = product.Stock;
+                product.Stock = product.Variants.Sum(x => x.Stock);
+                AddLog(product.Id, null, product.Stock - oldP, oldP, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Sync từ variant ({v?.SKU ?? variantId.ToString()})");
+            }
+            else
+            {
+                var affected = await _db.Products
+                    .Where(x => x.Id == product.Id && x.Stock >= qty)
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Stock, x => x.Stock - qty));
+                if (affected == 0)
+                {
+                    var currentStock = await _db.Products.AsNoTracking()
+                        .Where(x => x.Id == product.Id)
+                        .Select(x => (int?)x.Stock)
+                        .FirstOrDefaultAsync() ?? 0;
+                    return (false, $"\"{product.Name}\" không đủ hàng (kho: {currentStock}).");
+                }
+
+                await _db.Entry(product).ReloadAsync();
+                var newP = product.Stock;
+                var oldP = newP + qty;
+                AddLog(product.Id, null, -qty, oldP, newP, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
+            }
+            return (true, null);
+        }
+
+        await ReloadProductWithVariantsAsync(product);
         if (variantId > 0)
         {
             var v = product.Variants.FirstOrDefault(x => x.Id == variantId);
@@ -71,8 +130,10 @@ public class StockService
 
     /// <summary>Hoàn kho khi hủy đơn. Tự ghi StockLog Type=CancelReturn.</summary>
     public async Task ReturnOnCancelAsync(Order order, string performedBy, string? userId)
-    {        foreach (var oi in order.OrderItems)
+    {
+        foreach (var oi in order.OrderItems)
         {
+            if (oi.Quantity <= 0) continue;
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == oi.ProductId);
             if (p is null) continue;
             if (oi.VariantId > 0)
@@ -82,10 +143,17 @@ public class StockService
                 {
                     var oldV = v.Stock; v.Stock += oi.Quantity;
                     AddLog(p.Id, v.Id, oi.Quantity, oldV, v.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
+                    var oldP = p.Stock;
+                    p.Stock = p.Variants.Sum(x => x.Stock);
+                    AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, "Sync từ variant");
                 }
-                var oldP = p.Stock;
-                p.Stock = p.Variants.Sum(x => x.Stock);
-                AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, "Sync từ variant");
+                else
+                {
+                    // Variant đã bị xóa: vẫn hoàn số lượng vào p.Stock để không mất tồn kho
+                    var oldP = p.Stock;
+                    p.Stock += oi.Quantity;
+                    AddLog(p.Id, null, oi.Quantity, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa)");
+                }
             }
             else
             {
@@ -100,6 +168,7 @@ public class StockService
     {
         foreach (var item in po.Items)
         {
+            if (item.Quantity <= 0) continue;
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == item.ProductId);
             if (p is null) continue;
             if (item.VariantId > 0)
@@ -132,10 +201,16 @@ public class StockService
             {
                 var oldV = v.Stock; v.Stock += qty;
                 AddLog(p.Id, v.Id, qty, oldV, v.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
+                var oldP = p.Stock;
+                p.Stock = p.Variants.Sum(x => x.Stock);
+                AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, "Sync từ variant");
             }
-            var oldP = p.Stock;
-            p.Stock = p.Variants.Sum(x => x.Stock);
-            AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, "Sync từ variant");
+            else
+            {
+                var oldP = p.Stock;
+                p.Stock += qty;
+                AddLog(p.Id, null, qty, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, $"{note} (variant #{variantId} đã xóa)");
+            }
         }
         else
         {
@@ -147,6 +222,9 @@ public class StockService
     /// <summary>Điều chỉnh thủ công (kiểm kê). Ghi StockLog Type=Adjust.</summary>
     public async Task AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note)
     {
+        if (newStock < 0)
+            throw new ArgumentOutOfRangeException(nameof(newStock), "Tồn kho không được âm.");
+
         if (variantId > 0)
         {
             var v = await _db.ProductVariants.FirstOrDefaultAsync(x => x.Id == variantId && x.ProductId == productId);
@@ -155,7 +233,12 @@ public class StockService
             AddLog(productId, variantId, newStock - oldV, oldV, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
             v.Stock = newStock;
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
-            if (p is not null) p.Stock = p.Variants.Sum(x => x.Stock);
+            if (p is not null)
+            {
+                var oldP = p.Stock;
+                p.Stock = p.Variants.Sum(x => x.Stock);
+                AddLog(productId, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Adjust, null, performedBy, userId, $"Sync từ variant ({v.SKU})");
+            }
         }
         else
         {

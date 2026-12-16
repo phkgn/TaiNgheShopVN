@@ -1,22 +1,63 @@
-@{ ViewData["Title"] = "Bảo mật 2 lớp"; }
-<div class="container py-4" style="max-width:640px;">
-    <h1 class="page-title">Xác thực 2 bước</h1>
-    <p class="page-subtitle">Dùng app Authenticator (Google/Microsoft Authenticator) quét mã khi đăng nhập.</p>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-    <div class="card"><div class="card-body">
-        <p>Trạng thái: <strong>@((bool)ViewBag.IsEnabled ? "ĐANG BẬT" : "đang tắt")</strong> · Mã recovery còn lại: <strong>@ViewBag.RecoveryLeft</strong></p>
-        @if ((bool)ViewBag.IsEnabled)
-        {
-            <div class="d-flex gap-2 flex-wrap">
-                <form asp-action="ResetRecoveryCodes" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-primary">Tạo lại mã recovery</button></form>
-                <form asp-action="DisableTwoFactor" method="post" class="d-inline" onsubmit="return confirm('Tắt xác thực 2 bước?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Tắt 2FA</button></form>
+@{
+    ViewData["Title"] = "Bảo mật 2 lớp";
+    var isEnabled = (bool)ViewBag.IsEnabled;
+}
+
+<div class="auth-page">
+    <div class="auth-card rounded-4">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <p class="sec-kicker mb-2">Bảo mật / 2FA</p>
+        <h1>Bảo mật 2 lớp</h1>
+        <p class="auth-card__sub">Dùng ứng dụng Authenticator để bảo vệ tài khoản khi đăng nhập.</p>
+
+        <div class="account-panel rounded-4 mb-0">
+            <div class="d-flex justify-content-between align-items-center pb-3 mb-3" style="border-bottom: 1px solid var(--line);">
+                <span class="text-muted small">Trạng thái</span>
+                <span class="badge @(isEnabled ? "badge--success" : "badge--neutral")">
+                    @(isEnabled ? "Đang bật" : "Đang tắt")
+                </span>
             </div>
-        }
-        else
-        {
-            <a asp-action="EnableAuthenticator" class="btn btn-primary">Bật xác thực 2 bước</a>
-        }
-    </div></div>
-    <a asp-controller="Account" asp-action="Profile" class="btn btn-link mt-2">← Về hồ sơ</a>
+
+            <div class="d-flex justify-content-between align-items-center">
+                <span class="text-muted small">Mã recovery còn lại</span>
+                <span class="fw-semibold mono tnum">@ViewBag.RecoveryLeft</span>
+            </div>
+
+            @if (isEnabled)
+            {
+                <div class="mt-4">
+                    <form asp-action="ResetRecoveryCodes" method="post" class="mb-3">
+                        @Html.AntiForgeryToken()
+                        <button type="submit" class="btn btn-secondary btn-sm">Tạo lại mã recovery</button>
+                    </form>
+                    <form asp-action="DisableTwoFactor" method="post" class="pt-3" style="border-top: 1px solid var(--line);" onsubmit="return confirm('Tắt xác thực 2 bước?')">
+                        @Html.AntiForgeryToken()
+                        <label for="disable2faPassword" class="form-label small text-muted">Nhập mật khẩu hiện tại để tắt 2FA</label>
+                        <div class="d-flex gap-2">
+                            <input type="password" id="disable2faPassword" name="currentPassword" class="form-control form-control-sm" required autocomplete="current-password" placeholder="Mật khẩu hiện tại" />
+                            <button type="submit" class="btn btn-outline-danger btn-sm text-nowrap">Tắt 2FA</button>
+                        </div>
+                    </form>
+                </div>
+            }
+            else
+            {
+                <a asp-action="EnableAuthenticator" class="btn btn-primary w-100 mt-4">Bật xác thực 2 bước</a>
+            }
+        </div>
+
+        <div class="mt-3">
+            <a asp-action="ChangePassword" class="btn btn-secondary w-100">Đổi mật khẩu</a>
+        </div>
+
+        <div class="auth-card__links">
+            <a asp-action="Profile">Về hồ sơ</a>
+            <span aria-hidden="true">/</span>
+            <a asp-controller="Home" asp-action="Index">Trang chủ</a>
+        </div>
+    </div>
 </div>

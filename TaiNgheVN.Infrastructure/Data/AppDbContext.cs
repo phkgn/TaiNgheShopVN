@@ -236,7 +236,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<UserCartItem>(e =>
         {
             e.HasKey(ci => ci.Id);
-            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId }).IsUnique();
+            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId, ci.VariantId }).IsUnique();
             e.HasOne(ci => ci.UserCart)
              .WithMany(c => c.Items)
              .HasForeignKey(ci => ci.UserCartId)

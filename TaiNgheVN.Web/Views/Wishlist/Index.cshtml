@@ -2,151 +2,73 @@
 
 @{
     ViewData["Title"] = "Danh sách yêu thích";
+    ViewData["WishlistIds"] = Model.Select(item => item.ProductId).ToList();
 }
 
-<div class="container py-4">
-    <h1 class="page-title">Danh sách yêu thích</h1>
-    <p class="page-subtitle">@Model.Count sản phẩm bạn đã lưu.</p>
-
-    @if (TempData["Success"] is string success)
-    {
-        <div class="alert alert-success alert-dismissible fade show" role="alert">
-            @success
-            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+<div class="wishlist-page">
+    <div class="wishlist-actions flex-wrap">
+        <div>
+            <h1 class="page-title">Danh sách yêu thích</h1>
+            <p class="page-subtitle mb-0">@Model.Count sản phẩm bạn đã lưu.</p>
         </div>
-    }
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <a asp-controller="Account" asp-action="Profile" class="btn btn-ghost btn-sm">Về hồ sơ</a>
+            @if (Model.Count > 0)
+            {
+                var variantCount = Model.Count(i => i.Product.Variants is not null && i.Product.Variants.Any());
+                <form asp-controller="Cart" asp-action="Add" method="post" id="moveAllForm">
+                    @Html.AntiForgeryToken()
+                    <button type="button" id="btnMoveAll" class="btn btn-secondary btn-sm btn-icon" data-variant-count="@variantCount">
+                        <i class="bi bi-cart-plus" aria-hidden="true"></i> Chuyển tất cả sản phẩm có sẵn vào giỏ
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
 
     @if (Model.Count == 0)
     {
-        <div class="empty-state">
-            <i class="bi bi-heart"></i>
-            <h3>Chưa có sản phẩm yêu thích</h3>
-            <p class="mb-3">Nhấn biểu tượng trái tim trên sản phẩm để lưu lại.</p>
-            <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
-                Xem sản phẩm
-            </a>
+        <div class="account-panel">
+            <div class="empty-state">
+                <h2>Chưa có sản phẩm yêu thích</h2>
+                <p>Nhấn biểu tượng trái tim trên sản phẩm để lưu lại cho lần sau.</p>
+                <a asp-controller="Products" asp-action="Index" class="btn btn-primary">Xem sản phẩm</a>
+            </div>
         </div>
     }
     else
     {
-        <div class="d-flex justify-content-end mb-3">
-            <form asp-controller="Cart" asp-action="Add" method="post" id="moveAllForm" class="d-inline">
-                @Html.AntiForgeryToken()
-                <button type="button" id="btnMoveAll" class="btn btn-sm btn-outline-primary"><i class="bi bi-cart-plus"></i> Chuyển tất cả còn hàng vào giỏ</button>
-            </form>
-        </div>
-        <div class="row g-4">
+        <div class="product-grid">
             @foreach (var item in Model)
             {
-                var wStock = item.Product.Variants?.Any() == true ? item.Product.TotalVariantStock : item.Product.Stock;
-                <div class="col-sm-6 col-lg-4 col-xl-3">
-                    <div class="card product-card h-100">
-                        <div class="product-img-wrapper position-relative">
-                            @if (!string.IsNullOrEmpty(item.Product.ImageUrl))
-                            {
-                                <img src="@item.Product.ImageUrl" alt="@item.Product.Name" loading="lazy" />
-                            }
-                            else
-                            {
-                                <i class="bi bi-headphones no-image"></i>
-                            }
-                            <form asp-controller="Wishlist" asp-action="Remove" method="post"
-                                  class="position-absolute" style="top:8px;right:8px;">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="productId" value="@item.ProductId" />
-                                <button type="submit" class="wishlist-heart-btn active" title="Xóa khỏi yêu thích">
-                                    <i class="bi bi-heart-fill"></i>
-                                </button>
-                            </form>
-                        </div>
-                        <div class="card-body d-flex flex-column">
-                            <h6 class="product-name">@item.Product.Name</h6>
-                            @if (item.Product.Variants?.Any() == true)
-                            {
-                                var wMin = item.Product.MinVariantPrice!.Value;
-                                var wMax = item.Product.MaxVariantPrice!.Value;
-                                <div class="product-price mb-2">
-                                    @if (wMin == wMax)
-                                    {
-                                        @wMin.ToString("N0") <small>VND</small>
-                                    }
-                                    else
-                                    {
-                                        @wMin.ToString("N0") <small>-</small> @wMax.ToString("N0") <small>VND</small>
-                                    }
-                                </div>
-                            }
-                            else if (item.Product.IsOnSale)
-                            {
-                                <div class="product-price sale-price mb-2">
-                                    <span class="original-price">@item.Product.Price.ToString("N0")₫</span>
-                                    <span class="current-price">@item.Product.CurrentPrice.ToString("N0")₫</span>
-                                </div>
-                            }
-                            else
-                            {
-                                <div class="product-price mb-2">
-                                    @item.Product.Price.ToString("N0") <small>VND</small>
-                                </div>
-                            }
-                            <div class="mt-auto">
-                                @if (wStock <= 0)
-                                {
-                                    <span class="stock-badge out-of-stock"><i class="bi bi-x-circle-fill"></i> Hết hàng</span>
-                                }
-                                else if (wStock < 10)
-                                {
-                                    <span class="stock-badge low-stock"><i class="bi bi-exclamation-circle-fill"></i> Sắp hết (@wStock)</span>
-                                }
-                            </div>
-                        </div>
-                        <div class="card-footer bg-transparent border-top px-3 pb-3 pt-2">
-                            <div class="d-flex gap-1">
-                                <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId"
-                                   class="btn btn-sm btn-primary flex-fill btn-icon" title="Chi tiết">
-                                    <i class="bi bi-eye"></i> Chi tiết
-                                </a>
-                                @if (wStock > 0 && item.Product.Variants?.Any() != true)
-                                {
-                                    <form asp-controller="Cart" asp-action="Add" method="post" class="d-inline flex-fill js-add-cart-form">
-                                        @Html.AntiForgeryToken()
-                                        <input type="hidden" name="productId" value="@item.ProductId" />
-                                        <input type="hidden" name="quantity" value="1" />
-                                        <button type="submit" class="btn btn-sm btn-primary w-100 btn-icon" title="Thêm vào giỏ">
-                                            <i class="bi bi-cart-plus"></i> Thêm vào giỏ
-                                        </button>
-                                    </form>
-                                }
-                                else if (wStock > 0)
-                                {
-                                    <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId" class="btn btn-sm btn-primary flex-fill btn-icon">
-                                        <i class="bi bi-cart-plus"></i> Chọn biến thể
-                                    </a>
-                                }
-                                else
-                                {
-                                    <button class="btn btn-sm btn-outline-secondary flex-fill" disabled>Hết hàng</button>
-                                }
-                            </div>
-                        </div>
-                    </div>
-                </div>
+                <partial name="_ProductCard" model="item.Product" />
             }
         </div>
-<script>
-document.getElementById('btnMoveAll')?.addEventListener('click', async () => {
-  const forms = document.querySelectorAll('.js-add-cart-form');
-  let ok = 0;
-  for (const f of forms) {
-    const fd = new FormData(f);
-    try {
-      const res = await fetch('/Cart/AddJson', { method: 'POST', headers: { 'RequestVerificationToken': f.querySelector('input[name="__RequestVerificationToken"]').value }, body: new URLSearchParams({ productId: fd.get('productId'), quantity: 1 }) });
-      const d = await res.json(); if (d.success) ok++;
-    } catch {}
-  }
-  if (window.showToast) showToast(`Đã chuyển ${ok} sản phẩm vào giỏ.`, 'success');
-  setTimeout(() => location.href = '/Cart', 800);
-});
-</script>
     }
 </div>
+
+@section Scripts {
+    <script>
+        document.getElementById('btnMoveAll')?.addEventListener('click', async () => {
+            const forms = document.querySelectorAll('.js-add-cart-form');
+            const skipped = parseInt(document.getElementById('btnMoveAll').dataset.variantCount || '0', 10);
+            let ok = 0;
+            for (const f of forms) {
+                const fd = new FormData(f);
+                try {
+                    const res = await fetch('/Cart/AddJson', {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': f.querySelector('input[name="__RequestVerificationToken"]').value },
+                        body: new URLSearchParams({ productId: fd.get('productId'), quantity: 1 })
+                    });
+                    const data = await res.json();
+                    if (data.success) ok++;
+                } catch { }
+            }
+            const extra = skipped > 0 ? ` ${skipped} sản phẩm cần chọn biến thể.` : '';
+            if (window.showToast) showToast(`Đã chuyển ${ok} sản phẩm vào giỏ.${extra}`, 'success');
+            setTimeout(() => location.href = '/Cart', 800);
+        });
+    </script>
+}

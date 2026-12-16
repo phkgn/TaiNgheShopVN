@@ -1,20 +1,70 @@
 @model TaiNgheVN.Core.Entities.Coupon
-@{ ViewData["Title"] = "Tạo mã giảm giá"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
-<div class="container-fluid py-4" style="max-width:640px;">
-    <h2><i class="bi bi-plus-lg"></i> Tạo mã giảm giá</h2>
-    <form asp-action="Create" method="post" class="card p-4 mt-3">
-        @Html.AntiForgeryToken()
-        <div asp-validation-summary="All" class="text-danger"></div>
-        <div class="mb-3"><label asp-for="Code" class="form-label">Mã (VD: SALE20)</label><input asp-for="Code" class="form-control" style="text-transform:uppercase;" /></div>
-        <div class="row g-2">
-            <div class="col-6 mb-3"><label asp-for="DiscountPercent" class="form-label">% Giảm (1-100)</label><input asp-for="DiscountPercent" type="number" min="1" max="100" class="form-control" /></div>
-            <div class="col-6 mb-3"><label asp-for="MinOrderAmount" class="form-label">Đơn tối thiểu (VND)</label><input asp-for="MinOrderAmount" type="number" min="0" step="10000" class="form-control" /></div>
-        </div>
-        <div class="row g-2">
-            <div class="col-6 mb-3"><label asp-for="MaxUsage" class="form-label">Giới hạn lượt (0 = không giới hạn)</label><input asp-for="MaxUsage" type="number" min="0" class="form-control" /></div>
-            <div class="col-6 mb-3"><label asp-for="ExpiryDate" class="form-label">Hạn dùng</label><input asp-for="ExpiryDate" type="date" class="form-control" /></div>
-        </div>
-        <div class="form-check mb-3"><input asp-for="IsActive" class="form-check-input" /><label asp-for="IsActive" class="form-check-label">Kích hoạt</label></div>
-        <div class="d-flex gap-2"><button class="btn btn-primary">Tạo mã</button><a asp-action="Index" class="btn btn-outline-secondary">Quay lại</a></div>
-    </form>
+@{
+    ViewData["Title"] = "Tạo mã giảm giá";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Tạo mã giảm giá</h1>
+        <p>Mã áp dụng cho đơn hàng tại bước thanh toán</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Quay lại
+        </a>
+    </div>
 </div>
+
+<form asp-action="Create" method="post" class="admin-form">
+    @Html.AntiForgeryToken()
+    <div asp-validation-summary="All" class="alert alert-danger"></div>
+
+    <div class="row">
+        <div class="col-md-6">
+            <label asp-for="Code" class="form-label">Mã giảm giá <span class="text-danger">*</span></label>
+            <input asp-for="Code" class="form-control text-uppercase" placeholder="VD: SALE20" />
+            <span asp-validation-for="Code" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="ExpiryDate" class="form-label">Hạn dùng</label>
+            <input asp-for="ExpiryDate" type="date" class="form-control" />
+            <div class="form-text">Để trống nếu không giới hạn thời gian.</div>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="DiscountPercent" class="form-label">Phần trăm giảm <span class="text-danger">*</span></label>
+            <div class="input-group">
+                <input asp-for="DiscountPercent" type="number" min="1" max="100" class="form-control" />
+                <span class="input-group-text">%</span>
+            </div>
+            <span asp-validation-for="DiscountPercent" class="text-danger small"></span>
+        </div>
+        <div class="col-md-6">
+            <label asp-for="MinOrderAmount" class="form-label">Đơn tối thiểu</label>
+            <div class="input-group">
+                <input asp-for="MinOrderAmount" type="number" min="0" step="10000" class="form-control" />
+                <span class="input-group-text">₫</span>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <label asp-for="MaxUsage" class="form-label">Giới hạn lượt dùng</label>
+            <input asp-for="MaxUsage" type="number" min="0" class="form-control" />
+            <div class="form-text">Nhập 0 nếu không giới hạn.</div>
+        </div>
+        <div class="col-md-6 d-flex align-items-end">
+            <div class="form-check mb-2">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label">Kích hoạt ngay</label>
+            </div>
+        </div>
+    </div>
+
+    <div class="admin-form__actions">
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg"></i> Tạo mã
+        </button>
+        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+    </div>
+</form>

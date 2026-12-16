@@ -1,43 +1,127 @@
 @model List<TaiNgheVN.Core.Entities.PurchaseOrder>
-@{ ViewData["Title"] = "Phiếu nhập hàng"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2><i class="bi bi-clipboard-data"></i> Phiếu nhập hàng</h2>
-        <div class="d-flex gap-2">
-            <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Biến động kho</a>
-            <a asp-action="CreatePO" class="btn btn-sm btn-primary"><i class="bi bi-plus-lg"></i> Tạo phiếu</a>
+@{
+    ViewData["Title"] = "Phiếu nhập hàng";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var draftCount = Model.Count(p => p.Status == TaiNgheVN.Core.Entities.PurchaseOrderStatus.Draft);
+    var completedCount = Model.Count(p => p.Status == TaiNgheVN.Core.Entities.PurchaseOrderStatus.Completed);
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Phiếu nhập hàng</h1>
+        <p>@Model.Count phiếu — @draftCount chờ nhập kho</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Biến động kho
+        </a>
+        <a asp-action="CreatePO" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> Tạo phiếu
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+<div class="admin-toolbar">
+    <span class="text-muted small"><i class="bi bi-clipboard-data"></i> Phiếu nháp cần Admin duyệt để nhập kho</span>
+    <span class="admin-toolbar__spacer"></span>
+    <span class="badge bg-warning">@draftCount nháp</span>
+    <span class="badge bg-success">@completedCount đã nhập</span>
+</div>
+
+@if (Model.Any())
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nhà cung cấp</th>
+                    <th>Số lượng</th>
+                    <th>Giá vốn</th>
+                    <th>Trạng thái</th>
+                    <th>Người tạo</th>
+                    <th>Ngày tạo</th>
+                    <th>Chi tiết</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var po in Model)
+                {
+                    var statusClass = po.Status switch
+                    {
+                        TaiNgheVN.Core.Entities.PurchaseOrderStatus.Completed => "bg-success",
+                        TaiNgheVN.Core.Entities.PurchaseOrderStatus.Cancelled => "bg-danger",
+                        _ => "bg-warning"
+                    };
+                    var statusName = po.Status switch
+                    {
+                        TaiNgheVN.Core.Entities.PurchaseOrderStatus.Completed => "Đã nhập kho",
+                        TaiNgheVN.Core.Entities.PurchaseOrderStatus.Cancelled => "Đã hủy",
+                        _ => "Nháp"
+                    };
+                    <tr>
+                        <td><strong>#@po.Id</strong></td>
+                        <td>@po.SupplierName</td>
+                        <td class="tnum">@po.TotalQty</td>
+                        <td class="tnum">@po.TotalCost.ToString("N0")₫</td>
+                        <td><span class="badge @statusClass">@statusName</span></td>
+                        <td>@po.CreatedBy</td>
+                        <td class="text-nowrap">@po.CreatedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td class="text-muted small">
+                            @string.Join("; ", po.Items.Select(i => $"{i.Product?.Name ?? $"SP#{i.ProductId}"} x{i.Quantity}"))
+                        </td>
+                        <td>
+                            <div class="actions">
+                                @if (po.Status == TaiNgheVN.Core.Entities.PurchaseOrderStatus.Draft)
+                                {
+                                    @if (User.IsInRole("Admin"))
+                                    {
+                                        <form asp-action="CompletePO" asp-route-id="@po.Id" method="post" class="d-inline"
+                                              onsubmit="return confirm('Nhập kho phiếu #@po.Id? Tồn kho sẽ tăng ngay.')">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-primary btn-sm">
+                                                <i class="bi bi-box-arrow-in-down"></i> Nhập kho
+                                            </button>
+                                        </form>
+                                        <form asp-action="CancelPO" asp-route-id="@po.Id" method="post" class="d-inline"
+                                              onsubmit="return confirm('Hủy phiếu nhập #@po.Id?')">
+                                            @Html.AntiForgeryToken()
+                                            <button type="submit" class="btn btn-ghost btn-sm text-danger">Hủy</button>
+                                        </form>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted small">Chờ Admin duyệt</span>
+                                    }
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <div class="admin-empty">
+            <p class="mb-2">Chưa có phiếu nhập nào.</p>
+            <a asp-action="CreatePO" class="btn btn-primary btn-sm">Tạo phiếu nhập đầu tiên</a>
         </div>
     </div>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-    <div class="card"><div class="table-responsive"><table class="table table-hover mb-0">
-        <thead><tr><th>#</th><th>NCC</th><th>SL</th><th>Giá vốn</th><th>Trạng thái</th><th>Người tạo</th><th>Ngày tạo</th><th>Chi tiết</th><th></th></tr></thead>
-        <tbody>
-        @foreach (var po in Model)
-        {
-            <tr>
-                <td><strong>#@po.Id</strong></td>
-                <td>@po.SupplierName</td>
-                <td>@po.TotalQty</td>
-                <td>@po.TotalCost.ToString("N0")₫</td>
-                <td><span class="badge @(po.Status.ToString() == "Completed" ? "bg-success" : po.Status.ToString() == "Cancelled" ? "bg-danger" : "bg-warning text-dark")">@po.Status</span></td>
-                <td>@po.CreatedBy</td>
-                <td class="text-nowrap">@po.CreatedAt.ToLocalTime().ToString("HH:mm dd/MM/yyyy")</td>
-                <td><small>@string.Join("; ", po.Items.Select(i => $"{i.Product?.Name ?? $"SP#{i.ProductId}"} x{i.Quantity}"))</small></td>
-                <td><div class="d-flex gap-1">
-                    @if (po.Status.ToString() == "Draft")
-                    {
-                        @if (User.IsInRole("Admin"))
-                        {
-                            <form asp-action="CompletePO" asp-route-id="@po.Id" method="post" onsubmit="return confirm('Nhập kho phiếu #@po.Id? Tồn kho sẽ tăng ngay.')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-success">Nhập kho</button></form>
-                            <form asp-action="CancelPO" asp-route-id="@po.Id" method="post">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Hủy</button></form>
-                        }
-                        else { <span class="text-muted small">Chờ Admin duyệt</span> }
-                    }
-                </div></td>
-            </tr>
-        }
-        @if (!Model.Any()) { <tr><td colspan="9" class="text-center text-muted py-4">Chưa có phiếu nhập.</td></tr> }
-        </tbody>
-    </table></div></div>
-</div>
+}

@@ -1,27 +1,98 @@
 @model List<TaiNgheVN.Core.Entities.UserAddress>
-@{ ViewData["Title"] = "Sổ địa chỉ"; }
-<div class="container py-4" style="max-width:900px">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-        <h2><i class="bi bi-geo-alt"></i> Sổ địa chỉ</h2>
-        <a asp-action="Create" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Thêm địa chỉ</a>
-    </div>
-    @if (TempData["Success"] is string s) { <div class="alert alert-success">@s</div> }
-    <div class="row g-3">
-    @foreach (var a in Model)
-    {
-        <div class="col-md-6"><div class="card @(a.IsDefault ? "border-primary" : "")">
-            <div class="card-body">
-                <strong>@a.ReceiverName</strong> @if (a.IsDefault) { <span class="badge bg-primary">Mặc định</span> }
-                <div>@a.Phone</div><div class="text-muted">@a.FullAddress</div>
-                <div class="mt-2 d-flex gap-1 flex-wrap">
-                    <a asp-action="Edit" asp-route-id="@a.Id" class="btn btn-sm btn-outline-secondary">Sửa</a>
-                    @if (!a.IsDefault) { <form asp-action="SetDefault" asp-route-id="@a.Id" method="post" class="d-inline">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-primary">Đặt mặc định</button></form> }
-                    <form asp-action="Delete" asp-route-id="@a.Id" method="post" class="d-inline" onsubmit="return confirm('Xóa địa chỉ này?')">@Html.AntiForgeryToken()<button class="btn btn-sm btn-outline-danger">Xóa</button></form>
+@{
+    ViewData["Title"] = "Sổ địa chỉ";
+
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    var isOrders = (currentController == "Account" && (currentAction == "MyOrders" || currentAction == "OrderDetails"))
+        || currentController == "Orders";
+    var isAddresses = currentController == "Addresses";
+    var isReturns = currentController == "Returns";
+    var isWishlist = currentController == "Wishlist";
+    var isSecurity = currentController == "Account"
+        && (currentAction == "TwoFactor" || currentAction == "EnableAuthenticator" || currentAction == "ShowRecoveryCodes");
+}
+
+<div class="account-page">
+    <div class="account-layout">
+        <aside class="account-nav" aria-label="Tài khoản">
+            <a asp-controller="Account" asp-action="Profile">
+                <i class="bi bi-person" aria-hidden="true"></i>Tổng quan
+            </a>
+            <a class="@(isOrders ? "active" : "")" asp-controller="Account" asp-action="MyOrders">
+                <i class="bi bi-box-seam" aria-hidden="true"></i>Đơn hàng
+            </a>
+            <a class="@(isAddresses ? "active" : "")" asp-controller="Addresses" asp-action="Index">
+                <i class="bi bi-geo-alt" aria-hidden="true"></i>Địa chỉ
+            </a>
+            <a class="@(isReturns ? "active" : "")" asp-controller="Returns" asp-action="Index">
+                <i class="bi bi-arrow-repeat" aria-hidden="true"></i>Đổi trả
+            </a>
+            <a class="@(isWishlist ? "active" : "")" asp-controller="Wishlist" asp-action="Index">
+                <i class="bi bi-heart" aria-hidden="true"></i>Yêu thích
+            </a>
+            <a class="@(isSecurity ? "active" : "")" asp-controller="Account" asp-action="TwoFactor">
+                <i class="bi bi-shield-lock" aria-hidden="true"></i>Bảo mật
+            </a>
+        </aside>
+
+        <div class="account-content">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-title">Sổ địa chỉ</h1>
+                    <p class="page-subtitle mb-0">Địa chỉ giao hàng đã lưu cho tài khoản của bạn.</p>
                 </div>
+                <a asp-action="Create" class="btn btn-primary btn-sm btn-icon">
+                    <i class="bi bi-plus-lg" aria-hidden="true"></i> Thêm địa chỉ
+                </a>
             </div>
-        </div></div>
-    }
-    @if (!Model.Any()) { <div class="alert alert-info">Chưa có địa chỉ nào. Hãy thêm địa chỉ để checkout nhanh hơn.</div> }
+
+            @if (!Model.Any())
+            {
+                <div class="account-panel">
+                    <div class="empty-state">
+                        <h2>Chưa có địa chỉ nào</h2>
+                        <p>Thêm địa chỉ để thanh toán nhanh hơn ở lần mua tiếp theo.</p>
+                        <a asp-action="Create" class="btn btn-primary">Thêm địa chỉ</a>
+                    </div>
+                </div>
+            }
+            else
+            {
+                @foreach (var address in Model)
+                {
+                    <div class="account-panel">
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                            <div>
+                                <span class="fw-semibold">@address.ReceiverName</span>
+                                @if (address.IsDefault)
+                                {
+                                    <span class="badge bg-primary ms-1">Mặc định</span>
+                                }
+                            </div>
+                            <span class="text-muted small">@address.Phone</span>
+                        </div>
+
+                        <p class="text-secondary mb-3">@address.FullAddress</p>
+
+                        <div class="d-flex flex-wrap gap-2">
+                            <a asp-action="Edit" asp-route-id="@address.Id" class="btn btn-secondary btn-sm">Sửa</a>
+                            @if (!address.IsDefault)
+                            {
+                                <form asp-action="SetDefault" asp-route-id="@address.Id" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-ghost btn-sm">Đặt mặc định</button>
+                                </form>
+                            }
+                            <form asp-action="Delete" asp-route-id="@address.Id" method="post" onsubmit="return confirm('Xóa địa chỉ này?');">
+                                @Html.AntiForgeryToken()
+                                <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            }
+        </div>
     </div>
-    <a asp-controller="Account" asp-action="Profile" class="btn btn-link mt-3">← Về hồ sơ</a>
 </div>

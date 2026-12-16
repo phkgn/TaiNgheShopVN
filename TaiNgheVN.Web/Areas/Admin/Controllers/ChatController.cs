@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
@@ -22,16 +23,20 @@ public class ChatController : Controller
                 RoomId = g.Key,
                 LastAt = g.Max(m => m.SentAt),
                 Unread = g.Count(m => !m.IsRead && !m.IsFromAdmin),
-                Name = g.OrderByDescending(m => m.Id).Select(m => m.SenderName).FirstOrDefault() ?? g.Key
+                // Tên hội thoại lấy theo tin của KHÁCH (không phải tin admin gửi cuối cùng)
+                Name = g.Where(m => !m.IsFromAdmin).OrderByDescending(m => m.Id).Select(m => m.SenderName).FirstOrDefault() ?? "Khách"
             })
             .OrderByDescending(x => x.LastAt)
             .Take(50)
             .ToListAsync();
         ViewBag.Rooms = rooms;
         ViewBag.ActiveRoom = room;
-        ViewBag.Messages = string.IsNullOrEmpty(room)
+        // Lấy 200 tin MỚI NHẤT (trước đây Take(200) lấy 200 tin cũ nhất → mất tin mới khi >200)
+        var recent = string.IsNullOrEmpty(room)
             ? new List<TaiNgheVN.Core.Entities.ChatMessage>()
-            : await _db.ChatMessages.Where(m => m.RoomId == room).OrderBy(m => m.Id).Take(200).ToListAsync();
+            : await _db.ChatMessages.Where(m => m.RoomId == room).OrderByDescending(m => m.Id).Take(200).ToListAsync();
+        recent.Reverse();
+        ViewBag.Messages = recent;
         return View();
     }
 
@@ -47,7 +52,7 @@ public class ChatController : Controller
             m.SenderName,
             m.IsFromAdmin,
             m.Message,
-            time = m.SentAt.ToLocalTime().ToString("HH:mm dd/MM")
+            time = m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
         }));
     }
 

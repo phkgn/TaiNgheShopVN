@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Models;
@@ -27,36 +28,35 @@ public class DashboardController : Controller
         _stock = stock;
     }
 
+    private static readonly OrderStatus[] CompletedStatuses =
+    [
+        OrderStatus.Confirmed,
+        OrderStatus.Processing,
+        OrderStatus.Shipped,
+        OrderStatus.Delivered
+    ];
+
     public async Task<IActionResult> Index()
     {
         var now = DateTime.UtcNow;
-        var today = now.Date;
-        var thirtyDaysAgo = today.AddDays(-29); // 30 days including today
+        var localToday = now.ToLocalFromUtc().Date;
 
         // ---- All confirmed/shipped/delivered orders (exclude cancelled & pending) ----
-        var completedStatuses = new[]
-        {
-            OrderStatus.Confirmed,
-            OrderStatus.Processing,
-            OrderStatus.Shipped,
-            OrderStatus.Delivered
-        };
-
         var allOrders = await _db.Orders
             .Include(o => o.OrderItems)
             .ThenInclude(oi => oi.Product)
             .ToListAsync();
 
         var validOrders = allOrders
-            .Where(o => completedStatuses.Contains(o.Status))
+            .Where(o => CompletedStatuses.Contains(o.Status))
             .ToList();
 
         // ---- Quick Stats ----
         var totalRevenue = validOrders.Sum(o => o.DiscountedTotal);
         var totalOrders = allOrders.Count;
-        var todayOrders = allOrders.Count(o => o.OrderDate.Date == today);
+        var todayOrders = allOrders.Count(o => o.OrderDate.ToLocalFromUtc().Date == localToday);
         var todayRevenue = validOrders
-            .Where(o => o.OrderDate.Date == today)
+            .Where(o => o.OrderDate.ToLocalFromUtc().Date == localToday)
             .Sum(o => o.DiscountedTotal);
         var totalProducts = await _db.Products.CountAsync();
         var totalCustomers = _userManager.Users.Count();
@@ -69,27 +69,8 @@ public class DashboardController : Controller
         var deliveredOrders = allOrders.Count(o => o.Status == OrderStatus.Delivered);
         var cancelledOrders = allOrders.Count(o => o.Status == OrderStatus.Cancelled);
 
-        // ---- Revenue Chart: last 30 days ----
-        var revenueByDate = validOrders
-            .Where(o => o.OrderDate.Date >= thirtyDaysAgo)
-            .GroupBy(o => o.OrderDate.Date)
-            .ToDictionary(g => g.Key, g => new
-            {
-                Amount = g.Sum(o => o.DiscountedTotal),
-                Count = g.Count()
-            });
-
-        var revenueChartData = new List<RevenueDataPoint>();
-        for (var d = thirtyDaysAgo; d <= today; d = d.AddDays(1))
-        {
-            revenueByDate.TryGetValue(d, out var data);
-            revenueChartData.Add(new RevenueDataPoint
-            {
-                Date = d.ToString("dd/MM"),
-                Amount = data?.Amount ?? 0,
-                OrderCount = data?.Count ?? 0
-            });
-        }
+        // ---- Revenue Chart: last 30 days (local date) ----
+        var revenueChartData = BuildRevenueSeries(validOrders, localToday, "30d");
 
         // ---- Top 5 Best Sellers (by quantity sold) ----
         var bestSellers = validOrders
@@ -120,7 +101,14 @@ public class DashboardController : Controller
         var totalCoupons = await _db.Coupons.CountAsync();
         var activeCoupons = await _db.Coupons.CountAsync(c => c.IsActive && (!c.ExpiryDate.HasValue || c.ExpiryDate > now) && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage));
         var totalSubs = await _db.Subscribers.CountAsync(s => s.IsActive);
-        var conversion = totalCustomers > 0 ? Math.Round((double)totalOrders / totalCustomers * 100, 1) : 0;
+        var buyingCustomers = await _db.Orders
+            .Where(o => o.UserId != null)
+            .Select(o => o.UserId)
+            .Distinct()
+            .CountAsync();
+        var conversion = totalCustomers > 0
+            ? Math.Round((double)buyingCustomers / totalCustomers * 100, 1)
+            : 0;
 
         var vm = new DashboardViewModel
         {
@@ -130,6 +118,7 @@ public class DashboardController : Controller
             TodayRevenue = todayRevenue,
             TotalProducts = totalProducts,
             TotalCustomers = totalCustomers,
+            BuyingCustomers = buyingCustomers,
             PendingOrders = pendingOrders,
             ConfirmedOrders = confirmedOrders,
             ProcessingOrders = processingOrders,
@@ -150,10 +139,111 @@ public class DashboardController : Controller
     }
 
     /// <summary>
+    /// JSON revenue series for the Admin Dashboard timeframe switcher (30d / 90d / 12m).
+    /// GET /Admin/Dashboard/RevenueData?range=30d
+    /// </summary>
+    [HttpGet]
+    public async Task<IActionResult> RevenueData(string range = "30d")
+    {
+        var normalized = NormalizeRange(range);
+        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
+
+        var validOrders = await _db.Orders
+            .AsNoTracking()
+            .Where(o => CompletedStatuses.Contains(o.Status))
+            .ToListAsync();
+
+        var points = BuildRevenueSeries(validOrders, localToday, normalized);
+        var total = points.Sum(p => p.Amount);
+        var title = normalized switch
+        {
+            "90d" => "Doanh thu 90 ngày qua",
+            "12m" => "Doanh thu 12 tháng qua",
+            _ => "Doanh thu 30 ngày qua"
+        };
+
+        return Json(new
+        {
+            range = normalized,
+            title,
+            total,
+            totalFormatted = $"{total:N0} ₫",
+            points
+        });
+    }
+
+    public static string NormalizeRange(string? range)
+        => range?.Trim().ToLowerInvariant() switch
+        {
+            "90d" => "90d",
+            "12m" => "12m",
+            _ => "30d"
+        };
+
+    public static List<RevenueDataPoint> BuildRevenueSeries(IEnumerable<Order> validOrders, DateTime localToday, string range)
+    {
+        var normalized = NormalizeRange(range);
+        var today = localToday.Date;
+        var list = new List<RevenueDataPoint>();
+
+        if (normalized == "12m")
+        {
+            var currentMonth = new DateTime(today.Year, today.Month, 1);
+            var startMonth = currentMonth.AddMonths(-11);
+            var byMonth = validOrders
+                .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, o.DiscountedTotal })
+                .Where(x => x.LocalDate >= startMonth)
+                .GroupBy(x => (x.LocalDate.Year, x.LocalDate.Month))
+                .ToDictionary(g => g.Key, g => new
+                {
+                    Amount = g.Sum(x => x.DiscountedTotal),
+                    Count = g.Count()
+                });
+
+            for (var m = startMonth; m <= currentMonth; m = m.AddMonths(1))
+            {
+                byMonth.TryGetValue((m.Year, m.Month), out var data);
+                list.Add(new RevenueDataPoint
+                {
+                    Date = m.ToString("MM/yyyy"),
+                    Amount = data?.Amount ?? 0,
+                    OrderCount = data?.Count ?? 0
+                });
+            }
+            return list;
+        }
+
+        var days = normalized == "90d" ? 90 : 30;
+        var startDate = today.AddDays(-(days - 1));
+        var byDate = validOrders
+            .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, o.DiscountedTotal })
+            .Where(x => x.LocalDate >= startDate && x.LocalDate <= today)
+            .GroupBy(x => x.LocalDate)
+            .ToDictionary(g => g.Key, g => new
+            {
+                Amount = g.Sum(x => x.DiscountedTotal),
+                Count = g.Count()
+            });
+
+        for (var d = startDate; d <= today; d = d.AddDays(1))
+        {
+            byDate.TryGetValue(d, out var data);
+            list.Add(new RevenueDataPoint
+            {
+                Date = d.ToString("dd/MM"),
+                Amount = data?.Amount ?? 0,
+                OrderCount = data?.Count ?? 0
+            });
+        }
+
+        return list;
+    }
+
+    /// <summary>
     /// Test endpoint to send a test notification to all admin users.
     /// POST /Admin/Dashboard/TestNotification
     /// </summary>
-    [HttpPost]
+    [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> TestNotification()
     {
         await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", new

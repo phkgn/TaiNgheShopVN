@@ -2,13 +2,8 @@
     int count = (int)(ViewBag.ItemCount ?? 0);
 }
 
-<a class="nav-link tw-inline-flex tw-items-center tw-gap-1.5 tw-text-ink-secondary tw-font-medium tw-text-sm tw-py-2 tw-px-3 tw-rounded-sm tw-transition-all hover:tw-text-brand-500 hover:tw-bg-brand-50 tw-leading-none" 
-   href="#minicartOffcanvas" data-bs-toggle="offcanvas" role="button" aria-controls="minicartOffcanvas" id="cartNavLink">
-    <i class="bi bi-cart3"></i> Giỏ hàng
-    @if (count > 0)
-    {
-        <span class="cart-badge-nav">@count</span>
-    }
+<a class="nav-link" href="#minicartOffcanvas" data-bs-toggle="offcanvas" role="button" aria-controls="minicartOffcanvas" aria-label="Giỏ hàng" id="cartNavLink">
+    <i class="bi bi-bag" aria-hidden="true"></i>
+    <span class="d-none d-md-inline">Giỏ hàng</span>
+    <span class="cart-badge-nav @(count > 0 ? "" : "d-none")" id="cartBadgeNav">@count</span>
 </a>
-
-

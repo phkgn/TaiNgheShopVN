@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mẫu F — Pixel Retro</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --paper:#e8dfc9;
+    --paper-2:#f2ead8;
+    --panel:#f5eeda;
+    --ink:#2a2419;
+    --ink-2:#5c513d;
+    --ink-3:#8a7c63;
+    --line:#b6a582;
+    --brick:#a55335;
+    --brick-dark:#844028;
+    --olive:#5f6a45;
+    --sans:'Pixelify Sans',-apple-system,sans-serif;
+    --body:'VT323',ui-monospace,Consolas,monospace;
+    --wrap:1220px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--paper);color:var(--ink-2);
+    font:400 19px/1.4 var(--body);-webkit-font-smoothing:none;
+    background-image:radial-gradient(rgba(42,36,25,.11) 1px,transparent 1px);
+    background-size:12px 12px;
+  }
+  a{color:inherit;text-decoration:none}
+  img{display:block;max-width:100%}
+  button{font:inherit;cursor:pointer}
+  .wrap{width:min(100% - 48px,var(--wrap));margin-inline:auto}
+  .mono{font-family:var(--body);font-variant-numeric:tabular-nums}
+
+  /* ---------- pixel primitives ---------- */
+  .panel{background:var(--panel);border:3px solid var(--ink);box-shadow:6px 6px 0 rgba(42,36,25,.2)}
+  .label{font:400 14px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--brick)}
+  .btn{
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    min-height:42px;padding:8px 14px;border:3px solid var(--ink);
+    background:var(--brick);color:var(--paper);box-shadow:4px 4px 0 var(--ink);
+    font:600 15px/1 var(--sans);letter-spacing:.03em;text-transform:uppercase;
+    transition:none;
+  }
+  .btn:hover{transform:translate(2px,2px);box-shadow:2px 2px 0 var(--ink);background:var(--brick-dark)}
+  .btn:active{transform:translate(4px,4px);box-shadow:none}
+  .btn.alt{background:var(--paper-2);color:var(--ink)}
+  .btn.alt:hover{background:var(--paper);color:var(--ink)}
+  .tag{display:inline-block;border:2px solid var(--ink);background:var(--paper-2);color:var(--ink);padding:2px 5px;font:400 13px/1 var(--body);letter-spacing:.06em;text-transform:uppercase}
+  .tag.sale{background:var(--brick);color:var(--paper)}
+  .tag.ok{background:var(--olive);color:var(--paper)}
+
+  /* ---------- top status ---------- */
+  .statusbar{background:var(--ink);color:var(--paper);border-bottom:3px solid var(--ink)}
+  .statusbar .wrap{display:flex;justify-content:space-between;gap:18px;padding:6px 0;font:400 14px/1 var(--body);letter-spacing:.06em;text-transform:uppercase}
+  .statusbar span{white-space:nowrap}
+  .statusbar b{color:#e6bd86;font-weight:400}
+
+  /* ---------- header ---------- */
+  .topbar{position:sticky;top:0;z-index:10;background:var(--paper-2);border-bottom:3px solid var(--ink)}
+  .topbar .wrap{display:flex;align-items:center;gap:24px;min-height:66px}
+  .brand{display:flex;align-items:center;gap:9px;color:var(--ink);font:600 21px/1 var(--sans);letter-spacing:.01em;white-space:nowrap}
+  .brand svg{width:30px;height:30px;color:var(--brick);image-rendering:pixelated}
+  .nav{display:flex;gap:4px;font:400 16px/1 var(--body);text-transform:uppercase;letter-spacing:.05em;color:var(--ink-2)}
+  .nav a{padding:9px 10px;border:2px solid transparent}
+  .nav a:hover,.nav a.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+  .top-actions{margin-left:auto;display:flex;align-items:center;gap:8px}
+  .cart-link{display:inline-flex;align-items:center;gap:7px;padding:7px 9px;border:2px solid var(--ink);background:var(--paper);box-shadow:3px 3px 0 var(--ink);font:400 16px/1 var(--body);text-transform:uppercase;color:var(--ink)}
+  .cart-link:hover{transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
+  .cart-count{background:var(--brick);color:var(--paper);padding:1px 5px;font-size:14px}
+  .login{font:400 16px/1 var(--body);text-transform:uppercase;color:var(--ink);border-bottom:2px solid var(--brick);padding-bottom:2px}
+  .login:hover{color:var(--brick)}
+
+  /* ---------- hero ---------- */
+  .hero{display:grid;grid-template-columns:1.04fr .96fr;gap:22px;padding:36px 0 24px;align-items:stretch}
+  .dialogue{padding:26px 26px 24px;display:flex;flex-direction:column;justify-content:center}
+  .dialogue h1{margin:14px 0 14px;color:var(--ink);font:700 clamp(42px,5.2vw,66px)/.98 var(--sans);letter-spacing:-.02em;text-transform:uppercase}
+  .dialogue h1 .accent{color:var(--brick)}
+  .cursor{display:inline-block;width:.5em;height:.86em;background:var(--brick);vertical-align:-.06em;margin-left:2px;animation:blink 1s steps(1,end) infinite}
+  .dialogue p{margin:0;max-width:40ch;font-size:19px;line-height:1.45;color:var(--ink-2)}
+  .hero-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+  .hero-meta{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px;font:400 14px/1.3 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+  .hero-meta span+span{border-left:2px solid var(--line);padding-left:12px}
+
+  .showcase{position:relative;background:var(--paper-2);padding:12px}
+  .showcase-top{display:flex;justify-content:space-between;align-items:center;padding:0 2px 10px;font:400 14px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+  .showcase-img{position:relative;border:3px solid var(--ink);background:var(--panel);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;padding:22px;overflow:hidden;background-image:linear-gradient(45deg,rgba(42,36,25,.055) 25%,transparent 25%,transparent 75%,rgba(42,36,25,.055) 75%);background-size:10px 10px}
+  .showcase-img img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+  .sale-ribbon{position:absolute;top:12px;right:-8px;background:var(--brick);color:var(--paper);border:2px solid var(--ink);padding:4px 7px;font:600 14px/1 var(--sans);box-shadow:3px 3px 0 var(--ink);z-index:2}
+  .showcase-info{padding:12px 4px 2px}
+  .item-name{color:var(--ink);font:600 25px/1.05 var(--sans);text-transform:uppercase;letter-spacing:-.01em}
+  .item-meta{margin-top:4px;font:400 14px/1 var(--body);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+  .item-buy{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+  .price{color:var(--brick);font:400 30px/1 var(--body);letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+  .price s{display:block;color:var(--ink-3);font-size:17px;text-decoration:line-through;margin-bottom:3px}
+  .prompt{position:absolute;left:10px;bottom:10px;background:var(--paper-2);border:2px solid var(--ink);padding:2px 5px;font:400 13px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);animation:blink 1.4s steps(1,end) infinite;z-index:2}
+  .prompt b{color:var(--brick)}
+
+  /* ---------- section ---------- */
+  .section{padding:24px 0 22px}
+  .section-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:14px}
+  .section-head h2{margin:6px 0 0;color:var(--ink);font:700 40px/1 var(--sans);letter-spacing:-.02em;text-transform:uppercase}
+  .section-head p{margin:5px 0 0;font-size:17px;color:var(--ink-3)}
+  .see-all{font:400 15px/1 var(--body);text-transform:uppercase;letter-spacing:.06em;color:var(--ink);border-bottom:2px solid var(--brick);padding-bottom:3px;white-space:nowrap}
+  .see-all:hover{color:var(--brick)}
+
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+  .card{background:var(--panel);border:3px solid var(--ink);box-shadow:5px 5px 0 rgba(42,36,25,.18);transition:none}
+  .card:hover{transform:translate(-2px,-2px);box-shadow:8px 8px 0 var(--ink);border-color:var(--brick)}
+  .card-media{position:relative;border-bottom:3px solid var(--ink);background:var(--paper-2);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;padding:18px;overflow:hidden;background-image:linear-gradient(45deg,rgba(42,36,25,.05) 25%,transparent 25%,transparent 75%,rgba(42,36,25,.05) 75%);background-size:10px 10px}
+  .card-media img{width:100%;height:100%;object-fit:contain;mix-blend-mode:multiply}
+  .slot{position:absolute;top:8px;left:8px;background:var(--paper-2);border:2px solid var(--ink);padding:2px 4px;font:400 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+  .card-sale{position:absolute;top:8px;right:8px;background:var(--brick);border:2px solid var(--ink);padding:2px 4px;font:600 12px/1 var(--sans);color:var(--paper);text-transform:uppercase}
+  .card-body{padding:12px 14px 14px}
+  .card-brand{font:400 13px/1 var(--body);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
+  .card-name{margin:5px 0 10px;color:var(--ink);font:600 20px/1.08 var(--sans);text-transform:uppercase;min-height:44px}
+  .card-specs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;font:400 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+  .card-specs span+span{border-left:2px solid var(--line);padding-left:8px}
+  .card-foot{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;border-top:2px solid var(--line);padding-top:10px}
+  .card-price{color:var(--ink);font:400 24px/1 var(--body);font-variant-numeric:tabular-nums}
+  .card-price small{font-size:15px;color:var(--ink-3)}
+  .card-price s{display:block;font-size:14px;color:var(--ink-3);text-decoration:line-through;margin-bottom:2px}
+  .card .btn{min-height:32px;padding:5px 9px;font-size:12px;box-shadow:3px 3px 0 var(--ink)}
+  .card .btn:hover{box-shadow:1px 1px 0 var(--ink);transform:translate(2px,2px)}
+
+  /* ---------- stats ---------- */
+  .stats-panel{padding:20px 22px 22px;margin-bottom:22px}
+  .stats-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:14px}
+  .stats-head h3{margin:6px 0 0;color:var(--ink);font:600 25px/1 var(--sans);text-transform:uppercase}
+  .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--line)}
+  .stat{padding:14px 14px 0 0;border-right:2px solid var(--line)}
+  .stat:last-child{border:0;padding-right:0}
+  .stat-k{font:400 13px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  .stat-v{margin-top:6px;color:var(--ink);font:400 28px/1 var(--body);font-variant-numeric:tabular-nums}
+  .stat-v small{font-size:14px;color:var(--ink-3)}
+  .blocks{display:flex;gap:3px;margin-top:8px}
+  .blocks i{display:block;width:100%;height:10px;background:var(--paper);border:2px solid var(--ink)}
+  .blocks i.on{background:var(--brick)}
+  .blocks i.half{background:linear-gradient(90deg,var(--brick) 50%,var(--paper) 50%)}
+  .bar{height:12px;margin-top:8px;border:2px solid var(--ink);background:var(--paper);padding:2px}
+  .bar i{display:block;height:100%;background:repeating-linear-gradient(90deg,var(--brick) 0 8px,var(--paper) 8px 11px)}
+  .stat-s{margin-top:5px;font:400 13px/1.3 var(--body);letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
+
+  /* ---------- admin ---------- */
+  .admin{padding:18px 20px 20px;margin-bottom:26px}
+  .admin-head{display:flex;justify-content:space-between;align-items:flex-end;gap:18px;margin-bottom:12px}
+  .admin-head h3{margin:6px 0 0;color:var(--ink);font:600 25px/1 var(--sans);text-transform:uppercase}
+  .admin-head .stamp{font:400 13px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+  .admin-stats{display:grid;grid-template-columns:repeat(4,1fr);border-top:2px solid var(--line);border-bottom:2px solid var(--line);margin-bottom:10px}
+  .a-stat{padding:10px 12px 10px 0;border-right:2px solid var(--line)}
+  .a-stat:last-child{border:0}
+  .a-k{font:400 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3)}
+  .a-v{margin-top:5px;color:var(--ink);font:400 22px/1 var(--body);font-variant-numeric:tabular-nums}
+  .a-s{margin-top:3px;font:400 12px/1.3 var(--body);color:var(--ink-3)}
+  .table-wrap{overflow-x:auto}
+  .table{width:100%;border-collapse:collapse;font:400 15px/1.3 var(--body);min-width:620px}
+  .table th{padding:7px 6px;text-align:left;font:400 12px/1 var(--body);letter-spacing:.1em;text-transform:uppercase;color:var(--ink-3);border-bottom:2px solid var(--line)}
+  .table td{padding:7px 6px;border-bottom:2px solid var(--line);color:var(--ink-2)}
+  .table tr:last-child td{border:0}
+  .table .num{font-variant-numeric:tabular-nums;color:var(--ink)}
+  .status{display:inline-block;border:2px solid var(--ink);padding:2px 5px;font:400 12px/1 var(--body);letter-spacing:.06em;text-transform:uppercase;background:var(--paper-2);color:var(--ink)}
+  .status.wait{background:#d8b779}
+  .status.done{background:var(--olive);color:var(--paper)}
+  .status.cancel{background:var(--brick);color:var(--paper)}
+
+  /* ---------- footer ---------- */
+  .footer{background:var(--ink);color:var(--paper);border-top:3px solid var(--ink);padding:18px 0 26px}
+  .footer .wrap{display:flex;justify-content:space-between;gap:28px;align-items:flex-start}
+  .footer .brand{color:var(--paper);font-size:18px}
+  .footer .brand svg{color:#e6bd86}
+  .footer p{max-width:42ch;margin:8px 0 0;font-size:15px;line-height:1.4;color:#c9bda4}
+  .footer .cols{display:flex;gap:40px;font-size:15px}
+  .footer .cols b{display:block;margin-bottom:6px;font:600 14px/1 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--paper)}
+  .footer .cols a{display:block;color:#c9bda4;padding:2px 0}
+  .footer .cols a:hover{color:#e6bd86}
+  .footer .bottom{margin-top:16px;padding-top:12px;border-top:2px solid #4b4231;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#9c8f78;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+
+  /* ---------- animation ---------- */
+  @keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+  @keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+  @media (prefers-reduced-motion: no-preference){
+    .brand svg{animation:bob 2.4s steps(2,end) infinite}
+  }
+  @media (prefers-reduced-motion: reduce){
+    *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  }
+
+  /* ---------- responsive ---------- */
+  @media (max-width:1000px){
+    .wrap{width:min(100% - 32px,var(--wrap))}
+    .nav{display:none}
+    .hero{grid-template-columns:1fr;gap:18px}
+    .dialogue{padding:22px}
+    .dialogue h1{font-size:clamp(38px,7vw,58px)}
+    .grid-3{grid-template-columns:1fr 1fr}
+    .stat-grid{grid-template-columns:1fr 1fr}
+    .stat:nth-child(2){border-right:0}
+    .stat:nth-child(-n+2){border-bottom:2px solid var(--line);padding-bottom:12px}
+    .admin-stats{grid-template-columns:1fr 1fr}
+    .a-stat:nth-child(2){border-right:0}
+  }
+  @media (max-width:620px){
+    .statusbar .wrap{font-size:12px;gap:8px}
+    .statusbar span:nth-child(2){display:none}
+    .topbar .wrap{min-height:58px;gap:10px}
+    .brand{font-size:18px}
+    .brand svg{width:26px;height:26px}
+    .login{display:none}
+    .hero{padding:18px 0 16px}
+    .dialogue h1{font-size:clamp(34px,10vw,48px)}
+    .hero-actions .btn{width:100%}
+    .grid-3{grid-template-columns:1fr}
+    .section-head{flex-direction:column;align-items:flex-start;gap:8px}
+    .section-head h2{font-size:31px}
+    .stats-head{flex-direction:column;align-items:flex-start;gap:4px}
+    .stat-grid{grid-template-columns:1fr}
+    .stat{border-right:0;border-bottom:2px solid var(--line);padding-bottom:12px}
+    .stat:last-child{border-bottom:0}
+    .admin-stats{grid-template-columns:1fr}
+    .a-stat{border-right:0;border-bottom:2px solid var(--line)}
+    .a-stat:last-child{border-bottom:0}
+    .footer .wrap{flex-direction:column}
+    .footer .cols{flex-wrap:wrap;gap:24px}
+    .footer .bottom{flex-direction:column}
+    .mock-switch{display:none}
+  }
+
+  /* mock switch */
+  .mock-switch{position:fixed;right:18px;bottom:18px;z-index:20;display:flex;gap:5px;background:var(--ink);border:2px solid var(--paper);box-shadow:4px 4px 0 rgba(42,36,25,.3);padding:5px 6px;font:400 14px/1 var(--body);letter-spacing:.05em;color:#9c8f78}
+  .mock-switch a{color:var(--paper);padding:2px 3px}
+  .mock-switch a.on{color:#e6bd86}
+  @media (max-width:620px){ .mock-switch{display:none!important} }
+</style>
+</head>
+<body>
+
+<div class="statusbar">
+  <div class="wrap">
+    <span>Miễn phí ship từ <b>500.000₫</b></span>
+    <span>Đổi trả 7 ngày</span>
+    <span>Hotline <b>1900 6789</b></span>
+  </div>
+</div>
+
+<header class="topbar">
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">
+        <rect x="4" y="1" width="8" height="2"/><rect x="2" y="3" width="2" height="6"/><rect x="12" y="3" width="2" height="6"/>
+        <rect x="1" y="8" width="4" height="5"/><rect x="11" y="8" width="4" height="5"/><rect x="3" y="13" width="2" height="1"/>
+      </svg>
+      TAI NGHE VN
+    </a>
+    <nav class="nav">
+      <a class="on" href="#">Sản phẩm</a><a href="#">Giảm giá</a><a href="#">Thương hiệu</a><a href="#">Tư vấn</a>
+    </nav>
+    <div class="top-actions">
+      <a class="cart-link" href="#"><span>Giỏ</span><span class="cart-count">2</span></a>
+      <a class="login" href="#">Đăng nhập</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero wrap">
+    <div class="panel dialogue">
+      <div class="label">Lời chào / 01</div>
+      <h1>Tai nghe<br>cho cách<br><span class="accent">bạn nghe</span><span class="cursor" aria-hidden="true"></span></h1>
+      <p>Hàng chính hãng từ Sony, Apple, Bose và Sennheiser. Chọn theo thông số, nhu cầu và cách bạn nghe mỗi ngày.</p>
+      <div class="hero-actions">
+        <a class="btn" href="#">Xem kho đồ</a>
+        <a class="btn alt" href="#">Đọc chỉ số</a>
+      </div>
+      <div class="hero-meta"><span>57 sản phẩm</span><span>10 thương hiệu</span><span>12 tháng bảo hành</span></div>
+    </div>
+
+    <div class="panel showcase">
+      <div class="showcase-top"><span>Item / 01</span><span>Kho: 24</span></div>
+      <div class="showcase-img">
+        <span class="sale-ribbon">-14%</span>
+        <img src="/user-uploads/products/real/p01-sony-xm5.webp" alt="Sony WH-1000XM5">
+        <span class="prompt"><b>▼</b> chọn để xem</span>
+      </div>
+      <div class="showcase-info">
+        <div class="item-name">Sony WH-1000XM5</div>
+        <div class="item-meta">Over-ear · Chống ồn · 250g</div>
+        <div class="item-buy">
+          <div class="price"><s>9.990.000₫</s>8.490.000₫</div>
+          <a class="btn" href="#">Thêm vào giỏ</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section wrap">
+    <div class="section-head">
+      <div><div class="label">Kho đồ / 02</div><h2>Đang giảm giá</h2><p>Ba món đang được nghe nhiều nhất tuần này.</p></div>
+      <a class="see-all" href="#">Xem tất cả →</a>
+    </div>
+
+    <div class="grid-3">
+      <article class="card">
+        <div class="card-media"><span class="slot">Slot 01</span><span class="card-sale">-14%</span><img src="/user-uploads/products/real/p01-sony-xm5.webp" alt="Sony WH-1000XM5"></div>
+        <div class="card-body">
+          <div class="card-brand">Sony</div><h3 class="card-name">Sony WH-1000XM5</h3>
+          <div class="card-specs"><span>ANC</span><span>30H</span><span>250G</span></div>
+          <div class="card-foot"><div class="card-price"><s>9.990.000₫</s>8.490.000<small>₫</small></div><a class="btn" href="#">Chọn</a></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-media"><span class="slot">Slot 02</span><img src="/user-uploads/products/real/p02-airpods-pro2.jpg" alt="Apple AirPods Pro 2"></div>
+        <div class="card-body">
+          <div class="card-brand">Apple</div><h3 class="card-name">AirPods Pro 2</h3>
+          <div class="card-specs"><span>ANC</span><span>USB-C</span><span>6H</span></div>
+          <div class="card-foot"><div class="card-price">5.490.000<small>₫</small></div><a class="btn" href="#">Chọn</a></div>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card-media"><span class="slot">Slot 03</span><span class="card-sale">-8%</span><img src="/user-uploads/products/real/p06-bose-qcultra.png" alt="Bose QuietComfort Ultra"></div>
+        <div class="card-body">
+          <div class="card-brand">Bose</div><h3 class="card-name">QuietComfort Ultra</h3>
+          <div class="card-specs"><span>ANC</span><span>24H</span><span>250G</span></div>
+          <div class="card-foot"><div class="card-price"><s>9.590.000₫</s>8.830.000<small>₫</small></div><a class="btn" href="#">Chọn</a></div>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <section class="wrap">
+    <div class="panel stats-panel">
+      <div class="stats-head"><div><div class="label">Chỉ số / 03</div><h3>Sony WH-1000XM5</h3></div><span class="tag ok">Đã kiểm định</span></div>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat-k">Điểm nghe</div><div class="stat-v">4.5<small>/5</small></div>
+          <div class="blocks"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="half"></i></div>
+          <div class="stat-s">4 đánh giá đã duyệt</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Pin</div><div class="stat-v">30<small> giờ</small></div>
+          <div class="bar"><i style="width:75%"></i></div>
+          <div class="stat-s">Bật ANC / 40 giờ tắt</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Trọng lượng</div><div class="stat-v">250<small> g</small></div>
+          <div class="bar"><i style="width:50%"></i></div>
+          <div class="stat-s">Đeo cả ngày</div>
+        </div>
+        <div class="stat">
+          <div class="stat-k">Tồn kho</div><div class="stat-v">24<small> chiếc</small></div>
+          <div class="bar"><i style="width:60%"></i></div>
+          <div class="stat-s">Đã bán 30 ngày: 18</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel admin">
+      <div class="admin-head"><div><div class="label">Bảng điều hành / 04</div><h3>Sổ vận hành</h3></div><span class="stamp">13/11/2026 · 16:22</span></div>
+      <div class="admin-stats">
+        <div class="a-stat"><div class="a-k">Doanh thu</div><div class="a-v">1.096.063.500₫</div><div class="a-s">30 ngày: 263.456.500₫</div></div>
+        <div class="a-stat"><div class="a-k">Đơn hàng</div><div class="a-v">136</div><div class="a-s">6 đơn chờ xử lý</div></div>
+        <div class="a-stat"><div class="a-k">Khách đã mua</div><div class="a-v">43/53</div><div class="a-s">81,1% chuyển đổi</div></div>
+        <div class="a-stat"><div class="a-k">Mã đang chạy</div><div class="a-v">8</div><div class="a-s">15 người đăng ký</div></div>
+      </div>
+      <div class="table-wrap">
+        <table class="table">
+          <thead><tr><th>Mã</th><th>Khách</th><th>Sản phẩm</th><th>Tổng</th><th>Trạng thái</th></tr></thead>
+          <tbody>
+            <tr><td class="num">#136</td><td>Nguyễn Minh Anh</td><td>Sony WH-1000XM5</td><td class="num">8.490.000₫</td><td><span class="status wait">Chờ</span></td></tr>
+            <tr><td class="num">#135</td><td>Trần Quốc Bảo</td><td>AirPods Pro 2</td><td class="num">5.490.000₫</td><td><span class="status done">Đã giao</span></td></tr>
+            <tr><td class="num">#134</td><td>Lê Hoàng Nam</td><td>Bose QC Ultra</td><td class="num">8.830.000₫</td><td><span class="status cancel">Đã huỷ</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="wrap">
+    <div>
+      <a class="brand" href="#">
+        <svg viewBox="0 0 16 16" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="4" y="1" width="8" height="2"/><rect x="2" y="3" width="2" height="6"/><rect x="12" y="3" width="2" height="6"/><rect x="1" y="8" width="4" height="5"/><rect x="11" y="8" width="4" height="5"/><rect x="3" y="13" width="2" height="1"/></svg>
+        TAI NGHE VN
+      </a>
+      <p>Tai nghe chính hãng cho người nghe kỹ. Tuyển chọn từ Sony, Apple, Bose và Sennheiser.</p>
+    </div>
+    <div class="cols">
+      <div><b>Sản phẩm</b><a href="#">Tất cả</a><a href="#">Over-ear</a><a href="#">In-ear</a><a href="#">Phụ kiện</a></div>
+      <div><b>Hỗ trợ</b><a href="#">Vận chuyển</a><a href="#">Đổi trả</a><a href="#">Bảo hành</a><a href="#">Liên hệ</a></div>
+    </div>
+  </div>
+  <div class="wrap bottom"><span>© 2026 TaiNgheVN · Pixel edition</span><span>Made with 8-bit patience</span></div>
+</footer>
+
+<nav class="mock-switch" aria-label="Chọn mẫu">
+  <a href="a-hifi-catalogue.html">A</a><a href="b-studio-desk.html">B</a><a href="c-signal-lab.html">C</a><a href="d-liquid-glass.html">D</a><a class="on" href="f-pixel-retro.html">F</a>
+</nav>
+</body>
+</html>

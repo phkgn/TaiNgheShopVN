@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
@@ -22,7 +24,9 @@ public class CartController : Controller
     public async Task<IActionResult> Index()
     {
         var items = _cart.GetCart();
-        ViewBag.Total = _cart.GetTotal();
+        var cartTotal = _cart.GetTotal();
+        await RevalidateSessionCouponAsync(cartTotal);
+        ViewBag.Total = cartTotal;
         ViewBag.CouponCode = HttpContext.Session.GetString("CouponCode");
         ViewBag.CouponDiscount = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
 
@@ -60,9 +64,8 @@ public class CartController : Controller
         var subtotal = _cart.GetTotal();
         var couponCode = HttpContext.Session.GetString("CouponCode");
         var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        var couponAmount = subtotal * couponPct / 100;
-        var finalTotal = subtotal - couponAmount;
-        if (finalTotal < 0) finalTotal = 0;
+        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct);
+        var finalTotal = OrderMath.GrandTotal(subtotal, 0, couponAmount);
         return new
         {
             success = true,
@@ -90,6 +93,47 @@ public class CartController : Controller
         };
     }
 
+    // The cart table has a unique (UserId, ProductId) constraint, so a product can
+    // only sit in the cart with one variant at a time. Replacing the old variant
+    // avoids a 500 when a customer adds another variant of the same product.
+    // LƯU Ý: chỉ gọi sau khi đã kiểm tra tồn kho thành công (tránh xóa giỏ cũ khi add lỗi).
+    private void RemoveConflictingVariant(int productId, int variantId)
+    {
+        var conflict = _cart.GetCart().FirstOrDefault(c => c.ProductId == productId && c.VariantId != variantId);
+        if (conflict is not null)
+        {
+            _cart.RemoveItem(productId, conflict.VariantId);
+        }
+    }
+
+    /// <summary>
+    /// Kiểm tra lại mã giảm giá đang lưu trong session (còn active, chưa hết hạn,
+    /// chưa hết lượt, đủ đơn tối thiểu). Nếu không còn hợp lệ thì xóa khỏi session.
+    /// </summary>
+    private async Task RevalidateSessionCouponAsync(long cartTotal)
+    {
+        var code = HttpContext.Session.GetString("CouponCode");
+        if (string.IsNullOrWhiteSpace(code)) return;
+
+        var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code);
+        var valid = coupon is not null
+            && coupon.IsActive
+            && (!coupon.ExpiryDate.HasValue || coupon.ExpiryDate > DateTime.UtcNow)
+            && (coupon.MaxUsage == 0 || coupon.TimesUsed < coupon.MaxUsage)
+            && cartTotal >= coupon.MinOrderAmount;
+
+        if (valid)
+        {
+            HttpContext.Session.SetInt32("CouponDiscount", coupon!.DiscountPercent);
+        }
+        else
+        {
+            HttpContext.Session.Remove("CouponCode");
+            HttpContext.Session.Remove("CouponDiscount");
+            TempData["Info"] = "Mã giảm giá không còn hiệu lực và đã được hủy.";
+        }
+    }
+
     private async Task<(bool ok, string message, long unitPrice, string? variantInfo, int stock)> ResolvePriceAsync(int productId, int variantId)
     {
         var product = await _productRepo.GetByIdAsync(productId);
@@ -106,6 +150,10 @@ public class CartController : Controller
             };
             return (true, "OK", price, $"{variant.Color} - {variant.OptionName}", variant.Stock);
         }
+        // Sản phẩm có biến thể thì bắt buộc chọn biến thể; nếu không sẽ mua nhầm
+        // giá/tồn kho của sản phẩm gốc (vd. giá sale thấp hơn giá biến thể).
+        if (await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
+            return (false, "Vui lòng chọn biến thể sản phẩm.", 0, null, 0);
         return (true, "OK", product.CurrentPrice, null, product.Stock);
     }
 
@@ -119,9 +167,13 @@ public class CartController : Controller
         var product = await _productRepo.GetByIdAsync(productId);
         var currentCart = _cart.GetCart();
         var existingQty = currentCart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId)?.Quantity ?? 0;
-        if (existingQty + quantity > resolved.stock)
+        // Dùng long để tránh tràn số nguyên (existingQty + int.MaxValue → số âm).
+        if ((long)existingQty + quantity > resolved.stock)
             return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {resolved.stock}, trong giỏ: {existingQty}." });
+        // Chỉ thay thế biến thể cũ sau khi đã chắc chắn thêm được (không xóa giỏ khi lỗi).
+        RemoveConflictingVariant(productId, variantId);
         _cart.AddItem(productId, product!.Name, resolved.unitPrice, product.ImageUrl, quantity, variantId, resolved.variantInfo);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         var summary = BuildCartSummary();
         return Json(new { success = true, message = "Đã thêm vào giỏ hàng.", cart = summary });
     }
@@ -133,29 +185,40 @@ public class CartController : Controller
         if (quantity <= 0)
         {
             _cart.RemoveItem(productId, variantId);
+            await RevalidateSessionCouponAsync(_cart.GetTotal());
             return Json(new { success = true, message = "Đã xóa khỏi giỏ.", cart = BuildCartSummary() });
         }
+        var stockError = await CheckQuantityStockAsync(productId, variantId, quantity);
+        if (stockError is not null)
+            return Json(new { success = false, message = stockError });
+        _cart.UpdateQuantity(productId, quantity, variantId);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
+        return Json(new { success = true, message = "Đã cập nhật số lượng.", cart = BuildCartSummary() });
+    }
+
+    // Trả về thông báo lỗi nếu số lượng vượt tồn kho / biến thể không hợp lệ; null nếu ok.
+    private async Task<string?> CheckQuantityStockAsync(int productId, int variantId, int quantity)
+    {
         if (variantId > 0)
         {
-            var variant = await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId);
-            if (variant is not null && quantity > variant.Stock)
-                return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {variant.Stock}." });
+            var variant = await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId);
+            if (variant is null) return "Biến thể không tồn tại.";
+            if (quantity > variant.Stock) return $"Không đủ hàng. Tồn kho: {variant.Stock}.";
+            return null;
         }
-        else
-        {
-            var product = await _productRepo.GetByIdAsync(productId);
-            if (product is not null && quantity > product.Stock)
-                return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {product.Stock}." });
-        }
-        _cart.UpdateQuantity(productId, quantity, variantId);
-        return Json(new { success = true, message = "Đã cập nhật số lượng.", cart = BuildCartSummary() });
+        var product = await _productRepo.GetByIdAsync(productId);
+        if (product is null) return "Sản phẩm không tồn tại.";
+        if (product.Variants.Count > 0) return "Vui lòng chọn biến thể sản phẩm.";
+        if (quantity > product.Stock) return $"Không đủ hàng. Tồn kho: {product.Stock}.";
+        return null;
     }
 
     // POST: Cart/RemoveJson
     [HttpPost, ValidateAntiForgeryToken]
-    public IActionResult RemoveJson(int productId, int variantId = 0)
+    public async Task<IActionResult> RemoveJson(int productId, int variantId = 0)
     {
         _cart.RemoveItem(productId, variantId);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         return Json(new { success = true, message = "Đã xóa sản phẩm.", cart = BuildCartSummary() });
     }
 
@@ -212,6 +275,13 @@ public class CartController : Controller
 
         if (quantity <= 0) quantity = 1;
 
+        // Sản phẩm có biến thể thì bắt buộc chọn biến thể (tránh mua nhầm giá/tồn kho gốc).
+        if (variantId <= 0 && await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
+        {
+            TempData["Error"] = "Vui lòng chọn biến thể sản phẩm.";
+            return RedirectToAction("Details", "Products", new { id = productId });
+        }
+
         long unitPrice;
         string? variantInfo = null;
         int stockToCheck;
@@ -242,16 +312,18 @@ public class CartController : Controller
             stockToCheck = product.Stock;
         }
 
-        // Check stock
+        // Check stock (dùng long tránh tràn số) TRƯỚC khi xóa biến thể cũ khỏi giỏ
         var currentCart = _cart.GetCart();
         var existingQty = currentCart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId)?.Quantity ?? 0;
-        if (existingQty + quantity > stockToCheck)
+        if ((long)existingQty + quantity > stockToCheck)
         {
             TempData["Error"] = $"Không đủ hàng. Tồn kho: {stockToCheck}, trong giỏ: {existingQty}.";
             return RedirectBack();
         }
+        RemoveConflictingVariant(productId, variantId);
 
         _cart.AddItem(product.Id, product.Name, unitPrice, product.ImageUrl, quantity, variantId, variantInfo);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         var displayName = variantInfo != null ? $"{product.Name} ({variantInfo})" : product.Name;
         TempData["Success"] = $"Đã thêm \"{displayName}\" vào giỏ hàng.";
         return RedirectBack();
@@ -269,6 +341,13 @@ public class CartController : Controller
         }
 
         if (quantity <= 0) quantity = 1;
+
+        // Sản phẩm có biến thể thì bắt buộc chọn biến thể (tránh mua nhầm giá/tồn kho gốc).
+        if (variantId <= 0 && await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
+        {
+            TempData["Error"] = "Vui lòng chọn biến thể sản phẩm.";
+            return RedirectToAction("Details", "Products", new { id = productId });
+        }
 
         long unitPrice;
         string? variantInfo = null;
@@ -298,26 +377,29 @@ public class CartController : Controller
             stockToCheck = product.Stock;
         }
 
-        // Check stock
+        // Check stock (dùng long tránh tràn số) TRƯỚC khi xóa biến thể cũ khỏi giỏ
         var currentCart = _cart.GetCart();
         var existingQty = currentCart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId)?.Quantity ?? 0;
-        if (existingQty + quantity > stockToCheck)
+        if ((long)existingQty + quantity > stockToCheck)
         {
             TempData["Error"] = $"Không đủ hàng. Tồn kho: {stockToCheck}.";
             return RedirectToAction("Details", "Products", new { id = productId });
         }
+        RemoveConflictingVariant(productId, variantId);
 
         _cart.AddItem(product.Id, product.Name, unitPrice, product.ImageUrl, quantity, variantId, variantInfo);
-        
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
+
         // Redirect to checkout instead of back
         return RedirectToAction("Index", "Checkout");
     }
 
     // POST: Cart/Remove
     [HttpPost, ValidateAntiForgeryToken]
-    public IActionResult Remove(int productId, int variantId = 0)
+    public async Task<IActionResult> Remove(int productId, int variantId = 0)
     {
         _cart.RemoveItem(productId, variantId);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         TempData["Success"] = "Đã xóa sản phẩm khỏi giỏ hàng.";
         return RedirectToAction(nameof(Index));
     }
@@ -363,7 +445,7 @@ public class CartController : Controller
             var existingNewItem = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == newVariantId);
             int existingQty = existingNewItem?.Quantity ?? 0;
 
-            if (existingQty + quantity > newVariant.Stock)
+            if ((long)existingQty + quantity > newVariant.Stock)
             {
                 TempData["Error"] = $"Không đủ hàng cho biến thể mới. Tồn kho: {newVariant.Stock}, trong giỏ: {existingQty}.";
                 return RedirectToAction(nameof(Index));
@@ -385,7 +467,12 @@ public class CartController : Controller
         }
         else
         {
-            // Switching to base product (no variant)
+            // Switching to base product (no variant) — chỉ hợp lệ khi sản phẩm không có biến thể.
+            if (await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
+            {
+                TempData["Error"] = "Vui lòng chọn biến thể sản phẩm.";
+                return RedirectToAction(nameof(Index));
+            }
             if (quantity > product.Stock)
             {
                 TempData["Error"] = $"Không đủ hàng. Tồn kho: {product.Stock}.";
@@ -393,11 +480,12 @@ public class CartController : Controller
             }
 
             _cart.RemoveItem(productId, oldVariantId);
-            _cart.AddItem(product.Id, product.Name, product.CurrentPrice, product.ImageUrl, quantity);
+            _cart.AddItem(productId, product.Name, product.CurrentPrice, product.ImageUrl, quantity);
 
             TempData["Success"] = "Đã đổi về sản phẩm gốc (không có biến thể).";
         }
 
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         return RedirectToAction(nameof(Index));
     }
 
@@ -418,7 +506,7 @@ public class CartController : Controller
             var nv = await _db.ProductVariants.Include(v => v.Product).FirstOrDefaultAsync(v => v.Id == newVariantId && v.ProductId == productId);
             if (nv is null) return Json(new { success = false, message = "Biến thể không tồn tại." });
             var existingQty = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == newVariantId)?.Quantity ?? 0;
-            if (existingQty + qty > nv.Stock)
+            if ((long)existingQty + qty > nv.Stock)
                 return Json(new { success = false, message = $"Không đủ hàng cho biến thể mới. Tồn kho: {nv.Stock}." });
             long price = nv.PriceType switch { "base" => product.CurrentPrice, "extra" => product.CurrentPrice + nv.ExtraPrice, _ => nv.Price };
             _cart.RemoveItem(productId, oldVariantId);
@@ -426,10 +514,14 @@ public class CartController : Controller
         }
         else
         {
+            // Không cho đổi về "không biến thể" nếu sản phẩm có biến thể (tránh mua giá gốc/sale rẻ hơn).
+            if (await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
+                return Json(new { success = false, message = "Vui lòng chọn biến thể sản phẩm." });
             if (qty > product.Stock) return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {product.Stock}." });
             _cart.RemoveItem(productId, oldVariantId);
             _cart.AddItem(productId, product.Name, product.CurrentPrice, product.ImageUrl, qty);
         }
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         return Json(new { success = true, message = "Đã đổi biến thể.", cart = BuildCartSummary() });
     }
 
@@ -440,30 +532,20 @@ public class CartController : Controller
         if (quantity <= 0)
         {
             _cart.RemoveItem(productId, variantId);
+            await RevalidateSessionCouponAsync(_cart.GetTotal());
             return RedirectToAction(nameof(Index));
         }
 
         // Check stock for the specific variant or product
-        if (variantId > 0)
+        var stockError = await CheckQuantityStockAsync(productId, variantId, quantity);
+        if (stockError is not null)
         {
-            var variant = await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId);
-            if (variant is not null && quantity > variant.Stock)
-            {
-                TempData["Error"] = $"Không đủ hàng. Tồn kho: {variant.Stock}.";
-                return RedirectToAction(nameof(Index));
-            }
-        }
-        else
-        {
-            var product = await _productRepo.GetByIdAsync(productId);
-            if (product is not null && quantity > product.Stock)
-            {
-                TempData["Error"] = $"Không đủ hàng. Tồn kho: {product.Stock}.";
-                return RedirectToAction(nameof(Index));
-            }
+            TempData["Error"] = stockError;
+            return RedirectToAction(nameof(Index));
         }
 
         _cart.UpdateQuantity(productId, quantity, variantId);
+        await RevalidateSessionCouponAsync(_cart.GetTotal());
         return RedirectToAction(nameof(Index));
     }
 
@@ -540,10 +622,5 @@ public class CartController : Controller
     }
 
     private IActionResult RedirectBack()
-    {
-        var referer = Request.Headers.Referer.ToString();
-        if (!string.IsNullOrEmpty(referer) && Url.IsLocalUrl(new Uri(referer).PathAndQuery))
-            return Redirect(referer);
-        return RedirectToAction(nameof(Index));
-    }
+        => this.SafeRedirectBack(nameof(Index), "Cart");
 }

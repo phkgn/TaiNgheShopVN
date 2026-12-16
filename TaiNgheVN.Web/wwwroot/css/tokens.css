@@ -1,0 +1,215 @@
+/* ============================================================
+   TaiNgheVN — Neon Dark Blue & TasteSkill Glass Design Tokens
+   Single source of truth for colour, type, spacing, radius, motion.
+   ============================================================ */
+
+:root {
+    /* Surfaces — Clean Cool Porcelain & Crisp White (60%) */
+    --bench: #F6F9FD;
+    --surface: #FFFFFF;
+    --panel: #EEF4FB;
+    --sunken: #E3ECF8;
+    --photo-bg: #EEF5FC;
+
+    /* Ink — High-Contrast Deep Navy Hierarchy (30%, WCAG AA/AAA) */
+    --ink: #061024;
+    --ink-2: #1E2F4D;
+    --ink-3: #475B7A;
+
+    /* Lines */
+    --line: rgba(6, 16, 36, 0.09);
+    --line-strong: rgba(6, 16, 36, 0.17);
+
+    /* Accent — Curated Royal Cobalt & Electric Cyan (10%) */
+    --accent: #0055D4;
+    --accent-hover: #0041A8;
+    --accent-neon: #38D2FF;
+    --accent-soft: #E5F1FF;
+    --accent-ring: rgba(0, 85, 212, 0.24);
+    --on-accent: #FFFFFF;
+
+    /* Deep Midnight Hero / Footer / Console Palette */
+    --ink-deep: #030816;
+    --ink-mid: #0A1C42;
+    --navy-bright: #0D327D;
+    --neon-blue: #0095FF;
+    --neon-cyan: #2EC8FF;
+    --ice-blue: #A5E6FF;
+
+    /* Semantic */
+    --success: #047857;
+    --success-soft: #ECFDF5;
+    --success-line: #A7F3D0;
+    --warning: #B45309;
+    --warning-soft: #FFFBEB;
+    --warning-line: #FDE68A;
+    --warning-dot: #D97706;
+    --danger: #B91C1C;
+    --danger-soft: #FEF2F2;
+    --danger-line: #FECACA;
+    --info: #0369A1;
+    --info-soft: #F0F9FF;
+    --info-line: #BAE6FD;
+
+    /* Console (Admin dark operations reference tokens) */
+    --console: #030816;
+    --console-2: #0A1429;
+    --console-3: #071126;
+    --console-line: rgba(148, 197, 255, 0.16);
+    --console-ink: #EEF7FF;
+    --console-ink-2: #B4CDE8;
+    --console-ink-3: #7F9EC4;
+    --console-accent: #2EC8FF;
+
+    /* Elevation — crisp hairline ring + cool navy ambient shadow */
+    --shadow-xs: 0 1px 2px rgba(3, 8, 22, 0.04);
+    --shadow-sm: 0 0 0 1px rgba(3, 8, 22, 0.06), 0 2px 6px rgba(3, 8, 22, 0.05);
+    --shadow: 0 0 0 1px rgba(3, 8, 22, 0.07), 0 1px 2px rgba(3, 8, 22, 0.04), 0 18px 40px -28px rgba(8, 38, 102, 0.24);
+    --shadow-card: 0 0 0 1px rgba(3, 8, 22, 0.07), 0 1px 2px rgba(3, 8, 22, 0.04), 0 18px 40px -28px rgba(8, 38, 102, 0.24);
+    --shadow-lift: 0 0 0 1px rgba(3, 8, 22, 0.09), 0 4px 10px rgba(3, 8, 22, 0.06), 0 26px 52px -24px rgba(8, 38, 102, 0.34);
+    --shadow-pop: 0 0 0 1px rgba(3, 8, 22, 0.08), 0 16px 40px -12px rgba(3, 8, 22, 0.22);
+
+    /* Radius — TasteSkill modern scale */
+    --r-xs: 6px;
+    --r-sm: 11px;
+    --r-md: 16px;
+    --r-lg: 24px;
+
+    /* Space — 4px scale */
+    --s-1: 4px;
+    --s-2: 8px;
+    --s-3: 12px;
+    --s-4: 16px;
+    --s-5: 20px;
+    --s-6: 24px;
+    --s-8: 32px;
+    --s-10: 40px;
+    --s-12: 48px;
+    --s-16: 64px;
+    --s-20: 80px;
+    --s-24: 96px;
+
+    /* Type — Vietnamese-native optical legibility */
+    --font-display: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-body: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
+    --font-sans: var(--font-body);
+
+    /* Motion */
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+    --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+    --dur-1: 140ms;
+    --dur-2: 200ms;
+    --dur-3: 320ms;
+
+    /* Layout */
+    --container: 1280px;
+    --container-narrow: 800px;
+    --gutter: 24px;
+    --nav-h: 68px;
+    --admin-sidebar: 248px;
+    --admin-topbar: 56px;
+
+    /* Legacy aliases — views and legacy site.css reference these */
+    --paper: var(--bench);
+    --surface-sunken: var(--sunken);
+    --primary: var(--accent);
+    --primary-hover: var(--accent-hover);
+    --primary-light: var(--accent);
+    --primary-subtle: var(--accent-soft);
+    --primary-ring: var(--accent-ring);
+    --bg: var(--bench);
+    --bg-alt: var(--sunken);
+    --text: var(--ink);
+    --text-secondary: var(--ink-2);
+    --text-muted: var(--ink-3);
+    --border: var(--line);
+    --border-strong: var(--line-strong);
+    --sale: var(--accent);
+    --radius: 16px;
+    --radius-sm: 11px;
+    --radius-lg: 24px;
+    --radius-pill: 999px;
+    --transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+
+    /* Bootstrap bridge */
+    --bs-body-bg: var(--bench);
+    --bs-body-color: var(--ink-2);
+    --bs-border-color: var(--line);
+    --bs-primary: var(--accent);
+    --bs-primary-rgb: 0, 102, 204;
+    --bs-link-color: var(--accent);
+    --bs-link-hover-color: var(--accent-hover);
+    --bs-font-sans-serif: var(--font-body);
+    --bs-border-radius: 11px;
+    --bs-border-radius-sm: 8px;
+    --bs-border-radius-lg: 16px;
+
+    color-scheme: light;
+}
+
+/* Admin dark operations console default (Neon Dark Blue midnight) */
+[data-theme="dark"] {
+    --bench: #030816;
+    --surface: #0A1429;
+    --panel: #071126;
+    --sunken: #101E3A;
+
+    --ink: #EEF7FF;
+    --ink-2: #B4CDE8;
+    --ink-3: #7F9EC4;
+
+    --line: rgba(148, 197, 255, 0.14);
+    --line-strong: rgba(148, 197, 255, 0.24);
+
+    --accent: #2EC8FF;
+    --accent-hover: #5CD6FF;
+    --accent-soft: rgba(46, 200, 255, 0.14);
+    --accent-ring: rgba(46, 200, 255, 0.26);
+    --on-accent: #030816;
+
+    --success: #34D399;
+    --success-soft: rgba(52, 211, 153, 0.12);
+    --success-line: rgba(52, 211, 153, 0.35);
+    --warning: #FBBF24;
+    --warning-soft: rgba(251, 191, 36, 0.12);
+    --warning-line: rgba(251, 191, 36, 0.35);
+    --warning-dot: #FBBF24;
+    --danger: #F87171;
+    --danger-soft: rgba(248, 113, 113, 0.12);
+    --danger-line: rgba(248, 113, 113, 0.35);
+    --info: #38BDF8;
+    --info-soft: rgba(56, 189, 248, 0.12);
+    --info-line: rgba(56, 189, 248, 0.35);
+
+    --shadow-xs: 0 1px 1px rgba(0, 0, 0, 0.28);
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow: 0 2px 10px rgba(0, 0, 0, 0.42);
+    --shadow-pop: 0 10px 28px rgba(0, 0, 0, 0.56);
+
+    --paper: var(--bench);
+    --surface-sunken: var(--sunken);
+    --primary: var(--accent);
+    --primary-hover: var(--accent-hover);
+    --primary-light: var(--accent);
+    --primary-subtle: var(--accent-soft);
+    --primary-ring: var(--accent-ring);
+    --bg: var(--bench);
+    --bg-alt: var(--sunken);
+    --text: var(--ink);
+    --text-secondary: var(--ink-2);
+    --text-muted: var(--ink-3);
+    --border: var(--line);
+    --border-strong: var(--line-strong);
+    --sale: var(--accent);
+
+    --bs-body-bg: var(--bench);
+    --bs-body-color: var(--ink-2);
+    --bs-border-color: var(--line);
+    --bs-primary: var(--accent);
+    --bs-primary-rgb: 46, 200, 255;
+    --bs-link-color: var(--accent);
+    --bs-link-hover-color: var(--accent-hover);
+
+    color-scheme: dark;
+}

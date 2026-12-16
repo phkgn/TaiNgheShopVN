@@ -17,16 +17,27 @@ public class JwtService
         _enabled = !string.IsNullOrEmpty(Key) && Key.Length >= 32;
     }
 
+    public const int DefaultExpireMinutes = 1440;
+
     public bool IsEnabled => _enabled;
     public string Key => _config["Jwt:Key"] ?? "";
     public string Issuer => _config["Jwt:Issuer"] ?? "TaiNgheVN";
     public string Audience => _config["Jwt:Audience"] ?? "TaiNgheVN-Mobile";
-    public int ExpireMinutes => _config.GetValue("Jwt:ExpireMinutes", 1440);
+    public int ExpireMinutes
+    {
+        get
+        {
+            var configured = _config.GetValue("Jwt:ExpireMinutes", DefaultExpireMinutes);
+            return configured > 0 ? configured : DefaultExpireMinutes;
+        }
+    }
 
     public SymmetricSecurityKey SecurityKey => new(Encoding.UTF8.GetBytes(Key));
 
     public string CreateToken(string userId, string email, IList<string> roles)
     {
+        if (!_enabled)
+            throw new InvalidOperationException("JWT is not configured (Jwt:Key must be at least 32 characters).");
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, userId),

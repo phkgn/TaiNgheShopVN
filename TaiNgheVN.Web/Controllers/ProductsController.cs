@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Web.Services;
 using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Models;
@@ -38,7 +40,10 @@ public class ProductsController : Controller
 
         // pageSize=0 means "All"
         int effectivePageSize = pageSize == 0 ? int.MaxValue : pageSize;
-        var totalCount = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand);
+        var totalCount = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand, sort);
+        var totalPages = pageSize == 0 ? 1 : (int)Math.Ceiling((double)totalCount / pageSize);
+        if (page < 1) page = 1;
+        if (totalPages > 0 && page > totalPages) page = totalPages;
         var products = await _repo.SearchAsync(keyword, category, minPrice, maxPrice, brand, sort, page, effectivePageSize);
 
         var wishlistIds = new List<int>();
@@ -141,19 +146,25 @@ public class ProductsController : Controller
             TempData["Error"] = "Chỉ khách hàng đã mua sản phẩm mới có thể đánh giá.";
             return RedirectToAction(nameof(Details), new { id = productId });
         }
+        if (rating < 1 || rating > 5)
+        {
+            TempData["Error"] = "Đánh giá phải từ 1 đến 5 sao.";
+            return RedirectToAction(nameof(Details), new { id = productId });
+        }
 
         var review = new Review
         {
             UserId = userId,
             ProductId = productId,
-            Rating = Math.Clamp(rating, 1, 5),
+            Rating = rating,
             Comment = comment?.Trim(),
-            IsApproved = true
+            // Đánh giá mới chờ Admin duyệt (Admin/Reviews) mới hiển thị trên storefront.
+            IsApproved = false
         };
 
         _db.Reviews.Add(review);
         await _db.SaveChangesAsync();
-        TempData["Success"] = "Cảm ơn bạn đã đánh giá!";
+        TempData["Success"] = "Cảm ơn bạn đã đánh giá! Đánh giá sẽ hiển thị sau khi được duyệt.";
         return RedirectToAction(nameof(Details), new { id = productId });
     }
 
@@ -163,6 +174,29 @@ public class ProductsController : Controller
     {
         ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
         return View();
+    }
+
+    /// <summary>Lưu file upload với validate thân thiện (loại file / dung lượng) thay vì 500.</summary>
+    private async Task<string?> TrySaveUploadAsync(IFormFile file, string folder)
+    {
+        const long maxBytes = 5 * 1024 * 1024;
+        if (file.Length > maxBytes)
+        {
+            ModelState.AddModelError("", $"Ảnh \"{file.FileName}\" vượt quá 5MB.");
+            return null;
+        }
+        try
+        {
+            await using var stream = file.OpenReadStream();
+            return await _fileStorage.SaveFileAsync(
+                new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
+                folder);
+        }
+        catch (ArgumentException ex)
+        {
+            ModelState.AddModelError("", ex.Message);
+            return null;
+        }
     }
 
     // POST: Products/Create
@@ -176,12 +210,23 @@ public class ProductsController : Controller
             return View(product);
         }
 
+        var uploadError = UploadValidator.ValidateMany(imageFile, galleryFiles);
+        if (uploadError is not null)
+        {
+            ModelState.AddModelError(string.Empty, uploadError);
+            ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+            return View(product);
+        }
+
         if (imageFile is not null && imageFile.Length > 0)
         {
-            await using var stream = imageFile.OpenReadStream();
-            product.ImageUrl = await _fileStorage.SaveFileAsync(
-                new FileUploadData { Content = stream, FileName = imageFile.FileName, Length = imageFile.Length },
-                "products");
+            var mainUrl = await TrySaveUploadAsync(imageFile, "products");
+            if (mainUrl is null)
+            {
+                ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+                return View(product);
+            }
+            product.ImageUrl = mainUrl;
         }
 
         await _repo.AddAsync(product);
@@ -193,10 +238,12 @@ public class ProductsController : Controller
             int sortOrder = 0;
             foreach (var file in galleryFiles.Where(f => f.Length > 0))
             {
-                await using var stream = file.OpenReadStream();
-                var url = await _fileStorage.SaveFileAsync(
-                    new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
-                    "products");
+                var url = await TrySaveUploadAsync(file, "products");
+                if (url is null)
+                {
+                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                    continue;
+                }
                 _db.ProductImages.Add(new ProductImage { ProductId = product.Id, ImageUrl = url, SortOrder = sortOrder++ });
             }
             await _db.SaveChangesAsync();
@@ -225,9 +272,66 @@ public class ProductsController : Controller
     public async Task<IActionResult> Edit(int id, Product product, IFormFile? imageFile, List<IFormFile>? galleryFiles)
     {
         if (id != product.Id) return BadRequest();
+        ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+
+        // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
+        // Validate tường minh ở server (không đọc raw Request.Form) để chặn dữ liệu xấu và
+        // giữ nguyên bảng biến thể khi re-render do lỗi.
+        var postedVariants = product.Variants?.ToList() ?? new List<ProductVariant>();
+        var seenSkus = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < postedVariants.Count; i++)
+        {
+            var v = postedVariants[i];
+            v.Color = (v.Color ?? string.Empty).Trim();
+            v.OptionName = (v.OptionName ?? string.Empty).Trim();
+            v.SKU = (v.SKU ?? string.Empty).Trim();
+            if (string.IsNullOrWhiteSpace(v.Color)) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: màu sắc là bắt buộc.");
+            else if (v.Color.Length > 50) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: màu sắc tối đa 50 ký tự.");
+            if (string.IsNullOrWhiteSpace(v.OptionName)) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: tên tùy chọn là bắt buộc.");
+            else if (v.OptionName.Length > 100) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: tên tùy chọn tối đa 100 ký tự.");
+            if (string.IsNullOrWhiteSpace(v.SKU)) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: SKU là bắt buộc.");
+            else if (v.SKU.Length > 50) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: SKU tối đa 50 ký tự.");
+            else if (!seenSkus.Add(v.SKU)) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: SKU \"{v.SKU}\" bị trùng.");
+            v.PriceType = string.IsNullOrWhiteSpace(v.PriceType) ? "fixed" : v.PriceType.Trim().ToLowerInvariant();
+            if (v.PriceType is not ("fixed" or "base" or "extra"))
+            {
+                ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: kiểu giá không hợp lệ.");
+                v.PriceType = "fixed";
+            }
+            if (v.Price < 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: giá không được âm.");
+            if (v.PriceType == "fixed" && v.Price <= 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: giá riêng phải lớn hơn 0.");
+            if (v.ExtraPrice < 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: phụ thu không được âm.");
+            if (v.Stock < 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: tồn kho không được âm.");
+        }
+        if (seenSkus.Count > 0)
+        {
+            var skuList = seenSkus.ToList();
+            var dup = await _db.ProductVariants
+                .Where(v => skuList.Contains(v.SKU) && v.ProductId != id)
+                .Select(v => v.SKU)
+                .FirstOrDefaultAsync();
+            if (dup is not null) ModelState.AddModelError(string.Empty, $"SKU \"{dup}\" đã được dùng cho sản phẩm khác.");
+        }
+
+        // ProductVariant.Product là navigation non-nullable (nullable enabled) nên MVC implicit-required
+        // validation thêm "The Product field is required." cho mỗi dòng Variants[i] bind từ form.
+        // Đây không phải dữ liệu người dùng nhập và controller không dùng navigation này → xóa các lỗi
+        // navigation trước khi kiểm tra ModelState (giữ nguyên validate tường minh phía trên).
+        RemoveVariantNavigationModelState(ModelState);
+
+        product.Variants = postedVariants;
+
         if (!ModelState.IsValid)
         {
-            ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+            await PopulateEditImagesAsync(product);
+            return View(product);
+        }
+
+        var uploadError = UploadValidator.ValidateMany(imageFile, galleryFiles);
+        if (uploadError is not null)
+        {
+            ModelState.AddModelError(string.Empty, uploadError);
+            await PopulateEditImagesAsync(product);
             return View(product);
         }
 
@@ -250,13 +354,15 @@ public class ProductsController : Controller
 
         if (imageFile is not null && imageFile.Length > 0)
         {
+            var newUrl = await TrySaveUploadAsync(imageFile, "products");
+            if (newUrl is null)
+            {
+                TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+                return RedirectToAction(nameof(Edit), new { id });
+            }
             if (!string.IsNullOrEmpty(existing.ImageUrl))
                 await _fileStorage.DeleteFileAsync(existing.ImageUrl);
-
-            await using var stream = imageFile.OpenReadStream();
-            existing.ImageUrl = await _fileStorage.SaveFileAsync(
-                new FileUploadData { Content = stream, FileName = imageFile.FileName, Length = imageFile.Length },
-                "products");
+            existing.ImageUrl = newUrl;
         }
 
         // ===== Handle Gallery Images =====
@@ -283,79 +389,59 @@ public class ProductsController : Controller
             int maxSort = existing.Images.Any() ? existing.Images.Max(i => i.SortOrder) + 1 : 0;
             foreach (var file in galleryFiles.Where(f => f.Length > 0))
             {
-                await using var stream = file.OpenReadStream();
-                var url = await _fileStorage.SaveFileAsync(
-                    new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
-                    "products");
+                var url = await TrySaveUploadAsync(file, "products");
+                if (url is null)
+                {
+                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                    continue;
+                }
                 _db.ProductImages.Add(new ProductImage { ProductId = existing.Id, ImageUrl = url, SortOrder = maxSort++ });
             }
         }
 
-        // ===== Handle Variants =====
-        var variantIds = Request.Form["Variants.Id"].Select(v => int.TryParse(v, out var vid) ? vid : 0).ToList();
-        var variantColors = Request.Form["Variants.Color"].ToList();
-        var variantOptions = Request.Form["Variants.OptionName"].ToList();
-        var variantPriceTypes = Request.Form["Variants.PriceType"].ToList();
-        var variantPrices = Request.Form["Variants.Price"].Select(v => long.TryParse(v, out var vp) ? vp : 0).ToList();
-        var variantExtraPrices = Request.Form["Variants.ExtraPrice"].Select(v => long.TryParse(v, out var vp) ? vp : 0).ToList();
-        var variantStocks = Request.Form["Variants.Stock"].Select(v => int.TryParse(v, out var vs) ? vs : 0).ToList();
-        var variantSKUs = Request.Form["Variants.SKU"].ToList();
-
-        // Build set of incoming variant IDs (existing ones being updated)
-        var incomingExistingIds = variantIds.Where(vid => vid > 0).ToHashSet();
+        // ===== Handle Variants (đã bind + validate ở trên) =====
+        var incomingExistingIds = postedVariants.Where(v => v.Id > 0).Select(v => v.Id).ToHashSet();
 
         // Delete variants not in the incoming form
         var toDelete = existing.Variants.Where(v => !incomingExistingIds.Contains(v.Id)).ToList();
         _db.ProductVariants.RemoveRange(toDelete);
 
         // Update existing + add new
-        for (int i = 0; i < variantColors.Count; i++)
+        foreach (var pv in postedVariants)
         {
-            var vid = i < variantIds.Count ? variantIds[i] : 0;
-            var color = i < variantColors.Count ? variantColors[i] : "Mặc định";
-            var option = i < variantOptions.Count ? variantOptions[i] : "Mặc định";
-            var priceType = i < variantPriceTypes.Count ? variantPriceTypes[i] : "fixed";
-            var price = i < variantPrices.Count ? variantPrices[i] : existing.Price;
-            var extraPrice = i < variantExtraPrices.Count ? variantExtraPrices[i] : 0;
-            var stock = i < variantStocks.Count ? variantStocks[i] : 0;
-            var sku = i < variantSKUs.Count ? variantSKUs[i] : $"SKU-{existing.Id}-{i}";
-
-            if (vid > 0)
+            if (pv.Id > 0)
             {
-                // Update existing
-                var ev = existing.Variants.FirstOrDefault(v => v.Id == vid);
-                if (ev != null)
-                {
-                    ev.Color = color;
-                    ev.OptionName = option;
-                    ev.PriceType = priceType;
-                    ev.Price = price;
-                    ev.ExtraPrice = extraPrice;
-                    ev.Stock = stock;
-                    ev.SKU = sku;
-                }
+                var ev = existing.Variants.FirstOrDefault(v => v.Id == pv.Id);
+                if (ev is null) continue; // ID không thuộc sản phẩm đang sửa
+                ev.Color = pv.Color;
+                ev.OptionName = pv.OptionName;
+                ev.PriceType = pv.PriceType;
+                ev.Price = pv.Price;
+                ev.ExtraPrice = pv.ExtraPrice;
+                ev.Stock = pv.Stock;
+                ev.SKU = pv.SKU;
             }
             else
             {
-                // Add new
                 existing.Variants.Add(new ProductVariant
                 {
                     ProductId = existing.Id,
-                    Color = color,
-                    OptionName = option,
-                    PriceType = priceType,
-                    Price = price,
-                    ExtraPrice = extraPrice,
-                    Stock = stock,
-                    SKU = sku
+                    Color = pv.Color,
+                    OptionName = pv.OptionName,
+                    PriceType = pv.PriceType,
+                    Price = pv.Price,
+                    ExtraPrice = pv.ExtraPrice,
+                    Stock = pv.Stock,
+                    SKU = pv.SKU
                 });
             }
         }
 
-        // Auto-sync: Product.Stock = sum of variant stocks if variants exist
-        if (existing.Variants.Any())
+        // Auto-sync: Product.Stock = sum of variant stocks if variants exist (dùng danh sách posted,
+        // vì collection existing.Variants vẫn còn các dòng đang bị RemoveRange).
+        if (postedVariants.Count > 0)
         {
-            existing.Stock = existing.Variants.Sum(v => v.Stock);
+            existing.Stock = postedVariants.Sum(v => v.Stock);
         }
 
         try
@@ -372,6 +458,29 @@ public class ProductsController : Controller
         {
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction(nameof(Index));
+        }
+    }
+
+    /// <summary>
+    /// Loại các ModelState entry sinh ra từ implicit-required của navigation Product trên
+    /// ProductVariant (key dạng "Variants[i].Product" / "Variants[i].Product.*").
+    /// Các lỗi validate dữ liệu người dùng nhập (Variants[i].Color, Name, Price...) được giữ nguyên.
+    /// </summary>
+    public static void RemoveVariantNavigationModelState(ModelStateDictionary modelState)
+    {
+        var keys = modelState.Keys
+            .Where(k => k.StartsWith("Variants[", StringComparison.OrdinalIgnoreCase)
+                && (k.EndsWith(".Product", StringComparison.OrdinalIgnoreCase)
+                    || k.Contains(".Product.", StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+        foreach (var key in keys) modelState.Remove(key);
+    }
+
+    private async Task PopulateEditImagesAsync(Product product)
+    {
+        if (product.Images.Count == 0 && product.Id > 0)
+        {
+            product.Images = await _db.ProductImages.Where(i => i.ProductId == product.Id).OrderBy(i => i.SortOrder).ToListAsync();
         }
     }
 
@@ -400,6 +509,14 @@ public class ProductsController : Controller
 
         if (!string.IsNullOrEmpty(product.ImageUrl))
             await _fileStorage.DeleteFileAsync(product.ImageUrl);
+
+        // Dọn ảnh bộ sưu tập trên đĩa (DB rows cascade theo product)
+        var galleryImages = await _db.ProductImages.Where(i => i.ProductId == id).ToListAsync();
+        foreach (var img in galleryImages)
+        {
+            if (!string.IsNullOrEmpty(img.ImageUrl))
+                await _fileStorage.DeleteFileAsync(img.ImageUrl);
+        }
 
         _repo.Delete(product);
         await _repo.SaveChangesAsync();
@@ -431,11 +548,11 @@ public class ProductsController : Controller
             price = p.Price,
             currentPrice = p.DisplayPrice,
             priceFormatted = p.DisplayPrice.ToString("N0") + "₫",
-            // Chỉ gạch giá gốc khi giá hiển thị thực sự rẻ hơn giá niêm yết
-            // (variant loại "fixed" không theo sale nên DisplayPrice có thể == Price)
-            originalPriceFormatted = (p.IsOnSale && p.DisplayPrice < p.Price) ? p.Price.ToString("N0") + "₫" : (string?)null,
-            isOnSale = p.IsOnSale && p.DisplayPrice < p.Price,
-            discountPercentage = (p.IsOnSale && p.DisplayPrice < p.Price) ? (int)Math.Round((1.0 - (double)p.DisplayPrice / p.Price) * 100) : 0,
+            // Chỉ gạch giá gốc khi sale thực sự áp dụng cho giá hiển thị
+            // (variant "fixed" không theo sale sản phẩm).
+            originalPriceFormatted = p.DisplayOriginalPrice.HasValue ? p.DisplayOriginalPrice.Value.ToString("N0") + "₫" : (string?)null,
+            isOnSale = p.DisplayIsOnSale,
+            discountPercentage = p.DisplayDiscountPercentage,
             hasVariants = p.Variants != null && p.Variants.Any(),
             imageUrl = p.ImageUrl,
             stock = p.Variants != null && p.Variants.Any() ? p.TotalVariantStock : p.Stock,
@@ -472,10 +589,26 @@ public class ProductsController : Controller
 
         var products = await _db.Products
             .Where(p => ids.Contains(p.Id))
-            .Select(p => new { p.Id, p.Name, p.Price, p.ImageUrl, p.SalePrice, p.SaleEndDate })
+            .Include(p => p.Variants)
             .ToListAsync();
 
-        return Json(products.OrderBy(p => ids.IndexOf(p.Id)));
+        var result = products.OrderBy(p => ids.IndexOf(p.Id)).Select(p => new
+        {
+            id = p.Id,
+            name = p.Name,
+            price = p.Price,
+            salePrice = p.SalePrice,
+            // Giá hiển thị variant-aware + cờ sale đã tính theo biến thể (không quảng cáo giá ảo)
+            displayPrice = p.DisplayPrice,
+            originalPrice = p.DisplayOriginalPrice,
+            isOnSale = p.DisplayIsOnSale,
+            discountPercentage = p.DisplayDiscountPercentage,
+            imageUrl = p.ImageUrl,
+            // UTC rõ ràng (Kind=Utc → JSON có hậu tố Z) để FE parse đúng múi giờ
+            saleEndDate = p.SaleEndDate.HasValue ? DateTime.SpecifyKind(p.SaleEndDate.Value, DateTimeKind.Utc) : (DateTime?)null
+        });
+
+        return Json(result);
     }
 
     // GET: Products/Variants/5 (JSON API for variant selection on Details page)
@@ -483,7 +616,7 @@ public class ProductsController : Controller
     public async Task<IActionResult> Variants(int id)
     {
         var product = await _repo.GetByIdAsync(id);
-        if (product is null) return NotFound();
+        if (product is null) return NotFound(new { message = "Không tìm thấy sản phẩm." });
 
         var currentPrice = product.CurrentPrice;
 
@@ -518,7 +651,7 @@ public class ProductsController : Controller
     }
 
     // POST: Products/DeleteGalleryImage (AJAX)
-    [HttpPost]
+    [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> DeleteGalleryImage(int imageId)
     {

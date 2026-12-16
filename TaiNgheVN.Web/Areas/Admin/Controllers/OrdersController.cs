@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Models;
 
@@ -105,29 +107,61 @@ public class OrdersController : Controller
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
         var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
 
-        // If cancelling — return stock (ghi StockLog), revoke earned points, release coupon usage
+        // Bọc transaction + chuyển trạng thái nguyên tử để tránh race condition khi 2 admin bấm đồng thời
+        // (tránh hoàn kho 2 lần khi hủy hoặc cộng điểm 2 lần khi giao thành công).
+        await using var tx = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        if (_db.Database.IsRelational())
+        {
+            var updated = await _db.Orders
+                .Where(o => o.Id == orderId && o.Status == oldStatus)
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, newStatus));
+            if (updated == 0)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Trạng thái đơn hàng vừa được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại.";
+                return RedirectToAction(nameof(Details), new { id = orderId });
+            }
+            order.Status = newStatus;
+            _db.Entry(order).Property(o => o.Status).IsModified = false;
+        }
+        else
+        {
+            order.Status = newStatus;
+        }
+
+        // Hủy đơn (chỉ từ Pending/Confirmed/Processing — chưa từng cộng điểm) → hoàn kho & trả lượt coupon
         if (newStatus == OrderStatus.Cancelled && oldStatus != OrderStatus.Cancelled)
         {
             await _stock.ReturnOnCancelAsync(order, performedBy, currentUser?.Id);
 
-            // Revoke membership points earned from this order (never below 0)
-            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0)
-            {
-                var buyer = await _db.Users.FindAsync(order.UserId);
-                if (buyer is not null)
-                    buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - order.PointsEarned);
-            }
-
-            // Release one coupon usage if a coupon was applied
             if (!string.IsNullOrEmpty(order.CouponCode))
             {
-                var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
-                if (coupon is not null && coupon.TimesUsed > 0)
-                    coupon.TimesUsed--;
+                if (_db.Database.IsRelational())
+                {
+                    await _db.Coupons
+                        .Where(c => c.Code == order.CouponCode && c.TimesUsed > 0)
+                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed - 1));
+                }
+                else
+                {
+                    var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
+                    if (coupon is not null && coupon.TimesUsed > 0)
+                        coupon.TimesUsed--;
+                }
             }
         }
 
-        order.Status = newStatus;
+        // Chỉ cộng điểm thành viên khi đơn được giao thành công (Delivered) — chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy
+        if (newStatus == OrderStatus.Delivered && oldStatus != OrderStatus.Delivered
+            && !string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0)
+        {
+            var buyer = await _db.Users.FindAsync(order.UserId);
+            if (buyer is not null)
+                buyer.MembershipPoints += order.PointsEarned;
+        }
 
         // Create log entry
         var log = new OrderLog
@@ -142,6 +176,7 @@ public class OrdersController : Controller
         _db.OrderLogs.Add(log);
 
         await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
 
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
@@ -153,6 +188,9 @@ public class OrdersController : Controller
     [HttpGet]
     public async Task<IActionResult> GetUnreadNotifications()
     {
+        // Không để trình duyệt/proxy cache: badge phải cập nhật ngay khi đánh dấu đã đọc.
+        Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+        Response.Headers["Pragma"] = "no-cache";
         var unread = await _db.Orders
             .Where(o => !o.IsReadByAdmin && o.Status == OrderStatus.Pending)
             .OrderByDescending(o => o.OrderDate)
@@ -172,13 +210,14 @@ public class OrdersController : Controller
             totalFormatted = o.DiscountedTotal.ToString("N0") + " ₫",
             itemCount = "N/A", // optional summary
             paymentMethod = o.PaymentMethod,
-            time = o.OrderDate.ToLocalTime().ToString("HH:mm dd/MM")
+            time = o.OrderDate.ToLocalFromUtc().ToString("HH:mm dd/MM")
         });
 
         return Json(result);
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAsRead(int id)
     {
         var order = await _db.Orders.FindAsync(id);
@@ -193,6 +232,7 @@ public class OrdersController : Controller
     }
 
     [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> MarkAllAsRead()
     {
         var unreadOrders = await _db.Orders
@@ -232,9 +272,20 @@ public class OrdersController : Controller
             query = query.Where(o => o.ShippingName.ToLower().Contains(s) || o.ShippingPhone.Contains(s) || o.Id.ToString() == s);
         }
         var list = await query.OrderByDescending(o => o.OrderDate).Take(2000).ToListAsync();
+        // Escape CSV đầy đủ (chống formula injection =,+,-,@ và dấu nháy trong tên/địa chỉ khách)
         var csv = "Id,Date,Customer,Phone,Status,Total,Discounted,Coupon,Items\n"
-            + string.Join("\n", list.Select(o => $"{o.Id},{o.OrderDate:yyyy-MM-dd HH:mm},\"{o.ShippingName}\",{o.ShippingPhone},{o.Status},{o.Total},{o.DiscountedTotal},{o.CouponCode},{o.OrderItems.Sum(i => i.Quantity)}"));
-        return File(System.Text.Encoding.UTF8.GetBytes(csv), "text/csv", $"orders-{DateTime.Now:yyyyMMdd}.csv");
+            + string.Join("\n", list.Select(o => string.Join(",",
+                o.Id,
+                o.OrderDate.ToString("yyyy-MM-dd HH:mm"),
+                CsvFormat.Escape(o.ShippingName),
+                CsvFormat.Escape(o.ShippingPhone),
+                o.Status,
+                o.Total,
+                o.DiscountedTotal,
+                CsvFormat.Escape(o.CouponCode ?? string.Empty),
+                o.OrderItems.Sum(i => i.Quantity))));
+        var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
+        return File(bytes, "text/csv", $"orders-{DateTime.Now:yyyyMMdd}.csv");
     }
 
     // --- Helpers ---
@@ -269,7 +320,7 @@ public class OrdersController : Controller
         OrderStatus.Pending => "bg-warning text-dark",
         OrderStatus.Confirmed => "bg-info text-dark",
         OrderStatus.Processing => "bg-primary",
-        OrderStatus.Shipped => "bg-purple",
+        OrderStatus.Shipped => "bg-ship",
         OrderStatus.Delivered => "bg-success",
         OrderStatus.Cancelled => "bg-danger",
         _ => "bg-secondary"

@@ -1,95 +1,150 @@
 @model List<TaiNgheVN.Core.Entities.Review>
 @{
-    ViewData["Title"] = "Quản lý Đánh giá";
+    ViewData["Title"] = "Đánh giá";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     var reviews = Model ?? new();
     var keyword = ViewBag.Search as string ?? "";
     var currentPage = (int)(ViewBag.CurrentPage ?? 1);
     var totalPages = (int)(ViewBag.TotalPages ?? 1);
+    var totalCount = (int)(ViewBag.TotalCount ?? 0);
 }
 
-<div class="container-fluid py-4">
-    <h2><i class="bi bi-star"></i> Quản lý Đánh giá</h2>
+<div class="admin-page-head">
+    <div>
+        <h1>Đánh giá</h1>
+        <p>@totalCount đánh giá từ khách hàng</p>
+    </div>
+</div>
 
-    @if (TempData["Success"] != null)
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+
+<form method="get" asp-action="Index" class="admin-toolbar">
+    <input type="search" name="search" value="@keyword" class="form-control form-control-sm"
+           placeholder="Tìm theo sản phẩm, người đánh giá, nội dung..." aria-label="Tìm đánh giá" />
+    <button type="submit" class="btn btn-secondary btn-sm">
+        <i class="bi bi-search"></i> Tìm
+    </button>
+    @if (!string.IsNullOrWhiteSpace(keyword))
     {
-        <div class="alert alert-success alert-dismissible fade show">@TempData["Success"]<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>
+        <a asp-action="Index" class="btn btn-ghost btn-sm">Xóa lọc</a>
     }
+    <span class="admin-toolbar__spacer"></span>
+    @if (totalPages > 1)
+    {
+        <span class="text-muted small">Trang @currentPage / @totalPages</span>
+    }
+</form>
 
-    <form method="get" class="row g-2 mb-3" style="max-width:400px;">
-        <div class="col">
-            <input type="text" name="search" value="@keyword" class="form-control" placeholder="Tìm theo sản phẩm, nội dung..." />
-        </div>
-        <div class="col-auto">
-            <button class="btn btn-primary"><i class="bi bi-search"></i></button>
-        </div>
-    </form>
-
-    <div class="card">
-        <div class="card-body table-responsive">
-            <table class="table table-hover align-middle">
-                <thead class="table-dark">
+@if (reviews.Any())
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>Sản phẩm</th>
+                    <th>Người đánh giá</th>
+                    <th>Điểm</th>
+                    <th>Nội dung</th>
+                    <th>Ngày</th>
+                    <th>Trạng thái</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in reviews)
+                {
                     <tr>
-                        <th>Sản phẩm</th>
-                        <th>Người đánh giá</th>
-                        <th>Điểm</th>
-                        <th>Nội dung</th>
-                        <th>Ngày</th>
-                        <th>Trạng thái</th>
-                        <th class="text-end">Thao tác</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var r in reviews)
-                    {
-                        <tr>
-                            <td>@(r.Product?.Name ?? "N/A")</td>
-                            <td>@(r.User?.FullName ?? r.UserId)</td>
-                            <td>
+                        <td>@(r.Product?.Name ?? "—")</td>
+                        <td>@(r.User?.FullName ?? r.UserId)</td>
+                        <td>
+                            <span class="rating" title="@r.Rating / 5">
                                 @for (int i = 1; i <= 5; i++)
                                 {
-                                    <i class="bi @(i <= r.Rating ? "bi-star-fill text-warning" : "bi-star text-muted")" style="font-size:.85rem;"></i>
+                                    <i class="bi @(i <= r.Rating ? "bi-star-fill" : "bi-star text-muted")"></i>
                                 }
-                            </td>
-                            <td style="max-width:250px;">@(r.Comment?.Length > 80 ? r.Comment.Substring(0,80) + "..." : r.Comment)</td>
-                            <td><small>@r.CreatedDate.ToString("dd/MM/yyyy HH:mm")</small></td>
-                            <td>
-                                <form asp-action="ToggleApprove" asp-route-id="@r.Id" method="post" style="display:inline;">
+                                <span class="rating-value">@r.Rating</span>
+                            </span>
+                        </td>
+                        <td class="text-muted">
+                            @(string.IsNullOrWhiteSpace(r.Comment)
+                                ? "—"
+                                : r.Comment.Length > 100 ? r.Comment[..100] + "…" : r.Comment)
+                        </td>
+                        <td class="text-nowrap">@r.CreatedDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                        <td>
+                            @if (r.IsApproved)
+                            {
+                                <span class="badge bg-success">Đã duyệt</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-warning">Chờ duyệt</span>
+                            }
+                        </td>
+                        <td>
+                            <div class="actions">
+                                <form asp-action="ToggleApprove" asp-route-id="@r.Id" method="post" class="d-inline">
                                     @Html.AntiForgeryToken()
-                                    <button type="submit" class="btn btn-sm @(r.IsApproved ? "btn-success" : "btn-warning")">
-                                        @(r.IsApproved ? "Đã duyệt" : "Chờ duyệt")
+                                    <button type="submit" class="btn btn-ghost btn-sm"
+                                            title="@(r.IsApproved ? "Bỏ duyệt đánh giá" : "Duyệt đánh giá")">
+                                        <i class="bi @(r.IsApproved ? "bi-eye-slash" : "bi-check2-circle")"></i>
                                     </button>
                                 </form>
-                            </td>
-                            <td class="text-end">
-                                <form asp-action="Delete" asp-route-id="@r.Id" method="post" style="display:inline;"
+                                <form asp-action="Delete" asp-route-id="@r.Id" method="post" class="d-inline"
                                       onsubmit="return confirm('Xóa đánh giá này?');">
                                     @Html.AntiForgeryToken()
-                                    <button class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa đánh giá">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
                                 </form>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            @if (!reviews.Any())
-            {
-                <p class="text-muted text-center py-3">Chưa có đánh giá nào.</p>
-            }
-        </div>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
     </div>
 
     @if (totalPages > 1)
     {
-        <nav class="mt-3">
-            <ul class="pagination justify-content-center">
-                @for (int p = 1; p <= totalPages; p++)
+        var startPage = Math.Max(1, currentPage - 2);
+        var endPage = Math.Min(totalPages, currentPage + 2);
+        <nav class="mt-3" aria-label="Phân trang đánh giá">
+            <ul class="pagination">
+                <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-search="@keyword" asp-route-page="@(currentPage - 1)" aria-label="Trang trước">
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                </li>
+                @for (int p = startPage; p <= endPage; p++)
                 {
                     <li class="page-item @(p == currentPage ? "active" : "")">
-                        <a class="page-link" href="?search=@keyword&page=@p">@p</a>
+                        <a class="page-link" asp-action="Index" asp-route-search="@keyword" asp-route-page="@p">@p</a>
                     </li>
                 }
+                <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
+                    <a class="page-link" asp-action="Index" asp-route-search="@keyword" asp-route-page="@(currentPage + 1)" aria-label="Trang sau">
+                        <i class="bi bi-chevron-right"></i>
+                    </a>
+                </li>
             </ul>
         </nav>
     }
-</div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <div class="admin-empty">
+            <p class="mb-2">@(string.IsNullOrWhiteSpace(keyword) ? "Chưa có đánh giá nào." : "Không tìm thấy đánh giá phù hợp.")</p>
+            @if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                <a asp-action="Index" class="btn btn-secondary btn-sm">Xóa bộ lọc</a>
+            }
+        </div>
+    </div>
+}

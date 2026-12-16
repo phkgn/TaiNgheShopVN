@@ -1,15 +1,26 @@
-/* TaiNgheVN service worker: cache app shell tĩnh, network-first cho HTML. */
-const CACHE = 'tainghevn-shell-v1';
+/* TaiNgheVN service worker: cache app shell tĩnh, network-first cho HTML.
+   Chỉ cache tài nguyên tĩnh (css/js/ảnh/font); mọi GET động (JSON, partial,
+   /Products/Variants, /Products/QuickView, /Products/SearchSuggest, /Products/RecentlyViewed...)
+   luôn đi mạng để không trả dữ liệu cũ. */
+const CACHE = 'tainghevn-shell-v4';
 const SHELL = [
   '/',
   '/css/site.css',
+  '/css/tokens.css',
+  '/css/base.css',
+  '/css/components.css',
+  '/css/storefront.css',
+  '/css/admin.css',
+  '/css/print.css',
   '/js/site.js',
+  '/js/chat.js',
   '/lib/bootstrap/dist/css/bootstrap.min.css',
   '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
   '/lib/jquery/dist/jquery.min.js',
   '/favicon.ico',
   '/icons/icon-192.png'
 ];
+const STATIC_PREFIXES = ['/css/', '/js/', '/lib/', '/fonts/', '/icons/', '/images/', '/user-uploads/'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -26,17 +37,34 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
-  // Trang HTML: network-first (giỏ hàng/đơn hàng luôn tươi)
-  if (e.request.headers.get('accept')?.includes('text/html')) {
+
+  // Không bao giờ can thiệp request AJAX/JSON hoặc khu vực động/riêng tư.
+  const dynamicPrefixes = ['/Admin', '/api', '/hubs', '/Account', '/Checkout', '/Chat', '/Cart', '/Wishlist', '/Orders', '/Returns', '/Products', '/Compare'];
+  const isAjax = e.request.headers.get('X-Requested-With') === 'XMLHttpRequest'
+    || (e.request.headers.get('accept') || '').includes('application/json');
+  if (isAjax || dynamicPrefixes.some((p) => url.pathname.startsWith(p)) || url.pathname.endsWith('Json')) {
+    return;
+  }
+
+  // Trang HTML: network-first (dữ liệu luôn tươi)
+  if ((e.request.headers.get('accept') || '').includes('text/html')) {
     e.respondWith(fetch(e.request).catch(() => caches.match('/')));
     return;
   }
-  // Tĩnh: cache-first
+
+  // Chỉ cache-first cho tài nguyên tĩnh đã biết
+  const isStatic = STATIC_PREFIXES.some((p) => url.pathname.startsWith(p))
+    || url.pathname === '/favicon.ico'
+    || url.pathname === '/manifest.webmanifest';
+  if (!isStatic) return;
+
   e.respondWith(
     caches.match(e.request).then(
       (hit) => hit || fetch(e.request).then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        if (res && res.ok && res.type === 'basic') {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy));
+        }
         return res;
       })
     )

@@ -28,9 +28,11 @@ public class LocalFileEmailSender : IEmailSender
         var fileName = $"{timestamp}_{safeSubject}.html";
         var filePath = Path.Combine(_outputDir, fileName);
 
+        var safeTitle = System.Net.WebUtility.HtmlEncode(subject);
+        var safeTo = System.Net.WebUtility.HtmlEncode(toEmail);
         var fullHtml = "<!DOCTYPE html>\n<html lang=\"vi\">\n<head>\n" +
             "<meta charset=\"UTF-8\" />\n" +
-            $"<title>{subject}</title>\n" +
+            $"<title>{safeTitle}</title>\n" +
             "<style>\n" +
             "body { font-family: 'Segoe UI', sans-serif; margin: 20px; background: #f8f9fa; }\n" +
             ".email-meta { background: #fff3cd; border: 1px solid #ffc107; padding: 12px 16px; border-radius: 8px; margin-bottom: 20px; font-size: 14px; }\n" +
@@ -39,8 +41,8 @@ public class LocalFileEmailSender : IEmailSender
             "</style>\n</head>\n<body>\n" +
             "<div class=\"email-meta\">\n" +
             "<strong>📧 Local Email (không gửi thật)</strong><br/>\n" +
-            $"<strong>To:</strong> {toEmail}<br/>\n" +
-            $"<strong>Subject:</strong> {subject}<br/>\n" +
+            $"<strong>To:</strong> {safeTo}<br/>\n" +
+            $"<strong>Subject:</strong> {safeTitle}<br/>\n" +
             $"<strong>Sent at:</strong> {DateTime.Now:dd/MM/yyyy HH:mm:ss}\n" +
             "</div>\n" +
             $"<div class=\"email-body\">\n{htmlBody}\n</div>\n" +

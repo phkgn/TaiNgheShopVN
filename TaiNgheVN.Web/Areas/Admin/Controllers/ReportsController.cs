@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
@@ -23,11 +24,12 @@ public class ReportsController : Controller
 
     private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime from, DateTime to)
     {
-        var toEnd = to.Date.AddDays(1).AddTicks(-1);
-        var orders = await _db.Orders.Where(o => o.OrderDate >= from.Date && o.OrderDate <= toEnd).ToListAsync();
+        var fromUtc = DateTime.SpecifyKind(from.Date, DateTimeKind.Local).ToUniversalTime();
+        var toUtcExclusive = DateTime.SpecifyKind(to.Date.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        var orders = await _db.Orders.Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive).ToListAsync();
 
         var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
-            .GroupBy(o => o.OrderDate.Date).OrderBy(g => g.Key)
+            .GroupBy(o => o.OrderDate.ToLocalFromUtc().Date).OrderBy(g => g.Key)
             .Select(g => new RevenueRow(g.Key, g.Count(), g.Sum(o => o.DiscountedTotal))).ToList();
 
         var products = await _db.Products.Include(p => p.Variants).OrderBy(p => p.Name).ToListAsync();
@@ -49,12 +51,19 @@ public class ReportsController : Controller
         return (rev, inv, debts);
     }
 
+    private static (DateTime f, DateTime t) NormalizeRange(DateTime? from, DateTime? to)
+    {
+        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
+        var f = (from ?? localToday.AddDays(-29)).Date;
+        var t = (to ?? localToday).Date;
+        if (f > t) (f, t) = (t, f);
+        return (f, t);
+    }
+
     // GET: /Admin/Reports?from=&to=
     public async Task<IActionResult> Index(DateTime? from, DateTime? to)
     {
-        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
-        var t = (to ?? DateTime.UtcNow).Date;
-        if (f > t) (f, t) = (t, f);
+        var (f, t) = NormalizeRange(from, to);
         var (rev, inv, debts) = await BuildAsync(f, t);
         ViewBag.From = f.ToString("yyyy-MM-dd"); ViewBag.To = t.ToString("yyyy-MM-dd");
         ViewBag.TotalRevenue = rev.Sum(x => x.Revenue);
@@ -71,8 +80,7 @@ public class ReportsController : Controller
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ExportExcel(DateTime? from, DateTime? to)
     {
-        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
-        var t = (to ?? DateTime.UtcNow).Date;
+        var (f, t) = NormalizeRange(from, to);
         var (rev, inv, debts) = await BuildAsync(f, t);
         var bytes = _exporter.ToExcel(rev, inv, debts, f, t);
         return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx");
@@ -82,8 +90,7 @@ public class ReportsController : Controller
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ExportPdf(DateTime? from, DateTime? to)
     {
-        var f = (from ?? DateTime.UtcNow.AddDays(-29)).Date;
-        var t = (to ?? DateTime.UtcNow).Date;
+        var (f, t) = NormalizeRange(from, to);
         var (rev, inv, debts) = await BuildAsync(f, t);
         var bytes = _exporter.ToPdf(rev, inv, debts, f, t);
         return File(bytes, "application/pdf", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.pdf");

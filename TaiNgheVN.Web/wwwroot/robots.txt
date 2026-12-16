@@ -4,5 +4,4 @@ Disallow: /Admin/
 Disallow: /Account/
 Disallow: /Checkout/
 Disallow: /Cart/
-Disallow: /sent-emails/
-Sitemap: /sitemap.xml
+Sitemap: https://tainghe.vn/sitemap.xml

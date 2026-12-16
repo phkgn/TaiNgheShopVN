@@ -1,219 +1,562 @@
+@using System.Text.Json
+@using System.Text.RegularExpressions
 @model HomeViewModel
 
 @{
     ViewData["Title"] = "Trang chủ";
-    var hero = Model.Banners.FirstOrDefault();
-}
 
-<!-- HERO (static editorial) -->
-<section class="hero-static">
-    <div class="tw-max-w-7xl tw-mx-auto tw-px-6 tw-py-16 lg:tw-py-24 tw-grid tw-grid-cols-1 lg:tw-grid-cols-2 tw-gap-12 tw-items-center">
-        <div>
-            <span class="hero-kicker">TaiNgheVN — Chính hãng</span>
-            <h1 class="tw-mt-4">@(hero?.Title ?? "Âm thanh trong hình thái nguyên bản.")</h1>
-            <p class="tw-mt-4 tw-text-lg tw-max-w-lg" style="color:var(--text-secondary);">
-                @(hero?.Subtitle ?? "Công thái học và độ trung thực tuyệt đối — tuyển chọn từ Sony, Apple, Bose, Sennheiser.")
-            </p>
-            <div class="tw-mt-8 tw-flex tw-items-center tw-gap-3 tw-flex-wrap">
-                <a href="@(string.IsNullOrEmpty(hero?.LinkUrl) ? "/Products" : hero.LinkUrl)" class="btn btn-primary btn-lg tw-px-8 tw-no-underline">Khám phá ngay</a>
-                <a asp-controller="Products" asp-action="Index" class="btn btn-outline-primary btn-lg tw-px-8 tw-no-underline">Tất cả sản phẩm</a>
-            </div>
-            @if (Model.Banners.Count() > 1)
+    var featured = Model.FeaturedProducts.FirstOrDefault();
+
+    List<(string Label, string Value)> BuildReadouts(Product? prod)
+    {
+        var list = new List<(string Label, string Value)>();
+        if (prod != null && !string.IsNullOrWhiteSpace(prod.TechSpecsJson))
+        {
+            try
             {
-                <div class="tw-mt-6 tw-flex tw-flex-col tw-gap-1">
-                    @foreach (var b in Model.Banners.Skip(1).Take(2))
+                var specs = JsonSerializer.Deserialize<Dictionary<string, string>>(prod.TechSpecsJson);
+                if (specs != null)
+                {
+                    string? Spec(string key) => specs.TryGetValue(key, out var value) ? value : null;
+                    void Add(string label, string? value)
                     {
-                        <a href="@(string.IsNullOrEmpty(b.LinkUrl) ? "/Products" : b.LinkUrl)" class="tw-no-underline tw-text-sm" style="color:var(--text-secondary);">
-                            @b.Title <span style="color:var(--primary);">→</span>
-                        </a>
+                        if (!string.IsNullOrWhiteSpace(value)) list.Add((label, value!.Trim()));
                     }
-                </div>
-            }
-        </div>
-        <div class="tw-hidden lg:tw-flex tw-items-center tw-justify-center tw-bg-white tw-border tw-rounded-lg tw-p-6" style="border-color:var(--border);">
-            @if (!string.IsNullOrEmpty(hero?.ImageUrl))
-            {
-                <img src="@hero.ImageUrl" alt="@hero.Title" width="560" height="440" fetchpriority="high" decoding="async" class="tw-w-full tw-max-h-[440px] tw-object-contain kenburns" />
-            }
-            else
-            {
-                <i class="bi bi-headphones" style="font-size:6rem;color:var(--border-strong);"></i>
-            }
-        </div>
-    </div>
-</section>
 
-<!-- CATEGORIES -->
-@if (Model.Categories.Any())
-{
-    <section class="tw-py-12">
-        <div class="container">
-            <h2 class="page-title" style="font-size:1.4rem;">Dòng sản phẩm</h2>
-            <p class="page-subtitle">Chọn đúng kiểu tai nghe cho nhu cầu của bạn.</p>
-            <div class="tw-grid tw-grid-cols-2 md:tw-grid-cols-4 tw-gap-4">
-                @foreach (var cat in Model.Categories)
-                {
-                    var cnt = (ViewBag.CategoryCounts as Dictionary<int,int>)?.TryGetValue(cat.Id, out var c) == true ? c : 0;
-                    <a asp-controller="Products" asp-action="Index" asp-route-category="@cat.Id"
-                       class="tw-group tw-bg-white tw-border tw-p-4 tw-rounded-lg tw-no-underline tw-flex tw-items-center tw-gap-4" style="border-color:var(--border);">
-                        <div class="tw-w-14 tw-h-14 tw-rounded-md tw-flex tw-items-center tw-justify-center tw-overflow-hidden tw-flex-shrink-0" style="background:var(--bg-alt);border:1px solid var(--border);">
-                            @if (!string.IsNullOrEmpty(cat.ImageUrl))
-                            {
-                                <img src="@cat.ImageUrl" alt="@cat.Name" loading="lazy" width="56" height="56" class="tw-w-full tw-h-full tw-object-cover" />
-                            }
-                            else
-                            {
-                                <i class="bi bi-headphones tw-text-3xl" style="color:var(--text-muted);"></i>
-                            }
-                        </div>
-                        <div>
-                            <div class="tw-font-bold" style="color:var(--text);">@cat.Name</div>
-                            <small style="color:var(--text-muted);">@cnt sản phẩm</small>
-                        </div>
-                    </a>
-                }
-            </div>
-        </div>
-    </section>
-}
-
-<!-- SALE -->
-@if (Model.SaleProducts.Any())
-{
-    var firstSaleEnd = Model.SaleProducts.Where(x => x.SaleEndDate.HasValue).OrderBy(x => x.SaleEndDate).FirstOrDefault()?.SaleEndDate;
-    <section class="flash-sale-section">
-        <div class="container">
-            <div class="tw-flex tw-justify-between tw-items-end tw-mb-6 tw-flex-wrap tw-gap-2">
-                <div>
-                    <h2 class="page-title" style="font-size:1.4rem;">Đang giảm giá</h2>
-                    @if (firstSaleEnd.HasValue)
+                    var battery = Spec("Battery");
+                    if (!string.IsNullOrWhiteSpace(battery))
                     {
-                        <span id="flashCountdown" data-end="@firstSaleEnd.Value.ToString("o")" class="sale-flag">
-                            Kết thúc sau <span id="countdownTimer" style="font-variant-numeric:tabular-nums;">--:--:--</span>
-                        </span>
+                        Add("Pin", Regex.Replace(battery, @"\s*\(.*?\)", "").Trim());
                     }
-                </div>
-                <a asp-controller="Products" asp-action="Index" asp-route-sort="sale" class="btn btn-sm btn-outline-primary tw-no-underline">Xem tất cả</a>
-            </div>
-            <div class="row g-4">
-                @foreach (var p in Model.SaleProducts)
-                {
-                    <div class="col-6 col-md-4 col-lg-3">
-                        <partial name="_ProductCard" model="p" />
-                    </div>
-                }
-            </div>
-        </div>
-    </section>
-}
 
-<!-- FEATURED -->
-@if (Model.FeaturedProducts.Any())
-{
-    <section class="tw-py-14">
-        <div class="container">
-            <div class="tw-flex tw-justify-between tw-items-end tw-mb-6 tw-flex-wrap tw-gap-2">
-                <div>
-                    <h2 class="page-title" style="font-size:1.4rem;">Nổi bật</h2>
-                    <p class="page-subtitle">Được giới audiophile tin dùng nhất.</p>
-                </div>
-                <a asp-controller="Products" asp-action="Index" class="btn btn-sm btn-outline-primary tw-no-underline">Xem tất cả</a>
-            </div>
-            <div class="row g-4">
-                @foreach (var p in Model.FeaturedProducts.Take(8))
-                {
-                    <div class="col-6 col-md-4 col-lg-3">
-                        <partial name="_ProductCard" model="p" />
-                    </div>
-                }
-            </div>
-        </div>
-    </section>
-}
-
-<!-- MEMBERSHIP (flat tiers) -->
-<section class="tw-py-12 tw-px-6" style="border-top:1px solid var(--border);">
-    <div class="tw-max-w-7xl tw-mx-auto">
-        <h2 class="page-title" style="font-size:1.4rem;">Hạng thành viên</h2>
-        <p class="page-subtitle">Tích 1 điểm / 10.000₫. Giảm giá áp dụng tự động khi thanh toán.</p>
-        <div class="tw-grid tw-grid-cols-1 md:tw-grid-cols-3 tw-gap-4">
-            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:1px solid var(--border);">
-                <div class="tw-text-xs tw-font-semibold" style="letter-spacing:0.08em;color:var(--text-muted);">ĐỒNG</div>
-                <div class="tw-text-3xl tw-font-extrabold tw-mt-1" style="color:var(--text);">0%</div>
-                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">0 – 999 điểm</p>
-                <a href="/Account/Register" class="btn btn-outline-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
-            </div>
-            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:2px solid var(--primary);">
-                <div class="tw-text-xs tw-font-semibold" style="letter-spacing:0.08em;color:var(--primary);">BẠC · PHỔ BIẾN</div>
-                <div class="tw-text-3xl tw-font-extrabold tw-mt-1" style="color:var(--text);">−5%</div>
-                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">1.000 – 4.999 điểm</p>
-                <a href="/Account/Register" class="btn btn-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
-            </div>
-            <div class="tw-p-6 tw-rounded-lg tw-bg-white" style="border:1px solid var(--border);">
-                <div class="tw-text-xs tw-font-semibold" style="letter-spacing:0.08em;color:var(--text-muted);">VÀNG</div>
-                <div class="tw-text-3xl tw-font-extrabold tw-mt-1" style="color:var(--text);">−10%</div>
-                <p class="tw-text-sm tw-mt-1" style="color:var(--text-secondary);">5.000+ điểm</p>
-                <a href="/Account/Register" class="btn btn-outline-primary tw-mt-4 tw-w-full tw-no-underline">Gia nhập ngay</a>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- BRANDS (marquee) -->
-@if (((IEnumerable<string>)(ViewBag.Brands ?? new List<string>())).Any())
-{
-    var brands = ((IEnumerable<string>)ViewBag.Brands).Take(8).ToList();
-    <section class="tw-py-10 marquee" aria-label="Thương hiệu">
-        <div class="container">
-            <div class="marquee-track">
-                @for (int rep = 0; rep < 2; rep++)
-                {
-                    <div class="tw-flex tw-items-center tw-gap-14 tw-pr-14" aria-hidden="@(rep == 1 ? "true" : "false")">
-                        @foreach (var b in brands)
+                    var anc = Spec("ANC");
+                    if (!string.IsNullOrWhiteSpace(anc))
+                    {
+                        var clean = anc.Trim();
+                        if (clean.StartsWith("Có", StringComparison.OrdinalIgnoreCase))
                         {
-                            <a asp-controller="Products" asp-action="Index" asp-route-brand="@b" class="tw-no-underline tw-font-bold tw-text-xl tw-whitespace-nowrap" style="color:var(--text-muted);">@b</a>
+                            clean = clean.Substring(2).Trim().Trim('(', ')');
+                            if (clean.Length == 0) clean = "Có";
+                        }
+                        Add("Chống ồn", clean);
+                    }
+
+                    var weight = Spec("Weight");
+                    if (!string.IsNullOrWhiteSpace(weight))
+                    {
+                        var w = Regex.Replace(weight, @"\s*\(.*?\)", "");
+                        w = Regex.Replace(w, @"(?<=\d)(?=(g|kg)\b)", " ");
+                        w = w.Replace("mỗi bên", "", StringComparison.OrdinalIgnoreCase);
+                        Add("Trọng lượng", Regex.Replace(w, @"\s+", " ").Trim());
+                    }
+
+                    var connection = Spec("Connection");
+                    if (!string.IsNullOrWhiteSpace(connection))
+                    {
+                        Add("Kết nối", connection.Split('/')[0].Trim());
+                    }
+
+                    var driver = Spec("Driver");
+                    if (!string.IsNullOrWhiteSpace(driver))
+                    {
+                        Add("Driver", Regex.Replace(driver, @"(?<=\d)(?=(mm|cm)\b)", " "));
+                    }
+                }
+            }
+            catch
+            {
+                // Missing / malformed TechSpecsJson must never break the home page.
+            }
+        }
+        if (list.Count < 4)
+        {
+            if (prod?.Category != null) list.Add(("Danh mục", prod.Category.Name));
+            list.Add(("Bảo hành", "12 tháng"));
+            list.Add(("Đổi trả", "7 ngày"));
+        }
+        return list.Take(4).ToList();
+    }
+
+    var showcaseProducts = Model.FeaturedProducts.Take(4).ToList();
+    var readouts = BuildReadouts(featured);
+    var featuredStock = featured == null
+        ? 0
+        : (featured.Variants?.Any() == true ? featured.TotalVariantStock : featured.Stock);
+    var heroCategory = featured?.Category?.Name ?? "Tai nghe";
+    var heroImage = featured?.ImageUrl;
+
+    var allPool = Model.FeaturedProducts
+        .Concat(Model.SaleProducts)
+        .GroupBy(p => p.Id)
+        .Select(g => g.First())
+        .ToList();
+    var sliderProducts = allPool.Take(8).ToList();
+    var streamRow1 = allPool.Take(6).ToList();
+    var streamRow2 = allPool.Skip(4).Take(6).ToList();
+    if (streamRow2.Count < 4) streamRow2 = allPool.Take(6).Reverse().ToList();
+
+    var brands = (ViewBag.Brands as IEnumerable<string> ?? Enumerable.Empty<string>()).Take(10).ToList();
+}
+
+<!-- 1. ATMOSPHERIC HERO + UTILITY PILLS -->
+<section class="home-hero-band" id="heroTop" aria-labelledby="home-hero-title">
+    <div class="hero-sun" aria-hidden="true"></div>
+    <div class="hero-prism" aria-hidden="true"></div>
+    <div class="home-hero-band__wrap">
+        <a class="hero-kicker-pill" href="#showcase">Sản phẩm chính hãng — Bảo hành điện tử &amp; đổi mới 7 ngày</a>
+        <h1 id="home-hero-title" aria-label="Chọn đúng tai nghe trong vài giây">
+            <span class="hero-word"><span style="--i:0">Chọn</span></span>
+            <span class="hero-word"><span style="--i:1">đúng</span></span>
+            <span class="hero-word"><span style="--i:2">tai</span></span>
+            <span class="hero-word"><span style="--i:3">nghe</span></span><br />
+            <span class="hero-word"><span style="--i:4">trong</span></span>
+            <span class="hero-word"><span style="--i:5">vài</span></span>
+            <span class="hero-word"><span style="--i:6">giây</span></span>
+        </h1>
+        <p class="home-hero-band__dek">
+            Lọc theo thời lượng pin, chống ồn ANC, so sánh song song 3 mẫu và đặt giao nhanh toàn quốc.
+        </p>
+        <div class="home-hero-band__actions">
+            <a asp-controller="Products" asp-action="Index" class="btn-hero-neon">
+                Khám phá sản phẩm <i class="bi bi-arrow-right" aria-hidden="true"></i>
+            </a>
+            <a asp-controller="Compare" asp-action="Index" class="btn-hero-smoked">
+                So sánh thông số
+            </a>
+        </div>
+    </div>
+</section>
+
+<!-- 2. OVERLAPPING TABBED 3D SHOWCASE -->
+<section class="home-hero" id="showcase" aria-label="Sản phẩm nổi bật">
+    @if (showcaseProducts.Count > 1)
+    {
+        <div class="hero-tabs-wrap">
+            <div class="hero-tabs" id="heroShowcaseTabs" role="tablist" aria-label="Mẫu nghe nổi bật">
+                <span class="hero-tabs__chip" aria-hidden="true"></span>
+                @for (var i = 0; i < showcaseProducts.Count; i++)
+                {
+                    var p = showcaseProducts[i];
+                    var pStock = p.Variants?.Any() == true ? p.TotalVariantStock : p.Stock;
+                    var pReadouts = BuildReadouts(p);
+                    var pImg = p.ImageUrl ?? "";
+                    var shortLabel = p.Name.Length > 22 ? p.Name.Substring(0, 21).TrimEnd() + "…" : p.Name;
+                    <button type="button"
+                            class="hero-tab @(i == 0 ? "is-active" : null)"
+                            role="tab"
+                            aria-selected="@(i == 0 ? "true" : "false")"
+                            data-index="@i"
+                            data-code="TN-@p.Id.ToString("00")"
+                            data-name="@p.Name"
+                            data-brand="@(p.Brand ?? "TaiNgheVN")"
+                            data-category="@(p.Category?.Name ?? "Tai nghe")"
+                            data-price="@p.DisplayPrice.ToString("N0")₫"
+                            data-orig-price="@(p.DisplayIsOnSale && p.DisplayOriginalPrice.HasValue ? p.DisplayOriginalPrice.Value.ToString("N0") + "₫" : "")"
+                            data-img="@pImg"
+                            data-url="@Url.Action("Details", "Products", new { id = p.Id })"
+                            data-stock="@(pStock > 0 ? $"Còn {pStock} máy" : "Hết hàng")"
+                            data-specs="@JsonSerializer.Serialize(pReadouts.Select(r => new { k = r.Label, v = r.Value }))">
+                        @shortLabel
+                    </button>
+                }
+            </div>
+        </div>
+    }
+    <div class="home-hero__frame" id="homeHeroFrame">
+        <div class="home-hero__inner">
+            <div class="home-hero__media">
+                <div class="bench-stage">
+                    <div class="stage-top">
+                        <span><span class="code" id="heroShowcaseCode">TN-@(featured != null ? featured.Id.ToString("00") : "01")</span><span id="heroShowcaseMeta"> — @heroCategory — @(featured?.Brand ?? "TaiNgheVN")</span></span>
+                        @if (featured != null)
+                        {
+                            <span class="stock-inline" id="heroShowcaseStock">@(featuredStock > 0 ? $"Còn {featuredStock} máy" : "Hết hàng")</span>
                         }
                     </div>
+                    <div class="stage-media">
+                        @if (!string.IsNullOrEmpty(heroImage))
+                        {
+                            <img id="heroShowcaseImg" src="@heroImage" alt="@(featured?.Name ?? "TaiNgheVN")" width="560" height="440" fetchpriority="high" decoding="async" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-headphones display-1 text-muted" aria-hidden="true"></i>
+                        }
+                    </div>
+                    @if (readouts.Any())
+                    {
+                        <dl class="stage-readout" id="heroShowcaseReadout">
+                            @foreach (var item in readouts)
+                            {
+                                <div class="readout">
+                                    <dt class="k">@item.Label</dt>
+                                    <dd class="v">@item.Value</dd>
+                                </div>
+                            }
+                        </dl>
+                    }
+                </div>
+            </div>
+
+            <div class="home-hero__copy">
+                <p class="spec-code" id="heroShowcaseKicker">@(featured != null ? $"Sản phẩm nổi bật — {featured.Brand}" : "Tai nghe chính hãng")</p>
+                <h2 id="heroShowcaseTitle">@(featured?.Name ?? "Tai nghe chính hãng")</h2>
+                <p class="home-hero__dek">
+                    Chọn theo nhu cầu thực tế, thông số đo đạc và chất âm bạn nghe mỗi ngày.
+                </p>
+
+                @if (featured != null)
+                {
+                    <a class="hero-feature" id="heroShowcaseFeatureLink" asp-controller="Products" asp-action="Details" asp-route-id="@featured.Id">
+                        <span class="hero-feature__label" id="heroShowcaseFeatureLabel">Xem chi tiết @featured.Name</span>
+                        <span class="hero-feature__price">
+                            <span id="heroShowcasePrice">@featured.DisplayPrice.ToString("N0")₫</span>
+                            <small id="heroShowcaseOrigPrice" class="@(featured.DisplayIsOnSale && featured.DisplayOriginalPrice.HasValue ? null : "d-none")">@(featured.DisplayIsOnSale && featured.DisplayOriginalPrice.HasValue ? featured.DisplayOriginalPrice.Value.ToString("N0") + "₫" : "")</small>
+                        </span>
+                    </a>
+                }
+
+                <div class="home-hero__actions">
+                    @if (featured != null)
+                    {
+                        <a asp-controller="Products" asp-action="Details" asp-route-id="@featured.Id" id="heroShowcaseDetailsBtn" class="btn btn-primary btn-lg">
+                            Xem thông số
+                        </a>
+                    }
+                    else
+                    {
+                        <a asp-controller="Products" asp-action="Index" class="btn btn-primary btn-lg">
+                            Tất cả sản phẩm
+                        </a>
+                    }
+                    <a asp-controller="Compare" asp-action="Index" class="btn btn-secondary btn-lg">
+                        So sánh mẫu
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 3. AUTHORIZED BRANDS HAIRLINE GRID -->
+@if (brands.Any())
+{
+    <section class="ts-sec ts-sec--tight" aria-label="Thương hiệu chính hãng">
+        <div class="ts-wrap">
+            <div class="sponsors-box" data-ts-reveal data-vel-tilt>
+                <div class="sp-lead">
+                    <strong>Đại lý phân phối chính hãng</strong>
+                    <span>Nguyên seal, bảo hành điện tử 12 tháng trực tiếp tại Việt Nam</span>
+                </div>
+                <div class="sponsors-grid @(brands.Count % 5 == 0 ? "sponsors-grid--5" : null)">
+                    @foreach (var brand in brands)
+                    {
+                        <a class="sponsors-cell" asp-controller="Products" asp-action="Index" asp-route-brand="@brand">@brand</a>
+                    }
+                </div>
+            </div>
+            <div class="sp-notch-wrap">
+                <a class="sp-notch" asp-controller="Products" asp-action="Index">
+                    Xem toàn bộ danh mục sản phẩm <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                </a>
+            </div>
+        </div>
+    </section>
+}
+
+<!-- 4. HOW IT WORKS — 4 ALTERNATING FEATURE BENTO CARDS -->
+<section class="ts-sec" id="how-it-works">
+    <div class="ts-wrap-wide">
+        <div class="ts-sec-head" data-ts-reveal>
+            <span class="sec-kicker">QUY TRÌNH CHỌN TAI NGHE</span>
+            <h2>Bốn bước để không bao giờ mua nhầm tai nghe.</h2>
+            <p>Thông số trên mạng chỉ nói một nửa câu chuyện. Cảm giác đeo, độ kín và phối ghép nguồn phát mới quyết định bạn có nghe mỗi ngày hay không.</p>
+        </div>
+
+        <div class="ts-feats" data-vel-tilt>
+            <article class="ts-feature" data-ts-reveal>
+                <div class="ts-feature-art"><img src="/user-uploads/products/real/p01-sony-xm5.webp" alt="Sony WH-1000XM5" loading="lazy" /></div>
+                <div class="ts-feature-copy">
+                    <span class="sec-kicker">01 — SO SÁNH SONG SONG</span>
+                    <h3>Đặt cạnh nhau nhiều mẫu trên cùng một bảng thông số.</h3>
+                    <p>So trực tiếp Sony WH-1000XM5, Bose QC Ultra và Sennheiser Momentum 4 về thời lượng pin, trọng lượng, chống ồn ANC và mức giá.</p>
+                </div>
+            </article>
+
+            <article class="ts-feature ts-feature--flip" data-ts-reveal>
+                <div class="ts-feature-art"><img src="/user-uploads/products/real/p39-fiio-k11.png" alt="FiiO K11 Balanced" loading="lazy" /></div>
+                <div class="ts-feature-copy">
+                    <span class="sec-kicker">02 — PHỐI GHÉP DAC / AMP</span>
+                    <h3>Đủ công suất để mở hết âm trường tai nghe.</h3>
+                    <p>Chọn nhanh FiiO K11, iFi Zen DAC V3 hoặc dongle Moondrop Dawn Pro qua cổng 4.4 mm Balanced để khai thác trọn vẹn tai nghe của bạn.</p>
+                </div>
+            </article>
+
+            <article class="ts-feature" data-ts-reveal>
+                <div class="ts-feature-art"><img src="/user-uploads/products/real/p23-nothing-eara.png" alt="Nothing Ear (a)" loading="lazy" /></div>
+                <div class="ts-feature-copy">
+                    <span class="sec-kicker">03 — CHỌN EARTIPS CHUẨN TAI</span>
+                    <h3>Vừa khít ống tai giúp tăng chống ồn và dải bass.</h3>
+                    <p>Phụ kiện SpinFit CP100, Final Type E và foam Comply đầy đủ size S/M/L giúp đeo lâu nhiều giờ vẫn thoải mái không đau vành tai.</p>
+                </div>
+            </article>
+
+            <article class="ts-feature ts-feature--flip" data-ts-reveal>
+                <div class="ts-feature-art"><img src="/user-uploads/products/real/p45-hiby-r3ii.png" alt="HiBy R3 II Lossless" loading="lazy" /></div>
+                <div class="ts-feature-copy">
+                    <span class="sec-kicker">04 — ĐỔI MỚI 7 NGÀY</span>
+                    <h3>Yên tâm sử dụng trong môi trường thật của bạn.</h3>
+                    <p>Nếu sản phẩm có lỗi kỹ thuật hoặc chưa phù hợp cảm giác đeo, hỗ trợ đổi mới nhanh gọn trong 7 ngày và bảo hành 12 tháng chính hãng.</p>
+                </div>
+            </article>
+        </div>
+    </div>
+</section>
+
+<!-- 5. LIQUID GLASS SCROLL-DRIVEN BENEFITS GRID -->
+<section class="ts-sec" id="benefits">
+    <div class="ts-wrap-wide">
+        <div class="ts-sec-head" data-ts-reveal>
+            <span class="sec-kicker">QUYỀN LỢI KHI MUA HÀNG</span>
+            <h2>Giao nhanh, đổi trả gọn và bảo hành rõ ràng.</h2>
+            <p>Mọi chính sách giao nhận, kiểm hàng và hậu mãi đều minh bạch ngay từ bước đặt đơn.</p>
+        </div>
+        <div class="benefit-grid" id="benefitGrid">
+            <article class="benefit-card" data-bdir="-1">
+                <span class="benefit-card__bar" aria-hidden="true"></span>
+                <div class="benefit-card__top">
+                    <span class="benefit-num">01 — GIAO HÀNG</span>
+                    <span class="benefit-metric">Hỏa tốc 2h</span>
+                </div>
+                <h3>Miễn phí giao hàng từ 500.000₫</h3>
+                <p>Giao nội thành TP.HCM trong 2 giờ, ship toàn quốc 1–2 ngày và hỗ trợ đồng kiểm trước khi thanh toán.</p>
+            </article>
+            <article class="benefit-card" data-bdir="1">
+                <span class="benefit-card__bar" aria-hidden="true"></span>
+                <div class="benefit-card__top">
+                    <span class="benefit-num">02 — ĐỔI TRẢ</span>
+                    <span class="benefit-metric">7 ngày 1–1</span>
+                </div>
+                <h3>Đổi mới hoặc hoàn tiền nhanh trong 7 ngày</h3>
+                <p>Lỗi kỹ thuật từ nhà sản xuất hoặc chưa hợp cảm giác đeo đều được đổi mẫu nhanh không thủ tục rườm rà.</p>
+            </article>
+            <article class="benefit-card" data-bdir="-1">
+                <span class="benefit-card__bar" aria-hidden="true"></span>
+                <div class="benefit-card__top">
+                    <span class="benefit-num">03 — BẢO HÀNH</span>
+                    <span class="benefit-metric">12 tháng</span>
+                </div>
+                <h3>100% chính hãng nguyên seal, bảo hành điện tử</h3>
+                <p>Đầy đủ tem phân phối chính thức, hóa đơn VAT và tra cứu thời hạn bảo hành trực tuyến theo số serial.</p>
+            </article>
+            <article class="benefit-card" data-bdir="1">
+                <span class="benefit-card__bar" aria-hidden="true"></span>
+                <div class="benefit-card__top">
+                    <span class="benefit-num">04 — THANH TOÁN</span>
+                    <span class="benefit-metric">Trả góp 0%</span>
+                </div>
+                <h3>Thanh toán linh hoạt COD, QR hoặc thẻ 0%</h3>
+                <p>Hỗ trợ trả góp 0% kỳ hạn 3–12 tháng cho đơn từ 3 triệu, chuyển khoản QR hoặc tiền mặt khi nhận hàng.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+<!-- 6. CONTINUOUS INFINITE HEADPHONE SLIDER -->
+@if (sliderProducts.Any())
+{
+    <section class="ts-sec" id="slider">
+        <div class="ts-wrap-wide">
+            <div class="ts-sec-head" data-ts-reveal>
+                <span class="sec-kicker">KHO MẪU SẴN HÀNG</span>
+                <h2>Lướt qua các dòng tai nghe nổi bật.</h2>
+            </div>
+        </div>
+        <div class="hp-marquee" aria-label="Slider tai nghe chạy liên tục">
+            <div class="hp-track">
+                @for (var pass = 0; pass < 2; pass++)
+                {
+                    foreach (var p in sliderProducts)
+                    {
+                        <a class="hp-slide"
+                           asp-controller="Products"
+                           asp-action="Details"
+                           asp-route-id="@p.Id"
+                           aria-hidden="@(pass == 1 ? "true" : null)"
+                           tabindex="@(pass == 1 ? "-1" : null)">
+                            <div class="hp-slide__stage">
+                                @if (!string.IsNullOrEmpty(p.ImageUrl))
+                                {
+                                    <img src="@p.ImageUrl" alt="@(pass == 0 ? p.Name : "")" loading="lazy" />
+                                }
+                                else
+                                {
+                                    <i class="bi bi-headphones display-5 text-muted" aria-hidden="true"></i>
+                                }
+                            </div>
+                            <div class="hp-slide__meta">
+                                <span class="hp-slide__cat">@(p.Category?.Name ?? p.Brand ?? "Audio")</span>
+                                <strong>@p.Name</strong>
+                                <span class="hp-slide__price">@p.DisplayPrice.ToString("N0")₫</span>
+                            </div>
+                        </a>
+                    }
                 }
             </div>
         </div>
     </section>
 }
 
-<!-- NEWSLETTER -->
-<section class="newsletter-section tw-py-12 tw-px-6 tw--mx-4">
-    <div class="newsletter-card tw-text-center">
-        <h3 class="tw-text-2xl">Bản tin tai nghe mới</h3>
-        <p class="tw-mb-6" style="color:var(--text-muted);">Sản phẩm mới, flash sale và mẹo chọn tai nghe — một email mỗi tuần.</p>
-        @if (TempData["NewsletterSuccess"] is string nSuccess)
-        {
-            <div class="alert alert-success">@nSuccess</div>
-        }
-        else
-        {
-            <form asp-action="Subscribe" method="post" class="tw-flex tw-flex-col sm:tw-flex-row tw-gap-3 tw-max-w-md tw-mx-auto">
-                @Html.AntiForgeryToken()
-                <input type="email" name="email" class="form-control tw-flex-grow" placeholder="Địa chỉ email của bạn" required />
-                <button type="submit" class="btn btn-primary">Đăng ký</button>
-            </form>
-        }
+<!-- 7. DARK MIDNIGHT 3D INTERACTIVE MEMBERSHIP PASS -->
+<section class="ts-sec">
+    <div class="ts-wrap-wide">
+        <div class="ts-tc" data-ts-reveal>
+            <div>
+                <span class="sec-kicker ts-tc__kicker">CHƯƠNG TRÌNH THÀNH VIÊN</span>
+                <h2>Tích điểm mỗi đơn hàng, tự động giảm đến 10%.</h2>
+                <p>Mỗi 10.000₫ chi tiêu tích 1 điểm vào tài khoản. Mức ưu đãi tự động áp dụng ngay tại bước thanh toán — không cần nhập mã voucher.</p>
+                <div class="ts-tc__actions">
+                    <a asp-controller="Account" asp-action="Register" class="btn-hero-neon">
+                        Đăng ký thành viên <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                    </a>
+                    <a asp-controller="Cart" asp-action="Index" class="btn-hero-smoked">Xem giỏ hàng</a>
+                </div>
+            </div>
+            <div class="mem-stage">
+                <div class="mem-card-wrap">
+                    <div class="mem-card" id="memCard" data-tier="gold">
+                        <div class="mem-foil" aria-hidden="true"></div>
+                        <div class="mem-sheen" aria-hidden="true"></div>
+                        <div class="mem-card__top">
+                            <span class="mem-card__brand">TAINGHEVN PASS / 2026</span>
+                            <span class="mem-card__chip" aria-hidden="true"></span>
+                        </div>
+                        <div class="mem-card__mid">
+                            <span class="mem-card__tier" id="memTierName">Hạng Vàng</span>
+                            <span class="mem-card__disc" id="memTierDisc">-10%</span>
+                        </div>
+                        <div class="mem-card__bot">
+                            <span class="mem-card__pts" id="memTierPts">Từ 5.000 điểm</span>
+                            <span class="mem-card__perk" id="memTierPerk">Ưu tiên bảo hành &amp; freeship</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="mem-tabs" role="tablist" aria-label="Chọn hạng thành viên để xem thẻ 3D">
+                    <button class="mem-tab" type="button" aria-pressed="false" data-mem="bronze"><strong>Đồng</strong><span>0%</span></button>
+                    <button class="mem-tab" type="button" aria-pressed="false" data-mem="silver"><strong>Bạc</strong><span>-5%</span></button>
+                    <button class="mem-tab" type="button" aria-pressed="true" data-mem="gold"><strong>Vàng</strong><span>-10%</span></button>
+                </div>
+            </div>
+        </div>
     </div>
 </section>
 
-@section Scripts {
-<script>
-(function() {
-    var el = document.getElementById('flashCountdown');
-    if (!el) return;
-    var end = new Date(el.getAttribute('data-end')).getTime();
-    var timerEl = document.getElementById('countdownTimer');
-    function update() {
-        var diff = Math.max(0, end - Date.now());
-        var h = Math.floor(diff / 3600000), m = Math.floor((diff % 3600000) / 60000), s = Math.floor((diff % 60000) / 1000);
-        timerEl.textContent = String(h).padStart(2,'0') + ':' + String(m).padStart(2,'0') + ':' + String(s).padStart(2,'0');
-        if (diff > 0) setTimeout(update, 1000);
-    }
-    update();
-})();
-</script>
+<!-- 8. COMMON QUESTIONS 2-COLUMN HAIRLINE GRID -->
+<section class="ts-sec" id="questions">
+    <div class="ts-wrap">
+        <div class="ts-sec-head" data-ts-reveal>
+            <span class="sec-kicker">CÂU HỎI THƯỜNG GẶP</span>
+            <h2>Giải đáp ngắn gọn trước khi bạn đặt mua.</h2>
+        </div>
+        <div class="faq-grid" data-ts-reveal data-vel-tilt>
+            <div class="faq-item">
+                <h3>Sản phẩm có phải hàng chính hãng nguyên seal?</h3>
+                <p>100% chính hãng, nguyên seal hộp, có hóa đơn VAT và bảo hành điện tử 12 tháng theo chính sách từng hãng.</p>
+            </div>
+            <div class="faq-item">
+                <h3>Đổi mới 7 ngày áp dụng trong trường hợp nào?</h3>
+                <p>Áp dụng khi sản phẩm lỗi kỹ thuật hoặc bạn muốn đổi lên mẫu khác phù hợp cảm giác đeo hơn (còn đủ phụ kiện).</p>
+            </div>
+            <div class="faq-item">
+                <h3>Giao hàng nội thành TP.HCM mất bao lâu?</h3>
+                <p>Giao hỏa tốc trong 2 giờ kể từ lúc xác nhận đơn, hỗ trợ thanh toán tiền mặt hoặc quét QR khi nhận hàng.</p>
+            </div>
+            <div class="faq-item">
+                <h3>Có hỗ trợ trả góp 0% không?</h3>
+                <p>Hỗ trợ trả góp 0% qua thẻ tín dụng kỳ hạn 3–12 tháng cho đơn hàng từ 3.000.000₫ trở lên.</p>
+            </div>
+            <div class="faq-item">
+                <h3>Shop có sẵn đệm tai (earpads) và eartips không?</h3>
+                <p>Có sẵn đệm Dekoni, Brainwavz và eartips SpinFit, Final Type E, Comply hỗ trợ vệ sinh và lắp miễn phí.</p>
+            </div>
+            <div class="faq-item">
+                <h3>Làm sao tích điểm nâng hạng thành viên?</h3>
+                <p>Đăng ký tài khoản trước khi đặt đơn — mỗi 10.000₫ tự động cộng 1 điểm và tự giảm giá ở đơn kế tiếp.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- 9. LEFT-TO-RIGHT LIVE PRODUCT STREAM -->
+@if (streamRow1.Any())
+{
+    <section class="ts-sec" id="support">
+        <div class="ts-wrap">
+            <div class="ts-sec-head" data-ts-reveal>
+                <span class="sec-kicker">SẢN PHẨM ĐƯỢC CHỌN NHIỀU</span>
+                <h2>Dòng thiết bị đang được quan tâm nhất tại TaiNgheVN.</h2>
+            </div>
+        </div>
+        <div class="stream-wrap" aria-label="Dòng sản phẩm chạy từ trái sang phải">
+            <div class="stream-row">
+                @for (var pass = 0; pass < 2; pass++)
+                {
+                    foreach (var p in streamRow1)
+                    {
+                        <a class="stream-item"
+                           asp-controller="Products"
+                           asp-action="Details"
+                           asp-route-id="@p.Id"
+                           aria-hidden="@(pass == 1 ? "true" : null)"
+                           tabindex="@(pass == 1 ? "-1" : null)">
+                            @if (!string.IsNullOrEmpty(p.ImageUrl))
+                            {
+                                <img src="@p.ImageUrl" alt="@(pass == 0 ? p.Name : "")" loading="lazy" />
+                            }
+                            <div class="stream-item__info">
+                                <strong>@p.Name</strong>
+                                <span>@p.DisplayPrice.ToString("N0")₫ — @(p.Category?.Name ?? p.Brand ?? "Audio")</span>
+                            </div>
+                        </a>
+                    }
+                }
+            </div>
+            <div class="stream-row stream-row--slow">
+                @for (var pass = 0; pass < 2; pass++)
+                {
+                    foreach (var p in streamRow2)
+                    {
+                        <a class="stream-item"
+                           asp-controller="Products"
+                           asp-action="Details"
+                           asp-route-id="@p.Id"
+                           aria-hidden="@(pass == 1 ? "true" : null)"
+                           tabindex="@(pass == 1 ? "-1" : null)">
+                            @if (!string.IsNullOrEmpty(p.ImageUrl))
+                            {
+                                <img src="@p.ImageUrl" alt="@(pass == 0 ? p.Name : "")" loading="lazy" />
+                            }
+                            <div class="stream-item__info">
+                                <strong>@p.Name</strong>
+                                <span>@p.DisplayPrice.ToString("N0")₫ — @(p.Category?.Name ?? p.Brand ?? "Audio")</span>
+                            </div>
+                        </a>
+                    }
+                }
+            </div>
+        </div>
+    </section>
 }
+
+<!-- 10. SCROLL-PINNED LIGHT-FLOOD COMMITMENT -->
+<section class="lf-scene" id="lfScene" aria-labelledby="lf-heading">
+    <div class="lf-sticky">
+        <div class="lf-sun" aria-hidden="true"></div>
+        <div class="lf-night" aria-hidden="true"></div>
+        <div class="lf-content">
+            <p class="sec-kicker">CAM KẾT TỪ TAINGHEVN</p>
+            <h2 id="lf-heading">Chính hãng 100%, bảo hành rõ ràng và đồng hành trọn vòng đời sản phẩm.</h2>
+            <p class="lf-sub">Nguyên seal — Đổi mới 7 ngày — Bảo hành điện tử 12 tháng</p>
+        </div>
+    </div>
+</section>

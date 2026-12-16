@@ -635,7 +635,7 @@ hr { border-color:var(--border); opacity:1; }
 .pagination .page-link { background: transparent; border: 1px solid var(--border-strong); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
 .pagination .page-link:hover { border-color: var(--text); color: var(--text); background: var(--bg-alt); }
 .pagination .page-item.active .page-link { background: var(--text); border-color: var(--text); color: var(--bg); }
-[data-theme="dark"] .pagination .page-item.active .page-link { background: var(--primary); border-color: var(--primary); color: #fff; }
+[data-theme="dark"] .pagination .page-item.active .page-link { background: var(--primary); border-color: var(--primary); color: var(--on-accent); }
 .pagination .page-item.disabled .page-link { background: var(--bg-alt); border-color: var(--border); color: var(--text-muted); }
 
 /* --- Tables --- */

@@ -1,29 +1,53 @@
-﻿@{
+@{
     ViewData["Title"] = "Chính sách bảo mật";
 }
 
-<div class="container py-4">
-    <div class="row justify-content-center">
-        <div class="col-lg-8">
-            <div class="card">
-                <div class="card-body p-5">
-                    <h1 class="fw-bold mb-4">
-                        <i class="bi bi-shield-check" style="color:var(--primary);"></i> Chính sách bảo mật
-                    </h1>
-                    <p class="text-muted mb-3">
-                        TaiNgheVN cam kết bảo vệ quyền riêng tư của khách hàng.
-                        Mọi thông tin cá nhân được thu thập sẽ chỉ được sử dụng cho mục đích
-                        xử lý đơn hàng và cải thiện dịch vụ.
-                    </p>
-                    <p class="text-muted mb-4">
-                        Chúng tôi không chia sẻ thông tin khách hàng cho bất kỳ bên thứ ba nào
-                        mà không có sự đồng ý. Mọi dữ liệu được mã hóa và bảo mật theo tiêu chuẩn quốc tế.
-                    </p>
-                    <a asp-controller="Home" asp-action="Index" class="btn btn-primary btn-icon">
-                        <i class="bi bi-arrow-left"></i> Về trang chủ
-                    </a>
-                </div>
-            </div>
-        </div>
-    </div>
+<div class="info-page">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Trang chủ</a></li>
+            <li class="breadcrumb-item active">Chính sách bảo mật</li>
+        </ol>
+    </nav>
+
+    <h1 class="page-title">Chính sách bảo mật</h1>
+    <p class="page-subtitle">TaiNgheVN cam kết bảo vệ quyền riêng tư của khách hàng.</p>
+
+    <p>
+        Mọi thông tin cá nhân được thu thập chỉ được sử dụng cho mục đích xử lý đơn hàng,
+        chăm sóc khách hàng và cải thiện dịch vụ. Chúng tôi không chia sẻ thông tin khách hàng
+        cho bên thứ ba khi chưa có sự đồng ý.
+    </p>
+
+    <h2>Thông tin chúng tôi thu thập</h2>
+    <ul>
+        <li>Họ tên, số điện thoại và địa chỉ giao hàng.</li>
+        <li>Địa chỉ email dùng cho đăng nhập và nhận thông báo đơn hàng.</li>
+        <li>Lịch sử mua hàng, sản phẩm yêu thích và điểm thành viên.</li>
+        <li>Thông tin kỹ thuật của phiên truy cập như trình duyệt và thiết bị.</li>
+    </ul>
+
+    <h2>Mục đích sử dụng</h2>
+    <p>
+        Thông tin được dùng để xác nhận đơn hàng, giao hàng, xử lý đổi trả và bảo hành,
+        đồng thời gửi thông báo về ưu đãi nếu bạn đăng ký nhận tin. Chúng tôi không bán
+        hoặc cho thuê dữ liệu khách hàng.
+    </p>
+
+    <h2>Bảo mật dữ liệu</h2>
+    <p>
+        Dữ liệu được lưu trữ trên hệ thống có kiểm soát truy cập và mã hóa khi truyền tải.
+        Chỉ nhân sự cần thiết cho việc xử lý đơn hàng mới có quyền truy cập thông tin cá nhân.
+    </p>
+
+    <h2>Quyền của bạn</h2>
+    <p>
+        Bạn có thể yêu cầu xem, chỉnh sửa hoặc xóa thông tin cá nhân bằng cách liên hệ
+        <a href="mailto:support@tainghe.vn">support@tainghe.vn</a> hoặc hotline
+        <a href="tel:19006789">1900 6789</a>.
+    </p>
+
+    <a asp-controller="Home" asp-action="Index" class="btn btn-secondary mt-2">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> Về trang chủ
+    </a>
 </div>

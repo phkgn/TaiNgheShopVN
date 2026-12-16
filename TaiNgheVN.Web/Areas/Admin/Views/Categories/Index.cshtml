@@ -1,49 +1,95 @@
 @model List<Category>
-@{ ViewData["Title"] = "Quản lý danh mục"; Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml"; }
-@{ var counts = ViewBag.ProductCounts as Dictionary<int, int> ?? new Dictionary<int, int>(); }
+@{
+    ViewData["Title"] = "Danh mục";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    var counts = ViewBag.ProductCounts as Dictionary<int, int> ?? new Dictionary<int, int>();
+    var totalProducts = counts.Values.Sum();
+}
 
-<div class="container-fluid py-4">
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <h2><i class="bi bi-grid"></i> Quản lý danh mục</h2>
-        <a asp-action="Create" class="btn btn-primary btn-icon"><i class="bi bi-plus-lg"></i> Thêm danh mục</a>
+<div class="admin-page-head">
+    <div>
+        <h1>Danh mục</h1>
+        <p>@Model.Count danh mục — @totalProducts sản phẩm</p>
     </div>
-
-    @if (TempData["Success"] is string success)
-    {
-        <div class="toast-notification toast-success" id="toastMsg"><i class="bi bi-check-circle-fill"></i> @success</div>
-    }
-    @if (TempData["Error"] is string error)
-    {
-        <div class="toast-notification toast-error" id="toastMsg"><i class="bi bi-exclamation-triangle-fill"></i> @error</div>
-    }
-
-    <div class="card">
-        <div class="table-responsive">
-            <table class="table table-hover mb-0">
-                <thead><tr><th>#</th><th>Tên</th><th>Mô tả</th><th>Thứ tự</th><th>Sản phẩm</th><th>Thao tác</th></tr></thead>
-                <tbody>
-                    @foreach (var cat in Model)
-                    {
-                        <tr>
-                            <td>@cat.Id</td>
-                            <td><strong>@cat.Name</strong></td>
-                            <td class="text-muted">@(cat.Description?.Length > 60 ? cat.Description[..60] + "..." : cat.Description)</td>
-                            <td>@cat.SortOrder</td>
-                            <td><span class="badge bg-primary">@(counts.GetValueOrDefault(cat.Id, 0)) SP</span></td>
-                            <td>
-                                <div class="d-flex gap-1">
-                                    <a asp-action="Edit" asp-route-id="@cat.Id" class="btn btn-sm btn-warning"><i class="bi bi-pencil"></i></a>
-                                    <form asp-action="Delete" asp-route-id="@cat.Id" method="post" class="d-inline"
-                                          onsubmit="return confirm('Xóa danh mục này?')">
-                                        @Html.AntiForgeryToken()
-                                        <button class="btn btn-sm btn-danger"><i class="bi bi-trash"></i></button>
-                                    </form>
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-        </div>
+    <div class="admin-page-head__actions">
+        <a asp-action="Create" class="btn btn-primary btn-sm">
+            <i class="bi bi-plus-lg"></i> Thêm danh mục
+        </a>
     </div>
 </div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+<div class="admin-toolbar">
+    <span class="text-muted small"><i class="bi bi-tags"></i> Sắp xếp theo thứ tự hiển thị</span>
+    <span class="admin-toolbar__spacer"></span>
+    <span class="badge bg-secondary">@Model.Count danh mục</span>
+</div>
+
+@if (Model.Any())
+{
+    <div class="admin-table-wrap">
+        <table class="admin-table">
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Tên danh mục</th>
+                    <th>Mô tả</th>
+                    <th>Thứ tự</th>
+                    <th>Sản phẩm</th>
+                    <th class="text-end">Thao tác</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var cat in Model)
+                {
+                    <tr>
+                        <td class="text-muted tnum">#@cat.Id</td>
+                        <td><strong>@cat.Name</strong></td>
+                        <td class="text-muted">
+                            @(string.IsNullOrWhiteSpace(cat.Description)
+                                ? "—"
+                                : cat.Description.Length > 70 ? cat.Description[..70] + "…" : cat.Description)
+                        </td>
+                        <td class="tnum">@cat.SortOrder</td>
+                        <td><span class="badge bg-secondary">@counts.GetValueOrDefault(cat.Id, 0) sản phẩm</span></td>
+                        <td>
+                            <div class="actions">
+                                <a asp-action="Edit" asp-route-id="@cat.Id" class="btn btn-ghost btn-sm" title="Sửa danh mục" aria-label="Sửa danh mục @cat.Name">
+                                    <i class="bi bi-pencil"></i>
+                                </a>
+                                <form asp-action="Delete" asp-route-id="@cat.Id" method="post" class="d-inline"
+                                      onsubmit="return confirm('Xóa danh mục @cat.Name?')">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa danh mục" aria-label="Xóa danh mục @cat.Name">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+else
+{
+    <div class="admin-table-wrap">
+        <div class="admin-empty">
+            <p class="mb-2">Chưa có danh mục nào.</p>
+            <a asp-action="Create" class="btn btn-primary btn-sm">Thêm danh mục đầu tiên</a>
+        </div>
+    </div>
+}

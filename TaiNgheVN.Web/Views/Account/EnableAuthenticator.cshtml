@@ -1,16 +1,42 @@
-@{ ViewData["Title"] = "Bật xác thực 2 bước"; }
-<div class="container py-4" style="max-width:520px;">
-    <h1 class="page-title">Quét mã QR</h1>
-    <p class="page-subtitle">Mở app Authenticator → thêm tài khoản → quét mã dưới đây.</p>
-    @if (TempData["Error"] is string e) { <div class="alert alert-danger">@e</div> }
-    <div class="card"><div class="card-body text-center">
-        <img src="@ViewBag.QrDataUri" alt="QR 2FA" width="220" height="220" style="background:#fff;border-radius:8px;" />
-        <p class="mt-2 small text-muted">Không quét được? Nhập tay key:</p>
-        <code class="d-block mb-3" style="word-break:break-all;">@ViewBag.SharedKey</code>
-        <form asp-action="EnableAuthenticator" method="post" class="d-flex gap-2 justify-content-center">
-            @Html.AntiForgeryToken()
-            <input name="code" class="form-control" style="max-width:200px;" placeholder="Mã 6 số" maxlength="10" required autocomplete="one-time-code" />
-            <button class="btn btn-primary">Xác nhận</button>
-        </form>
-    </div></div>
+@{
+    ViewData["Title"] = "Bật xác thực 2 bước";
+}
+
+<div class="auth-page">
+    <div class="auth-card rounded-4">
+        <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
+            <i class="bi bi-headphones" aria-hidden="true"></i>
+            <span>TaiNgheVN</span>
+        </a>
+
+        <p class="sec-kicker mb-2">Bảo mật / Thiết lập 2FA</p>
+        <h1>Bật xác thực 2 bước</h1>
+        <p class="auth-card__sub">Mở ứng dụng Authenticator, thêm tài khoản mới và quét mã QR bên dưới.</p>
+
+        <div class="account-panel rounded-4 mb-0">
+            <div class="d-flex justify-content-center mb-3">
+                <img src="@ViewBag.QrDataUri" alt="Mã QR để thêm tài khoản vào ứng dụng xác thực"
+                     width="220" height="220" class="d-block rounded-4 bg-white p-3"
+                     style="border: 1px solid var(--line); box-shadow: var(--shadow-xs);" />
+            </div>
+
+            <p class="text-muted small text-center mb-2">Không quét được? Nhập khóa thủ công:</p>
+            <code class="d-block mono text-center text-break rounded-3 px-3 py-2 mb-4"
+                  style="background: var(--sunken); color: var(--ink); border: 1px solid var(--line);">@ViewBag.SharedKey</code>
+
+            <form asp-action="EnableAuthenticator" method="post">
+                @Html.AntiForgeryToken()
+                <label class="form-label" for="code">Mã xác thực</label>
+                <div class="d-grid gap-2">
+                    <input name="code" id="code" class="form-control text-center mono" placeholder="000 000"
+                           maxlength="10" required autocomplete="one-time-code" inputmode="numeric" />
+                    <button type="submit" class="btn btn-primary">Xác nhận</button>
+                </div>
+            </form>
+        </div>
+
+        <div class="auth-card__links">
+            <a asp-action="TwoFactor">Quay lại bảo mật</a>
+        </div>
+    </div>
 </div>

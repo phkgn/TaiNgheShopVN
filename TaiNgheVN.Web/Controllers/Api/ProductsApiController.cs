@@ -25,20 +25,27 @@ public class ProductsApiController : ControllerBase
         [FromQuery] long? minPrice, [FromQuery] long? maxPrice, [FromQuery] string? brand,
         [FromQuery] string? sort, [FromQuery] int page = 1, [FromQuery] int pageSize = 12)
     {
+        page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
-        var total = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand);
+        var total = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand, sort);
+        var totalPages = (int)Math.Ceiling(total / (double)pageSize);
+        if (totalPages > 0 && page > totalPages) page = totalPages;
         var items = await _repo.SearchAsync(keyword, category, minPrice, maxPrice, brand, sort, page, pageSize);
         return Ok(new
         {
             total,
             page,
             pageSize,
+            totalPages,
+            hasNext = page < totalPages,
             items = items.Select(p => new
             {
                 p.Id, p.Name, p.Brand, p.ImageUrl, p.CategoryId,
                 category = p.Category?.Name,
                 price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
-                p.IsOnSale, p.DiscountPercentage, p.Stock
+                displayOriginalPrice = p.DisplayOriginalPrice,
+                isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage,
+                p.Stock
             })
         });
     }
@@ -57,7 +64,8 @@ public class ProductsApiController : ControllerBase
         {
             p.Id, p.Name, p.Brand, p.Description, p.ImageUrl, p.CategoryId,
             price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
-            p.IsOnSale, p.Stock,
+            displayOriginalPrice = p.DisplayOriginalPrice,
+            isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage, p.Stock,
             specs = p.TechSpecsJson,
             variants = p.Variants.Select(v => new { v.Id, v.Color, v.OptionName, v.PriceType, v.Price, v.ExtraPrice, v.Stock, v.SKU, effectivePrice = v.EffectivePrice }),
             images = p.Images.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl)
@@ -69,6 +77,15 @@ public class ProductsApiController : ControllerBase
     public async Task<IActionResult> Suggest([FromQuery] string q, [FromQuery] int limit = 8)
     {
         var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, 12));
-        return Ok(items.Select(x => new { x.Id, x.Name, x.Brand, x.ImageUrl, price = x.Price, x.IsOnSale, x.Stock, x.Score }));
+        return Ok(items.Select(x => new
+        {
+            x.Id, x.Name, x.Brand, x.ImageUrl,
+            price = x.Price,
+            priceFormatted = x.Price.ToString("N0") + "₫",
+            isOnSale = x.IsOnSale,
+            x.Stock,
+            x.Score,
+            url = Url.Action("Details", "Products", new { id = x.Id })
+        }));
     }
 }
