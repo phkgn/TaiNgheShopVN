@@ -103,6 +103,16 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
+        // Không hủy đơn Pending thanh toán trực tuyến (MoMo/BankTransfer): giao dịch có thể đang
+        // chờ xử lý ở cổng thanh toán, hoàn kho/coupon ngay sẽ gây mất tiền khách (ISSUE-ORDER-001).
+        if (newStatus == OrderStatus.Cancelled
+            && OrderCancellationPolicy.IsPendingOnlinePayment(oldStatus, order.PaymentMethod))
+        {
+            TempData["Error"] = "Đơn thanh toán trực tuyến đang chờ thanh toán (MoMo/Chuyển khoản) nên không thể hủy khi giao dịch có thể đang xử lý. " +
+                "Vui lòng đối soát thanh toán hoặc xác nhận đơn trước khi hủy.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
         // Get current user info for logging
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
         var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";

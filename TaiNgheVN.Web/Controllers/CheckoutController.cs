@@ -684,8 +684,17 @@ public class CheckoutController : Controller
 
     private async Task<bool> ConfirmMoMoOrderIfPendingAsync(Order order, long transId, string source, CancellationToken cancellationToken = default)
     {
-        if (order.PaymentMethod != PaymentMethod.MoMo || order.Status != OrderStatus.Pending)
+        if (order.PaymentMethod != PaymentMethod.MoMo)
             return false;
+
+        if (order.Status != OrderStatus.Pending)
+        {
+            // Thanh toán muộn cho đơn đã hủy: tiền đã bị trừ nhưng đơn không còn Pending để xác nhận.
+            // Không bỏ qua im lặng — ghi log cảnh báo để admin đối soát/hoàn tiền.
+            if (order.Status == OrderStatus.Cancelled)
+                await RecordOrphanMoMoPaymentAsync(order, transId, source, cancellationToken);
+            return false;
+        }
 
         var oldStatus = order.Status;
         order.Status = OrderStatus.Confirmed;
@@ -701,6 +710,39 @@ public class CheckoutController : Controller
 
         await _db.SaveChangesAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>
+    /// Ghi nhận giao dịch MoMo thành công cho đơn đã Cancelled (orphan payment) vào OrderLog để
+    /// admin đối soát/hoàn tiền, đồng thời cảnh báo qua logger. Idempotent theo transId để IPN/Return
+    /// lặp lại không sinh log trùng.
+    /// </summary>
+    private async Task RecordOrphanMoMoPaymentAsync(Order order, long transId, string source, CancellationToken cancellationToken)
+    {
+        var marker = $"Mã GD: {transId}";
+        var alreadyRecorded = await _db.OrderLogs.AnyAsync(
+            l => l.OrderId == order.Id && l.Note != null && l.Note.Contains(marker),
+            cancellationToken);
+        if (alreadyRecorded)
+            return;
+
+        var performedBy = $"{source} (orphan)";
+        if (performedBy.Length > 100) performedBy = performedBy[..100];
+
+        _db.OrderLogs.Add(new OrderLog
+        {
+            OrderId = order.Id,
+            PerformedBy = performedBy,
+            OldStatus = order.Status,
+            NewStatus = order.Status,
+            Note = $"CẢNH BÁO: MoMo báo thanh toán thành công (Mã GD: {transId}) cho đơn đã hủy. Cần hoàn tiền/đối soát thủ công.",
+            Timestamp = DateTime.UtcNow
+        });
+        await _db.SaveChangesAsync(cancellationToken);
+
+        _logger.LogWarning(
+            "ORPHAN MoMo payment for cancelled order #{OrderId}: transId={TransId}, source={Source}, amount={Amount}. Manual refund/reconciliation required.",
+            order.Id, transId, source, order.DiscountedTotal);
     }
 
     // POST: Checkout/PayWithMoMo — thanh toán lại đơn MoMo đang ở trạng thái Pending
@@ -770,9 +812,21 @@ public class CheckoutController : Controller
 
         if (payload.ResultCode == 0)
         {
-            await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, "MoMo Return", HttpContext.RequestAborted);
+            var confirmed = await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, "MoMo Return", HttpContext.RequestAborted);
             HttpContext.Session.Remove($"MoMoPay_{orderId}");
-            TempData["Success"] = $"Thanh toán MoMo thành công! Mã giao dịch: {payload.TransId}";
+            if (order.Status == OrderStatus.Cancelled)
+            {
+                TempData["Error"] = $"MoMo đã ghi nhận thanh toán (Mã GD: {payload.TransId}) nhưng đơn hàng #{orderId} đã bị hủy. " +
+                    "Vui lòng liên hệ bộ phận hỗ trợ để được hoàn tiền/đối soát.";
+            }
+            else if (confirmed || order.Status != OrderStatus.Pending)
+            {
+                TempData["Success"] = $"Thanh toán MoMo thành công! Mã giao dịch: {payload.TransId}";
+            }
+            else
+            {
+                TempData["Error"] = $"Không thể xác nhận thanh toán MoMo cho đơn hàng #{orderId}. Vui lòng liên hệ bộ phận hỗ trợ.";
+            }
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
