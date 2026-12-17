@@ -1,10 +1,10 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Areas.Admin.Models;
 using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
@@ -25,8 +25,6 @@ public class ReturnsController : Controller
     private string Uid() => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? "";
     private string Uname() => User.Identity?.Name ?? "Admin";
 
-    public record ReturnLine(int OrderItemId, int Quantity);
-
     // GET: /Admin/Returns?status=
     public async Task<IActionResult> Index(ReturnStatus? status)
     {
@@ -45,13 +43,26 @@ public class ReturnsController : Controller
             .Include(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (r is null) return NotFound();
-        return View(r);
-    }
+        var order = r.Order;
+        if (order is null) return NotFound();
 
-    public static List<ReturnLine> ParseLines(string json)
-    {
-        try { return JsonSerializer.Deserialize<List<ReturnLine>>(json) ?? new(); }
-        catch { return new(); }
+        var priorResolved = await _db.ReturnRequests.AsNoTracking()
+            .Where(x => x.OrderId == r.OrderId && x.Id != r.Id &&
+                        (x.Status == ReturnStatus.Approved || x.Status == ReturnStatus.Completed))
+            .Select(x => new ReturnRequest
+            {
+                Status = x.Status,
+                ItemsJson = x.ItemsJson,
+                RefundAmount = x.RefundAmount
+            })
+            .ToListAsync();
+
+        var preview = ReturnRefundCalculator.Calculate(
+            order,
+            ReturnRefundCalculator.ParseLines(r.ItemsJson),
+            priorResolved);
+
+        return View(new ReturnDetailsViewModel { Request = r, Preview = preview });
     }
 
     // POST: duyệt → hoàn kho + trừ điểm tương ứng + ghi audit
@@ -110,35 +121,36 @@ public class ReturnsController : Controller
                 return RedirectToAction(nameof(Index));
             }
             var order = r.Order;
-            var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
-
-            // Gộp các dòng trùng OrderItemId trong cùng request để không vượt cap.
-            var requestedByItem = new Dictionary<int, long>();
-            foreach (var l in ParseLines(r.ItemsJson))
-            {
-                if (l.Quantity <= 0) continue;
-                if (order.OrderItems.All(x => x.Id != l.OrderItemId)) continue;
-                requestedByItem[l.OrderItemId] = requestedByItem.GetValueOrDefault(l.OrderItemId) + l.Quantity;
-            }
-
-            // Tổng lũy kế của các request đã duyệt/hoàn tất khác trên cùng đơn.
-            var others = await _db.ReturnRequests.AsNoTracking()
+            // Dùng chung ReturnRefundCalculator với Admin Details preview: phân bổ giảm giá,
+            // loại phí ship, gộp dòng trùng, cap lũy kế theo đơn và kiểm tra SL còn lại.
+            var priorResolved = await _db.ReturnRequests.AsNoTracking()
                 .Where(x => x.OrderId == order.Id && x.Id != r.Id &&
                             (x.Status == ReturnStatus.Approved || x.Status == ReturnStatus.Completed))
-                .Select(x => new { x.ItemsJson, x.RefundAmount, x.PointsRevoked })
+                .Select(x => new ReturnRequest
+                {
+                    Status = x.Status,
+                    ItemsJson = x.ItemsJson,
+                    RefundAmount = x.RefundAmount,
+                    PointsRevoked = x.PointsRevoked
+                })
                 .ToListAsync();
 
-            var alreadyQty = new Dictionary<int, long>();
-            long alreadyRefunded = 0;
-            int alreadyRevoked = 0;
-            foreach (var other in others)
+            var calculation = ReturnRefundCalculator.Calculate(
+                order,
+                ReturnRefundCalculator.ParseLines(r.ItemsJson),
+                priorResolved);
+            var goodsPaidTotal = calculation.GoodsPaidTotal;
+
+            if (calculation.QuantityExceeded)
             {
-                foreach (var l in ParseLines(other.ItemsJson))
-                {
-                    if (l.Quantity <= 0) continue;
-                    alreadyQty[l.OrderItemId] = alreadyQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
-                }
-                alreadyRefunded += Math.Max(0L, other.RefundAmount);
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Số lượng hoàn trả vượt quá số lượng còn lại của đơn hàng. Vui lòng kiểm tra các yêu cầu đã duyệt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var alreadyRevoked = 0;
+            foreach (var other in priorResolved)
+            {
                 var otherRevoked = other.PointsRevoked > 0
                     ? other.PointsRevoked
                     : OrderMath.RevokePoints(order.PointsEarned, other.RefundAmount, goodsPaidTotal);
@@ -146,31 +158,13 @@ public class ReturnsController : Controller
             }
             alreadyRevoked = Math.Min(Math.Max(0, order.PointsEarned), alreadyRevoked);
 
-            foreach (var (itemId, requested) in requestedByItem)
-            {
-                var oi = order.OrderItems.First(x => x.Id == itemId);
-                var remainingQty = (long)oi.Quantity - alreadyQty.GetValueOrDefault(itemId);
-                if (requested > remainingQty)
-                {
-                    if (tx is not null) await tx.RollbackAsync();
-                    TempData["Error"] = "Số lượng hoàn trả vượt quá số lượng còn lại của đơn hàng. Vui lòng kiểm tra các yêu cầu đã duyệt.";
-                    return RedirectToAction(nameof(Details), new { id });
-                }
-            }
-
-            long refund = 0;
+            var refund = calculation.TotalRefund;
             var stockLines = new List<(OrderItem Item, int Qty)>();
-            foreach (var (itemId, requested) in requestedByItem)
+            foreach (var line in calculation.Lines)
             {
-                var oi = order.OrderItems.First(x => x.Id == itemId);
-                var qty = (int)requested;
-                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, goodsPaidTotal);
-                stockLines.Add((oi, qty));
+                var oi = order.OrderItems.First(x => x.Id == line.OrderItemId);
+                stockLines.Add((oi, (int)line.RequestedQuantity));
             }
-
-            // Cap tổng refund lũy kế theo đơn ≤ GoodsPaidTotal (chống lệch do làm tròn/phân bổ).
-            var maxAdditionalRefund = Math.Max(0L, goodsPaidTotal - alreadyRefunded);
-            if (refund > maxAdditionalRefund) refund = maxAdditionalRefund;
 
             // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
             var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
