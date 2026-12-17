@@ -201,21 +201,23 @@
             <div class="buy-box__price" id="priceSection">
                 @if (variants.Any())
                 {
+                    var defaultIsOnSale = defaultVariant != null && product.IsVariantOnSale(defaultVariant);
+                    var defaultOriginalPrice = defaultVariant != null ? product.GetVariantOriginalPrice(defaultVariant) : null;
+                    var defaultDiscountPercentage = defaultVariant != null ? product.GetVariantDiscountPercentage(defaultVariant) : 0;
+                    var showDefaultBadge = defaultIsOnSale && defaultDiscountPercentage > 0;
+                    <span class="old @(defaultOriginalPrice.HasValue ? "" : "d-none")" id="displayOriginalPrice">@(defaultOriginalPrice.HasValue ? defaultOriginalPrice.Value.ToString("N0") + "₫" : "")</span>
                     <span class="current" id="displayPrice">@defaultPrice.ToString("N0")₫</span>
-                    @if (product.DisplayIsOnSale && product.DisplayDiscountPercentage > 0)
-                    {
-                        <span class="badge badge--danger">-@product.DisplayDiscountPercentage%</span>
-                    }
+                    <span class="badge badge--danger @(showDefaultBadge ? "" : "d-none")" id="displayDiscountBadge">@(showDefaultBadge ? $"-{defaultDiscountPercentage}%" : "")</span>
                 }
-                else if (product.IsOnSale)
+                else if (product.DisplayIsOnSale)
                 {
-                    <span class="old">@product.Price.ToString("N0")₫</span>
-                    <span class="current" id="displayPrice">@product.CurrentPrice.ToString("N0")₫</span>
-                    <span class="badge badge--danger">-@product.DiscountPercentage%</span>
+                    <span class="old">@((product.DisplayOriginalPrice ?? product.Price).ToString("N0"))₫</span>
+                    <span class="current" id="displayPrice">@product.DisplayPrice.ToString("N0")₫</span>
+                    <span class="badge badge--danger">-@product.DisplayDiscountPercentage%</span>
                 }
                 else
                 {
-                    <span class="current" id="displayPrice">@product.Price.ToString("N0")₫</span>
+                    <span class="current" id="displayPrice">@product.DisplayPrice.ToString("N0")₫</span>
                 }
             </div>
 
@@ -683,6 +685,26 @@
         }
 
         if (priceEl) priceEl.textContent = Number(match.price).toLocaleString('vi') + '₫';
+
+        // Badge sale + giá gốc theo đúng variant đang chọn (fixed không hưởng sale; extra có % riêng)
+        var originalPriceEl = document.getElementById('displayOriginalPrice');
+        var discountBadgeEl = document.getElementById('displayDiscountBadge');
+        var variantOnSale = match.isOnSale === true;
+        var variantOriginalPrice = variantOnSale ? match.originalPrice : null;
+        if (originalPriceEl) {
+            var hasOriginalPrice = variantOriginalPrice !== null && variantOriginalPrice !== undefined;
+            originalPriceEl.textContent = hasOriginalPrice
+                ? Number(variantOriginalPrice).toLocaleString('vi') + '₫'
+                : '';
+            originalPriceEl.classList.toggle('d-none', !hasOriginalPrice);
+        }
+
+        var variantDiscount = Number(match.discountPercentage) || 0;
+        var showDiscountBadge = variantOnSale && variantDiscount > 0;
+        if (discountBadgeEl) {
+            discountBadgeEl.textContent = showDiscountBadge ? '-' + variantDiscount + '%' : '';
+            discountBadgeEl.classList.toggle('d-none', !showDiscountBadge);
+        }
 
         if (stockSection) {
             if (match.stock > 10) {
