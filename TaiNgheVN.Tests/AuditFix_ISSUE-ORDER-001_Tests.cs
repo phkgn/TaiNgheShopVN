@@ -112,12 +112,17 @@ public class AuditFix_ISSUE_ORDER_001_Tests
     private sealed class FakeMoMoPaymentService : IMoMoPaymentService
     {
         public bool SignatureValid { get; set; } = true;
+        public MoMoQueryPaymentResult QueryResult { get; set; } = MoMoQueryPaymentResult.Failure("Not used in order-cancel tests.");
+        public string? LastQueryOrderId { get; private set; }
 
         public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
             => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in order-cancel tests."));
 
         public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in order-cancel tests."));
+        {
+            LastQueryOrderId = momoOrderId;
+            return Task.FromResult(QueryResult);
+        }
 
         public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => SignatureValid;
 
@@ -632,5 +637,76 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         Assert.DoesNotContain("orphan", log.PerformedBy, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("123456", log.Note ?? "");
         Assert.Equal(OrderStatus.Confirmed, log.NewStatus);
+    }
+
+    // ---------------------------------------------------------------------
+    // 4. Follow-up: cancellation policy must only allow Pending + COD, and
+    //    the MoMo query/poll path must reconcile a paid Cancelled order.
+    // ---------------------------------------------------------------------
+
+    public static IEnumerable<object[]> CancellationPolicyMatrix()
+    {
+        foreach (var status in Enum.GetValues<OrderStatus>())
+        {
+            foreach (var method in Enum.GetValues<PaymentMethod>())
+            {
+                var expected = status == OrderStatus.Pending && method == PaymentMethod.COD;
+                yield return new object[] { status, method, expected };
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(CancellationPolicyMatrix))]
+    public void OrderCancellationPolicy_AllowsOnlyPendingCOD(OrderStatus status, PaymentMethod method, bool expectedCanCancel)
+    {
+        Assert.Equal(expectedCanCancel, OrderCancellationPolicy.CanCancelPending(status, method));
+        Assert.Equal(expectedCanCancel, OrderCancellationPolicy.CanCancelPending(new Order { Status = status, PaymentMethod = method }));
+        Assert.Equal(status == OrderStatus.Pending && method != PaymentMethod.COD,
+            OrderCancellationPolicy.IsPendingOnlinePayment(status, method));
+        Assert.Equal(status == OrderStatus.Pending && method != PaymentMethod.COD,
+            OrderCancellationPolicy.IsPendingOnlinePayment(new Order { Status = status, PaymentMethod = method }));
+    }
+
+    [Fact]
+    public async Task PaymentStatus_QueryPaidForCancelledMoMoOrder_RecordsOrphanLogAndDoesNotResurrect()
+    {
+        using var env = CreateEnv();
+        var user = await CreateUserAsync(env, "momo-orphan-query@test.vn");
+        var order = await SeedMoMoOrderAsync(env, user, OrderStatus.Cancelled);
+        var http = CreateHttp(user);
+        var momoOrderId = $"TNV_{order.Id}_999";
+        http.Session.SetString($"MoMoPay_{order.Id}", System.Text.Json.JsonSerializer.Serialize(new
+        {
+            PayUrl = "https://pay.momo.test/abc",
+            QrCodeUrl = "",
+            Deeplink = "",
+            MoMoOrderId = momoOrderId
+        }));
+        var momo = new FakeMoMoPaymentService
+        {
+            QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal, 333444, "Successful")
+        };
+        var logger = new CapturingLogger<CheckoutController>();
+        var controller = BuildCheckoutController(env, user, http, momo, logger);
+
+        var result = await controller.PaymentStatus(order.Id);
+
+        Assert.IsType<JsonResult>(result);
+        Assert.Equal(momoOrderId, momo.LastQueryOrderId);
+
+        env.Db.ChangeTracker.Clear();
+        var reloaded = await env.Db.Orders.AsNoTracking().FirstAsync(o => o.Id == order.Id);
+        Assert.Equal(OrderStatus.Cancelled, reloaded.Status);
+
+        var orphan = await env.Db.OrderLogs.AsNoTracking().SingleAsync(l => l.OrderId == order.Id);
+        Assert.Contains("MoMo Query", orphan.PerformedBy);
+        Assert.Contains("orphan", orphan.PerformedBy, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("333444", orphan.Note ?? "");
+        Assert.Contains("hoàn tiền", orphan.Note ?? "", StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(OrderStatus.Cancelled, orphan.OldStatus);
+        Assert.Equal(OrderStatus.Cancelled, orphan.NewStatus);
+        Assert.True(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("333444")),
+            "MoMo Query late payment for a cancelled order must emit a warning log.");
     }
 }
