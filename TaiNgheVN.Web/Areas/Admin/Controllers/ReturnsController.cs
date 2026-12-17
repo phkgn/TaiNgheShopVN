@@ -55,56 +55,176 @@ public class ReturnsController : Controller
     }
 
     // POST: duyệt → hoàn kho + trừ điểm tương ứng + ghi audit
+    // Transaction + conditional UPDATE (Pending -> Approved) bảo đảm transition chỉ thắng 1 lần;
+    // cap lũy kế theo OrderItem/Order (không hoàn vượt số đã mua/đã trả) và các request Approved/Completed trước.
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id, string? adminNote)
     {
-        var r = await _db.ReturnRequests
-            .Include(x => x.Order!).ThenInclude(o => o.OrderItems)
-            .FirstOrDefaultAsync(x => x.Id == id);
-        if (r is null || r.Status != ReturnStatus.Pending) return RedirectToAction(nameof(Index));
-        var order = r.Order!;
-        var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
-
-        long refund = 0;
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
         try
         {
+            var resolvedAt = DateTime.UtcNow;
+            var resolvedBy = Uname();
+            ReturnRequest? tracked = null;
+
+            if (relational)
+            {
+                var claimed = await _db.ReturnRequests
+                    .Where(x => x.Id == id && x.Status == ReturnStatus.Pending)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.Status, ReturnStatus.Approved)
+                        .SetProperty(x => x.AdminNote, adminNote)
+                        .SetProperty(x => x.ResolvedBy, resolvedBy)
+                        .SetProperty(x => x.ResolvedAt, resolvedAt));
+                if (claimed == 0)
+                {
+                    await tx!.RollbackAsync();
+                    TempData["Error"] = "Yêu cầu đổi trả vừa được xử lý bởi thao tác khác hoặc không còn ở trạng thái chờ duyệt.";
+                    return RedirectToAction(nameof(Details), new { id });
+                }
+            }
+            else
+            {
+                tracked = await _db.ReturnRequests.FirstOrDefaultAsync(x => x.Id == id);
+                if (tracked is null || tracked.Status != ReturnStatus.Pending)
+                {
+                    TempData["Error"] = "Yêu cầu đổi trả vừa được xử lý bởi thao tác khác hoặc không còn ở trạng thái chờ duyệt.";
+                    return RedirectToAction(nameof(Details), new { id });
+                }
+                tracked.Status = ReturnStatus.Approved;
+                tracked.AdminNote = adminNote;
+                tracked.ResolvedBy = resolvedBy;
+                tracked.ResolvedAt = resolvedAt;
+            }
+
+            var r = await _db.ReturnRequests.AsNoTracking()
+                .Include(x => x.Order!).ThenInclude(o => o.OrderItems)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            if (r?.Order is null)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Không tìm thấy yêu cầu đổi trả.";
+                return RedirectToAction(nameof(Index));
+            }
+            var order = r.Order;
+            var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
+
+            // Gộp các dòng trùng OrderItemId trong cùng request để không vượt cap.
+            var requestedByItem = new Dictionary<int, long>();
             foreach (var l in ParseLines(r.ItemsJson))
             {
-                var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
-                if (oi is null || l.Quantity <= 0) continue;
-                var qty = Math.Min(l.Quantity, oi.Quantity); // không hoàn vượt quá số lượng đã mua
-                if (qty <= 0) continue;
-                // Hoàn theo giá thực khách đã trả cho hàng hóa (không hoàn phí vận chuyển)
-                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, goodsPaidTotal);
-                await _stock.ReturnItemsAsync(oi.ProductId, oi.VariantId, qty, $"Return#{r.Id}", $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", Uname(), Uid());
+                if (l.Quantity <= 0) continue;
+                if (order.OrderItems.All(x => x.Id != l.OrderItemId)) continue;
+                requestedByItem[l.OrderItemId] = requestedByItem.GetValueOrDefault(l.OrderItemId) + l.Quantity;
             }
-            r.RefundAmount = refund;
-            r.Status = ReturnStatus.Approved;
-            r.AdminNote = adminNote;
-            r.ResolvedBy = Uname();
-            r.ResolvedAt = DateTime.UtcNow;
 
-            // Thu hồi điểm tương ứng tỷ lệ hoàn (không vượt quá điểm đã cộng của đơn)
-            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
+            // Tổng lũy kế của các request đã duyệt/hoàn tất khác trên cùng đơn.
+            var others = await _db.ReturnRequests.AsNoTracking()
+                .Where(x => x.OrderId == order.Id && x.Id != r.Id &&
+                            (x.Status == ReturnStatus.Approved || x.Status == ReturnStatus.Completed))
+                .Select(x => new { x.ItemsJson, x.RefundAmount, x.PointsRevoked })
+                .ToListAsync();
+
+            var alreadyQty = new Dictionary<int, long>();
+            long alreadyRefunded = 0;
+            int alreadyRevoked = 0;
+            foreach (var other in others)
             {
-                var buyer = await _db.Users.FindAsync(order.UserId);
-                if (buyer is not null)
+                foreach (var l in ParseLines(other.ItemsJson))
                 {
-                    var revoke = OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal);
-                    buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke);
+                    if (l.Quantity <= 0) continue;
+                    alreadyQty[l.OrderItemId] = alreadyQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
+                }
+                alreadyRefunded += Math.Max(0L, other.RefundAmount);
+                var otherRevoked = other.PointsRevoked > 0
+                    ? other.PointsRevoked
+                    : OrderMath.RevokePoints(order.PointsEarned, other.RefundAmount, goodsPaidTotal);
+                alreadyRevoked += Math.Max(0, otherRevoked);
+            }
+            alreadyRevoked = Math.Min(Math.Max(0, order.PointsEarned), alreadyRevoked);
+
+            foreach (var (itemId, requested) in requestedByItem)
+            {
+                var oi = order.OrderItems.First(x => x.Id == itemId);
+                var remainingQty = (long)oi.Quantity - alreadyQty.GetValueOrDefault(itemId);
+                if (requested > remainingQty)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    TempData["Error"] = "Số lượng hoàn trả vượt quá số lượng còn lại của đơn hàng. Vui lòng kiểm tra các yêu cầu đã duyệt.";
+                    return RedirectToAction(nameof(Details), new { id });
                 }
             }
 
+            long refund = 0;
+            var stockLines = new List<(OrderItem Item, int Qty)>();
+            foreach (var (itemId, requested) in requestedByItem)
+            {
+                var oi = order.OrderItems.First(x => x.Id == itemId);
+                var qty = (int)requested;
+                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, goodsPaidTotal);
+                stockLines.Add((oi, qty));
+            }
+
+            // Cap tổng refund lũy kế theo đơn ≤ GoodsPaidTotal (chống lệch do làm tròn/phân bổ).
+            var maxAdditionalRefund = Math.Max(0L, goodsPaidTotal - alreadyRefunded);
+            if (refund > maxAdditionalRefund) refund = maxAdditionalRefund;
+
+            // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
+            var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
+            var pointsRevoked = 0;
+            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
+            {
+                var revoke = Math.Min(OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal), remainingPoints);
+                if (revoke > 0)
+                {
+                    var buyer = await _db.Users.FindAsync(order.UserId);
+                    if (buyer is not null)
+                    {
+                        buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke);
+                        pointsRevoked = revoke;
+                    }
+                }
+            }
+
+            // Idempotency theo request: nếu đã có log hoàn kho cho Return#id thì không cộng kho lần nữa.
+            var reference = $"Return#{r.Id}";
+            var alreadyRestocked = await _db.StockLogs.AnyAsync(l =>
+                l.Type == StockChangeType.CancelReturn && l.ReferenceId == reference);
+            if (!alreadyRestocked)
+            {
+                foreach (var group in stockLines.GroupBy(x => new { x.Item.ProductId, x.Item.VariantId }))
+                {
+                    var qty = group.Sum(x => x.Qty);
+                    await _stock.ReturnItemsAsync(group.Key.ProductId, group.Key.VariantId, qty,
+                        reference, $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", resolvedBy, Uid());
+                }
+            }
+
+            if (relational)
+            {
+                await _db.ReturnRequests.Where(x => x.Id == id)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.RefundAmount, refund)
+                        .SetProperty(x => x.PointsRevoked, pointsRevoked));
+            }
+            else if (tracked is not null)
+            {
+                tracked.RefundAmount = refund;
+                tracked.PointsRevoked = pointsRevoked;
+            }
+
             await _db.SaveChangesAsync();
-            await tx.CommitAsync();
             await _audit.LogAsync("Approve", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" },
-                new { Status = "Approved", Refund = refund }, Uid(), Uname());
+                new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked }, Uid(), resolvedBy);
+            if (tx is not null) await tx.CommitAsync();
             TempData["Success"] = $"Đã duyệt đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
         }
         catch
         {
-            await tx.RollbackAsync();
+            if (tx is not null) await tx.RollbackAsync();
             TempData["Error"] = "Lỗi khi duyệt. Thử lại.";
         }
         return RedirectToAction(nameof(Details), new { id });
@@ -113,15 +233,40 @@ public class ReturnsController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Reject(int id, string? adminNote)
     {
-        var r = await _db.ReturnRequests.FindAsync(id);
-        if (r is null || r.Status != ReturnStatus.Pending) return RedirectToAction(nameof(Index));
         if (string.IsNullOrWhiteSpace(adminNote)) { TempData["Error"] = "Từ chối cần ghi lý do."; return RedirectToAction(nameof(Details), new { id }); }
-        r.Status = ReturnStatus.Rejected;
-        r.AdminNote = adminNote.Trim();
-        r.ResolvedBy = Uname();
-        r.ResolvedAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-        await _audit.LogAsync("Reject", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" }, new { Status = "Rejected" }, Uid(), Uname());
+        var note = adminNote.Trim();
+        var resolvedAt = DateTime.UtcNow;
+        var resolvedBy = Uname();
+        if (_db.Database.IsRelational())
+        {
+            var updated = await _db.ReturnRequests
+                .Where(x => x.Id == id && x.Status == ReturnStatus.Pending)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(x => x.Status, ReturnStatus.Rejected)
+                    .SetProperty(x => x.AdminNote, note)
+                    .SetProperty(x => x.ResolvedBy, resolvedBy)
+                    .SetProperty(x => x.ResolvedAt, resolvedAt));
+            if (updated == 0)
+            {
+                TempData["Error"] = "Yêu cầu đổi trả vừa được xử lý bởi thao tác khác hoặc không còn ở trạng thái chờ duyệt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
+        else
+        {
+            var r = await _db.ReturnRequests.FindAsync(id);
+            if (r is null || r.Status != ReturnStatus.Pending)
+            {
+                TempData["Error"] = "Yêu cầu đổi trả vừa được xử lý bởi thao tác khác hoặc không còn ở trạng thái chờ duyệt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            r.Status = ReturnStatus.Rejected;
+            r.AdminNote = note;
+            r.ResolvedBy = resolvedBy;
+            r.ResolvedAt = resolvedAt;
+            await _db.SaveChangesAsync();
+        }
+        await _audit.LogAsync("Reject", "ReturnRequest", id.ToString(), new { Status = "Pending" }, new { Status = "Rejected" }, Uid(), resolvedBy);
         TempData["Success"] = $"Đã từ chối yêu cầu #{id}.";
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -131,10 +276,28 @@ public class ReturnsController : Controller
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> Complete(int id)
     {
-        var r = await _db.ReturnRequests.FindAsync(id);
-        if (r is null || r.Status != ReturnStatus.Approved) return RedirectToAction(nameof(Index));
-        r.Status = ReturnStatus.Completed;
-        await _db.SaveChangesAsync();
+        if (_db.Database.IsRelational())
+        {
+            var updated = await _db.ReturnRequests
+                .Where(x => x.Id == id && x.Status == ReturnStatus.Approved)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ReturnStatus.Completed));
+            if (updated == 0)
+            {
+                TempData["Error"] = "Yêu cầu đổi trả không còn ở trạng thái đã duyệt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+        }
+        else
+        {
+            var r = await _db.ReturnRequests.FindAsync(id);
+            if (r is null || r.Status != ReturnStatus.Approved)
+            {
+                TempData["Error"] = "Yêu cầu đổi trả không còn ở trạng thái đã duyệt.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+            r.Status = ReturnStatus.Completed;
+            await _db.SaveChangesAsync();
+        }
         await _audit.LogStatusChangeAsync("ReturnRequest", id.ToString(), "Approved", "Completed", Uid(), Uname());
         TempData["Success"] = $"Đã hoàn tất đổi trả #{id}.";
         return RedirectToAction(nameof(Details), new { id });

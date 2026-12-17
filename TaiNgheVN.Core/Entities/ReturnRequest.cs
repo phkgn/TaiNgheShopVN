@@ -27,6 +27,9 @@ public class ReturnRequest
     /// <summary>Số tiền hoàn dự tính (VND, snapshot lúc duyệt).</summary>
     public long RefundAmount { get; set; }
 
+    /// <summary>Số điểm tích lũy đã thu hồi khi duyệt (snapshot lũy kế theo đơn).</summary>
+    public int PointsRevoked { get; set; }
+
     public ReturnStatus Status { get; set; } = ReturnStatus.Pending;
 
     /// <summary>Ghi chú của admin khi duyệt/từ chối.</summary>

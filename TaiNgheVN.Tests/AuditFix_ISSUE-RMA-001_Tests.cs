@@ -510,6 +510,78 @@ public class AuditFix_RMA001_Tests
     }
 
     // -------------------------------------------------------------------------
+    // Regression 6: concurrent Approve of two different overlapping requests.
+    // The atomic guard + cumulative cap must let at most one request through.
+    // -------------------------------------------------------------------------
+    [Fact]
+    public async Task Approve_ConcurrentOverlappingDifferentRequests_OnlyOneWins()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            var seeded = await SeedSingleItemOrderAsync(
+                dbPath,
+                orderedQty: 2,
+                unitPrice: 1_000_000,
+                discountedTotal: 2_000_000,
+                shippingFee: 0,
+                pointsEarned: 200,
+                buyerPoints: 700,
+                initialStock: 5);
+
+            var req1 = await AddReturnRequestAsync(
+                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Item.Id, 2)));
+            var req2 = await AddReturnRequestAsync(
+                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Item.Id, 2)));
+
+            var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requestIds = new[] { req1, req2 };
+            var tasks = requestIds.Select(id => Task.Run(async () =>
+            {
+                await using var db = new AppDbContext(SqliteOptions(dbPath));
+                var controller = BuildController(db, seeded.AdminId);
+                await start.Task;
+                await controller.Approve(id, $"Duyệt song song #{id}");
+            })).ToArray();
+
+            start.SetResult();
+            await Task.WhenAll(tasks);
+
+            await using var verify = new AppDbContext(SqliteOptions(dbPath));
+            var requests = await verify.ReturnRequests.AsNoTracking()
+                .Where(r => r.Id == req1 || r.Id == req2)
+                .OrderBy(r => r.Id)
+                .ToListAsync();
+            Assert.Single(requests, r => r.Status == ReturnStatus.Approved);
+            Assert.Single(requests, r => r.Status == ReturnStatus.Pending);
+            Assert.Equal(2_000_000, requests.Where(r => r.Status == ReturnStatus.Approved).Sum(r => r.RefundAmount));
+            Assert.All(requests.Where(r => r.Status == ReturnStatus.Pending), r => Assert.Equal(0, r.RefundAmount));
+
+            var v = await verify.ProductVariants.AsNoTracking().FirstAsync(x => x.Id == seeded.Variant.Id);
+            var p = await verify.Products.AsNoTracking().FirstAsync(x => x.Id == seeded.Product.Id);
+            Assert.Equal(7, v.Stock);
+            Assert.Equal(7, p.Stock);
+
+            var buyer = await verify.Users.AsNoTracking().FirstAsync(u => u.Id == seeded.BuyerId);
+            Assert.Equal(500, buyer.MembershipPoints);
+
+            var returnLogs = await verify.StockLogs.AsNoTracking()
+                .Where(l => l.Type == StockChangeType.CancelReturn &&
+                            (l.ReferenceId == $"Return#{req1}" || l.ReferenceId == $"Return#{req2}") &&
+                            l.VariantId == seeded.Variant.Id)
+                .ToListAsync();
+            var winner = requests.Single(r => r.Status == ReturnStatus.Approved);
+            var winnerLog = Assert.Single(returnLogs);
+            Assert.Equal($"Return#{winner.Id}", winnerLog.ReferenceId);
+            Assert.Equal(2, winnerLog.ChangeQty);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // Regression 5: sibling race — Approve vs Reject on the same Pending request.
     // The winner must be the only applied transition (no Rejected request that
     // already restocked/refunded, and no Approved request overwritten to Rejected).
@@ -582,6 +654,75 @@ public class AuditFix_RMA001_Tests
             else
             {
                 Assert.Fail($"Expected Approve or Reject to win, but status was {request.Status}.");
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Regression 7: StockService.ReturnItemsAsync must be idempotent by ReferenceId
+    // for both variant and product-level stock, avoiding duplicate StockLogs.
+    // -------------------------------------------------------------------------
+    [Fact]
+    public async Task StockService_ReturnItemsAsync_IsIdempotentPerReference()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int variantProductId, variantId, plainProductId;
+            await using (var db = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+                var variantProduct = new Product { Name = "RMA001 Idem Variant", Price = 1_000_000, Stock = 5 };
+                var variant = new ProductVariant
+                {
+                    Product = variantProduct,
+                    SKU = $"RMA001-IDEM-{Guid.NewGuid():N}",
+                    PriceType = "fixed",
+                    Price = 1_000_000,
+                    Stock = 5
+                };
+                variantProduct.Variants.Add(variant);
+                var plainProduct = new Product { Name = "RMA001 Idem Plain", Price = 1_000_000, Stock = 5 };
+                db.Products.AddRange(variantProduct, plainProduct);
+                await db.SaveChangesAsync();
+                variantProductId = variantProduct.Id;
+                variantId = variant.Id;
+                plainProductId = plainProduct.Id;
+            }
+
+            await using (var db = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var stock = new StockService(db);
+                await stock.ReturnItemsAsync(variantProductId, variantId, 2, "Return#42", "return", "admin", "admin-id");
+                await stock.ReturnItemsAsync(variantProductId, variantId, 2, "Return#42", "return", "admin", "admin-id");
+                await stock.ReturnItemsAsync(plainProductId, 0, 2, "Return#43", "return", "admin", "admin-id");
+                await stock.ReturnItemsAsync(plainProductId, 0, 2, "Return#43", "return", "admin", "admin-id");
+                await db.SaveChangesAsync();
+            }
+
+            await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var vp = await verify.Products.AsNoTracking().Include(p => p.Variants).FirstAsync(p => p.Id == variantProductId);
+                var pp = await verify.Products.AsNoTracking().FirstAsync(p => p.Id == plainProductId);
+                Assert.Equal(7, vp.Stock);
+                Assert.Equal(7, vp.Variants.Single().Stock);
+                Assert.Equal(7, pp.Stock);
+
+                var variantLogs = await verify.StockLogs.AsNoTracking()
+                    .Where(l => l.ReferenceId == "Return#42" && l.ProductId == variantProductId)
+                    .ToListAsync();
+                Assert.Single(variantLogs, l => l.VariantId == variantId && l.ChangeQty == 2);
+                Assert.Single(variantLogs, l => l.VariantId == null && l.Note != null && l.Note.StartsWith("Sync từ variant"));
+
+                var plainLogs = await verify.StockLogs.AsNoTracking()
+                    .Where(l => l.ReferenceId == "Return#43" && l.ProductId == plainProductId)
+                    .ToListAsync();
+                var plainLog = Assert.Single(plainLogs);
+                Assert.Equal(2, plainLog.ChangeQty);
             }
         }
         finally

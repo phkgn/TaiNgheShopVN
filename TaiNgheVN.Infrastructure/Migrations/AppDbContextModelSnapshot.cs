@@ -1108,6 +1108,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<int>("OrderId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("PointsRevoked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("Reason")
                         .IsRequired()
                         .HasMaxLength(500)
