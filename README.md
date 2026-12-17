@@ -111,13 +111,16 @@ $env:ForwardedHeaders__Enabled = "true"
 $env:ForwardedHeaders__KnownProxies__0 = "127.0.0.1"
 # Hoặc dải mạng Docker/private của proxy (CIDR chuẩn)
 # $env:ForwardedHeaders__KnownNetworks__0 = "172.18.0.0/16"
-# (tùy chọn) số hop proxy tin cậy, mặc định 1
+# (tùy chọn) số hop proxy tin cậy, mặc định 1, tối đa 10
 # $env:ForwardedHeaders__ForwardLimit = "1"
 ```
 
 - Proxy phải ghi/append `X-Forwarded-For` và `X-Forwarded-Proto` đúng chuẩn; rate limiter dùng client IP đã được
   `ForwardedHeadersMiddleware` resolve từ peer tin cậy (chạy trước `UseRateLimiter`), không đọc trực tiếp header.
 - Không dùng biến `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` để tin header từ mọi peer; dùng cấu hình `ForwardedHeaders` ở trên.
+  Khi `ForwardedHeaders:Enabled=false` (mặc định), app luôn đăng ký `ForwardedHeadersOptions` với `ForwardedHeaders.None`
+  và danh sách tin cậy rỗng nên biến môi trường `ASPNETCORE_FORWARDEDHEADERS_ENABLED`/`FORWARDEDHEADERS_ENABLED` cũng bị vô hiệu hóa.
+- `KnownNetworks` bắt buộc CIDR chuẩn (host bit = 0, prefix 1..32 IPv4 hoặc 1..128 IPv6); các dải `/0` (`0.0.0.0/0`, `::/0`) bị từ chối.
 - Khi `ForwardedHeaders:Enabled=false` mà vẫn có proxy phía trước, mọi request sẽ bị tính chung partition theo IP proxy
   (dễ bị 429 oan) — hãy khai báo đúng proxy tin cậy thay vì bật tin mọi peer.
 

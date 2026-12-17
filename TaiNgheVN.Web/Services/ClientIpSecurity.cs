@@ -18,6 +18,7 @@ public static class ClientIpSecurity
 {
     public const string SectionName = "ForwardedHeaders";
     public const string UnknownClientIp = "unknown";
+    public const int MaxForwardLimit = 10;
 
     /// <summary>
     /// Loads and validates ForwardedHeaders options from configuration.
@@ -34,10 +35,10 @@ public static class ClientIpSecurity
         }
 
         var forwardLimit = section.GetValue("ForwardLimit", 1);
-        if (forwardLimit < 1)
+        if (forwardLimit < 1 || forwardLimit > MaxForwardLimit)
         {
             throw new InvalidOperationException(
-                "ForwardedHeaders:ForwardLimit phải >= 1. Không cho phép cấu hình vô hạn/không hợp lệ.");
+                $"ForwardedHeaders:ForwardLimit phải nằm trong khoảng 1..{MaxForwardLimit}. Không cho phép cấu hình vô hạn/không hợp lệ.");
         }
 
         var options = new ForwardedHeadersOptions
@@ -96,6 +97,15 @@ public static class ClientIpSecurity
         var options = LoadForwardedHeadersOptions(configuration);
         if (options is null)
         {
+            // Neutralize framework auto-enabled ForwardedHeadersMiddleware
+            // (ASPNETCORE_FORWARDEDHEADERS_ENABLED=true / FORWARDEDHEADERS_ENABLED=true):
+            // an explicit None + empty trust lists keeps any auto-registered middleware inert.
+            services.Configure<ForwardedHeadersOptions>(o =>
+            {
+                o.ForwardedHeaders = ForwardedHeaders.None;
+                o.KnownProxies.Clear();
+                o.KnownNetworks.Clear();
+            });
             return false;
         }
 
@@ -194,7 +204,8 @@ public static class ClientIpSecurity
 
         prefix = Normalize(prefix);
         var maxPrefix = prefix.AddressFamily == AddressFamily.InterNetwork ? 32 : 128;
-        if (prefixLength < 0 || prefixLength > maxPrefix)
+        // Reject prefixLength 0 (0.0.0.0/0, ::/0): that would trust every peer and break fail-closed.
+        if (prefixLength < 1 || prefixLength > maxPrefix)
         {
             return false;
         }
@@ -207,8 +218,9 @@ public static class ClientIpSecurity
         {
             if (remainingBits > 0)
             {
-                var mask = (byte)(0xFF << (8 - remainingBits));
-                if ((bytes[fullBytes] & mask) != 0)
+                // Host bits are the low (8 - remainingBits) bits of the boundary byte.
+                var hostMask = (byte)(0xFF >> remainingBits);
+                if ((bytes[fullBytes] & hostMask) != 0)
                 {
                     return false;
                 }
