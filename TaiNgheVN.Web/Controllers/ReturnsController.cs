@@ -3,9 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
@@ -50,9 +50,12 @@ public class ReturnsController : Controller
             .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
         if (order is null) return NotFound();
-        var deliveredAt = await GetDeliveredAtAsync(order.Id, order.OrderDate);
-        var (ok, msg) = CheckEligible(order, deliveredAt);
-        if (!ok) { TempData["Error"] = msg; return RedirectToAction("OrderDetails", "Account", new { id = orderId }); }
+        var eligibility = await ReturnEligibilityService.EvaluateAsync(_db, order);
+        if (!eligibility.IsEligible)
+        {
+            TempData["Error"] = eligibility.Message;
+            return RedirectToAction("OrderDetails", "Account", new { id = orderId });
+        }
         ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
         return View(order);
     }
@@ -92,12 +95,11 @@ public class ReturnsController : Controller
                 if (tx is not null) await tx.RollbackAsync();
                 return NotFound();
             }
-            var deliveredAt = await GetDeliveredAtAsync(order.Id, order.OrderDate);
-            var (ok, msg) = CheckEligible(order, deliveredAt);
-            if (!ok)
+            var eligibility = await ReturnEligibilityService.EvaluateAsync(_db, order);
+            if (!eligibility.IsEligible)
             {
                 if (tx is not null) await tx.RollbackAsync();
-                TempData["Error"] = msg;
+                TempData["Error"] = eligibility.Message;
                 return RedirectToAction("OrderDetails", "Account", new { id = orderId });
             }
 
@@ -185,30 +187,5 @@ public class ReturnsController : Controller
             TempData["Error"] = "Không thể gửi yêu cầu đổi trả. Vui lòng tải lại trang và thử lại.";
             return RedirectToAction(nameof(Create), new { orderId });
         }
-    }
-
-    /// <summary>
-    /// Thời điểm giao hàng thực tế: lấy log chuyển sang Delivered gần nhất; nếu đơn cũ
-    /// không có log thì fallback OrderDate.
-    /// </summary>
-    private async Task<DateTime> GetDeliveredAtAsync(int orderId, DateTime orderDate)
-    {
-        var deliveredLog = await _db.OrderLogs
-            .Where(l => l.OrderId == orderId && l.NewStatus == OrderStatus.Delivered)
-            .OrderByDescending(l => l.Timestamp)
-            .Select(l => (DateTime?)l.Timestamp)
-            .FirstOrDefaultAsync();
-        return (deliveredLog ?? orderDate).AsUtc();
-    }
-
-    internal static (bool ok, string msg) CheckEligible(Order order, DateTime? deliveredAtUtc = null)
-    {
-        if (order.Status != OrderStatus.Delivered)
-            return (false, "Chỉ đổi trả đơn đã giao thành công.");
-        // Tính 7 ngày từ ngày giao hàng thực tế (log Delivered), không phải ngày đặt
-        var start = (deliveredAtUtc ?? order.OrderDate).AsUtc();
-        if ((DateTime.UtcNow - start).TotalDays > 7)
-            return (false, "Đã quá 7 ngày kể từ ngày nhận hàng — không còn đổi trả.");
-        return (true, "");
     }
 }

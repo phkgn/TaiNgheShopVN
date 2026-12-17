@@ -517,6 +517,7 @@ public class AccountController : Controller
             .FirstOrDefaultAsync(o => o.Id == id && o.UserId == user.Id);
 
         if (order is null) return NotFound();
+        ViewData["ReturnEligibility"] = await ReturnEligibilityService.EvaluateAsync(_db, order);
         return View(order);
     }
 

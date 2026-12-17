@@ -371,4 +371,79 @@ public class AuditFix_RMA003_Tests
         Assert.NotNull(expiredView);
         Assert.False(ReadBool(expiredView, "IsEligible"));
     }
+
+    // -------------------------------------------------------------------------
+    // Shared helper boundary / timezone semantics (SSOT used by both layers).
+    // -------------------------------------------------------------------------
+    [Fact]
+    public void ReturnEligibility_AtExactDeadline_IsEligible_AndPastDeadlineIsRejected()
+    {
+        var deliveredAt = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var order = new Order
+        {
+            Status = OrderStatus.Delivered,
+            OrderDate = deliveredAt.AddDays(-3)
+        };
+
+        var atDeadline = ReturnEligibility.Evaluate(order, deliveredAt, deliveredAt.AddDays(ReturnEligibility.ReturnWindowDays));
+        Assert.True(atDeadline.IsEligible);
+        Assert.Equal(deliveredAt.AddDays(7), atDeadline.DeadlineUtc);
+        Assert.Equal(DateTimeKind.Utc, atDeadline.DeadlineUtc.Kind);
+
+        var pastDeadline = ReturnEligibility.Evaluate(order, deliveredAt, deliveredAt.AddDays(7).AddMilliseconds(1));
+        Assert.False(pastDeadline.IsEligible);
+        Assert.Contains("7 ngày", pastDeadline.Message);
+    }
+
+    [Fact]
+    public void ReturnEligibility_NormalizesUnspecifiedSqliteTimestampsAsUtc()
+    {
+        var orderDate = DateTime.SpecifyKind(new DateTime(2026, 12, 1, 8, 0, 0), DateTimeKind.Unspecified);
+        var deliveredAt = DateTime.SpecifyKind(new DateTime(2026, 12, 8, 12, 0, 0), DateTimeKind.Unspecified);
+        var order = new Order
+        {
+            Status = OrderStatus.Delivered,
+            OrderDate = orderDate
+        };
+
+        var result = ReturnEligibility.Evaluate(order, deliveredAt, deliveredAt.AddDays(6));
+
+        Assert.True(result.IsEligible);
+        Assert.Equal(DateTimeKind.Utc, result.DeliveredAtUtc.Kind);
+        Assert.Equal(DateTimeKind.Utc, result.DeadlineUtc.Kind);
+        Assert.Equal(DateTime.SpecifyKind(deliveredAt.AddDays(7), DateTimeKind.Utc), result.DeadlineUtc);
+    }
+
+    [Fact]
+    public void ReturnEligibility_NonDeliveredOrder_IsIneligibleRegardlessOfWindow()
+    {
+        var deliveredAt = new DateTime(2026, 12, 10, 10, 0, 0, DateTimeKind.Utc);
+        var order = new Order
+        {
+            Status = OrderStatus.Shipped,
+            OrderDate = deliveredAt.AddDays(-1)
+        };
+
+        var result = ReturnEligibility.Evaluate(order, deliveredAt, deliveredAt.AddDays(1));
+
+        Assert.False(result.IsEligible);
+        Assert.Equal("Chỉ đổi trả đơn đã giao thành công.", result.Message);
+    }
+
+    [Fact]
+    public void ReturnEligibility_WithoutDeliveredLog_UsesOrderDateFallback()
+    {
+        var orderDate = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+        var order = new Order
+        {
+            Status = OrderStatus.Delivered,
+            OrderDate = orderDate
+        };
+
+        var result = ReturnEligibility.Evaluate(order, deliveredAtUtc: null, utcNow: orderDate.AddDays(7));
+
+        Assert.True(result.IsEligible);
+        Assert.Equal(orderDate, result.DeliveredAtUtc);
+        Assert.Equal(orderDate.AddDays(7), result.DeadlineUtc);
+    }
 }
