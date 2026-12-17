@@ -51,11 +51,37 @@ public class ReportsController : Controller
         return (rev, inv, debts);
     }
 
-    private static (DateTime f, DateTime t) NormalizeRange(DateTime? from, DateTime? to)
+    public const int DefaultReportWindowDays = 30;
+
+    /// <summary>
+    /// Chuẩn hóa khoảng ngày báo cáo (chỉ lấy phần ngày, inclusive cả hai đầu):
+    /// - Chỉ có to: 30 ngày kết thúc tại to.
+    /// - Chỉ có from: từ from đến hôm nay; nếu from ở tương lai thì đúng ngày from.
+    /// - Không có cả hai: 30 ngày gần nhất tính đến hôm nay (giờ địa phương).
+    /// - Có cả hai nhưng from &gt; to: hoán đổi để khoảng luôn theo thứ tự thời gian.
+    /// </summary>
+    public static (DateTime f, DateTime t) NormalizeRange(DateTime? from, DateTime? to, DateTime? localTodayOverride = null)
     {
-        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
-        var f = (from ?? localToday.AddDays(-29)).Date;
-        var t = (to ?? localToday).Date;
+        var localToday = (localTodayOverride ?? DateTime.UtcNow.ToLocalFromUtc()).Date;
+        var windowStartOffset = -(DefaultReportWindowDays - 1);
+
+        if (from is null && to is null)
+            return (localToday.AddDays(windowStartOffset), localToday);
+
+        if (from is null)
+        {
+            var tOnly = to!.Value.Date;
+            return (tOnly.AddDays(windowStartOffset), tOnly);
+        }
+
+        var f = from.Value.Date;
+        if (to is null)
+        {
+            var tOpen = localToday > f ? localToday : f;
+            return (f, tOpen);
+        }
+
+        var t = to.Value.Date;
         if (f > t) (f, t) = (t, f);
         return (f, t);
     }
