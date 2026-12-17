@@ -23,6 +23,7 @@ public class ProfileViewModel
 
     // Membership (read-only display)
     public int MembershipPoints { get; set; }
+    public int PointsDebt { get; set; }
     public string MembershipLevelName { get; set; } = string.Empty;
     public string MembershipBadgeClass { get; set; } = string.Empty;
     public int DiscountPercent { get; set; }

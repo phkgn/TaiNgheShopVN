@@ -108,8 +108,29 @@ public static class OrderMath
     public static int RevokePoints(int pointsEarned, long refund, long orderGoodsPaidTotal)
     {
         if (pointsEarned <= 0 || refund <= 0 || orderGoodsPaidTotal <= 0) return 0;
-        var revoke = (int)(pointsEarned * (double)refund / orderGoodsPaidTotal);
+        var raw = (decimal)pointsEarned * refund / orderGoodsPaidTotal;
+        var revoke = (int)Math.Round(raw, MidpointRounding.AwayFromZero);
         if (revoke < 0) revoke = 0;
         return Math.Min(pointsEarned, revoke);
+    }
+
+    /// <summary>
+    /// Chia điểm thưởng khi đơn giao thành công: trừ công nợ điểm trước, phần còn lại mới cộng ví.
+    /// </summary>
+    public static (int DebtSettled, int BalanceCredited) SplitEarnedPoints(int pointsEarned, int outstandingDebt)
+    {
+        if (pointsEarned <= 0) return (0, 0);
+        var settled = Math.Min(Math.Max(0, outstandingDebt), pointsEarned);
+        return (settled, pointsEarned - settled);
+    }
+
+    /// <summary>
+    /// Chia thu hồi điểm khi duyệt đổi trả: trừ tối đa số dư hiện có, phần thiếu ghi thành công nợ.
+    /// </summary>
+    public static (int Collected, int DebtAdded) SplitRevokedPoints(int revoke, int availableBalance)
+    {
+        if (revoke <= 0) return (0, 0);
+        var collected = Math.Min(Math.Max(0, availableBalance), revoke);
+        return (collected, revoke - collected);
     }
 }

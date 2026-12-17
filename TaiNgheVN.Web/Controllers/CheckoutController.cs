@@ -2139,6 +2139,7 @@ public class CheckoutController : Controller
         ViewBag.PointsEarned = order.PointsEarned;
         ViewBag.NewMembershipLevel = MembershipHelper.GetDisplayName(user.MembershipLevel);
         ViewBag.TotalPoints = user.MembershipPoints;
+        ViewBag.PointsDebt = user.PointsDebt;
 
         if (order.PaymentMethod == PaymentMethod.MoMo
             && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))

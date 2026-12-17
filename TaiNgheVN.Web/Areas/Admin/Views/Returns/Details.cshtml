@@ -108,7 +108,22 @@
                             </span>
                         </div>
                     }
-                    @if (request.Status == ReturnStatus.Pending)
+                    @if (request.PointsRevoked > 0)
+                    {
+                        <div>
+                            <span class="text-muted">Điểm đã thu hồi:</span>
+                            <strong>@request.PointsRevoked điểm</strong>
+                            @if (Model.PointsCollected > 0)
+                            {
+                                <span class="text-muted">— đã trừ @Model.PointsCollected điểm</span>
+                            }
+                            @if (Model.PointsDebtAdded > 0)
+                            {
+                                <span class="text-danger">— ghi nợ @Model.PointsDebtAdded điểm do khách không đủ điểm</span>
+                            }
+                        </div>
+                    }
+@if (request.Status == ReturnStatus.Pending)
                     {
                         <div class="small text-muted">
                             Tiền hàng thực trả sau giảm giá (không gồm phí ship):

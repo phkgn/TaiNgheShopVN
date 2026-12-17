@@ -5,6 +5,7 @@
     var pointsEarned = (int)(ViewBag.PointsEarned ?? 0);
     var newMembershipLevel = ViewBag.NewMembershipLevel as string;
     var totalPoints = (int)(ViewBag.TotalPoints ?? 0);
+    var pointsDebt = (int)(ViewBag.PointsDebt ?? 0);
     var memberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
     var couponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
     var isPaid = Model.PaymentStatus == PaymentStatus.Paid;
@@ -273,6 +274,10 @@
             {
                 <div class="alert alert-success mt-4 mb-0">
                     Bạn sẽ nhận <strong>@pointsEarned điểm tích lũy</strong> sau khi đơn hàng được giao thành công. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.
+                    @if (pointsDebt > 0)
+                    {
+                        <span class="d-block mt-1">Hiện đang nợ <strong>@pointsDebt.ToString("N0") điểm</strong>; điểm của đơn này sẽ được ưu tiên trừ nợ trước.</span>
+                    }
                 </div>
             }
         </div>

@@ -62,11 +62,18 @@ public class ReturnsController : Controller
             ReturnRefundCalculator.ParseLines(r.ItemsJson),
             priorResolved);
 
+        var pointsLedger = await _db.PointTransactions.AsNoTracking()
+            .Where(t => t.ReturnRequestId == r.Id && t.Type == PointTransactionType.Revoked)
+            .OrderByDescending(t => t.Id)
+            .FirstOrDefaultAsync();
+
         return View(new ReturnDetailsViewModel
         {
             Request = r,
             Preview = preview,
-            CanComplete = ReturnRolePolicy.CanComplete(User)
+            CanComplete = ReturnRolePolicy.CanComplete(User),
+            PointsCollected = pointsLedger is null ? 0 : Math.Max(0, -pointsLedger.PointsDelta),
+            PointsDebtAdded = pointsLedger is null ? 0 : Math.Max(0, pointsLedger.DebtDelta)
         });
     }
 
@@ -174,6 +181,10 @@ public class ReturnsController : Controller
             // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
             var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
             var pointsRevoked = 0;
+            var pointsCollected = 0;
+            var pointsDebtAdded = 0;
+            var pointsBalanceAfter = 0;
+            var pointsDebtAfter = 0;
             if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
             {
                 var revoke = Math.Min(OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal), remainingPoints);
@@ -182,8 +193,17 @@ public class ReturnsController : Controller
                     var buyer = await _db.Users.FindAsync(order.UserId);
                     if (buyer is not null)
                     {
-                        buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke);
-                        pointsRevoked = revoke;
+                        // Ghi ledger + công nợ phần vượt số dư thay vì cắt im lặng về 0.
+                        var mutation = await new MembershipPointsService(_db)
+                            .RevokeForReturnAsync(buyer, revoke, order, r.Id, resolvedBy);
+                        if (mutation is not null)
+                        {
+                            pointsRevoked = revoke;
+                            pointsCollected = Math.Max(0, -mutation.PointsDelta);
+                            pointsDebtAdded = Math.Max(0, mutation.DebtDelta);
+                            pointsBalanceAfter = mutation.BalanceAfter;
+                            pointsDebtAfter = mutation.DebtAfter;
+                        }
                     }
                 }
             }
@@ -217,7 +237,7 @@ public class ReturnsController : Controller
 
             await _db.SaveChangesAsync();
             await _audit.LogAsync("Approve", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" },
-                new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked }, Uid(), resolvedBy);
+                new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked, PointsCollected = pointsCollected, PointsDebtAdded = pointsDebtAdded, PointsBalanceAfter = pointsBalanceAfter, PointsDebtAfter = pointsDebtAfter }, Uid(), resolvedBy);
             if (tx is not null) await tx.CommitAsync();
             TempData["Success"] = $"Đã duyệt đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
         }
