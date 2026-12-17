@@ -68,6 +68,8 @@ public class ReportExporter
         var totalRev = revenue.Sum(x => x.Revenue);
         var totalDebt = debts.Sum(x => x.Amount);
         var totalStockVal = inventory.Sum(x => x.Value);
+        var lowStock = inventory.Where(i => i.IsLow).ToList();
+        var lowStockValue = lowStock.Sum(i => i.Value);
         var doc = Document.Create(c =>
         {
             c.Page(p =>
@@ -86,7 +88,7 @@ public class ReportExporter
                     {
                         t.ColumnsDefinition(cd => { cd.RelativeColumn(); cd.ConstantColumn(60); cd.ConstantColumn(110); });
                         t.Header(h => { h.Cell().Text("Ngay").Bold(); h.Cell().Text("Don").Bold(); h.Cell().Text("Doanh thu").Bold(); });
-                        foreach (var x in revenue.Take(40))
+                        foreach (var x in revenue)
                         {
                             t.Cell().Text($"{x.Date:dd/MM}"); t.Cell().Text($"{x.Orders}"); t.Cell().Text($"{x.Revenue:N0}");
                         }
@@ -96,18 +98,22 @@ public class ReportExporter
                     {
                         t.ColumnsDefinition(cd => { cd.RelativeColumn(3); cd.RelativeColumn(1); cd.RelativeColumn(2); });
                         t.Header(h => { h.Cell().Text("San pham").Bold(); h.Cell().Text("SL").Bold(); h.Cell().Text("Gia tri").Bold(); });
-                        foreach (var x in inventory.Where(i => i.IsLow).Take(30).DefaultIfEmpty())
+                        foreach (var x in lowStock.DefaultIfEmpty())
                         {
                             if (x is null) { t.Cell().Text("(khong co SP sap het)"); t.Cell().Text(""); t.Cell().Text(""); break; }
                             t.Cell().Text(x.Name); t.Cell().Text($"{x.Stock}"); t.Cell().Text($"{x.Value:N0}");
                         }
                     });
+                    if (lowStock.Count > 0)
+                    {
+                        col.Item().PaddingTop(2).Text($"Tong gia tri ton kho sap het: {lowStockValue:N0} d ({lowStock.Count} dong) | Tong gia tri ton kho tat ca: {totalStockVal:N0} d").FontSize(8).FontColor(Colors.Grey.Darken1);
+                    }
                     col.Item().PaddingTop(10).Text("3. Cong no phai thu").Bold().FontSize(12);
                     col.Item().Table(t =>
                     {
                         t.ColumnsDefinition(cd => { cd.ConstantColumn(50); cd.RelativeColumn(2); cd.RelativeColumn(2); cd.ConstantColumn(80); });
                         t.Header(h => { h.Cell().Text("Don").Bold(); h.Cell().Text("Khach").Bold(); h.Cell().Text("Trang thai").Bold(); h.Cell().Text("Tien").Bold(); });
-                        foreach (var x in debts.Take(40).DefaultIfEmpty())
+                        foreach (var x in debts.DefaultIfEmpty())
                         {
                             if (x is null) { t.Cell().Text("-"); t.Cell().Text("(khong co cong no)"); t.Cell().Text(""); t.Cell().Text(""); break; }
                             t.Cell().Text($"#{x.OrderId}"); t.Cell().Text(x.Customer); t.Cell().Text(x.Status); t.Cell().Text($"{x.Amount:N0}");
