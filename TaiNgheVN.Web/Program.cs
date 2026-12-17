@@ -276,6 +276,20 @@ if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(goo
         options.ClientId = googleClientId.Trim();
         options.ClientSecret = googleClientSecret.Trim();
         options.AccessDeniedPath = "/Account/Login";
+        // Map claim xác thực email của Google vào principal để callback chỉ tin email đã verified.
+        options.Events.OnCreatingTicket = ctx =>
+        {
+            if (ctx.User.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                ctx.User.TryGetProperty("email_verified", out var verified))
+            {
+                var isVerified = verified.ValueKind == System.Text.Json.JsonValueKind.True ||
+                    (verified.ValueKind == System.Text.Json.JsonValueKind.String &&
+                     string.Equals(verified.GetString(), "true", StringComparison.OrdinalIgnoreCase));
+                ctx.Identity?.AddClaim(new System.Security.Claims.Claim(
+                    "email_verified", isVerified ? "true" : "false"));
+            }
+            return Task.CompletedTask;
+        };
         options.Events.OnRemoteFailure = ctx =>
         {
             ctx.Response.Redirect("/Account/Login?remoteError=google_cancelled");

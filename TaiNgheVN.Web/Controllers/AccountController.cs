@@ -176,6 +176,13 @@ public class AccountController : Controller
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
+        if (signInResult.IsNotAllowed)
+        {
+            // Tôn trọng RequireConfirmedEmail (hoặc các điều kiện PreSignInCheck khác) của tài khoản đã liên kết.
+            TempData["Error"] = "Email chưa được xác thực. Vui lòng kiểm tra hộp thư để xác thực tài khoản trước khi đăng nhập.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
         var email = info.Principal.FindFirstValue(ClaimTypes.Email)?.Trim();
         if (string.IsNullOrWhiteSpace(email))
         {
@@ -183,52 +190,73 @@ public class AccountController : Controller
             return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
+        // Chỉ tin email khi provider xác thực (ví dụ Google email_verified). Nếu provider trả claim
+        // xác thực là false thì từ chối; Google bắt buộc phải có claim này (fail-closed).
+        if (!IsProviderEmailVerified(info))
+        {
+            TempData["Error"] = $"Không thể xác thực địa chỉ email từ {info.LoginProvider}. Vui lòng đăng ký hoặc đăng nhập bằng email trực tiếp.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
         var displayName = info.Principal.FindFirstValue(ClaimTypes.Name)?.Trim();
         if (string.IsNullOrWhiteSpace(displayName))
             displayName = email.Split('@')[0];
 
+        // KHÔNG BAO GIỜ tự động liên kết theo email, tự set EmailConfirmed=true hay tự đăng nhập
+        // vào một tài khoản local đã tồn tại mà chưa có liên kết external (chống pre-account-hijacking).
         var user = await _userManager.FindByEmailAsync(email);
         if (user is not null)
         {
-            if (await _userManager.IsLockedOutAsync(user))
-            {
-                TempData["Error"] = "Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
-
-            if (!user.EmailConfirmed)
-            {
-                user.EmailConfirmed = true;
-                await _userManager.UpdateAsync(user);
-            }
-
-            var addLoginRes = await _userManager.AddLoginAsync(user, info);
-            if (!addLoginRes.Succeeded)
-            {
-                TempData["Error"] = "Không thể liên kết tài khoản mạng xã hội. Vui lòng thử lại.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
-            }
+            TempData["Error"] = $"Email này đã được sử dụng cho một tài khoản TaiNgheVN. Vì lý do bảo mật, không thể tự động liên kết đăng nhập {info.LoginProvider}. Vui lòng đăng nhập bằng mật khẩu hoặc đặt lại mật khẩu.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
         }
-        else
+
+        user = new AppUser
         {
-            user = new AppUser
-            {
-                UserName = email,
-                Email = email,
-                FullName = displayName.Length > 100 ? displayName[..100] : displayName,
-                EmailConfirmed = true,
-                MembershipPoints = 0
-            };
+            UserName = email,
+            Email = email,
+            FullName = displayName.Length > 100 ? displayName[..100] : displayName,
+            EmailConfirmed = false,
+            MembershipPoints = 0
+        };
 
-            var createRes = await _userManager.CreateAsync(user);
-            if (!createRes.Succeeded)
+        var createRes = await _userManager.CreateAsync(user);
+        if (!createRes.Succeeded)
+        {
+            TempData["Error"] = "Không thể tạo tài khoản mới từ mạng xã hội. Vui lòng thử lại.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var roleRes = await _userManager.AddToRoleAsync(user, "Customer");
+        if (!roleRes.Succeeded)
+        {
+            await _userManager.DeleteAsync(user);
+            TempData["Error"] = "Không thể tạo tài khoản mới từ mạng xã hội. Vui lòng thử lại.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var addLoginRes = await _userManager.AddLoginAsync(user, info);
+        if (!addLoginRes.Succeeded)
+        {
+            await _userManager.DeleteAsync(user);
+            TempData["Error"] = "Không thể liên kết tài khoản mạng xã hội. Vui lòng thử lại.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        // Tài khoản mới luôn bắt đầu ở trạng thái chưa xác thực email; tôn trọng RequireConfirmedEmail
+        // thay vì bỏ qua bằng SignInAsync trực tiếp.
+        if (_userManager.Options.SignIn.RequireConfirmedEmail)
+        {
+            var confirmationEmailSent = await SendConfirmationEmailAsync(user);
+            if (confirmationEmailSent)
             {
-                TempData["Error"] = "Không thể tạo tài khoản mới từ mạng xã hội. Vui lòng thử lại.";
-                return RedirectToAction(nameof(Login), new { returnUrl });
+                TempData["Success"] = "Tài khoản đã được tạo. Vui lòng kiểm tra email để xác thực trước khi đăng nhập.";
             }
-
-            await _userManager.AddToRoleAsync(user, "Customer");
-            await _userManager.AddLoginAsync(user, info);
+            else
+            {
+                TempData["Error"] = "Tài khoản đã được tạo nhưng chưa thể gửi email xác thực. Vui lòng dùng chức năng \"Gửi lại email xác thực\" hoặc liên hệ hỗ trợ.";
+            }
+            return RedirectToAction(nameof(Login), new { returnUrl });
         }
 
         await _signInManager.SignInAsync(user, isPersistent: false);
@@ -238,6 +266,32 @@ public class AccountController : Controller
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
         return RedirectToAction("Index", "Products");
+    }
+
+    private static readonly string[] EmailVerificationClaimTypes =
+    {
+        "email_verified",
+        "verified_email",
+        "emailVerified",
+        "urn:google:email_verified"
+    };
+
+    private static bool IsProviderEmailVerified(ExternalLoginInfo info)
+    {
+        var verificationClaims = info.Principal
+            .FindAll(c => EmailVerificationClaimTypes.Contains(c.Type, StringComparer.OrdinalIgnoreCase))
+            .ToList();
+
+        if (verificationClaims.Count == 0)
+        {
+            // Google luôn trả email_verified (được map trong Program.cs) nên thiếu claim nghĩa là fail-closed.
+            // Facebook không cung cấp claim xác thực email nên chỉ áp dụng kiểm tra "khi có sẵn".
+            return !string.Equals(info.LoginProvider, "Google", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return verificationClaims.Any(c =>
+            string.Equals(c.Value, "true", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(c.Value, "1", StringComparison.Ordinal));
     }
 
     // ===== REGISTER =====
