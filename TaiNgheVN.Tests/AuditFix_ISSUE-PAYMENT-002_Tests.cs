@@ -463,6 +463,27 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
     private static string? GetPaymentStatusString(object? entity)
         => entity?.GetType().GetProperty("PaymentStatus")?.GetValue(entity)?.ToString();
 
+    /// <summary>
+    /// Invokes the admin legacy online settlement action. Accepts the generalized action name
+    /// (ConfirmLegacyOnlinePayment) and falls back to the previous BankTransfer-only name so the
+    /// red test compiles and reproduces the old dead-end behavior before the fix.
+    /// </summary>
+    private static async Task<IActionResult> InvokeLegacySettlementAsync(
+        AdminOrdersController controller,
+        int orderId,
+        string? providerTransactionId)
+    {
+        var all = typeof(AdminOrdersController)
+            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+            .Where(m => m.GetParameters().Length == 2)
+            .ToArray();
+        var method = all.FirstOrDefault(m => m.Name == "ConfirmLegacyOnlinePayment")
+            ?? all.FirstOrDefault(m => m.Name == "ConfirmBankTransferPayment");
+        Assert.NotNull(method);
+        var task = (Task<IActionResult>)method!.Invoke(controller, new object?[] { orderId, providerTransactionId })!;
+        return await task;
+    }
+
     private static string ResolveRepoFile(params string[] relativePath)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -648,7 +669,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
     }
 
     [Fact]
-    public async Task AdminConfirmBankTransferPayment_LegacyConfirmedUnpaid_RequiresCodeAndPersistsPaid()
+    public async Task AdminConfirmLegacyOnlinePayment_BankTransferConfirmedUnpaid_RequiresCodeAndPersistsPaid()
     {
         using var env = CreateEnv();
         var admin = await CreateUserAsync(env, "admin-legacy-bank@pay002.test", "Admin User");
@@ -656,20 +677,15 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         var order = await SeedOrderAsync(env, customer, PaymentMethod.BankTransfer, OrderStatus.Confirmed, 275_000);
         var controller = BuildAdminOrdersController(env, admin, CreateHttp(admin, "Admin"));
 
-        var method = typeof(AdminOrdersController)
-            .GetMethods(BindingFlags.Public | BindingFlags.Instance)
-            .FirstOrDefault(m => m.Name == "ConfirmBankTransferPayment" && m.GetParameters().Length == 2);
-        Assert.NotNull(method);
-
         // Missing/blank code must be rejected.
-        var rejected = await (Task<IActionResult>)method!.Invoke(controller, new object?[] { order.Id, "   " })!;
+        var rejected = await InvokeLegacySettlementAsync(controller, order.Id, "   ");
         Assert.IsType<RedirectToActionResult>(rejected);
         Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
         Assert.NotEqual("Paid", (await ReadPaymentAsync(env, order.Id)).PaymentStatus);
         controller.TempData.Remove("Error");
 
         // Valid code persists payment proof without changing fulfillment status.
-        var accepted = await (Task<IActionResult>)method.Invoke(controller, new object?[] { order.Id, "ACB-261217-9988" })!;
+        var accepted = await InvokeLegacySettlementAsync(controller, order.Id, "ACB-261217-9988");
         Assert.IsType<RedirectToActionResult>(accepted);
         Assert.Null(controller.TempData["Error"]);
         env.Db.ChangeTracker.Clear();
@@ -680,6 +696,106 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         Assert.Equal("ACB-261217-9988", row.ProviderTransactionId);
         Assert.Equal(275_000, row.PaidAmount);
         Assert.False(string.IsNullOrWhiteSpace(row.PaidAtUtc));
+    }
+
+    [Fact]
+    public async Task ConfirmLegacyOnlinePayment_CraftedForPendingBankTransfer_IsRejectedWithoutPaymentMutation()
+    {
+        using var env = CreateEnv();
+        var admin = await CreateUserAsync(env, "admin-pending-settlement@pay002.test", "Admin User");
+        var user = await CreateUserAsync(env, "buyer-pending-settlement@pay002.test");
+        var product = new Product { Name = "Pending Bank Headphone", Price = 100_000, Stock = 10 };
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+        env.Cart.Items.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            Quantity = 1,
+            VariantId = 0
+        });
+        var http = CreateHttp(user);
+        var checkout = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
+        var placeResult = await checkout.PlaceOrder(BuildCheckoutVm(PaymentMethod.BankTransfer));
+        Assert.IsType<RedirectToActionResult>(placeResult);
+
+        env.Db.ChangeTracker.Clear();
+        var order = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.UserId == user.Id);
+        var before = await ReadPaymentAsync(env, order.Id);
+        Assert.Equal("Pending", before.PaymentStatus);
+        Assert.Equal(OrderStatus.Pending, order.Status);
+
+        var controller = BuildAdminOrdersController(env, admin, CreateHttp(admin, "Admin"));
+        var result = await InvokeLegacySettlementAsync(controller, order.Id, "CRAFTED-PENDING-REF");
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string),
+            "Legacy settlement must reject Pending BankTransfer orders; Pending->Confirmed must use UpdateStatus with a bank code.");
+        env.Db.ChangeTracker.Clear();
+        var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(OrderStatus.Pending, reloaded.Status);
+        var row = await ReadPaymentAsync(env, order.Id);
+        Assert.Equal("Pending", row.PaymentStatus);
+        Assert.Null(row.ProviderTransactionId);
+        Assert.Null(row.PaidAtUtc);
+        Assert.False(await env.Db.OrderLogs.AsNoTracking().AnyAsync(l => l.OrderId == order.Id));
+    }
+
+    [Fact]
+    public async Task AdminUpdateStatus_LegacyMoMoShippedUnpaid_RequiresSettlementThenDeliveredSucceeds()
+    {
+        using var env = CreateEnv();
+        var admin = await CreateUserAsync(env, "admin-legacy-momo@pay002.test", "Admin User");
+        var customer = await CreateUserAsync(env, "buyer-legacy-momo@pay002.test");
+        var shipped = await SeedOrderAsync(env, customer, PaymentMethod.MoMo, OrderStatus.Shipped, 420_000);
+        var confirmed = await SeedOrderAsync(env, customer, PaymentMethod.MoMo, OrderStatus.Confirmed, 310_000);
+        var controller = BuildAdminOrdersController(env, admin, CreateHttp(admin, "Admin"));
+
+        // Shipped legacy MoMo without payment proof cannot be delivered before settlement.
+        var blocked = await controller.UpdateStatus(shipped.Id, OrderStatus.Delivered);
+        Assert.IsType<RedirectToActionResult>(blocked);
+        Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
+        controller.TempData.Remove("Error");
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(OrderStatus.Shipped, (await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == shipped.Id)).Status);
+
+        // Blank reference rejected; legacy Confirmed MoMo without proof still cannot progress.
+        var blank = await InvokeLegacySettlementAsync(controller, shipped.Id, "  ");
+        Assert.IsType<RedirectToActionResult>(blank);
+        Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
+        controller.TempData.Remove("Error");
+        Assert.NotEqual("Paid", (await ReadPaymentAsync(env, shipped.Id)).PaymentStatus);
+
+        var confirmedNoProof = await InvokeLegacySettlementAsync(controller, confirmed.Id, null);
+        Assert.IsType<RedirectToActionResult>(confirmedNoProof);
+        Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
+        controller.TempData.Remove("Error");
+
+        var confirmedBlocked = await controller.UpdateStatus(confirmed.Id, OrderStatus.Processing);
+        Assert.IsType<RedirectToActionResult>(confirmedBlocked);
+        Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
+        controller.TempData.Remove("Error");
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(OrderStatus.Confirmed, (await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == confirmed.Id)).Status);
+
+        // Settlement with MoMo transaction reference persists proof and unblocks delivery.
+        var settled = await InvokeLegacySettlementAsync(controller, shipped.Id, "MOMO-261217-4455");
+        Assert.IsType<RedirectToActionResult>(settled);
+        Assert.Null(controller.TempData["Error"]);
+        env.Db.ChangeTracker.Clear();
+        var settledRow = await ReadPaymentAsync(env, shipped.Id);
+        Assert.Equal("Paid", settledRow.PaymentStatus);
+        Assert.Equal("MOMO-261217-4455", settledRow.ProviderTransactionId);
+        Assert.Equal(420_000, settledRow.PaidAmount);
+        Assert.False(string.IsNullOrWhiteSpace(settledRow.PaidAtUtc));
+
+        controller = BuildAdminOrdersController(env, admin, CreateHttp(admin, "Admin"));
+        var delivered = await controller.UpdateStatus(shipped.Id, OrderStatus.Delivered);
+        Assert.IsType<RedirectToActionResult>(delivered);
+        Assert.Null(controller.TempData["Error"]);
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(OrderStatus.Delivered, (await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == shipped.Id)).Status);
     }
 
     // ---------------------------------------------------------------------
