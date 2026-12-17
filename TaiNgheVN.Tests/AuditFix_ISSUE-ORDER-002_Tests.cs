@@ -426,7 +426,7 @@ public class AuditFix_ISSUE_ORDER_002_Tests
             using (var seed = root.CreateScope())
             {
                 var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.Database.EnsureCreated();
+                await db.Database.MigrateAsync();
                 user = await CreateUserAsync(seed.ServiceProvider, "order002-concurrent@test.vn");
                 seeded = await SeedPendingMoMoOrderAsync(db, user);
             }
@@ -512,7 +512,7 @@ public class AuditFix_ISSUE_ORDER_002_Tests
             using (var seed = root.CreateScope())
             {
                 var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.Database.EnsureCreated();
+                await db.Database.MigrateAsync();
                 user = await CreateUserAsync(seed.ServiceProvider, "order002-gated@test.vn");
                 seeded = await SeedPendingMoMoOrderAsync(db, user, providerSuffix: "200");
             }
@@ -610,7 +610,7 @@ public class AuditFix_ISSUE_ORDER_002_Tests
             using (var seed = root.CreateScope())
             {
                 var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.Database.EnsureCreated();
+                await db.Database.MigrateAsync();
                 user = await CreateUserAsync(seed.ServiceProvider, "order002-difftx@test.vn");
                 var seeded = await SeedPendingMoMoOrderAsync(db, user, providerSuffix: "500");
                 order = seeded.Order;
@@ -745,7 +745,7 @@ public class AuditFix_ISSUE_ORDER_002_Tests
             using (var seed = root.CreateScope())
             {
                 var db = seed.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.Database.EnsureCreated();
+                await db.Database.MigrateAsync();
                 user = await CreateUserAsync(seed.ServiceProvider, "order002-stale-cancel@test.vn");
                 seeded = await SeedPendingMoMoOrderAsync(db, user, providerSuffix: "777");
             }
