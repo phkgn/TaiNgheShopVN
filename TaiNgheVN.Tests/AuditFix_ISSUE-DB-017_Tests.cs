@@ -547,21 +547,23 @@ public class AuditFix_ISSUE_DB017_Tests
             var service1 = new MembershipPointsService(db1);
             var service2 = new MembershipPointsService(db2);
 
+            PointsMutationResult? result1 = null;
+            PointsMutationResult? result2 = null;
             var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             var tasks = new[]
             {
                 Task.Run(async () =>
                 {
                     await start.Task;
-                    var result = await service1.EarnForDeliveredOrderAsync(buyer1, order1Entity, "Admin");
-                    Assert.NotNull(result);
+                    result1 = await service1.EarnForDeliveredOrderAsync(buyer1, order1Entity, "Admin");
+                    Assert.NotNull(result1);
                     await db1.SaveChangesAsync();
                 }),
                 Task.Run(async () =>
                 {
                     await start.Task;
-                    var result = await service2.EarnForDeliveredOrderAsync(buyer2, order2Entity, "Admin");
-                    Assert.NotNull(result);
+                    result2 = await service2.EarnForDeliveredOrderAsync(buyer2, order2Entity, "Admin");
+                    Assert.NotNull(result2);
                     await db2.SaveChangesAsync();
                 })
             };
@@ -577,9 +579,14 @@ public class AuditFix_ISSUE_DB017_Tests
             Assert.Equal(new[] { 200, 300 }, ledger.Select(l => l.PointsDelta).OrderBy(x => x).ToArray());
             AssertLedgerChain(ledger, openingBalance: 1000, openingDebt: 0, finalUser);
 
-            // The tracked caller instances must not keep stale values after the atomic mutation.
-            Assert.Equal(1500, buyer1.MembershipPoints);
-            Assert.Equal(1500, buyer2.MembershipPoints);
+            // Each service call must sync its tracked caller entity to the atomic result it
+            // produced (never leave the caller looking at the pre-mutation 1000 balance).
+            Assert.Equal(result1!.BalanceAfter, buyer1.MembershipPoints);
+            Assert.Equal(result2!.BalanceAfter, buyer2.MembershipPoints);
+            Assert.NotEqual(1000, buyer1.MembershipPoints);
+            Assert.NotEqual(1000, buyer2.MembershipPoints);
+            // Whichever request committed last must have observed and reported the final 1500.
+            Assert.Equal(1500, Math.Max(result1.BalanceAfter, result2.BalanceAfter));
         }
         finally
         {
