@@ -2,7 +2,9 @@
 id: ISSUE-MSG-005
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 901a855
 source_files:
   - TaiNgheVN.Web/wwwroot/js/chat.js
   - TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml
@@ -56,3 +58,16 @@ Edge cases/error handling + data integrity (optimistic UI không reconcile với
 - Source rule: [[BR-MSG-06_chat-message-validation-persistence]], [[BR-MSG-01_chat-room-ownership-and-xss]]
 - Related: [[ISSUE-MSG-004_customer-chat-unread-not-initialized]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 8) · **fix_commit:** `901a855` · **red_commit:** `c0652d3` · **baseline:** `e6d3e97` (branch `fix/msg-chat-send`, worktree `fix-msg-chat-send`; worktree parent docs commit `fbb218d`) · **merge HEAD:** `1964904`.
+- **Root cause:** (1) `ChatHub.SendMessage` trả `Task` void, âm thầm `return` khi message rỗng/>2000 → SignalR invoke resolve dù bị drop; (2) customer `chat.js` render bubble optimistic + xóa input trước khi invoke và catch rỗng nuốt rejection; (3) admin chat xóa input với mọi invoke resolve dù không có server-confirmed id, thiếu validate length/connected/re-enable/error.
+- **Fix tóm tắt:** hub `SendMessage` trả `Task<object>` payload đã persist (`id/roomId/senderName/isFromAdmin/message/time`), trim message, rỗng/>2000 → `HubException` rõ ràng (đúng 2000 accepted), reject không ghi DB/không broadcast; giữ `[Authorize]`/ownership/Forbidden, `MarkRead`/MSG-001; customer `chat.js` guard re-entry, validate >2000 toast giữ input, check `isConnected()` trước optimistic bubble (`Đang gửi…` + `chat-msg--pending`, `textContent`), reconcile `res.id`/`time`/`lastId`, reject hoặc thiếu `id` → xóa bubble + restore input (nếu user chưa gõ mới) + re-enable + toast, không catch rỗng; giữ MSG-004 history/unread/pendingRead/polling + XSS `textContent`; admin `Chat/Index.cshtml` guard re-entry, validate >2000 + `CONNECTED_STATE`, disable button, chỉ xóa input sau khi có `res.id`, reject/non-id → toast + re-enable + giữ input; giữ esc()+innerHTML XSS-safe.
+- **Files changed (3):** `TaiNgheVN.Web/Hubs/ChatHub.cs`, `TaiNgheVN.Web/wwwroot/js/chat.js`, `TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml` (+ test `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-005_Tests.cs` mới ở red commit).
+- **Commands + raw result:**
+  - Red `c0652d3` (chỉ thêm test file) — targeted `AuditFix_ISSUE_MSG_005` → Total 8, **Failed 7**, Passed 1 (không `HubException` khi rỗng/dài, không confirmed payload, JS nuốt catch/không pending-rollback, admin xóa input không cần id/không validate 2000).
+  - Targeted `AuditFix_ISSUE_MSG_005` (worktree, real SQLite `MigrateAsync` + real ChatHub + recording hub clients/groups) → Total 8, Passed 8, Failed 0, Skipped 0; `node --check chat.js` EXIT 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 574, Failed 0, Skipped 0, Total 574; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 8 (seq 443, HEAD `1964904`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 620, Failed: 0, Skipped: 0, Total: 620` (+54 từ wave 7D); 17 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 430) · critic-7 PASS (seq 437) · integrator-4 wave 8 PASS (seq 443) · coordinator duyệt (seq 444).
+- **Residual (non-blocking):** JS/admin view flow chỉ verify source-text contract + manual read, không chạy browser/SignalR E2E (`chat-msg--pending` chưa có CSS, cosmetic); nếu `Clients.Group.SendAsync` throw SAU `SaveChanges` trong hub, client hiện failure và có thể gửi lại dù DB đã có row (broadcast-after-persist edge, cần reconnect timing; idempotency token ngoài scope); message cụ thể của `HubException` (rỗng/quá dài) không hiển thị verbatim ở toast client (toast generic; client-side check cho >2000 toast riêng); staff vẫn gửi được tới `RoomId` không tồn tại (pre-existing MSG-011); bubble optimistic không có nút retry (input restore để resend tay theo issue); whitespace-only client send là no-op (giữ input, không false success); hub validate message trước room ownership nên customer gửi rỗng tới room khác nhận validation error thay vì Forbidden (không lộ data/không persist).

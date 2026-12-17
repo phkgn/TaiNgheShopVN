@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-007
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 58065ba
 source_files:
   - TaiNgheVN.Web/Views/Products/Details.cshtml
   - TaiNgheVN.Web/Controllers/ProductsController.cs
@@ -55,3 +57,16 @@ FE/UI ↔ BE/API contract drift (variant price display state) + business-rule di
 - Source rules: [[BR-CATALOG-01_display-price-sale]], [[BR-CATALOG-07_product-detail-variant-display]]
 - Related: [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 8) · **fix_commit:** `58065ba` · **red_commit:** `f43c837` · **baseline:** `e6d3e97` (branch `fix/catalog-badge`, worktree `fix-catalog-badge`; worktree parent docs commit `fbb218d`) · **merge HEAD:** `1964904`.
+- **Root cause:** product detail ban đầu render giá/giảm giá theo variant mặc định nhưng khi user đổi variant, JS `updateSelection` chỉ đổi `#displayPrice` mà không cập nhật original price/badge; API `GET /Products/Variants/{id}` không trả `originalPrice`/`isOnSale`/`discountPercentage` theo variant → badge sale/original price stale (vd variant fixed không sale vẫn hiện badge/giá gốc của variant base/extra).
+- **Fix tóm tắt:** thêm helper SSOT trên `Product`: `GetVariantEffectivePrice` (base=`CurrentPrice`, extra=`CurrentPrice+ExtraPrice`, fixed=`Price`), `IsVariantOnSale` (`IsSaleApplicable && base/extra`; fixed luôn false), `GetVariantOriginalPrice` (base=`Price`, extra=`Price+ExtraPrice`, null nếu không sale/hết hạn), `GetVariantDiscountPercentage`; refactor `Min/MaxVariantPrice` + `DisplayOriginalPrice` dùng helper; API `/Products/Variants/{id}` thêm `originalPrice`/`isOnSale`/`discountPercentage`; `Details.cshtml` render block giá gốc/badge từ `defaultVariant` helpers, JS `updateSelection` cập nhật `#displayOriginalPrice`/`#displayDiscountBadge` text + `d-none` bằng `textContent`/`classList` (không `innerHTML`), nhánh non-variant dùng `DisplayIsOnSale/DisplayPrice/DisplayOriginalPrice/DisplayDiscountPercentage` tương đương; giữ auth/DB schema/`EffectiveStock`.
+- **Files changed (4):** `TaiNgheVN.Core/Entities/Product.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Web/Views/Products/Details.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG-007_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `f43c837` (chỉ thêm test file) — red proof bởi code inspection: baseline API thiếu 3 property (property assertions fail), view thiếu IDs/helper calls (view/script tests fail) → 4 test fail plausibly.
+  - Targeted `AuditFix_ISSUE_CATALOG_007` (worktree, real `MigrateAsync` SQLite + real controller/repo) → Total 4, Passed 4, Failed 0, Skipped 0; regression (`CATALOG-007 + CATALOG-001 + CATALOG-002 + DB-011 + Sale/Variant/ProductPrice`) → 54/54 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 570, Failed 0, Skipped 0, Total 570; `has-pending-model-changes` EXIT 0; không schema/migration change.
+  - Integrator wave 8 (seq 443, HEAD `1964904`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 620, Failed: 0, Skipped: 0, Total: 620` (+54 từ wave 7D); 17 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 422) · critic-7 PASS (seq 429) · integrator-4 wave 8 PASS (seq 443) · coordinator duyệt (seq 444).
+- **Residual (non-blocking):** view/JS test là static string-presence + API/server math integration, không chạy browser/Playwright; `updateSelection` early-return khi variant combo không match vẫn giữ giá/badge trước (stale-price pre-existing, ngoài scope); discount nhỏ round 0% hiện giá gốc gạch nhưng không badge (consistent product-level `DisplayDiscountPercentage`); `Math.Round` banker's rounding có thể round .5 xuống (consistent formula cũ); `defaultPrice` view dùng `ProductVariant.EffectivePrice` (phụ thuộc Product nav fixup) còn JS/API dùng `Product.GetVariantEffectivePrice` (bình thường giống nhau, lệch lý thuyết nếu variants detached không có Product); các surface khác (product-card/QuickView/Compare) vẫn dùng product-level `DisplayDiscountPercentage` (ngoài scope Details); parent của fix commit gồm docs commit `fbb218d` (không phải worker).

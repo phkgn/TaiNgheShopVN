@@ -2,7 +2,9 @@
 id: ISSUE-DB-017
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 7cd24be
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
@@ -55,3 +57,17 @@ Edge cases/data integrity (race, lost update) + Architecture/SSOT (điểm dẫn
 ## Links
 - Source rule: [[BR-DB-07_denormalized-counters-consistency]]
 - Liên quan: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-DB-011_tests-ensurecreated-mask-drift]]
+
+## Fix Verification
+- **Status:** fixed (wave 8) · **fix_commit:** `7cd24be` · **red_commit:** `128e6cf` · **baseline:** `e6d3e97` (branch `fix/db-points`, worktree `fix-db-points`) · **merge HEAD:** `1964904`.
+- **Root cause:** `MembershipPointsService` đọc/mutate `AppUser.MembershipPoints`/`PointsDebt` trên entity tracked snapshot rồi `SaveChanges` ghi đè toàn bộ → hai luồng đồng thời (Delivered earn / Return Approve clawback / nhiều request cùng user) lost-update, ghi đè balance/debt của nhau.
+- **Fix tóm tắt:** viết lại `ApplyMutationAsync` theo optimistic conditional UPDATE + retry: trên relational provider đọc fresh `MembershipPoints/PointsDebt` bằng `AsNoTracking` projection (bỏ snapshot caller), plan delta bằng `OrderMath.SplitEarnedPoints/SplitRevokedPoints` dùng chung, clamp after ≥ 0, rồi `ExecuteUpdateAsync SET MembershipPoints=afterBalance, PointsDebt=afterDebt WHERE Id AND MembershipPoints=before AND PointsDebt=before`; 0 rows → retry đọc fresh (tối đa 64 lần, hết → `DbUpdateConcurrencyException`); ledger `Order#{id}:Earned` / `Return#{id}:Revoked` (unique Reference, idempotent) ghi từ before/after thực; join transaction của caller nếu đang mở (`Admin Orders UpdateStatus`, `Admin Returns Approve`) hoặc tự mở transaction `Serializable` khi standalone; reload tracked buyer sau `ExecuteUpdate` để caller SaveChanges sau không ghi đè state; giữ RMA-006 rounding `AwayFromZero`/debt semantics + RMA-001 atomic claim/restock + RMA-002; fallback tracked chỉ cho non-relational InMemory.
+- **Files changed (2):** `TaiNgheVN.Web/Services/MembershipPointsService.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_DB-017_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `128e6cf` (chỉ thêm test file) — targeted `AuditFix_ISSUE_DB017` → trên baseline lost update (final 1200/1300/950 hoặc debt 25/45 thay vì tổng đúng) → 5 concurrency facts fail plausibly (red proof bởi code inspection + phát hiện lost-update trên snapshot 1000).
+  - Targeted `AuditFix_ISSUE_DB017` (worktree, TaskCompletionSource barrier, real temp-file SQLite + `MigrateAsync`, 2 DbContext, real controllers) → Total 5, Passed 5, Failed 0, Skipped 0.
+  - Regression `AuditFix_RMA006 + RMA001 + RMA002` → Passed 20, Failed 0, Skipped 0, Total 20.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 571, Failed 0, Skipped 0, Total 571; `has-pending-model-changes` EXIT 0; không schema/migration change.
+  - Integrator wave 8 (seq 443, HEAD `1964904`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 620, Failed: 0, Skipped: 0, Total: 620` (+54 từ wave 7D); 17 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 435) · critic-7 PASS (seq 438) · integrator-4 wave 8 PASS (seq 443) · coordinator duyệt (seq 444).
+- **Residual (non-blocking):** contention cực đoan vượt 64 CAS retries → `DbUpdateConcurrencyException`; controller `ReturnsController.Approve` catch generic rollback + toast lỗi; `OrdersController.UpdateStatus` gọi service trước try/catch `DbUpdateException` nên trên provider non-SQLite contention nặng có thể 500 (SQLite write-lock serialize nên không xảy ra; project SQLite-only); CAS key `(MembershipPoints, PointsDebt)` không bump `IdentityUser.ConcurrencyStamp` (mọi runtime point mutation qua service này; seed/DemoDataSeeder init-only; raw/future full-row writer có thể ghi đè); non-relational InMemory fallback vẫn tracked read-modify-write; mỗi mutation thêm 1 SELECT + ExecuteUpdate + Reload (3 round trips); reload cần buyer tracked cùng DbContext (caller hiện đều `FindAsync`; detached caller bỏ reload, result vẫn mang after-state); test fix commit chỉ đổi 2 assertion tracked-buyer trong concurrency test sang `result.BalanceAfter` (hợp lệ, giữ DB final 1500/ledger/chain assertions — không weaken).

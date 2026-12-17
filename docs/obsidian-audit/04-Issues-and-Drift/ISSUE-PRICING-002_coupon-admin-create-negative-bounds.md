@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-002
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 2fa8567
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/CouponsController.cs
   - TaiNgheVN.Core/Entities/Coupon.cs
@@ -66,3 +68,6 @@ tags:
 ## Links
 - Source rule: [[BR-PRICING-03_coupon-validity-limits-and-usage-lifecycle]]
 - Related: [[BR-PRICING-01_order-totals-and-discount-stacking]], [[FLOW-ORDER-01_checkout-order-finalization]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-ADMIN-010_coupon-create-missing-validation]]
+
+> **Resolved by [[ISSUE-ADMIN-010_coupon-create-missing-validation]]** — cùng fix `2fa8567` (wave 8): entity Range annotations + shared `ValidateCoupon` cho Create/Edit (MinOrderAmount/MaxUsage ≥ 0, active + past expiry reject, `MaxUsage<TimesUsed` reject, Create force `TimesUsed=0`), Toggle chặn bật coupon quá hạn; xem `## Fix Verification` trong canonical.
