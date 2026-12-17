@@ -194,13 +194,51 @@ public class StockService
     {
         var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
         if (p is null || qty <= 0) return;
+
+        var variant = variantId > 0 ? p.Variants.FirstOrDefault(x => x.Id == variantId) : null;
+        // Idempotency theo ReferenceId: không cộng kho lần 2 nếu dòng hàng này đã được hoàn
+        // cho cùng reference (ví dụ Return#id bị gọi lại). Kiểm tra cả log đang chờ SaveChanges.
+        if (variant is not null)
+        {
+            var existsLocally = _db.StockLogs.Local.Any(l =>
+                l.Type == StockChangeType.CancelReturn &&
+                l.ReferenceId == reference &&
+                l.ProductId == productId &&
+                l.VariantId == variantId);
+            if (existsLocally || await _db.StockLogs.AsNoTracking().AnyAsync(l =>
+                    l.Type == StockChangeType.CancelReturn &&
+                    l.ReferenceId == reference &&
+                    l.ProductId == productId &&
+                    l.VariantId == variantId))
+                return;
+        }
+        else
+        {
+            var deletedVariantMarker = variantId > 0 ? $"variant #{variantId} đã xóa" : null;
+            bool MatchesProductLevelLog(StockLog l) =>
+                l.Type == StockChangeType.CancelReturn &&
+                l.ReferenceId == reference &&
+                l.ProductId == productId &&
+                l.VariantId == null &&
+                (l.Note == null || !l.Note.StartsWith("Sync từ variant")) &&
+                (deletedVariantMarker == null || (l.Note != null && l.Note.Contains(deletedVariantMarker)));
+            if (_db.StockLogs.Local.Any(MatchesProductLevelLog) ||
+                await _db.StockLogs.AsNoTracking().AnyAsync(l =>
+                    l.Type == StockChangeType.CancelReturn &&
+                    l.ReferenceId == reference &&
+                    l.ProductId == productId &&
+                    l.VariantId == null &&
+                    (l.Note == null || !l.Note.StartsWith("Sync từ variant")) &&
+                    (deletedVariantMarker == null || (l.Note != null && l.Note.Contains(deletedVariantMarker)))))
+                return;
+        }
+
         if (variantId > 0)
         {
-            var v = p.Variants.FirstOrDefault(x => x.Id == variantId);
-            if (v is not null)
+            if (variant is not null)
             {
-                var oldV = v.Stock; v.Stock += qty;
-                AddLog(p.Id, v.Id, qty, oldV, v.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
+                var oldV = variant.Stock; variant.Stock += qty;
+                AddLog(p.Id, variant.Id, qty, oldV, variant.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
                 var oldP = p.Stock;
                 p.Stock = p.Variants.Sum(x => x.Stock);
                 AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, "Sync từ variant");
