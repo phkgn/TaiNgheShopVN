@@ -26,6 +26,17 @@ public static class VietnameseText
     public static List<string> Tokens(string? s)
         => Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
 
+    /// <summary>
+    /// Đếm tần suất từng token đã chuẩn hóa (giữ lặp để tính TF), dùng cho field-weighted TF-IDF.
+    /// </summary>
+    public static Dictionary<string, int> TokenCounts(string? s)
+    {
+        var counts = new Dictionary<string, int>();
+        foreach (var token in Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            counts[token] = counts.GetValueOrDefault(token) + 1;
+        return counts;
+    }
+
     /// <summary>Parse khoảng giá từ câu TV: "duoi 2tr", "2-5 trieu", "tren 10tr". Trả về (min,max) VND.</summary>
     public static (long? min, long? max) ParsePriceRange(string q)
     {

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Services;
@@ -11,6 +12,13 @@ public class SemanticSuggestService
 {
     /// <summary>Giới hạn tối đa của semantic suggest (API clamp 1..12).</summary>
     public const int MaxLimit = 12;
+
+    // Trọng số field cho TF-IDF: Name^3 + Brand^2 + Desc + Specs.
+    public const double NameFieldWeight = 3;
+    public const double BrandFieldWeight = 2;
+    public const double DescriptionFieldWeight = 1;
+    public const double TechSpecsFieldWeight = 1;
+
     // Namespace riêng để không đụng key "suggest:{keyword}:{limit}" của SearchSuggest.
     private const string CacheKeyPrefix = "semantic-suggest:";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
@@ -35,27 +43,23 @@ public class SemanticSuggestService
         var (minPrice, maxPrice) = VietnameseText.ParsePriceRange(q);
 
         var products = await _db.Products.Include(p => p.Variants).Take(500).ToListAsync();
-        // DF cho IDF
+        // Field-weighted term frequency (Name x3, Brand x2, Desc/Specs x1) cho TF-IDF.
         var docs = products.Select(p => new
         {
             P = p,
-            Tokens = new HashSet<string>(
-                VietnameseText.Tokens(p.Name).SelectMany(t => new[] { t, t, t }) // Name x3
-                .Concat(VietnameseText.Tokens(p.Brand).SelectMany(t => new[] { t, t }))
-                .Concat(VietnameseText.Tokens(p.Description))
-                .Concat(VietnameseText.Tokens(p.TechSpecsJson)))
+            Terms = BuildWeightedTerms(p)
         }).ToList();
         int N = Math.Max(1, docs.Count);
         var df = new Dictionary<string, int>();
-        foreach (var d in docs) foreach (var t in d.Tokens.Distinct()) df[t] = df.GetValueOrDefault(t) + 1;
+        foreach (var d in docs) foreach (var t in d.Terms.Keys) df[t] = df.GetValueOrDefault(t) + 1;
 
         var result = new List<SuggestItem>();
         foreach (var d in docs)
         {
             double score = 0;
             foreach (var t in queryTokens)
-                if (d.Tokens.Contains(t))
-                    score += Math.Log(1 + N / (double)(1 + df.GetValueOrDefault(t, N)));
+                if (d.Terms.TryGetValue(t, out var weightedTf))
+                    score += weightedTf * Math.Log(1 + N / (double)(1 + df.GetValueOrDefault(t, N)));
             if (score <= 0) continue;
             var price = d.P.DisplayPrice;
             if (minPrice.HasValue && price < minPrice) continue;
@@ -69,5 +73,21 @@ public class SemanticSuggestService
         var top = result.OrderByDescending(x => x.Score).Take(MaxLimit).ToList();
         _cache.Set(cacheKey, top, CacheDuration);
         return top.Take(limit).ToList();
+    }
+
+    private static Dictionary<string, double> BuildWeightedTerms(Product p)
+    {
+        var terms = new Dictionary<string, double>();
+        AddField(terms, p.Name, NameFieldWeight);
+        AddField(terms, p.Brand, BrandFieldWeight);
+        AddField(terms, p.Description, DescriptionFieldWeight);
+        AddField(terms, p.TechSpecsJson, TechSpecsFieldWeight);
+        return terms;
+    }
+
+    private static void AddField(Dictionary<string, double> terms, string? text, double weight)
+    {
+        foreach (var (token, count) in VietnameseText.TokenCounts(text))
+            terms[token] = terms.GetValueOrDefault(token) + weight * count;
     }
 }
