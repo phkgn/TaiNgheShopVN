@@ -1,6 +1,9 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Extensions.Configuration;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
 
@@ -161,6 +164,142 @@ public class AuditFix_ISSUE_AUTH_003_Tests
     }
 
     [Fact]
+    public async Task AmbientAspNetCoreForwardedHeadersEnabled_WithConfigDisabled_CannotBypassAuthRateLimit()
+    {
+        await using var host = await WebAppHost.StartAsync(new Dictionary<string, string?>
+        {
+            ["ForwardedHeaders__Enabled"] = "false",
+            ["ASPNETCORE_FORWARDEDHEADERS_ENABLED"] = "true"
+        });
+
+        var responses = new List<HttpResponseMessage>();
+        for (var i = 0; i < 21; i++)
+        {
+            using var req = BuildPost("/Account/Login");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", $"203.0.113.{i + 1}");
+            responses.Add(await host.Client.SendAsync(req));
+        }
+
+        try
+        {
+            Assert.Contains(responses, r => r.StatusCode == HttpStatusCode.TooManyRequests);
+            Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.TooManyRequests),
+                r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+        }
+        finally
+        {
+            foreach (var r in responses) r.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task TrustedKnownNetworksRange_UsesResolvedClientIp_ForRateLimitPartition()
+    {
+        // 64.0.0.0/2 is a canonical non-octet CIDR that contains loopback 127.0.0.1 as the trusted peer.
+        await using var host = await WebAppHost.StartAsync(new Dictionary<string, string?>
+        {
+            ["ForwardedHeaders__Enabled"] = "true",
+            ["ForwardedHeaders__KnownNetworks__0"] = "64.0.0.0/2"
+        });
+
+        var sameClientResponses = new List<HttpResponseMessage>();
+        for (var i = 0; i < 21; i++)
+        {
+            using var req = BuildPost("/Account/Login");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", SpoofedClientA);
+            sameClientResponses.Add(await host.Client.SendAsync(req));
+        }
+        try
+        {
+            Assert.Contains(sameClientResponses, r => r.StatusCode == HttpStatusCode.TooManyRequests);
+        }
+        finally
+        {
+            foreach (var r in sameClientResponses) r.Dispose();
+        }
+
+        var distinctClientResponses = new List<HttpResponseMessage>();
+        for (var i = 0; i < 21; i++)
+        {
+            using var req = BuildPost("/Account/Login");
+            req.Headers.TryAddWithoutValidation("X-Forwarded-For", $"198.51.100.{i + 1}");
+            distinctClientResponses.Add(await host.Client.SendAsync(req));
+        }
+        try
+        {
+            Assert.All(distinctClientResponses, r => Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode));
+        }
+        finally
+        {
+            foreach (var r in distinctClientResponses) r.Dispose();
+        }
+    }
+
+    [Theory]
+    [InlineData("172.16.0.0/12", 12)]
+    [InlineData("10.1.2.128/25", 25)]
+    [InlineData("192.168.4.0/22", 22)]
+    [InlineData("fd12:3456:789a::/48", 48)]
+    public void LoadForwardedHeadersOptions_AcceptsCanonicalCidrNetworks(string cidr, int expectedPrefixLength)
+    {
+        var config = BuildConfig(
+            ("ForwardedHeaders:Enabled", "true"),
+            ("ForwardedHeaders:KnownNetworks:0", cidr));
+
+        var options = ClientIpSecurity.LoadForwardedHeadersOptions(config);
+
+        Assert.NotNull(options);
+        Assert.Single(options!.KnownNetworks);
+        Assert.Equal(expectedPrefixLength, options.KnownNetworks[0].PrefixLength);
+        Assert.Equal(ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto, options.ForwardedHeaders);
+        Assert.Equal(1, options.ForwardLimit);
+    }
+
+    [Theory]
+    [InlineData("10.1.2.1/24")]
+    [InlineData("0.0.0.0/0")]
+    [InlineData("::/0")]
+    [InlineData("192.168.1.0/33")]
+    [InlineData("fd00::/129")]
+    [InlineData("192.168.1.0")]
+    [InlineData("not-an-ip/24")]
+    [InlineData("192.168.1.0/-1")]
+    [InlineData("172.18.0.1/12")]
+    public void LoadForwardedHeadersOptions_RejectsLoopholeOrNonCanonicalNetworks(string cidr)
+    {
+        var config = BuildConfig(
+            ("ForwardedHeaders:Enabled", "true"),
+            ("ForwardedHeaders:KnownNetworks:0", cidr));
+
+        Assert.Throws<InvalidOperationException>(() => ClientIpSecurity.LoadForwardedHeadersOptions(config));
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    [InlineData(3, true)]
+    [InlineData(11, false)]
+    public void LoadForwardedHeadersOptions_ValidatesForwardLimit(int forwardLimit, bool valid)
+    {
+        var config = BuildConfig(
+            ("ForwardedHeaders:Enabled", "true"),
+            ("ForwardedHeaders:KnownProxies:0", "10.0.0.1"),
+            ("ForwardedHeaders:ForwardLimit", forwardLimit.ToString()));
+
+        if (valid)
+        {
+            var options = ClientIpSecurity.LoadForwardedHeadersOptions(config);
+            Assert.NotNull(options);
+            Assert.Equal(forwardLimit, options!.ForwardLimit);
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => ClientIpSecurity.LoadForwardedHeadersOptions(config));
+        }
+    }
+
+    [Fact]
     public async Task ForwardedHeaders_EnabledWithoutTrustedProxy_FailsClosedAtStartup()
     {
         var result = await WebAppHost.StartExpectingFailureAsync(new Dictionary<string, string?>
@@ -180,6 +319,13 @@ public class AuditFix_ISSUE_AUTH_003_Tests
         {
             Content = new FormUrlEncodedContent(Array.Empty<KeyValuePair<string, string>>())
         };
+    }
+
+    private static IConfiguration BuildConfig(params (string Key, string? Value)[] values)
+    {
+        return new ConfigurationBuilder()
+            .AddInMemoryCollection(values.ToDictionary(v => v.Key, v => v.Value))
+            .Build();
     }
 
     private sealed class WebAppHost : IAsyncDisposable
@@ -306,7 +452,9 @@ public class AuditFix_ISSUE_AUTH_003_Tests
             SetEnv("RateLimiting__Enabled", "true");
             // Ensure ambient developer machine settings cannot leak into the test host.
             foreach (var key in psi.Environment.Keys.Where(k =>
-                k.StartsWith("ForwardedHeaders__", StringComparison.OrdinalIgnoreCase)).ToList())
+                k.StartsWith("ForwardedHeaders__", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "ASPNETCORE_FORWARDEDHEADERS_ENABLED", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(k, "FORWARDEDHEADERS_ENABLED", StringComparison.OrdinalIgnoreCase)).ToList())
             {
                 psi.Environment.Remove(key);
             }
