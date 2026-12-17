@@ -169,12 +169,27 @@ public class StockService
     /// chỉ hợp lệ cho sản phẩm không có biến thể. Toàn bộ dòng được validate trước khi mutate
     /// để lỗi giữa chừng không để lại thay đổi dở dang.
     /// </summary>
-    /// <exception cref="InvalidOperationException">Dòng phiếu nhập trỏ tới sản phẩm/biến thể không hợp lệ.</exception>
+    /// <exception cref="InvalidOperationException">Dòng phiếu nhập trỏ tới sản phẩm/biến thể không hợp lệ, số lượng không hợp lệ, hoặc phiếu đã được nhập trước đó.</exception>
     public async Task ImportFromPOAsync(PurchaseOrder po, string performedBy, string? userId)
     {
-        var activeItems = po.Items.Where(i => i.Quantity > 0).ToList();
-        if (activeItems.Count == 0) return;
+        if (po.Items.Count == 0)
+            throw new InvalidOperationException($"Phiếu nhập #{po.Id} không có dòng hàng nào để nhập kho.");
 
+        foreach (var item in po.Items)
+        {
+            if (item.Quantity <= 0)
+                throw new InvalidOperationException(
+                    $"Dòng hàng sản phẩm #{item.ProductId} của phiếu nhập #{po.Id} có số lượng không hợp lệ ({item.Quantity}).");
+        }
+
+        var reference = $"PO#{po.Id}";
+        var alreadyImportedLocally = _db.StockLogs.Local.Any(l =>
+            l.Type == StockChangeType.Import && l.ReferenceId == reference);
+        if (alreadyImportedLocally || await _db.StockLogs.AsNoTracking().AnyAsync(l =>
+                l.Type == StockChangeType.Import && l.ReferenceId == reference))
+            throw new InvalidOperationException($"Phiếu nhập #{po.Id} đã được nhập kho trước đó.");
+
+        var activeItems = po.Items.ToList();
         var productIds = activeItems.Select(i => i.ProductId).Distinct().ToList();
         var products = await _db.Products
             .Include(x => x.Variants)
