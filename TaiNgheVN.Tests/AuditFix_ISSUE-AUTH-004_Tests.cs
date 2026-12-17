@@ -150,6 +150,17 @@ public class AuditFix_ISSUE_AUTH_004_Tests : IClassFixture<AuditFix_ISSUE_AUTH_0
     }
 
     [Fact]
+    public async Task TokenEndpoint_InvalidPayload_Returns400Not500()
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Post, "/api/auth/token")
+        {
+            Content = JsonContent(new { email = "", password = "" })
+        };
+        using var resp = await _host.Client.SendAsync(req);
+        Assert.Equal(HttpStatusCode.BadRequest, resp.StatusCode);
+    }
+
+    [Fact]
     public async Task LegacyTokenWithoutSecurityStampClaim_IsRejected()
     {
         var email = $"legacy-{Guid.NewGuid():N}@tainghevn.test";

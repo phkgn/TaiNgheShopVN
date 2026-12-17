@@ -222,6 +222,11 @@ if (!string.IsNullOrEmpty(jwtKey) && jwtKey.Length >= 32)
                 ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromMinutes(2)
             };
+            // ISSUE-AUTH-004: revoke issued tokens on logout / lock / role / password / 2FA changes.
+            options.Events = new Microsoft.AspNetCore.Authentication.JwtBearer.JwtBearerEvents
+            {
+                OnTokenValidated = TaiNgheVN.Web.Services.JwtTokenRevocation.ValidateAsync
+            };
         });
 }
 else
