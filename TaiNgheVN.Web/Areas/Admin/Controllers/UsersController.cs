@@ -17,6 +17,10 @@ public class UsersController : Controller
     private readonly AppDbContext _db;
     private const int PageSize = 10;
 
+    // Serializes all user/role/lock/delete mutations in this process so the
+    // last-admin check and the resulting write cannot interleave.
+    private static readonly SemaphoreSlim UserMutationGate = new(1, 1);
+
     public UsersController(UserManager<AppUser> userManager, RoleManager<IdentityRole> roleManager, AppDbContext db)
     {
         _userManager = userManager;
@@ -32,6 +36,39 @@ public class UsersController : Controller
     {
         var admins = await _userManager.GetUsersInRoleAsync("Admin");
         return admins.Count <= 1 && admins.Any(a => a.Id == userId);
+    }
+
+    private static bool HasRole(IEnumerable<string> roles, string role) =>
+        roles.Contains(role, StringComparer.OrdinalIgnoreCase);
+
+    private Task<List<string>> GetValidRoleNamesAsync() =>
+        _roleManager.Roles.AsNoTracking().OrderBy(r => r.Name).Select(r => r.Name!).ToListAsync();
+
+    private void AddIdentityErrors(IEnumerable<IdentityError> errors)
+    {
+        foreach (var error in errors)
+            ModelState.AddModelError("", error.Description);
+    }
+
+    private async Task<EditRoleViewModel> BuildEditRoleViewModelAsync(
+        string userId,
+        string email,
+        string fullName,
+        IEnumerable<string> selectedRoles)
+    {
+        var selected = new HashSet<string>(selectedRoles, StringComparer.OrdinalIgnoreCase);
+        var allRoles = await GetValidRoleNamesAsync();
+        return new EditRoleViewModel
+        {
+            UserId = userId,
+            Email = email,
+            FullName = fullName,
+            Roles = allRoles.Select(r => new RoleCheckboxItem
+            {
+                RoleName = r,
+                IsSelected = selected.Contains(r)
+            }).ToList()
+        };
     }
 
     // GET: /Admin/Users?page=1&q=search
@@ -98,48 +135,96 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(CreateUserViewModel model)
     {
+        var validRoles = await GetValidRoleNamesAsync();
+
         if (!ModelState.IsValid)
         {
-            ViewBag.Roles = await _roleManager.Roles.OrderBy(r => r.Name).Select(r => r.Name!).ToListAsync();
+            ViewBag.Roles = validRoles;
             return View(model);
         }
 
-        // Check if email already exists
-        var existingUser = await _userManager.FindByEmailAsync(model.Email);
-        if (existingUser != null)
+        var requestedRole = model.Role?.Trim();
+        var canonicalRole = string.IsNullOrWhiteSpace(requestedRole)
+            ? null
+            : validRoles.FirstOrDefault(r => string.Equals(r, requestedRole, StringComparison.OrdinalIgnoreCase));
+
+        if (canonicalRole is null)
         {
-            ModelState.AddModelError("Email", "Email này đã được sử dụng.");
-            ViewBag.Roles = await _roleManager.Roles.OrderBy(r => r.Name).Select(r => r.Name!).ToListAsync();
+            ModelState.AddModelError(nameof(CreateUserViewModel.Role), "Vai trò đã chọn không tồn tại trong hệ thống.");
+            ViewBag.Roles = validRoles;
             return View(model);
         }
 
-        var user = new AppUser
+        await UserMutationGate.WaitAsync();
+        try
         {
-            UserName = model.Email,
-            Email = model.Email,
-            FullName = model.FullName,
-            Address = model.Address,
-            PhoneNumber = model.PhoneNumber,
-            EmailConfirmed = true
-        };
+            // Check if email already exists
+            var existingUser = await _userManager.FindByEmailAsync(model.Email);
+            if (existingUser != null)
+            {
+                ModelState.AddModelError("Email", "Email này đã được sử dụng.");
+                ViewBag.Roles = validRoles;
+                return View(model);
+            }
 
-        var result = await _userManager.CreateAsync(user, model.Password);
-        if (!result.Succeeded)
-        {
-            foreach (var error in result.Errors)
-                ModelState.AddModelError("", error.Description);
-            ViewBag.Roles = await _roleManager.Roles.OrderBy(r => r.Name).Select(r => r.Name!).ToListAsync();
-            return View(model);
+            var user = new AppUser
+            {
+                UserName = model.Email,
+                Email = model.Email,
+                FullName = model.FullName,
+                Address = model.Address,
+                PhoneNumber = model.PhoneNumber,
+                EmailConfirmed = true
+            };
+
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync()
+                : null;
+
+            var result = await _userManager.CreateAsync(user, model.Password);
+            if (!result.Succeeded)
+            {
+                if (tx is not null)
+                {
+                    await tx.RollbackAsync();
+                    _db.ChangeTracker.Clear();
+                }
+                AddIdentityErrors(result.Errors);
+                ViewBag.Roles = validRoles;
+                return View(model);
+            }
+
+            var addRoleResult = await _userManager.AddToRoleAsync(user, canonicalRole);
+            if (!addRoleResult.Succeeded)
+            {
+                var errors = addRoleResult.Errors.ToList();
+                if (tx is not null)
+                {
+                    await tx.RollbackAsync();
+                    _db.ChangeTracker.Clear();
+                }
+                else
+                {
+                    // Non-relational provider fallback: remove the user created before the role failure.
+                    var cleanupResult = await _userManager.DeleteAsync(user);
+                    if (!cleanupResult.Succeeded)
+                        errors.AddRange(cleanupResult.Errors);
+                }
+
+                AddIdentityErrors(errors);
+                ViewBag.Roles = validRoles;
+                return View(model);
+            }
+
+            if (tx is not null) await tx.CommitAsync();
+
+            TempData["Success"] = $"Đã tạo tài khoản {user.Email} thành công.";
+            return RedirectToAction(nameof(Index));
         }
-
-        // Assign role
-        if (!string.IsNullOrEmpty(model.Role))
+        finally
         {
-            await _userManager.AddToRoleAsync(user, model.Role);
+            UserMutationGate.Release();
         }
-
-        TempData["Success"] = $"Đã tạo tài khoản {user.Email} thành công.";
-        return RedirectToAction(nameof(Index));
     }
 
     // GET: /Admin/Users/EditRole/{userId}
@@ -171,48 +256,164 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> EditRole(EditRoleViewModel model)
     {
+        if (model is null) return BadRequest();
+
         var user = await _userManager.FindByIdAsync(model.UserId);
         if (user is null) return NotFound();
 
-        var currentRoles = await _userManager.GetRolesAsync(user);
-        var selectedRoles = model.Roles
-            .Where(r => r.IsSelected)
-            .Select(r => r.RoleName)
-            .ToList();
+        var email = user.Email ?? model.Email;
+        var fullName = user.FullName;
 
-        // --- Constraint: Cannot remove Admin role from self ---
-        if (model.UserId == CurrentUserId && currentRoles.Contains("Admin") && !selectedRoles.Contains("Admin"))
+        if (!ModelState.IsValid)
+            return View(await BuildEditRoleViewModelAsync(user.Id, email, fullName, Array.Empty<string>()));
+
+        if (model.Roles is null || model.Roles.Count == 0 || !model.Roles.Any(r => r.IsSelected))
         {
-            TempData["Error"] = "Bạn không thể tự xóa quyền Admin của chính mình.";
-            return RedirectToAction(nameof(Index));
+            ModelState.AddModelError("", "Vui lòng chọn ít nhất một vai trò.");
+            return View(await BuildEditRoleViewModelAsync(user.Id, email, fullName, Array.Empty<string>()));
         }
 
-        // --- Constraint: Must keep at least 1 admin ---
-        if (currentRoles.Contains("Admin") && !selectedRoles.Contains("Admin"))
+        var validRoles = await GetValidRoleNamesAsync();
+        var selectedRoles = new List<string>();
+        var unknownRoles = new List<string>();
+
+        foreach (var postedRole in model.Roles.Where(r => r.IsSelected))
         {
-            if (await IsLastAdminAsync(model.UserId))
+            var requestedRole = postedRole.RoleName?.Trim();
+            var canonicalRole = string.IsNullOrWhiteSpace(requestedRole)
+                ? null
+                : validRoles.FirstOrDefault(r => string.Equals(r, requestedRole, StringComparison.OrdinalIgnoreCase));
+
+            if (canonicalRole is null)
+            {
+                unknownRoles.Add(string.IsNullOrWhiteSpace(requestedRole) ? "(trống)" : requestedRole);
+                continue;
+            }
+
+            if (!selectedRoles.Contains(canonicalRole, StringComparer.OrdinalIgnoreCase))
+                selectedRoles.Add(canonicalRole);
+        }
+
+        if (unknownRoles.Count > 0)
+        {
+            ModelState.AddModelError("", $"Vai trò không hợp lệ: {string.Join(", ", unknownRoles)}.");
+            return View(await BuildEditRoleViewModelAsync(user.Id, email, fullName, selectedRoles));
+        }
+
+        await UserMutationGate.WaitAsync();
+        try
+        {
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+                : null;
+
+            // Re-read inside the gate/transaction so concurrent demotions cannot both pass the guard.
+            user = await _userManager.FindByIdAsync(model.UserId);
+            if (user is null) return NotFound();
+
+            email = user.Email ?? email;
+            fullName = user.FullName;
+
+            var currentRoles = await _userManager.GetRolesAsync(user);
+
+            // --- Constraint: Cannot remove Admin role from self ---
+            if (model.UserId == CurrentUserId
+                && HasRole(currentRoles, "Admin")
+                && !HasRole(selectedRoles, "Admin"))
+            {
+                TempData["Error"] = "Bạn không thể tự xóa quyền Admin của chính mình.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            // --- Constraint: Must keep at least 1 admin ---
+            if (HasRole(currentRoles, "Admin")
+                && !HasRole(selectedRoles, "Admin")
+                && await IsLastAdminAsync(user.Id))
             {
                 TempData["Error"] = "Hệ thống phải có ít nhất 1 tài khoản Admin. Không thể xoá quyền Admin của người dùng này.";
                 return RedirectToAction(nameof(Index));
             }
+
+            var originalRoles = currentRoles.ToList();
+            var rolesToRemove = currentRoles
+                .Where(r => !HasRole(selectedRoles, r))
+                .ToList();
+            var rolesToAdd = selectedRoles
+                .Where(r => !HasRole(currentRoles, r))
+                .ToList();
+
+            if (rolesToRemove.Count == 0 && rolesToAdd.Count == 0)
+            {
+                TempData["Success"] = $"Đã cập nhật vai trò cho {user.Email}.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var errors = new List<IdentityError>();
+
+            // Add new roles first so a failed add cannot strip the user's existing roles.
+            if (rolesToAdd.Count > 0)
+            {
+                var addResult = await _userManager.AddToRolesAsync(user, rolesToAdd);
+                if (!addResult.Succeeded)
+                    errors.AddRange(addResult.Errors);
+            }
+
+            if (errors.Count == 0 && rolesToRemove.Count > 0)
+            {
+                var removeResult = await _userManager.RemoveFromRolesAsync(user, rolesToRemove);
+                if (!removeResult.Succeeded)
+                    errors.AddRange(removeResult.Errors);
+            }
+
+            // Thu hồi cookie/session cũ khi đổi quyền
+            if (errors.Count == 0)
+            {
+                var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+                if (!stampResult.Succeeded)
+                    errors.AddRange(stampResult.Errors);
+            }
+
+            if (errors.Count > 0)
+            {
+                if (tx is not null)
+                {
+                    await tx.RollbackAsync();
+                    _db.ChangeTracker.Clear();
+                }
+                else
+                {
+                    // Non-relational provider fallback: best-effort restore of the original roles.
+                    var actualRoles = await _userManager.GetRolesAsync(user);
+                    var addedRoles = actualRoles.Where(r => !HasRole(originalRoles, r)).ToList();
+                    if (addedRoles.Count > 0)
+                    {
+                        var undoAdd = await _userManager.RemoveFromRolesAsync(user, addedRoles);
+                        if (!undoAdd.Succeeded)
+                            errors.AddRange(undoAdd.Errors);
+                    }
+
+                    var missingRoles = originalRoles.Where(r => !HasRole(actualRoles, r)).ToList();
+                    if (missingRoles.Count > 0)
+                    {
+                        var undoRemove = await _userManager.AddToRolesAsync(user, missingRoles);
+                        if (!undoRemove.Succeeded)
+                            errors.AddRange(undoRemove.Errors);
+                    }
+                }
+
+                AddIdentityErrors(errors);
+                return View(await BuildEditRoleViewModelAsync(user.Id, email, fullName, originalRoles));
+            }
+
+            if (tx is not null) await tx.CommitAsync();
+
+            TempData["Success"] = $"Đã cập nhật vai trò cho {user.Email}.";
+            return RedirectToAction(nameof(Index));
         }
-
-        // Remove unselected roles
-        var rolesToRemove = currentRoles.Except(selectedRoles).ToList();
-        if (rolesToRemove.Any())
-            await _userManager.RemoveFromRolesAsync(user, rolesToRemove);
-
-        // Add newly selected roles
-        var rolesToAdd = selectedRoles.Except(currentRoles).ToList();
-        if (rolesToAdd.Any())
-            await _userManager.AddToRolesAsync(user, rolesToAdd);
-
-        // Thu hồi cookie/session cũ khi đổi quyền
-        if (rolesToRemove.Any() || rolesToAdd.Any())
-            await _userManager.UpdateSecurityStampAsync(user);
-
-        TempData["Success"] = $"Đã cập nhật vai trò cho {user.Email}.";
-        return RedirectToAction(nameof(Index));
+        finally
+        {
+            UserMutationGate.Release();
+        }
     }
 
     // POST: /Admin/Users/ToggleLock/{userId}
@@ -220,45 +421,76 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ToggleLock(string userId)
     {
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null) return NotFound();
-
-        // --- Constraint: Cannot lock yourself ---
-        if (userId == CurrentUserId)
+        await UserMutationGate.WaitAsync();
+        try
         {
-            TempData["Error"] = "Bạn không thể khoá tài khoản của chính mình.";
-            return RedirectToAction(nameof(Index));
-        }
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null) return NotFound();
 
-        // --- Constraint: Cannot lock the last admin ---
-        var userRoles = await _userManager.GetRolesAsync(user);
-        bool isCurrentlyLocked = user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow;
-
-        if (!isCurrentlyLocked && userRoles.Contains("Admin"))
-        {
-            if (await IsLastAdminAsync(userId))
+            // --- Constraint: Cannot lock yourself ---
+            if (userId == CurrentUserId)
             {
-                TempData["Error"] = "Không thể khoá tài khoản Admin cuối cùng.";
+                TempData["Error"] = "Bạn không thể khoá tài khoản của chính mình.";
                 return RedirectToAction(nameof(Index));
             }
-        }
 
-        if (isCurrentlyLocked)
-        {
-            // Unlock
-            await _userManager.SetLockoutEndDateAsync(user, null);
-            TempData["Success"] = $"Đã mở khoá tài khoản {user.Email}.";
-        }
-        else
-        {
-            // Lock + thu hồi ngay SecurityStamp để đá session cũ
-            await _userManager.SetLockoutEnabledAsync(user, true);
-            await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
-            await _userManager.UpdateSecurityStampAsync(user);
-            TempData["Success"] = $"Đã khoá tài khoản {user.Email}.";
-        }
+            // --- Constraint: Cannot lock the last admin ---
+            var userRoles = await _userManager.GetRolesAsync(user);
+            bool isCurrentlyLocked = user.LockoutEnd.HasValue && user.LockoutEnd > DateTimeOffset.UtcNow;
 
-        return RedirectToAction(nameof(Index));
+            if (!isCurrentlyLocked && HasRole(userRoles, "Admin"))
+            {
+                if (await IsLastAdminAsync(userId))
+                {
+                    TempData["Error"] = "Không thể khoá tài khoản Admin cuối cùng.";
+                    return RedirectToAction(nameof(Index));
+                }
+            }
+
+            if (isCurrentlyLocked)
+            {
+                // Unlock
+                var unlockResult = await _userManager.SetLockoutEndDateAsync(user, null);
+                if (!unlockResult.Succeeded)
+                {
+                    TempData["Error"] = $"Không thể mở khoá tài khoản: {string.Join(", ", unlockResult.Errors.Select(e => e.Description))}";
+                    return RedirectToAction(nameof(Index));
+                }
+                TempData["Success"] = $"Đã mở khoá tài khoản {user.Email}.";
+            }
+            else
+            {
+                // Lock + thu hồi ngay SecurityStamp để đá session cũ
+                var enableResult = await _userManager.SetLockoutEnabledAsync(user, true);
+                if (!enableResult.Succeeded)
+                {
+                    TempData["Error"] = $"Không thể khoá tài khoản: {string.Join(", ", enableResult.Errors.Select(e => e.Description))}";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var lockResult = await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+                if (!lockResult.Succeeded)
+                {
+                    TempData["Error"] = $"Không thể khoá tài khoản: {string.Join(", ", lockResult.Errors.Select(e => e.Description))}";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                var stampResult = await _userManager.UpdateSecurityStampAsync(user);
+                if (!stampResult.Succeeded)
+                {
+                    TempData["Error"] = $"Đã khoá tài khoản nhưng không thể thu hồi phiên cũ: {string.Join(", ", stampResult.Errors.Select(e => e.Description))}";
+                    return RedirectToAction(nameof(Index));
+                }
+
+                TempData["Success"] = $"Đã khoá tài khoản {user.Email}.";
+            }
+
+            return RedirectToAction(nameof(Index));
+        }
+        finally
+        {
+            UserMutationGate.Release();
+        }
     }
 
     // POST: /Admin/Users/Delete/{userId}
@@ -266,38 +498,46 @@ public class UsersController : Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(string userId)
     {
-        var user = await _userManager.FindByIdAsync(userId);
-        if (user is null) return NotFound();
-
-        // --- Constraint: Cannot delete yourself ---
-        if (userId == CurrentUserId)
+        await UserMutationGate.WaitAsync();
+        try
         {
-            TempData["Error"] = "Bạn không thể xoá tài khoản của chính mình.";
+            var user = await _userManager.FindByIdAsync(userId);
+            if (user is null) return NotFound();
+
+            // --- Constraint: Cannot delete yourself ---
+            if (userId == CurrentUserId)
+            {
+                TempData["Error"] = "Bạn không thể xoá tài khoản của chính mình.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            // --- Constraint: Cannot delete the last admin ---
+            var userRoles = await _userManager.GetRolesAsync(user);
+            if (HasRole(userRoles, "Admin") && await IsLastAdminAsync(userId))
+            {
+                TempData["Error"] = "Không thể xoá tài khoản Admin cuối cùng. Hệ thống phải có ít nhất 1 Admin.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            // Clean up related data before delete (EF cascade handles Reviews, Wishlist, Cart)
+            // Orders have SetNull — they won't be deleted, just UserId becomes null
+            var email = user.Email;
+
+            var result = await _userManager.DeleteAsync(user);
+            if (result.Succeeded)
+            {
+                TempData["Success"] = $"Đã xoá tài khoản {email}.";
+            }
+            else
+            {
+                TempData["Error"] = $"Không thể xoá tài khoản: {string.Join(", ", result.Errors.Select(e => e.Description))}";
+            }
+
             return RedirectToAction(nameof(Index));
         }
-
-        // --- Constraint: Cannot delete the last admin ---
-        var userRoles = await _userManager.GetRolesAsync(user);
-        if (userRoles.Contains("Admin") && await IsLastAdminAsync(userId))
+        finally
         {
-            TempData["Error"] = "Không thể xoá tài khoản Admin cuối cùng. Hệ thống phải có ít nhất 1 Admin.";
-            return RedirectToAction(nameof(Index));
+            UserMutationGate.Release();
         }
-
-        // Clean up related data before delete (EF cascade handles Reviews, Wishlist, Cart)
-        // Orders have SetNull — they won't be deleted, just UserId becomes null
-        var email = user.Email;
-
-        var result = await _userManager.DeleteAsync(user);
-        if (result.Succeeded)
-        {
-            TempData["Success"] = $"Đã xoá tài khoản {email}.";
-        }
-        else
-        {
-            TempData["Error"] = $"Không thể xoá tài khoản: {string.Join(", ", result.Errors.Select(e => e.Description))}";
-        }
-
-        return RedirectToAction(nameof(Index));
     }
 }
