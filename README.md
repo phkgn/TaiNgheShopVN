@@ -45,7 +45,7 @@ TaiNgheVN.sln
 - ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes.
 - **Đăng nhập bằng Google OAuth & Facebook OAuth** (tự động ẩn nút nếu chưa cấu hình credentials, tự tạo tài khoản & gộp giỏ hàng).
 - **Gửi email thật qua Gmail SMTP** (`SmtpEmailSender`) cho Quên mật khẩu, Xác thực email và Xác nhận đơn hàng. Chỉ **Development/Testing** mới fallback về `LocalFileEmailSender` ghi HTML vào `wwwroot/sent-emails/` khi thiếu credentials (HTTP bị chặn 404); **Production/Staging bắt buộc cấu hình SMTP** và fail-fast khi khởi động nếu thiếu — không ghi token/PII ra file.
-- Rate Limiting (`global`, `auth`, `checkout`), Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`), chống Open Redirect & XSS.
+- Rate Limiting (`global`, `auth`, `checkout`) partition theo client IP thật (chỉ tin `X-Forwarded-For` từ reverse proxy được cấu hình tường minh; mặc định tắt cho Kestrel trực tiếp), Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`), chống Open Redirect & XSS.
 
 ### 3. Quản trị (Admin) & API
 - **Admin Dashboard:** Thống kê doanh thu/đơn hàng/tồn kho, biểu đồ Chart.js, cảnh báo realtime qua SignalR (`AdminHub`).
@@ -95,6 +95,31 @@ dotnet user-secrets set "VietQR:BankName" "MBBank" --project TaiNgheVN.Web
 dotnet user-secrets set "VietQR:AccountNo" "<so-tai-khoan>" --project TaiNgheVN.Web
 dotnet user-secrets set "VietQR:AccountName" "<TEN CHU TAI KHOAN>" --project TaiNgheVN.Web
 ```
+
+### Reverse proxy, `X-Forwarded-For` & rate limiting
+
+- **Mặc định (`ForwardedHeaders:Enabled=false`)**: dùng cho `dotnet run`/Kestrel trực tiếp và `docker-compose.yml`
+  (`5037:8080`, không có reverse proxy). App **không** bật `UseForwardedHeaders`, nên header `X-Forwarded-For`
+  do client gửi bị bỏ qua; rate limit (`global` 200/phút, `auth` 10/phút, `checkout` 15/phút) partition theo IP kết nối thật.
+- **Chỉ bật khi thực sự đứng sau reverse proxy tin cậy** (nginx, Traefik, Cloudflare Tunnel, ALB...). Khi bật,
+  bắt buộc khai báo tối thiểu một `KnownProxies` (IP cụ thể) hoặc `KnownNetworks` (CIDR chuẩn, host-bit = 0);
+  thiếu hoặc sai định dạng app sẽ **fail-fast khi khởi động** (không bao giờ clear danh sách để tin mọi peer):
+
+```powershell
+# Ví dụ nginx trên cùng máy (peer loopback)
+$env:ForwardedHeaders__Enabled = "true"
+$env:ForwardedHeaders__KnownProxies__0 = "127.0.0.1"
+# Hoặc dải mạng Docker/private của proxy (CIDR chuẩn)
+# $env:ForwardedHeaders__KnownNetworks__0 = "172.18.0.0/16"
+# (tùy chọn) số hop proxy tin cậy, mặc định 1
+# $env:ForwardedHeaders__ForwardLimit = "1"
+```
+
+- Proxy phải ghi/append `X-Forwarded-For` và `X-Forwarded-Proto` đúng chuẩn; rate limiter dùng client IP đã được
+  `ForwardedHeadersMiddleware` resolve từ peer tin cậy (chạy trước `UseRateLimiter`), không đọc trực tiếp header.
+- Không dùng biến `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` để tin header từ mọi peer; dùng cấu hình `ForwardedHeaders` ở trên.
+- Khi `ForwardedHeaders:Enabled=false` mà vẫn có proxy phía trước, mọi request sẽ bị tính chung partition theo IP proxy
+  (dễ bị 429 oan) — hãy khai báo đúng proxy tin cậy thay vì bật tin mọi peer.
 
 ---
 
