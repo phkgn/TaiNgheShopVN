@@ -1,11 +1,11 @@
-@model TaiNgheVN.Core.Entities.ReturnRequest
+@model TaiNgheVN.Web.Areas.Admin.Models.ReturnDetailsViewModel
 @using TaiNgheVN.Core.Entities
-@using TaiNgheVN.Web.Areas.Admin.Controllers
 @{
-    ViewData["Title"] = $"Đổi trả #{Model.Id}";
+    ViewData["Title"] = $"Đổi trả #{Model.Request.Id}";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
-    var lines = ReturnsController.ParseLines(Model.ItemsJson);
-    var order = Model.Order!;
+    var request = Model.Request;
+    var order = request.Order!;
+    var preview = Model.Preview;
 }
 
 @functions {
@@ -33,7 +33,7 @@
         <li class="breadcrumb-item">
             <a asp-action="Index"><i class="bi bi-arrow-repeat"></i> Đổi trả</a>
         </li>
-        <li class="breadcrumb-item active" aria-current="page">#@Model.Id</li>
+        <li class="breadcrumb-item active" aria-current="page">#@request.Id</li>
     </ol>
 </nav>
 
@@ -54,11 +54,11 @@
 
 <div class="admin-page-head">
     <div>
-        <h1>Đổi trả #@Model.Id</h1>
-        <p>Đơn hàng #@Model.OrderId — gửi @Model.RequestedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</p>
+        <h1>Đổi trả #@request.Id</h1>
+        <p>Đơn hàng #@request.OrderId — gửi @request.RequestedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</p>
     </div>
     <div class="admin-page-head__actions">
-        <span class="badge @ReturnStatusBadge(Model.Status)">@ReturnStatusName(Model.Status)</span>
+        <span class="badge @ReturnStatusBadge(request.Status)">@ReturnStatusName(request.Status)</span>
         <a asp-action="Index" class="btn btn-secondary btn-sm">
             <i class="bi bi-arrow-left"></i> Danh sách
         </a>
@@ -75,41 +75,60 @@
                 <div class="d-grid gap-2">
                     <div>
                         <span class="text-muted">Đơn hàng:</span>
-                        <a asp-controller="Orders" asp-action="Details" asp-route-id="@Model.OrderId">#@Model.OrderId</a>
+                        <a asp-controller="Orders" asp-action="Details" asp-route-id="@request.OrderId">#@request.OrderId</a>
                     </div>
                     <div>
                         <span class="text-muted">Khách hàng:</span>
-                        @(Model.User?.FullName ?? Model.User?.Email ?? Model.UserId)
-                        @if (!string.IsNullOrEmpty(Model.User?.PhoneNumber))
+                        @(request.User?.FullName ?? request.User?.Email ?? request.UserId)
+                        @if (!string.IsNullOrEmpty(request.User?.PhoneNumber))
                         {
-                            <span class="text-muted">— @Model.User.PhoneNumber</span>
+                            <span class="text-muted">— @request.User.PhoneNumber</span>
                         }
                     </div>
                     <div>
-                        <span class="text-muted">Lý do:</span> @Model.Reason
+                        <span class="text-muted">Lý do:</span> @request.Reason
                     </div>
-                    @if (!string.IsNullOrEmpty(Model.AdminNote))
+                    @if (!string.IsNullOrEmpty(request.AdminNote))
                     {
                         <div>
-                            <span class="text-muted">Ghi chú xử lý:</span> @Model.AdminNote
+                            <span class="text-muted">Ghi chú xử lý:</span> @request.AdminNote
                         </div>
                     }
-                    @if (Model.RefundAmount > 0)
+                    @if (request.RefundAmount > 0)
                     {
                         <div>
                             <span class="text-muted">Đã hoàn:</span>
-                            <strong>@Model.RefundAmount.ToString("N0") ₫</strong>
+                            <strong>@request.RefundAmount.ToString("N0") ₫</strong>
                             <span class="text-muted">
-                                — @Model.ResolvedBy
-                                @if (Model.ResolvedAt.HasValue)
+                                — @request.ResolvedBy
+                                @if (request.ResolvedAt.HasValue)
                                 {
-                                    <span>— @Model.ResolvedAt.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                                    <span>— @request.ResolvedAt.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
                                 }
                             </span>
                         </div>
                     }
+                    @if (request.Status == ReturnStatus.Pending)
+                    {
+                        <div class="small text-muted">
+                            Tiền hàng thực trả sau giảm giá (không gồm phí ship):
+                            <strong>@preview.GoodsPaidTotal.ToString("N0") ₫</strong>
+                            @if (preview.AlreadyRefunded > 0)
+                            {
+                                <span>— đã hoàn trước đó: @preview.AlreadyRefunded.ToString("N0") ₫</span>
+                            }
+                        </div>
+                    }
                 </div>
             </div>
+            @if (preview.QuantityExceeded)
+            {
+                <div class="alert alert-warning m-3 mb-0" role="alert">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    Số lượng yêu cầu trả vượt quá số lượng còn lại của đơn hàng (sau khi trừ các yêu cầu đã duyệt/hoàn tất).
+                    Yêu cầu này sẽ không thể duyệt.
+                </div>
+            }
             <div class="table-responsive">
                 <table class="admin-table">
                     <thead>
@@ -117,35 +136,37 @@
                             <th>Món</th>
                             <th>Yêu cầu trả</th>
                             <th class="text-end">Đơn giá</th>
-                            <th class="text-end">Tiền hoàn</th>
+                            <th class="text-end">Giá trị hàng</th>
+                            <th class="text-end">Thực hoàn dự kiến</th>
                         </tr>
                     </thead>
                     <tbody>
-                        @{ long total = 0; }
-                        @foreach (var l in lines)
+                        @foreach (var line in preview.Lines)
                         {
-                            var oi = order.OrderItems.FirstOrDefault(x => x.Id == l.OrderItemId);
-                            if (oi is null) { continue; }
-                            var amt = oi.UnitPrice * l.Quantity;
-                            total += amt;
+                            var oi = order.OrderItems.FirstOrDefault(x => x.Id == line.OrderItemId);
                             <tr>
                                 <td>
-                                    @(oi.Product?.Name ?? "SP")
-                                    @if (!string.IsNullOrEmpty(oi.VariantInfo))
+                                    @(oi?.Product?.Name ?? "SP")
+                                    @if (!string.IsNullOrEmpty(oi?.VariantInfo))
                                     {
                                         <span class="text-muted">(@oi.VariantInfo)</span>
                                     }
+                                    @if (line.ExceedsRemaining)
+                                    {
+                                        <span class="badge bg-danger ms-1">Vượt số lượng còn lại</span>
+                                    }
                                 </td>
-                                <td>x@(l.Quantity) / @(oi.Quantity)</td>
-                                <td class="text-end">@oi.UnitPrice.ToString("N0") ₫</td>
-                                <td class="text-end">@amt.ToString("N0") ₫</td>
+                                <td>x@(line.RequestedQuantity) / @(oi?.Quantity ?? 0)</td>
+                                <td class="text-end">@line.UnitPrice.ToString("N0") ₫</td>
+                                <td class="text-end">@line.GrossAmount.ToString("N0") ₫</td>
+                                <td class="text-end">@line.ExpectedRefund.ToString("N0") ₫</td>
                             </tr>
                         }
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="3" class="text-end fw-semibold">Tổng hoàn dự tính</td>
-                            <td class="text-end fw-semibold">@total.ToString("N0") ₫</td>
+                            <td colspan="4" class="text-end fw-semibold">@Model.TotalRefundLabel</td>
+                            <td class="text-end fw-semibold">@Model.TotalRefund.ToString("N0") ₫</td>
                         </tr>
                     </tfoot>
                 </table>
@@ -154,14 +175,14 @@
     </div>
 
     <aside class="admin-detail-side">
-        @if (Model.Status == ReturnStatus.Pending)
+        @if (request.Status == ReturnStatus.Pending)
         {
             <section class="admin-card">
                 <div class="admin-card__head">
                     <h2>Duyệt yêu cầu</h2>
                 </div>
                 <div class="admin-card__body">
-                    <form asp-action="Approve" asp-route-id="@Model.Id" method="post" class="mb-3">
+                    <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="mb-3">
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="approveNote">Ghi chú duyệt (tuỳ chọn)</label>
                         <input id="approveNote" name="adminNote" class="form-control mb-2"
@@ -174,7 +195,7 @@
 
                     <hr class="my-3" />
 
-                    <form asp-action="Reject" asp-route-id="@Model.Id" method="post">
+                    <form asp-action="Reject" asp-route-id="@request.Id" method="post">
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="rejectNote">Lý do từ chối (bắt buộc)</label>
                         <input id="rejectNote" name="adminNote" class="form-control mb-2"
@@ -184,7 +205,7 @@
                 </div>
             </section>
         }
-        @if (Model.Status == ReturnStatus.Approved)
+        @if (request.Status == ReturnStatus.Approved)
         {
             <section class="admin-card">
                 <div class="admin-card__head">
@@ -194,7 +215,7 @@
                     <p class="text-muted small">
                         Đã duyệt. Sau khi chuyển tiền hoặc nhận hàng trả xong, đánh dấu hoàn tất.
                     </p>
-                    <form asp-action="Complete" asp-route-id="@Model.Id" method="post">
+                    <form asp-action="Complete" asp-route-id="@request.Id" method="post">
                         @Html.AntiForgeryToken()
                         <button type="submit" class="btn btn-primary">Đánh dấu hoàn tất</button>
                     </form>
