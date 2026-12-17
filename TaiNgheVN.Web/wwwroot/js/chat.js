@@ -6,14 +6,15 @@
   var box = document.getElementById('chatMessages');
   var input = document.getElementById('chatInput');
   var badge = document.getElementById('chatFabBadge');
-  var lastId = 0, opened = false, unread = 0, pendingRead = false, conn = null;
+  var sendBtn = document.getElementById('chatSend');
+  var lastId = 0, opened = false, unread = 0, pendingRead = false, sending = false, conn = null;
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function scroll() { box.scrollTop = box.scrollHeight; }
   function render(m) {
     var mine = !!m.isMine;
     var wrap = document.createElement('div');
-    wrap.className = 'chat-msg' + (mine ? ' mine' : '');
+    wrap.className = 'chat-msg' + (mine ? ' mine' : '') + (m.pending ? ' chat-msg--pending' : '');
     var text = document.createElement('div');
     text.textContent = m.message;
     var meta = document.createElement('div');
@@ -22,6 +23,7 @@
     wrap.appendChild(text);
     wrap.appendChild(meta);
     box.appendChild(wrap);
+    return wrap;
   }
   function setBadge() {
     if (!badge) return;
@@ -95,15 +97,42 @@
   fab.addEventListener('click', function () { toggle(); });
   document.getElementById('chatClose').addEventListener('click', function () { toggle(false); });
   function send() {
+    if (sending) return;
     var v = input.value.trim();
     if (!v) return;
-    render({ message: v, time: 'vừa xong', isMine: true });
+    if (v.length > 2000) {
+      if (window.showToast) showToast('Tin nhắn quá dài (tối đa 2000 ký tự).', 'error');
+      return;
+    }
+    if (!isConnected()) {
+      // Chưa kết nối: không render tin giả đã gửi và giữ nguyên nội dung để thử lại.
+      if (window.showToast) showToast('Mất kết nối chat, thử lại sau.', 'error');
+      return;
+    }
+    sending = true;
+    if (sendBtn) sendBtn.disabled = true;
+    // Trạng thái optimistic là "đang gửi"; chỉ chuyển sang đã gửi khi hub xác nhận đã lưu.
+    var wrap = render({ message: v, time: 'Đang gửi…', isMine: true, pending: true });
     scroll();
     input.value = '';
-    var connected = conn && typeof signalR !== 'undefined' && conn.state === signalR.HubConnectionState.Connected;
-    if (connected) {
-      conn.invoke('SendMessage', '', v).catch(function () {});
-    } else if (window.showToast) showToast('Mất kết nối chat, thử lại sau.', 'error');
+    function finish() {
+      sending = false;
+      if (sendBtn) sendBtn.disabled = false;
+    }
+    function fail() {
+      if (wrap.parentNode) wrap.parentNode.removeChild(wrap);
+      if (!input.value.trim()) input.value = v;
+      finish();
+      if (window.showToast) showToast('Không gửi được tin nhắn, thử lại.', 'error');
+    }
+    conn.invoke('SendMessage', '', v).then(function (res) {
+      if (!res || res.id === undefined || res.id === null) { fail(); return; }
+      wrap.classList.remove('chat-msg--pending');
+      var meta = wrap.querySelector('.chat-msg__meta');
+      if (meta) meta.textContent = res.time || 'vừa xong';
+      lastId = Math.max(lastId, res.id);
+      finish();
+    }, fail);
   }
   document.getElementById('chatSend').addEventListener('click', send);
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') send(); });
