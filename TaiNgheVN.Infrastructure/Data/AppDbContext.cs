@@ -29,6 +29,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -106,6 +107,31 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .WithMany(u => u.Orders)
              .HasForeignKey(o => o.UserId)
              .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ---------- PaymentTransaction ----------
+        modelBuilder.Entity<PaymentTransaction>(e =>
+        {
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Provider).IsRequired().HasMaxLength(32);
+            e.Property(t => t.ProviderOrderId).IsRequired().HasMaxLength(100);
+            e.Property(t => t.RequestId).HasMaxLength(128);
+            e.Property(t => t.Status)
+             .HasConversion<string>()
+             .HasMaxLength(20);
+            e.Property(t => t.TransId).HasMaxLength(100);
+            e.Property(t => t.PayUrl).HasMaxLength(1000);
+            e.Property(t => t.QrCodeUrl).HasMaxLength(1000);
+            e.Property(t => t.DeepLink).HasMaxLength(1000);
+            e.Property(t => t.Note).HasMaxLength(500);
+            e.HasIndex(t => t.ProviderOrderId).IsUnique();
+            e.HasIndex(t => t.TransId);
+            e.HasIndex(t => new { t.OrderId, t.Status });
+
+            e.HasOne(t => t.Order)
+             .WithMany()
+             .HasForeignKey(t => t.OrderId)
+             .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ---------- OrderItem ----------
