@@ -1,9 +1,11 @@
 @model TaiNgheVN.Core.Entities.PurchaseOrder
 @using TaiNgheVN.Core.Entities
+@using TaiNgheVN.Web.Areas.Admin.Models
 @{
     ViewData["Title"] = "Tạo phiếu nhập";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     var products = ViewBag.Products as List<Product> ?? new List<Product>();
+    var lineOptions = PurchaseOrderLineOption.Build(products);
 }
 
 <div class="admin-page-head">
@@ -80,13 +82,9 @@
 
 <script>
     const products = [
-    @foreach (var p in products)
+    @foreach (var o in lineOptions)
     {
-        foreach (var v in p.Variants)
-        {
-            <text>{ pid: @p.Id, vid: @v.Id, label: "@(p.Name.Replace("\"","'")) (@v.Color / @v.OptionName) - kho @v.Stock" },</text>
-        }
-        <text>{ pid: @p.Id, vid: 0, label: "@(p.Name.Replace("\"","'")) (kho chung) - kho @p.Stock" },</text>
+        <text>{ pid: @o.ProductId, vid: @o.VariantId, label: @Json.Serialize(o.Label) },</text>
     }
     ];
 

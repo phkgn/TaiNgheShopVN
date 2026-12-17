@@ -658,7 +658,7 @@ public static class DemoDataSeeder
     {
         if (await db.PurchaseOrders.CountAsync() >= 4) return;
 
-        var products = await db.Products.OrderByDescending(p => p.Price).Take(12).ToListAsync();
+        var products = await db.Products.Include(p => p.Variants).OrderByDescending(p => p.Price).Take(12).ToListAsync();
         if (products.Count < 3) return;
 
         var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
@@ -696,9 +696,11 @@ public static class DemoDataSeeder
             {
                 var qty = rng.Next(5, 25);
                 var cost = (long)(product.Price * (0.58 + rng.NextDouble() * 0.12));
+                var variant = product.Variants.OrderBy(v => v.Id).FirstOrDefault();
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
+                    VariantId = variant?.Id ?? 0,
                     Quantity = qty,
                     CostPrice = cost
                 });
