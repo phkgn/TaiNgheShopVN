@@ -15,6 +15,12 @@ public class StockService
 
     public static bool IsLowStock(int stock) => stock < LowStockThreshold;
 
+    /// <summary>
+    /// Sinh ConcurrencyStamp mới cho Product mỗi khi tồn kho thay đổi (kể cả qua variant),
+    /// để form Edit cũ không thể ghi đè tồn kho vừa bán/nhập/điều chỉnh/hoàn.
+    /// </summary>
+    private static string NewConcurrencyStamp() => Guid.NewGuid().ToString();
+
     public async Task<List<Product>> GetLowStockAsync(int? threshold = null)
     {
         var t = threshold ?? LowStockThreshold;
@@ -82,13 +88,17 @@ public class StockService
                 AddLog(product.Id, variantId, -qty, oldV, newV, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
                 var oldP = product.Stock;
                 product.Stock = product.Variants.Sum(x => x.Stock);
+                product.ConcurrencyStamp = NewConcurrencyStamp();
                 AddLog(product.Id, null, product.Stock - oldP, oldP, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Sync từ variant ({v?.SKU ?? variantId.ToString()})");
             }
             else
             {
+                var newStamp = NewConcurrencyStamp();
                 var affected = await _db.Products
                     .Where(x => x.Id == product.Id && x.Stock >= qty)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Stock, x => x.Stock - qty));
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.Stock, x => x.Stock - qty)
+                        .SetProperty(x => x.ConcurrencyStamp, newStamp));
                 if (affected == 0)
                 {
                     var currentStock = await _db.Products.AsNoTracking()
@@ -116,6 +126,7 @@ public class StockService
             AddLog(product.Id, v.Id, -qty, oldV, v.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
             var oldP = product.Stock;
             product.Stock = product.Variants.Sum(x => x.Stock);
+            product.ConcurrencyStamp = NewConcurrencyStamp();
             AddLog(product.Id, null, product.Stock - oldP, oldP, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Sync từ variant ({v.SKU})");
         }
         else
@@ -123,6 +134,7 @@ public class StockService
             if (product.Stock < qty)
                 return (false, $"\"{product.Name}\" không đủ hàng (kho: {product.Stock}).");
             var old = product.Stock; product.Stock -= qty;
+            product.ConcurrencyStamp = NewConcurrencyStamp();
             AddLog(product.Id, null, -qty, old, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
         }
         return (true, null);
@@ -160,6 +172,7 @@ public class StockService
                 var old = p.Stock; p.Stock += oi.Quantity;
                 AddLog(p.Id, null, oi.Quantity, old, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
             }
+            p.ConcurrencyStamp = NewConcurrencyStamp();
         }
     }
 
@@ -234,6 +247,7 @@ public class StockService
                 var old = p.Stock; p.Stock += item.Quantity;
                 AddLog(p.Id, null, item.Quantity, old, p.Stock, StockChangeType.Import, $"PO#{po.Id}", performedBy, userId, $"Nhập NCC {po.SupplierName}");
             }
+            p.ConcurrencyStamp = NewConcurrencyStamp();
         }
     }
 
@@ -303,6 +317,7 @@ public class StockService
             var old = p.Stock; p.Stock += qty;
             AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
         }
+        p.ConcurrencyStamp = NewConcurrencyStamp();
     }
 
     /// <summary>Điều chỉnh thủ công (kiểm kê). Ghi StockLog Type=Adjust.</summary>
@@ -323,6 +338,7 @@ public class StockService
             {
                 var oldP = p.Stock;
                 p.Stock = p.Variants.Sum(x => x.Stock);
+                p.ConcurrencyStamp = NewConcurrencyStamp();
                 AddLog(productId, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Adjust, null, performedBy, userId, $"Sync từ variant ({v.SKU})");
             }
         }
@@ -333,6 +349,7 @@ public class StockService
             var old = p.Stock;
             AddLog(productId, null, newStock - old, old, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
             p.Stock = newStock;
+            p.ConcurrencyStamp = NewConcurrencyStamp();
         }
     }
 }
