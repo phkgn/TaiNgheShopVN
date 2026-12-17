@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-002
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 66ccb10
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Controllers/AccountController.cs
@@ -65,3 +67,18 @@ High: race làm sai trạng thái đơn và tồn kho (đơn Confirmed nhưng kh
 - [[FLOW-ORDER-01_checkout-order-finalization]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7C) · **fix_commit:** `66ccb10` + rework `cae32e0` (test-harness only) · **red_commit:** `59abf8e` · **baseline:** `a1c3bd6` (branch `fix/order-confirm`, worktree `fix-order-confirm`) · **merge HEAD:** `422ea41`.
+- **Root cause:** `ProcessMoMoPaidEventAsync` dùng check in-memory trên entity tracked rồi `SaveChanges` vô điều kiện, không transaction/concurrency token → race với cancel có thể ghi đè `Cancelled → Confirmed` (resurrect đơn đã hoàn kho/coupon) và IPN/Return/Query đồng thời tạo duplicate `OrderLog`.
+- **Fix tóm tắt:** mỗi lần confirm mở transaction SQLite `Serializable` (`BEGIN IMMEDIATE`), reload fresh `Order`/`PaymentTransaction` bằng `AsNoTracking` trong tx, rồi CAS bằng `ExecuteUpdate` với `WHERE Id AND PaymentMethod=MoMo AND PaymentStatus!=Paid AND (Status=Pending hoặc Status=expectedStatus)` set `Status=Confirmed` (chỉ từ Pending), `PaymentStatus=Paid`, `PaidAtUtc`, `PaidAmount=DiscountedTotal`, `ProviderTransactionId`, `ProviderOrderId`; cập nhật/insert `PaymentTransaction` Paid + supersede các Pending MoMo tx khác + 1 `OrderLog` trong cùng tx; affected=0 → rollback + retry (tối đa 3) rồi Error; `DbUpdateException` → rollback/Error; nhánh Cancelled không chạm Order (ghi orphan tx + log idempotent); replay cùng transId idempotent; transId khác trên đơn đã Paid → tx `Duplicate` + warning log, không ghi đè payment fields; caller refresh entity sau commit.
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ORDER-002_Tests.cs` (mới).
+- **Integrator-fail → rework:** integrator lần đầu FAIL seq 353 (HEAD `1d3e88f`): `Failed: 1, Passed: 531, Total: 532` — guard của [[ISSUE-DB-011_tests-ensurecreated-mask-drift]] bắt `EnsureCreated()` trong `AuditFix_ISSUE-ORDER-002_Tests.cs` (4 chỗ). Rework `cae32e0` (test-only, `66ccb10..cae32e0` = 1 file, 4 dòng) đổi 4 `EnsureCreated()` → `await Database.MigrateAsync()`; không đổi assertion/logic; prover-order2 recheck PASS seq 359, critic-8 recheck PASS seq 360, critic-8 xác nhận simulate merged state guard PASS.
+- **Commands + raw result:**
+  - Red `59abf8e` (chỉ thêm test file) — targeted `AuditFix_ISSUE_ORDER_002` → 4 tests, **3 failed / 1 passed** trên baseline (stale cancel ghi đè `Confirmed`; stale concurrent same-transId tạo 2 Confirmed; different transIds sai log/tx); `Concurrent_IpnReturnAndQuery_SameTransId` pass 1 lần trên baseline (timing caveat); 3 test deterministic là red proof.
+  - Targeted (worktree) → Total 4, Passed 4, Failed 0, Skipped 0 (lặp 10/10 runs pass); regression subset ORDER-001/PAYMENT-001/002/003/MoMoPaymentService/ProductionHardening → 96/96 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 509, Failed 0, Skipped 0, Total 509.
+  - Integrator wave 7C lần đầu FAIL seq 353 (lý do trên); sau rework integrator PASS seq 364 (HEAD `422ea41`): build succeeded 0 errors (incremental; full compile chỉ còn 1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 532, Failed: 0, Skipped: 0, Total: 532`; 15 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 4 pending deploy migrations.
+- **Gate confirmations:** prover-order2 PASS (seq 344), recheck PASS (seq 359) · critic-7 PASS (seq 350), critic-8 recheck PASS (seq 360) · integrator-4 wave 7C PASS (seq 364; sau FAIL seq 353 → rework) · coordinator duyệt (seq 366).
+- **Alias resolved:** [[ISSUE-DB-019_momo-confirm-non-atomic]], [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]] (cùng fix `66ccb10`).
+- **Residual (non-blocking):** `MoMoIpn` vẫn trả 204 bất kể outcome Error/retry (baseline); chỉ catch `DbUpdateException` — `SqliteException` busy/timeout propagate 500 (SQLite busy timeout mặc định); CAS không loại `PaymentStatus=Refunded` (callback muộn trên đơn Refunded có thể set lại Paid — pre-existing); duplicate transId khác ghi đè row Paid tx hiện có thành `Duplicate` in-place (Order.ProviderTransactionId giữ gốc); nhánh legacy txRow null + Paid + matching transId trả Replay kể cả đơn Cancelled (baseline); test concurrency phụ thuộc SQLite locking cho 1 scenario (các test stale/CAS deterministic cover invariant chính); paid-then-admin-cancelled replay giờ phân loại Orphan (Error trên MoMoReturn, nhất quán manual refund); không thêm concurrency token toàn cục cho Order (CAS chỉ ở path confirm MoMo).

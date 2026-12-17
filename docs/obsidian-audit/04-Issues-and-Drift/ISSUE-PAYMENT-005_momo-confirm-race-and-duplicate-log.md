@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-005
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 66ccb10
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs
@@ -68,3 +70,6 @@ Edge cases/data integrity (concurrency, transaction boundary) + architecture (lo
 - Liên quan: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]]
 - Trùng lặp (canonical): [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-DB-019_momo-confirm-non-atomic]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Resolved By
+> **Resolved by [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]]** — cùng fix `66ccb10` (wave 7C): `ProcessMoMoPaidEventAsync` mở transaction `Serializable`, reload fresh + CAS `ExecuteUpdate` (chỉ `Pending→Confirmed`/chưa `Paid`), 1 `OrderLog` + `PaymentTransaction` trong cùng tx, replay/different-transId → Replay/Duplicate không ghi đè; race với Admin/Customer cancel và duplicate log IPN/Return/Query được đóng. Xem `## Fix Verification` trong canonical.

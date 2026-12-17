@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-003
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 9154f4c
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Dashboard/Index.cshtml
@@ -53,3 +55,17 @@ Architecture/performance (truy vấn không giới hạn, xử lý aggregate tro
 - Source rule: [[BR-ADMIN-01_revenue-order-metric-definition]]
 - Related: [[ISSUE-ADMIN-001_dashboard-order-count-status-mismatch]], [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7C) · **fix_commit:** `9154f4c` + rework `9b18139` (test-harness only) · **red_commit:** `5a4f3ee` · **baseline:** `a1c3bd6` (branch `fix/admin-dashload`, worktree `fix-admin-dashload`) · **merge HEAD:** `422ea41`.
+- **Root cause:** `DashboardController.Index`/`RevenueData` materialize toàn bộ `Orders` + `OrderItems` + `Product` (`ToListAsync`) rồi tính KPI/chart/best sellers trong bộ nhớ → load không giới hạn theo thời gian; `RevenueData` cũng thiếu date predicate/projection tối thiểu.
+- **Fix tóm tắt:** chuyển sang SQL aggregate/bounded: revenue KPI/today dùng `Count`/`Sum` trên `IQueryable` đã lọc status; status breakdown `GroupBy(Status)`; chart `LoadRevenueSeriesAsync` với `Where status IN CompletedStatuses AND OrderDate >= startUtc AND < endUtcExclusive` và projection chỉ `OrderDate/DiscountedTotal/Status`; best sellers SQL join/group/sum `Take(5)`; `RecentOrders AsNoTracking + OrderByDescending(OrderDate) + Take(10) + Include`; `totalCustomers` dùng `CountAsync`; giữ semantics cohort của [[ISSUE-ADMIN-001_dashboard-order-count-status-mismatch]] và `LocalDateStartUtc` theo server-local; auth `[Authorize(Roles="Admin,Manager")]` giữ nguyên.
+- **Files changed (2):** `TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-003_Tests.cs` (mới).
+- **Integrator-fail → rework:** integrator lần đầu FAIL seq 353 (HEAD `1d3e88f`): `Failed: 1, Passed: 531, Total: 532` — guard DB-011 bắt `EnsureCreated()` tại dòng ~41 của test harness mới. Rework `9b18139` (test-only, 1 dòng) đổi `db.Database.EnsureCreated()` → `db.Database.Migrate()` trong helper `CreateSqliteDb`; không đổi assertion/behavior; prover-med-b recheck PASS seq 361, critic-8 recheck PASS seq 365.
+- **Commands + raw result:**
+  - Red `5a4f3ee` (chỉ thêm test file) — red proof bởi code inspection: baseline Index không có `GROUP BY/SUM/COUNT` và load all Orders/Items/Products không LIMIT; `RevenueData` thiếu date predicate/projection; test SQL-shape fail plausibly trên baseline.
+  - Targeted `AuditFix_ISSUE_ADMIN_003 + ADMIN-001 + DashboardRevenueTests` (worktree) → Passed 11, Failed 0, Skipped 0 (2 test ADMIN-003 mới); sau rework `AuditFix_ISSUE_ADMIN_003` → 2/2 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 507, Failed 0, Skipped 0, Total 507; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 7C lần đầu FAIL seq 353 (lý do trên); sau rework integrator PASS seq 364 (HEAD `422ea41`): build succeeded 0 errors (incremental; full compile chỉ còn 1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 532, Failed: 0, Skipped: 0, Total: 532`; 15 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 4 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 331), recheck PASS (seq 361) · critic-7 PASS (seq 337), critic-8 recheck PASS (seq 365) · integrator-4 wave 7C PASS (seq 364; sau FAIL seq 353 → rework) · coordinator duyệt (seq 366).
+- **Residual (non-blocking):** `BestSellers OrderByDescending(TotalQuantity)` thiếu tie-break `ProductId` → thứ hạng bằng qty có thể đổi giữa các lần/cắt top-5; timezone vẫn server-local ([[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]] out of scope); `LocalDateStartUtc` xử lý DST gap +1h, ambiguous fall-back chọn standard offset (VN không DST); Index giờ nhiều query aggregate nhỏ bounded thay vì 1 load lớn (có thể gộp sau); best-seller vẫn scan `OrderItems` trong SQL cho top 5 all-time (chấp nhận theo issue, memory bounded); test cũ `git diff --check` báo blank line EOF trong file test (style).

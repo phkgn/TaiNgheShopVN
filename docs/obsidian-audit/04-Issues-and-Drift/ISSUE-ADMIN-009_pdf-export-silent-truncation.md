@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: e586e47
 source_files:
   - TaiNgheVN.Web/Services/ReportExporter.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs
@@ -56,3 +58,17 @@ Cross-layer/export contract (PDF vs Excel vs UI), data completeness.
 - Source rule: [[BR-ADMIN-03_report-export-integrity]]
 - Related: [[ISSUE-ADMIN-004_report-range-only-to-swap-bug]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7C) · **fix_commit:** `e586e47` + rework `5ac9d2f` (test-harness only) · **red_commit:** `9d7d7e4` · **baseline:** `a1c3bd6` (branch `fix/admin-pdf`, worktree `fix-admin-pdf`) · **merge HEAD:** `422ea41`.
+- **Root cause:** `ReportExporter.ToPdf` cắt im lặng chi tiết bằng `revenue.Take(40)`, `inventory.Where(IsLow).Take(30)`, `debts.Take(40)` trong khi tổng header tính trên full list → PDF không khớp tổng/Excel/UI.
+- **Fix tóm tắt:** bỏ toàn bộ cap trong `ToPdf`: render full `revenue`/`debts`/`lowStock` (QuestPDF flow table tự phân trang); giữ placeholder rỗng qua `DefaultIfEmpty`; tổng `totalRev`/`totalDebt`/`totalStockVal` vẫn trên full input; thêm `lowStockValue = lowStock.Sum(Value)` và note `Tong gia tri ton kho sap het: X d (N dong) | Tong gia tri ton kho tat ca: Y d` khi có low-stock (ẩn khi 0); Excel/UI/controller không đổi.
+- **Files changed (2):** `TaiNgheVN.Web/Services/ReportExporter.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-009_Tests.cs` (mới).
+- **Integrator-fail → rework:** integrator lần đầu FAIL seq 353 (HEAD `1d3e88f`): `Failed: 1, Passed: 531, Total: 532` — guard DB-011 bắt `EnsureCreated()` tại dòng ~190 của test harness mới. Rework `5ac9d2f` (test-only, 2 dòng) đổi `db.Database.EnsureCreated()` → `await db.Database.MigrateAsync()` (+ comment); không đổi assertion/behavior; prover-med-b recheck PASS seq 361, critic-8 recheck PASS seq 365.
+- **Commands + raw result:**
+  - Red `9d7d7e4` (chỉ thêm test file) — red proof bởi code inspection: baseline cắt 40/30/40 nên test 60 revenue/35 low-stock/45 debts fail 4 test (row 41+/31+/41+ bị drop, tổng không khớp).
+  - Targeted `AuditFix_ISSUE_ADMIN_009` (worktree) → Total 5, Passed 5, Failed 0, Skipped 0; test dùng QuestPDF thật + parse PDF text đa trang + SQLite controller E2E đối chiếu UI/Excel.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 510, Failed 0, Skipped 0, Total 510.
+  - Integrator wave 7C lần đầu FAIL seq 353 (lý do trên); sau rework integrator PASS seq 364 (HEAD `422ea41`): build succeeded 0 errors (incremental; full compile chỉ còn 1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 532, Failed: 0, Skipped: 0, Total: 532`; 15 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 4 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 348), recheck PASS (seq 361) · critic-7 PASS (seq 351), critic-8 recheck PASS (seq 365) · integrator-4 wave 7C PASS (seq 364; sau FAIL seq 353 → rework) · coordinator duyệt (seq 366).
+- **Residual (non-blocking):** không có visual/layout screenshot check (chỉ extracted PDF text, row completeness, multi-page pagination); helper `PdfText` trong test regex-parse cấu trúc PDF/ToUnicode CMap (cần bảo trì nếu QuestPDF đổi format); export rất lớn giờ sinh PDF không giới hạn số trang (đúng khuyến nghị issue; Excel vốn đã unbounded), chưa có cảnh báo size cap; nhãn ASCII không dấu theo style PDF hiện hữu; low-stock table không có SKU/price (layout pre-existing).

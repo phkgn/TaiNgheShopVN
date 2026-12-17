@@ -2,7 +2,9 @@
 id: ISSUE-RMA-008
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 62c38d7
 source_files:
   - TaiNgheVN.Web/Views/Returns/Create.cshtml
   - TaiNgheVN.Web/Controllers/ReturnsController.cs
@@ -53,3 +55,16 @@ tags:
 ## Links
 - Source flow: [[FLOW-RMA-01_return-request-creation]]
 - Related: [[ISSUE-RMA-002_create-race-over-request]]
+
+## Fix Verification
+- **Status:** fixed (wave 7C) · **fix_commit:** `62c38d7` · **red_commit:** `537711c` · **baseline:** `a1c3bd6` (branch `fix/rma-prior-ui`, worktree `fix-rma-prior-ui`) · **merge HEAD:** `422ea41`.
+- **Root cause:** form `Returns/Create` dùng `max = item.Quantity` (tổng đã mua) thay vì số còn lại sau các request trước; GET không hiển thị prior/remaining; POST (sau RMA-002 đã reject overflow) trả lỗi chung không nêu sản phẩm/remaining → UI để user chọn vượt và lỗi khó hiểu.
+- **Fix tóm tắt:** `SumPriorQuantities` dùng chung cho GET (display) và POST (validate trong transaction Serializable), chỉ cộng request `Status != Rejected` (Pending/Approved/Completed; bỏ Rejected), bỏ qty ≤ 0, cộng theo `OrderItemId`; GET trả `ReturnCreateViewModel` với `PurchasedQty/PriorRequestedQty/RemainingQty/CanReturn` + danh sách prior requests; view dùng `max`/`data-max` = `RemainingQty`, disable khi remaining 0, disable submit khi không còn dòng nào, hiển thị bảng prior + thời gian local; POST reject toàn bộ request nếu `q > remaining` với lỗi nêu tên sản phẩm + "còn lại {remaining}/{purchased}", rollback tx, redirect Create kèm `TempData["Error"]`, không tạo ReturnRequest; giữ nguyên RMA-002 transaction/idempotency/ownership/eligibility/antiforgery.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/ReturnsController.cs`, `TaiNgheVN.Web/Views/Returns/Create.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `537711c` (chỉ thêm 7-test file) — red proof bởi code inspection: baseline GET trả `View(order)` (thiếu `Lines`/remaining), view còn `max="@item.Quantity"`, lỗi overflow không nêu tên sản phẩm → cả 7 test fail trên baseline.
+  - Targeted `AuditFix_RMA008` (class `AuditFix_RMA008_Tests`; filter `AuditFix_ISSUE_RMA_008` không match) → Total 7, Passed 7, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 512, Failed 0, Skipped 0, Total 512; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 7C PASS seq 364 (HEAD `422ea41`): build succeeded 0 errors (incremental; full compile chỉ còn 1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 532, Failed: 0, Skipped: 0, Total: 532`; 15 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 4 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 334) · critic-7 PASS (seq 341) · integrator-4 wave 7C PASS (seq 364) · coordinator duyệt (seq 366).
+- **Residual (non-blocking):** issue mô tả BE clamp im lặng cũ nhưng baseline đã reject overflow sau RMA-002 — fix chủ yếu hoàn thiện form remaining/prior + lỗi rõ ràng và giữ semantics reject-not-clamp; prior history query filter theo `OrderId` (order đã ownership-check) và cố ý hiển thị cả Rejected trong bảng lịch sử nhưng loại khỏi math; view contract test là source-text, không render Razor HTTP; qty ≤ 0 vẫn báo chung "Chưa chọn món nào..."; thứ tự validate reason trước ownership/eligibility giữ như RMA-002; tên sản phẩm prior không còn trong order hiện tại fallback "Sản phẩm".

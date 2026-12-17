@@ -2,7 +2,9 @@
 id: ISSUE-DB-019
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 66ccb10
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -50,3 +52,6 @@ Edge cases/data integrity (race, status guard) + Business logic consistency (Ord
 ## Links
 - Source rule: [[BR-DB-04_transactional-atomicity-multi-write]]
 - Liên quan: [[ISSUE-DB-004_return-approve-not-idempotent]]
+- Resolved by: [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]]
+
+> **Resolved by [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]]** — cùng fix `66ccb10` (wave 7C): confirm MoMo dùng transaction `Serializable` + CAS `ExecuteUpdate WHERE Status=Pending/PaymentStatus!=Paid`, single `OrderLog`/tx trong cùng transaction, replay idempotent; không còn ghi đè `Cancelled` hay ghi trùng log. Xem `## Fix Verification` trong canonical.
