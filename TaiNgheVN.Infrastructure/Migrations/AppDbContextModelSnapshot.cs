@@ -825,7 +825,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4353),
                             Name = "Sony WH-1000XM5",
                             Price = 8490000L,
-                            Stock = 25,
+                            Stock = 35,
                             TechSpecsJson = "{\"Driver\":\"Dynamic 30mm\",\"Impedance\":\"48 Ohm\",\"Sensitivity\":\"102dB\",\"Frequency\":\"4Hz - 40kHz\",\"Connection\":\"Bluetooth 5.2 / 3.5mm\",\"ANC\":\"Có (Auto NC Optimizer)\",\"Battery\":\"30 giờ (ANC bật)\",\"Weight\":\"250g\",\"Type\":\"Over-ear\"}"
                         },
                         new

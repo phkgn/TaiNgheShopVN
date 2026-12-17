@@ -81,7 +81,7 @@
     var readouts = BuildReadouts(featured);
     var featuredStock = featured == null
         ? 0
-        : (featured.Variants?.Any() == true ? featured.TotalVariantStock : featured.Stock);
+        : featured.EffectiveStock;
     var heroCategory = featured?.Category?.Name ?? "Tai nghe";
     var heroImage = featured?.ImageUrl;
 
@@ -168,7 +168,7 @@
                 @for (var i = 0; i < showcaseProducts.Count; i++)
                 {
                     var p = showcaseProducts[i];
-                    var pStock = p.Variants?.Any() == true ? p.TotalVariantStock : p.Stock;
+                    var pStock = p.EffectiveStock;
                     var pReadouts = BuildReadouts(p);
                     var pImg = p.ImageUrl ?? "";
                     var shortLabel = p.Name.Length > 22 ? p.Name.Substring(0, 21).TrimEnd() + "…" : p.Name;

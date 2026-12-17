@@ -265,7 +265,7 @@ public static class DemoDataSeeder
 
         var products = await db.Products
             .Include(p => p.Variants)
-            .Where(p => p.Stock > 0)
+            .Where(Product.InStockExpression)
             .OrderBy(p => p.Id)
             .ToListAsync();
         if (products.Count == 0 || demoIds.Count == 0) return;

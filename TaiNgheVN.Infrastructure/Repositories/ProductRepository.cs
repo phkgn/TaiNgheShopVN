@@ -15,7 +15,8 @@ public class ProductRepository : Repository<Product>, IProductRepository
         => await _dbSet.Include(p => p.Variants).Include(p => p.Category).FirstOrDefaultAsync(p => p.Id == id);
 
     public async Task<IEnumerable<Product>> GetInStockAsync()
-        => await _dbSet.Where(p => p.Stock > 0).Include(p => p.Category).Include(p => p.Variants).ToListAsync();
+        => await _dbSet.Where(Product.InStockExpression)
+            .Include(p => p.Category).Include(p => p.Variants).ToListAsync();
 
     public async Task<bool> HasOrdersAsync(int productId)
         => await _context.OrderItems.AnyAsync(oi => oi.ProductId == productId);
@@ -122,7 +123,8 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> GetRelatedAsync(int productId, int? categoryId, int count = 4)
     {
         var candidates = await _dbSet
-            .Where(p => p.Id != productId && p.CategoryId == categoryId && p.Stock > 0)
+            .Where(p => p.Id != productId && p.CategoryId == categoryId)
+            .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)
             .Take(count * 3)
@@ -135,7 +137,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     {
         var now = DateTime.UtcNow;
         var candidates = await WhereSaleApplicable(_dbSet, now)
-            .Where(p => p.Stock > 0)
+            .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)
             .ToListAsync();

@@ -82,7 +82,7 @@
             <tbody>
                 @foreach (var p in Model)
                 {
-                    var stockDisplay = p.HasVariants ? p.TotalVariantStock : p.Stock;
+                    var stockDisplay = p.EffectiveStock;
                     <tr>
                         <td>
                             <div class="d-flex align-items-center gap-3">

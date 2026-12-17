@@ -196,7 +196,7 @@ public class AuditFix_ISSUE_DB_002_Tests
                 var low = await stock.GetLowStockAsync();
                 Assert.Contains(low, p => p.Id == 6);
                 Assert.DoesNotContain(low, p => p.Id == 1);
-                Assert.DoesNotContain(low, p => p.Id == 3);
+                Assert.Contains(low, p => p.Id == 3); // effective stock 0 is still < threshold (same as legacy low-stock semantics)
                 Assert.DoesNotContain(low, p => p.Id == 4);
                 var lowProduct6 = low.Single(p => p.Id == 6);
                 Assert.Equal(2, lowProduct6.TotalVariantStock);
@@ -283,6 +283,58 @@ public class AuditFix_ISSUE_DB_002_Tests
                 var rawItems = Assert.IsAssignableFrom<IEnumerable>(GetPropertyValue(list.Value!, "items"));
                 var listProduct1 = rawItems.Cast<object>().Single(x => (int)GetPropertyValue(x, "Id")! == 1);
                 Assert.Equal(0, (int)GetPropertyValue(listProduct1, "Stock")!);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task AdjustAsync_ProductLevelOnVariantProduct_RejectsInsteadOfDrifting()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int productId;
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+                var product = new Product { Name = "DB002 Adjust Guard", Price = 1_000_000, Stock = 0 };
+                product.Variants.Add(new ProductVariant
+                {
+                    Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 1_000_000,
+                    Stock = 3, SKU = "DB002-ADJ-A"
+                });
+                product.Variants.Add(new ProductVariant
+                {
+                    Color = "Bạc", OptionName = "Mặc định", PriceType = "fixed", Price = 1_000_000,
+                    Stock = 4, SKU = "DB002-ADJ-B"
+                });
+                product.SyncStockFromVariants();
+                db.Products.Add(product);
+                await db.SaveChangesAsync();
+                productId = product.Id;
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var service = new StockService(db);
+                await Assert.ThrowsAsync<InvalidOperationException>(
+                    () => service.AdjustAsync(productId, 0, 99, "tester", "u1", "forged product-level adjust"));
+                await db.SaveChangesAsync();
+            }
+
+            await using (var verify = new AppDbContext(Options(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == productId);
+                Assert.Equal(7, product.Stock);
+                Assert.Equal(7, product.TotalVariantStock);
+                Assert.Equal(7, product.EffectiveStock);
+                Assert.Equal(0, await verify.StockLogs.AsNoTracking().CountAsync());
             }
         }
         finally

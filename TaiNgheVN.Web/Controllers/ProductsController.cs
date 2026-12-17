@@ -710,7 +710,7 @@ public class ProductsController : Controller
             discountPercentage = p.DisplayDiscountPercentage,
             hasVariants = p.Variants != null && p.Variants.Any(),
             imageUrl = p.ImageUrl,
-            stock = p.Variants != null && p.Variants.Any() ? p.TotalVariantStock : p.Stock,
+            stock = p.EffectiveStock,
             url = Url.Action(nameof(Details), new { id = p.Id })
         }).ToList<object>();
         cache?.Set(cacheKey, result, TimeSpan.FromMinutes(2));

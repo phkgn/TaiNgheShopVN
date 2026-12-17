@@ -41,8 +41,8 @@ public class ProductsController : Controller
         query = filter switch
         {
             "sale" => query.Where(Product.IsSaleApplicableAt(now)),
-            "low" => query.Where(p => p.Stock > 0 && p.Stock <= 5),
-            "out" => query.Where(p => p.Stock <= 0),
+            "low" => query.Where(Product.StockAtLeast(1)).Where(Product.StockAtMost(5)),
+            "out" => query.Where(Product.OutOfStockExpression),
             _ => query
         };
 

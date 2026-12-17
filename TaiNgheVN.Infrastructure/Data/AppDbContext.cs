@@ -70,6 +70,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Ignore(p => p.MinVariantPrice);
             e.Ignore(p => p.MaxVariantPrice);
             e.Ignore(p => p.TotalVariantStock);
+            e.Ignore(p => p.EffectiveStock);
             e.Ignore(p => p.DisplayPrice);
 
             e.HasOne(p => p.Category)
@@ -383,7 +384,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 Name = "Sony WH-1000XM5",
                 Brand = "Sony",
                 Price = 8_490_000,
-                Stock = 25,
+                Stock = 35,
                 CategoryId = 1,
                 ConcurrencyStamp = "a1ff3239-9365-462c-931f-fb1a6ec9aca1",
                 CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4353),

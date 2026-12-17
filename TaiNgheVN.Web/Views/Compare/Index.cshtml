@@ -125,7 +125,7 @@
                             var defaultVariant = hasVariants
                                 ? (p.Variants!.FirstOrDefault(v => v.Stock > 0) ?? p.Variants!.First())
                                 : null;
-                            var pStock = hasVariants ? p.TotalVariantStock : p.Stock;
+                            var pStock = p.EffectiveStock;
                             var isLowest = p.DisplayPrice == minPrice && prices.Count(x => x == minPrice) < Model.Count;
 
                             <th class="compare-product" data-col="@colIdx" style="--ci:@colIdx">
@@ -219,7 +219,7 @@
                     </tr>
 
                     @{
-                        var stockVals = Model.Select(p => p.Variants.Any() ? p.TotalVariantStock : p.Stock).ToList();
+                        var stockVals = Model.Select(p => p.EffectiveStock).ToList();
                     }
                     <tr class="cmp-row @(stockVals.Distinct().Count() > 1 ? "compare-diff" : "cmp-same")" style="--ri:1">
                         <td class="compare-label"><i class="bi bi-box-seam" aria-hidden="true"></i> Tình trạng</td>
