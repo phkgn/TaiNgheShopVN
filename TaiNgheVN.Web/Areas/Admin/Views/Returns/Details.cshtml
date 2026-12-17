@@ -215,10 +215,17 @@
                     <p class="text-muted small">
                         Đã duyệt. Sau khi chuyển tiền hoặc nhận hàng trả xong, đánh dấu hoàn tất.
                     </p>
-                    <form asp-action="Complete" asp-route-id="@request.Id" method="post">
-                        @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-primary">Đánh dấu hoàn tất</button>
-                    </form>
+                    @if (Model.CanComplete)
+                    {
+                        <form asp-action="Complete" asp-route-id="@request.Id" method="post">
+                            @Html.AntiForgeryToken()
+                            <button type="submit" class="btn btn-primary">Đánh dấu hoàn tất</button>
+                        </form>
+                    }
+                    else
+                    {
+                        <p class="text-muted small mb-0">Chỉ Admin mới đánh dấu hoàn tất được.</p>
+                    }
                 </div>
             </section>
         }

@@ -7,6 +7,7 @@ public sealed class ReturnDetailsViewModel
 {
     public required ReturnRequest Request { get; init; }
     public required ReturnRefundPreview Preview { get; init; }
+    public bool CanComplete { get; init; }
 
     public long TotalRefund => Request.Status switch
     {

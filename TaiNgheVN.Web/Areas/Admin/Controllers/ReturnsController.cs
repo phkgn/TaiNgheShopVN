@@ -10,7 +10,7 @@ using TaiNgheVN.Web.Services;
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
 [Area("Admin")]
-[Authorize(Roles = "Admin,Manager")]
+[Authorize(Roles = ReturnRolePolicy.StaffRoles)]
 public class ReturnsController : Controller
 {
     private readonly AppDbContext _db;
@@ -62,7 +62,12 @@ public class ReturnsController : Controller
             ReturnRefundCalculator.ParseLines(r.ItemsJson),
             priorResolved);
 
-        return View(new ReturnDetailsViewModel { Request = r, Preview = preview });
+        return View(new ReturnDetailsViewModel
+        {
+            Request = r,
+            Preview = preview,
+            CanComplete = ReturnRolePolicy.CanComplete(User)
+        });
     }
 
     // POST: duyệt → hoàn kho + trừ điểm tương ứng + ghi audit
@@ -266,8 +271,9 @@ public class ReturnsController : Controller
     }
 
     // POST: đánh dấu đã hoàn tiền xong (tiền mặt/chuyển khoản ngoài hệ thống)
+    // Hành động đặc quyền — chỉ Admin (BR-ADMIN-10); Details ẩn form với role khác.
     [HttpPost, ValidateAntiForgeryToken]
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = ReturnRolePolicy.CompleteRoles)]
     public async Task<IActionResult> Complete(int id)
     {
         if (_db.Database.IsRelational())
