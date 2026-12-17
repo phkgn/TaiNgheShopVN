@@ -2,7 +2,9 @@
 id: ISSUE-DB-003
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 6abc832
 source_files:
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
   - TaiNgheVN.Web/Services/StockService.cs
@@ -15,6 +17,8 @@ tags:
 ---
 
 # ISSUE-DB-003 — Concurrency token của Product bị bypass bởi các write tồn kho
+
+> **Resolved by [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]]** (fix commit `6abc832`, wave 4; xem "Fix Verification" ở canonical issue). Alias file giữ lại để tra cứu dedupe.
 
 ## Summary
 `Product.ConcurrencyStamp` được cấu hình `IsConcurrencyToken` và chỉ được đổi trong `ProductsController.Edit`. `StockService` (bán, hủy đơn, nhập PO, hoàn RMA, adjust) sửa `Stock` bằng `ExecuteUpdate` hoặc tracked update nhưng không cập nhật token → admin Edit đọc stamp cũ vẫn UPDATE thành công, ghi đè tồn kho.
@@ -51,3 +55,4 @@ Edge cases/data integrity (concurrency, transactions/race).
 ## Links
 - Source rule: [[BR-DB-02_stock-integrity-and-concurrency]]
 - Liên quan: [[ISSUE-DB-001_nondeterministic-seed-migration-churn]], [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]
+- Resolved by: [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] (fix `6abc832`, prover-stock2 seq 196 · critic-4 seq 199 · integrator wave 4 seq 201)

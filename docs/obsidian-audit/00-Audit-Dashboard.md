@@ -533,21 +533,21 @@ tags:
 
 ## 8. Fix progress (remediation waves)
 
-> Cập nhật sau **wave 3** (integrator-test PASS seq 176, HEAD `4f6b570`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator-test PASS. Không suy diễn fixed cho issue chưa có xác nhận.
+> Cập nhật sau **wave 4** (integrator-2 PASS seq 201, HEAD `0304a7b`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator PASS. Không suy diễn fixed cho issue chưa có xác nhận.
 
-**Integrator wave 3 (seq 176, HEAD `4f6b570`):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:132`, non-blocking); `dotnet test TaiNgheVN.sln` → **369/369 passed**, 0 failed, 0 skipped (+43 tests so với wave 2); 12 migrations coherent; pending model diff chỉ còn 18 seed UpdateData ops có sẵn. **Wave 2 (seq 153, HEAD `277355a`):** **326/326 passed**; **Wave 1 (seq 117, HEAD `6254b84`):** **263/263 passed**.
+**Integrator wave 4 (seq 201, HEAD `0304a7b`):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:147` — cùng warning cũ, line dịch từ 132 sang 147, non-blocking); `dotnet test TaiNgheVN.sln` → **391/391 passed**, 0 failed, 0 skipped (+22 tests so với wave 3); same 12 migrations coherent; pending model diff chỉ còn 18 pre-existing seed UpdateData ops; fresh temp DB migrate 12 applied. **Wave 3 (seq 176, HEAD `4f6b570`):** **369/369 passed** (+43 vs wave 2); **Wave 2 (seq 153, HEAD `277355a`):** **326/326 passed**; **Wave 1 (seq 117, HEAD `6254b84`):** **263/263 passed**.
 
 ### Counts theo unique canonical root (113)
 
 | Severity | Tổng canonical | Fixed | Pending |
 | :--- | ---: | ---: | ---: |
 | Critical | 0 | 0 | 0 |
-| High | 22 | 12 | 10 |
+| High | 22 | 14 | 8 |
 | Medium | 54 | 0 | 54 |
 | Low | 37 | 0 | 37 |
-| **Tổng** | **113** | **12** | **101** |
+| **Tổng** | **113** | **14** | **99** |
 
-*Ghi chú đếm:* raw issue files 145 — **14 file** đã chuyển `status: fixed` (12 canonical + 2 alias: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-STOCK-003_po-complete-double-import-race]]); 131 raw file còn lại chưa fixed. [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần nên giữ `audited`, không mark fixed alias. Counts unique canonical giữ theo dedupe ở §5. Tổng test tích hợp hiện tại: **369/369 passed** (wave 3).
+*Ghi chú đếm:* raw issue files 145 — **17 file** đã chuyển `status: fixed` (14 canonical + 3 alias: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-STOCK-003_po-complete-double-import-race]], [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]]); 128 raw file còn lại chưa fixed. [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần nên giữ `audited`, không mark fixed alias. Counts unique canonical giữ theo dedupe ở §5. Tổng test tích hợp hiện tại: **391/391 passed** (wave 4).
 
 ### Wave 1 — 5 canonical roots fixed (High)
 
@@ -576,4 +576,11 @@ tags:
 | [[ISSUE-DB-006_po-complete-race-silent-skip]] | High | `c13ca35` | `6860148` | prover-stock PASS seq 167 | critic-1 PASS seq 169 | wave 3 PASS seq 176 (targeted 9/9; integrated 369/369) | Alias [[ISSUE-STOCK-003_po-complete-double-import-race]] fixed; STOCK-013 chỉ partial, giữ audited |
 | [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]] | High | `82f1707` (rework; prior `3a8bf36`) | `7ad920d` + follow-up `e19e4c7` | prover-order PASS seq 172 | critic-1 PASS seq 174 (sau reject seq 170) | wave 3 PASS seq 176 (targeted 28/28; integrated 369/369) | Reject → rework đã đóng |
 
-**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **3 reject qua các wave (2 ở wave 2, 1 ở wave 3) đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:132`) là pre-existing/non-blocking. **10 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.
+### Wave 4 — 2 canonical roots fixed (High)
+
+| Canonical issue | Sev | Fix commit | Red commit | Prover | Critic | Integrator | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [[ISSUE-AUTH-001_external-login-2fa-bypass]] | High | `51ef4cf` (test-only; root `d28a9f1` wave 2) | — (red evidence ở baseline `6254b84`: 8 failed / 2 passed) | prover-auth2 PASS seq 194 | critic-3 PASS seq 198 | wave 4 PASS seq 201 (targeted 10/10; pre-int full 379/379; integrated 391/391) | Closure bằng root fix wave 2 `d28a9f1`; production unchanged; residual policy Facebook `email_verified` + [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] vẫn open |
+| [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] | High | `6abc832` | `b155c5a` | prover-stock2 PASS seq 196 | critic-4 PASS seq 199 | wave 4 PASS seq 201 (targeted 12/12; pre-int full 381/381; integrated 391/391) | Alias [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]] fixed; residual Create-stock-Manager + file/AuditLog ngoài tx (pre-existing) |
+
+**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **3 reject qua các wave (2 ở wave 2, 1 ở wave 3) đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:147`) là pre-existing/non-blocking. **8 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.

@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-004
 type: issue
 severity: High
-status: audited
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 6abc832
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Web/Views/Products/Edit.cshtml
@@ -67,3 +69,15 @@ Data integrity (lost update, race) + authorization/audit bypass (Manager/Admin, 
 - [[BR-STOCK-01_stock-deduction-and-availability]]
 - [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]]
 - [[ISSUE-STOCK-011_adjust-silent-noop-false-success]]
+- Alias resolved: [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]]
+
+## Fix Verification
+- **Status:** fixed (wave 4) · **fix_commit:** `6abc832` · **red_commit:** `b155c5a` · **baseline:** `442db90` (branch `fix/stock-edit`).
+- **Files changed:** `TaiNgheVN.Web/Controllers/ProductsController.cs` (Edit đi qua `StockService.AdjustAsync` + StockLog, kiểm tra role Admin cho phần đổi stock, chặn xóa variant còn tồn, giữ `Product.Stock` khi xóa hết variant zero-stock, transaction + `ConcurrencyStamp` OriginalValue, `DbUpdateConcurrencyException` → rollback + báo lỗi), `TaiNgheVN.Web/Services/StockService.cs` (bump `Product.ConcurrencyStamp` trên mọi write path: DeductForSale, ReturnOnCancel, ImportFromPO, ReturnItems, Adjust), `TaiNgheVN.Web/Views/Products/Edit.cshtml` (readonly stock cho non-Admin + hidden `ConcurrencyStamp`), `TaiNgheVN.Tests/AuditFix_ISSUE-STOCK-004_Tests.cs` (mới, 12 case).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_STOCK_004` → Total 12, Passed 12, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Failed 0, Passed 381, Skipped 0, Total 381.
+  - Integrator wave 4 (seq 201, HEAD `0304a7b`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 391, Failed: 0, Skipped: 0, Total: 391`; same 12 migrations coherent, pending model diff chỉ còn 18 seed UpdateData ops có sẵn.
+- **Gate confirmations:** prover-stock2 PASS (seq 196) · critic-4 PASS (seq 199) · integrator-2 wave 4 PASS (seq 201).
+- **Alias resolved:** [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]] (toàn bộ write path của `StockService` nay bump `ConcurrencyStamp`, được fix/prover/critic xác nhận).
+- **Residual (non-blocking):** file upload/delete và `AuditLog` vẫn ngoài DB transaction (pre-existing); race test mô phỏng stale-form tuần tự (guard thực tế là EF `WHERE ConcurrencyStamp` + SQLite lock); `ProductsController.Create` vẫn cho Manager set tồn kho ban đầu không có StockLog (sibling ngoài scope); nhánh non-relational (InMemory) không có transaction thật (production dùng SQLite).
