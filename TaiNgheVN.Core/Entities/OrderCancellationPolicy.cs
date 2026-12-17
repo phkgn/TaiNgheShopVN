@@ -23,8 +23,4 @@ public static class OrderCancellationPolicy
 
     public static bool CanCancelPending(OrderStatus status, PaymentMethod method) =>
         status == OrderStatus.Pending && method == PaymentMethod.COD;
-
-    /// <summary>Đơn có trạng thái thanh toán cần chặn thao tác hủy tự động của khách hay không.</summary>
-    public static bool IsPaymentBlockingCustomerCancel(Order order) =>
-        order.PaymentMethod != PaymentMethod.COD || order.PaymentStatus != PaymentStatus.Unpaid;
 }
