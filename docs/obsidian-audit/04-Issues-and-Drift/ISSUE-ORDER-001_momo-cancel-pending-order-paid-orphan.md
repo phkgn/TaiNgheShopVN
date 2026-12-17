@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-001
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 82f1707
 source_files:
   - TaiNgheVN.Web/Controllers/AccountController.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -64,3 +66,13 @@ High: mất tiền khách + sai lệch kho/doanh thu; xảy ra ở race thực t
 - [[FLOW-ORDER-03_order-views-and-api]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 3) · **fix commit:** `82f1707` (rework, nối tiếp `3a8bf36`) · **red commit:** `7ad920d` + follow-up red `e19e4c7`
+- **Reject → rework:** critic-1 reject lần đầu (seq 170) → worker rework `82f1707` → prover-order PASS (seq 172) → critic-1 PASS (seq 174).
+- **Files changed (summary):** `TaiNgheVN.Web/Services/OrderCancellationPolicy.cs` (mới — policy hủy đơn theo payment method/trạng thái), `TaiNgheVN.Web/Controllers/AccountController.cs` (CancelOrder dùng policy), `TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs` (xử lý MoMo confirm/IPN cho đơn đã hủy), `TaiNgheVN.Web/Views/Account/OrderDetails.cshtml`, `MyOrders.cshtml`, `TaiNgheVN.Web/Views/Admin/Orders/Details.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_ORDER-001_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_ORDER_001_Tests` → Total 28, Passed 28, Failed 0, Skipped 0.
+  - Integrator wave 3 (seq 176, HEAD `4f6b570`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 369, Failed: 0, Skipped: 0, Total: 369`; same 12 migrations coherent.
+- **Gate confirmations:** prover-order PASS (seq 172) · critic-1 PASS (seq 174, sau reject seq 170) · integrator-test wave 3 PASS (seq 176).
+- **Aliases resolved:** none.

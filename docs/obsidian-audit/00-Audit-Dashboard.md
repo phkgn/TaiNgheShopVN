@@ -533,21 +533,21 @@ tags:
 
 ## 8. Fix progress (remediation waves)
 
-> Cập nhật sau **wave 2** (integrator-test PASS seq 153, HEAD `277355a`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator-test PASS. Không suy diễn fixed cho issue chưa có xác nhận.
+> Cập nhật sau **wave 3** (integrator-test PASS seq 176, HEAD `4f6b570`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator-test PASS. Không suy diễn fixed cho issue chưa có xác nhận.
 
-**Integrator wave 2 (seq 153):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:132`, non-blocking); `dotnet test TaiNgheVN.sln` → **326/326 passed**, 0 failed, 0 skipped (+63 tests so với wave 1); 12 migrations coherent; pending model diff chỉ còn pre-existing seed drift. **Wave 1 (seq 117, HEAD `6254b84`):** build 0 warn/0 err, **263/263 passed**, 12 migrations coherent.
+**Integrator wave 3 (seq 176, HEAD `4f6b570`):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:132`, non-blocking); `dotnet test TaiNgheVN.sln` → **369/369 passed**, 0 failed, 0 skipped (+43 tests so với wave 2); 12 migrations coherent; pending model diff chỉ còn 18 seed UpdateData ops có sẵn. **Wave 2 (seq 153, HEAD `277355a`):** **326/326 passed**; **Wave 1 (seq 117, HEAD `6254b84`):** **263/263 passed**.
 
 ### Counts theo unique canonical root (113)
 
 | Severity | Tổng canonical | Fixed | Pending |
 | :--- | ---: | ---: | ---: |
 | Critical | 0 | 0 | 0 |
-| High | 22 | 9 | 13 |
+| High | 22 | 12 | 10 |
 | Medium | 54 | 0 | 54 |
 | Low | 37 | 0 | 37 |
-| **Tổng** | **113** | **9** | **104** |
+| **Tổng** | **113** | **12** | **101** |
 
-*Ghi chú đếm:* raw issue files 145 — **10 file** đã chuyển `status: fixed` (9 canonical + 1 alias [[ISSUE-DB-004_return-approve-not-idempotent]]); 135 raw file còn lại chưa fixed. Counts unique canonical giữ theo dedupe ở §5. Tổng test tích hợp hiện tại: **326/326 passed** (wave 2).
+*Ghi chú đếm:* raw issue files 145 — **14 file** đã chuyển `status: fixed` (12 canonical + 2 alias: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-STOCK-003_po-complete-double-import-race]]); 131 raw file còn lại chưa fixed. [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần nên giữ `audited`, không mark fixed alias. Counts unique canonical giữ theo dedupe ở §5. Tổng test tích hợp hiện tại: **369/369 passed** (wave 3).
 
 ### Wave 1 — 5 canonical roots fixed (High)
 
@@ -568,4 +568,12 @@ tags:
 | [[ISSUE-CATALOG-001_sale-price-and-enddate-write-validation]] | High | `2536909` (rework; prior `a3b90b3`) | `a02d456` | prover-catalog PASS seq 144 | critic-2 PASS seq 143 (sau reject seq 138) | wave 2 PASS seq 153 (targeted 32/32; integrated 326/326) | Reject → rework đã đóng |
 | [[ISSUE-PAYMENT-001_simulator-noop-callback]] | High | `d554490` | `cc659da` | prover-payment PASS seq 139 | critic-1 PASS seq 141 | wave 2 PASS seq 153 (targeted 8/8; integrated 326/326) | — |
 
-**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **2 reject trong wave 2 đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:132`) là pre-existing/non-blocking. **13 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.
+### Wave 3 — 3 canonical roots fixed (High)
+
+| Canonical issue | Sev | Fix commit | Red commit | Prover | Critic | Integrator | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [[ISSUE-MSG-003_production-local-email-fallback-token-pii]] | High | `d29f912` | `9b9edca` | prover-email PASS seq 163 | critic-2 PASS seq 166 | wave 3 PASS seq 176 (targeted 8/8; integrated 369/369) | — |
+| [[ISSUE-DB-006_po-complete-race-silent-skip]] | High | `c13ca35` | `6860148` | prover-stock PASS seq 167 | critic-1 PASS seq 169 | wave 3 PASS seq 176 (targeted 9/9; integrated 369/369) | Alias [[ISSUE-STOCK-003_po-complete-double-import-race]] fixed; STOCK-013 chỉ partial, giữ audited |
+| [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]] | High | `82f1707` (rework; prior `3a8bf36`) | `7ad920d` + follow-up `e19e4c7` | prover-order PASS seq 172 | critic-1 PASS seq 174 (sau reject seq 170) | wave 3 PASS seq 176 (targeted 28/28; integrated 369/369) | Reject → rework đã đóng |
+
+**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **3 reject qua các wave (2 ở wave 2, 1 ở wave 3) đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:132`) là pre-existing/non-blocking. **10 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.

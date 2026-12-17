@@ -2,7 +2,9 @@
 id: ISSUE-DB-006
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: c13ca35
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
   - TaiNgheVN.Web/Services/StockService.cs
@@ -54,3 +56,12 @@ Edge cases/data integrity (race, transaction) + Cross-layer contract (PO item va
 ## Links
 - Source rule: [[BR-DB-04_transactional-atomicity-multi-write]]
 - Liên quan: [[BR-DB-03_referential-integrity-and-cascade]], [[ISSUE-DB-007_variantid-no-fk-orphan-refs]]
+
+## Fix Verification
+- **Status:** fixed (wave 3) · **fix commit:** `c13ca35` · **red commit:** `6860148`
+- **Files changed (summary):** `TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs` (conditional guard trạng thái PO khi CompletePO, không silent skip), `TaiNgheVN.Web/Services/StockService.cs` (ImportFromPOAsync không bỏ qua dòng lỗi âm thầm), `TaiNgheVN.Tests/AuditFix_ISSUE_DB-006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_DB_006_Tests` → Total 9, Passed 9, Failed 0, Skipped 0.
+  - Integrator wave 3 (seq 176, HEAD `4f6b570`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 369, Failed: 0, Skipped: 0, Total: 369`; same 12 migrations coherent.
+- **Gate confirmations:** prover-stock PASS (seq 167) · critic-1 PASS (seq 169) · integrator-test wave 3 PASS (seq 176).
+- **Aliases resolved:** [[ISSUE-STOCK-003_po-complete-double-import-race]]. Lưu ý: [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần (line validation qua [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]] + silent-skip qua DB-006); không đánh fixed alias cho STOCK-013.

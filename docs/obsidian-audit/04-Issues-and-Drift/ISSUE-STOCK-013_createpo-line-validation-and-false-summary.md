@@ -17,6 +17,8 @@ tags:
 
 # ISSUE-STOCK-013 — Tạo/Complete PO thiếu validate dòng hàng; `ImportFromPOAsync` bỏ qua dòng lỗi nhưng `CompletePO` vẫn báo nhập đủ `+TotalQty`
 
+> **Partial coverage note (wave 2–3, chưa đánh fixed):** phần silent-skip/rollback đã được xử lý bởi [[ISSUE-DB-006_po-complete-race-silent-skip]] (fix `c13ca35`); phần validate dòng PO/CreatePO liên quan đã được xử lý một phần bởi [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]] (fix `8a6641f`). Các item còn lại (hiển thị variant trong `PurchaseOrders.cshtml`, `DbUpdateException` → 500, gộp dòng trùng) **chưa được xác minh đóng** — file giữ `status: audited`, không mark alias fixed.
+
 ## Summary
 `CreatePO` không validate `productId` tồn tại, `variantId` thuộc đúng product, hay trùng dòng; `variantIds`/`quantities`/`costPrices` là list bind theo vị trí. Khi `CompletePO`, `ImportFromPOAsync` `continue` im lặng nếu product/variant không tìm thấy, nhưng PO vẫn được đánh dấu `Completed`, `AuditLog` ghi `TotalQty`, và thông báo thành công "Đã nhập kho phiếu #id (+{po.TotalQty} sp)". View `PurchaseOrders` không hiển thị variant của dòng PO nên admin không phát hiện dòng nào bị bỏ. [Verified]
 

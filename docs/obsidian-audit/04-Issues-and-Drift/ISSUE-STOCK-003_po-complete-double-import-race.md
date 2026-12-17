@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-003
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: c13ca35
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
   - TaiNgheVN.Web/Services/StockService.cs
@@ -14,6 +16,8 @@ tags:
 ---
 
 # ISSUE-STOCK-003 — `CompletePO` kiểm tra `Status == Draft` ngoài transaction, không cập nhật trạng thái có điều kiện → có thể nhập kho 2 lần
+
+> **Resolved by [[ISSUE-DB-006_po-complete-race-silent-skip]]** (fix commit `c13ca35`, wave 3; xem "Fix Verification" ở canonical issue). Alias file giữ lại để tra cứu dedupe.
 
 ## Summary
 `InventoryController.CompletePO` đọc PO, check `po.Status != Draft` rồi mới mở transaction; bên trong transaction không có `ExecuteUpdate ... WHERE Status == Draft` hay update có điều kiện nào trước khi cộng kho. Hai request CompletePO đồng thời cùng đọc `Draft` đều có thể cộng kho và cùng ghi `Completed` (trên DB không serialize ghi) → nhập kho gấp đôi. `CancelPO` cũng check trạng thái trước khi save không có guard đồng thời. [Verified code; khả năng double trên SQLite bị hạn chế bởi write lock [Unverified/Assumed]]
@@ -62,3 +66,4 @@ Edge cases/data integrity (transaction boundary, race, TOCTOU) + architecture (g
 - [[BR-STOCK-03_purchase-order-import]]
 - [[BR-STOCK-02_restock-on-cancel-and-return]]
 - [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]]
+- Resolved by: [[ISSUE-DB-006_po-complete-race-silent-skip]] (fix `c13ca35`, prover-stock seq 167 · critic-1 seq 169 · integrator wave 3 seq 176)

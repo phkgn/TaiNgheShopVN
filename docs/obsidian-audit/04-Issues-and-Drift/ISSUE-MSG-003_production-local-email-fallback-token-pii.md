@@ -2,7 +2,9 @@
 id: ISSUE-MSG-003
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: d29f912
 source_files:
   - TaiNgheVN.Infrastructure/Services/SmtpEmailSender.cs
   - TaiNgheVN.Infrastructure/Services/SmtpEmailOptions.cs
@@ -67,3 +69,13 @@ Security/PII + cross-layer/env contract drift (README/comment nói dev-only, cod
 - Source rule: [[BR-MSG-04_email-delivery-and-fallback]]
 - Related: [[ISSUE-MSG-002_account-email-send-unhandled-exception]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 3) · **fix commit:** `d29f912` · **red commit:** `9b9edca`
+- **Files changed (summary):** `TaiNgheVN.Infrastructure/Services/LocalFileEmailSender.cs`, `SmtpEmailSender.cs` (fallback chỉ dành cho dev/test, không ghi token/PII ra web-root ở Production), `TaiNgheVN.Web/Program.cs`, `appsettings.json`, `appsettings.Production.json`, `Dockerfile`, `README.md`, `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-003_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_MSG_003_Tests` → Total 8, Passed 8, Failed 0, Skipped 0.
+  - Pre-integration full → Passed 332, Failed 0.
+  - Integrator wave 3 (seq 176, HEAD `4f6b570`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 369, Failed: 0, Skipped: 0, Total: 369`; same 12 migrations coherent; pending model diff chỉ còn 18 seed UpdateData ops có sẵn.
+- **Gate confirmations:** prover-email PASS (seq 163) · critic-2 PASS (seq 166) · integrator-test wave 3 PASS (seq 176).
+- **Aliases resolved:** none.
