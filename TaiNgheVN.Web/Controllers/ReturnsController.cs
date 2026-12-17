@@ -9,6 +9,35 @@ using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
+/// <summary>
+/// Một dòng sản phẩm trong form tạo return, kèm số lượng đã yêu cầu trước đó và
+/// số lượng còn có thể đổi trả (đã mua − prior chưa bị từ chối).
+/// </summary>
+public sealed record ReturnCreateLine(
+    int OrderItemId,
+    string ProductName,
+    string? VariantInfo,
+    long UnitPrice,
+    int PurchasedQty,
+    long PriorRequestedQty,
+    int RemainingQty)
+{
+    public bool CanReturn => RemainingQty > 0;
+}
+
+public sealed record ReturnCreatePriorItem(int OrderItemId, string ProductName, int Quantity);
+
+public sealed record ReturnCreatePriorRequest(
+    int Id,
+    ReturnStatus Status,
+    DateTime RequestedAt,
+    IReadOnlyList<ReturnCreatePriorItem> Lines);
+
+public sealed record ReturnCreateViewModel(
+    int OrderId,
+    IReadOnlyList<ReturnCreateLine> Lines,
+    IReadOnlyList<ReturnCreatePriorRequest> PriorRequests);
+
 [Authorize]
 public class ReturnsController : Controller
 {
@@ -26,6 +55,40 @@ public class ReturnsController : Controller
     {
         try { return JsonSerializer.Deserialize<List<ReturnLine>>(json) ?? new(); }
         catch { return new(); }
+    }
+
+    // SSOT cho việc cộng dồn SL đã yêu cầu trước đó: dùng chung cho GET (hiển thị
+    // remaining trên form) và POST (validate overflow trong transaction).
+    private static Dictionary<int, long> SumPriorQuantities(IEnumerable<string> priorJson)
+    {
+        var priorQty = new Dictionary<int, long>();
+        foreach (var json in priorJson)
+            foreach (var l in ParseLines(json))
+            {
+                if (l.Quantity <= 0) continue;
+                priorQty[l.OrderItemId] = priorQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
+            }
+        return priorQty;
+    }
+
+    private static List<ReturnCreatePriorRequest> BuildPriorRequests(
+        IEnumerable<ReturnRequest> priorRequests,
+        IReadOnlyDictionary<int, string> productNames)
+    {
+        return priorRequests
+            .OrderByDescending(r => r.Id)
+            .Select(r => new ReturnCreatePriorRequest(
+                r.Id,
+                r.Status,
+                r.RequestedAt,
+                ParseLines(r.ItemsJson)
+                    .Where(l => l.Quantity > 0)
+                    .Select(l => new ReturnCreatePriorItem(
+                        l.OrderItemId,
+                        productNames.GetValueOrDefault(l.OrderItemId, "Sản phẩm"),
+                        l.Quantity))
+                    .ToList()))
+            .ToList();
     }
 
     // GET: /Returns — yêu cầu của tôi
@@ -56,8 +119,37 @@ public class ReturnsController : Controller
             TempData["Error"] = eligibility.Message;
             return RedirectToAction("OrderDetails", "Account", new { id = orderId });
         }
+
+        // Cùng quy tắc với POST: các request chưa bị Rejected (Pending/Approved/Completed)
+        // đã chiếm số lượng đã mua; form chỉ được phép chọn tối đa phần còn lại.
+        var priorRequests = await _db.ReturnRequests.AsNoTracking()
+            .Where(r => r.OrderId == orderId)
+            .OrderByDescending(r => r.Id)
+            .ToListAsync();
+        var priorQty = SumPriorQuantities(
+            priorRequests.Where(r => r.Status != ReturnStatus.Rejected).Select(r => r.ItemsJson));
+
+        var lines = order.OrderItems
+            .OrderBy(oi => oi.Id)
+            .Select(oi =>
+            {
+                var prior = priorQty.GetValueOrDefault(oi.Id);
+                var remaining = (int)Math.Max(0L, (long)oi.Quantity - prior);
+                return new ReturnCreateLine(
+                    oi.Id,
+                    oi.Product?.Name ?? "Sản phẩm",
+                    oi.VariantInfo,
+                    oi.UnitPrice,
+                    oi.Quantity,
+                    prior,
+                    remaining);
+            })
+            .ToList();
+        var productNames = lines.ToDictionary(l => l.OrderItemId, l => l.ProductName);
+        var priorRequestsView = BuildPriorRequests(priorRequests, productNames);
+
         ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
-        return View(order);
+        return View(new ReturnCreateViewModel(orderId, lines, priorRequestsView));
     }
 
     [HttpPost, ValidateAntiForgeryToken]
@@ -88,7 +180,7 @@ public class ReturnsController : Controller
         try
         {
             var order = await _db.Orders
-                .Include(o => o.OrderItems)
+                .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
                 .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
             if (order is null)
             {
@@ -128,23 +220,18 @@ public class ReturnsController : Controller
                 .Where(r => r.OrderId == orderId && r.Status != ReturnStatus.Rejected)
                 .Select(r => r.ItemsJson)
                 .ToListAsync();
-            var priorQty = new Dictionary<int, long>();
-            foreach (var json in priorJson)
-                foreach (var l in ParseLines(json))
-                {
-                    if (l.Quantity <= 0) continue;
-                    priorQty[l.OrderItemId] = priorQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
-                }
+            var priorQty = SumPriorQuantities(priorJson);
 
             var lines = new List<ReturnLine>();
             foreach (var oi in order.OrderItems)
             {
                 if (qty is null || !qty.TryGetValue(oi.Id, out var q) || q <= 0) continue;
-                var remaining = (long)oi.Quantity - priorQty.GetValueOrDefault(oi.Id);
+                var remaining = Math.Max(0L, (long)oi.Quantity - priorQty.GetValueOrDefault(oi.Id));
                 if (q > remaining)
                 {
                     if (tx is not null) await tx.RollbackAsync();
-                    TempData["Error"] = $"Số lượng đổi trả vượt quá số lượng còn lại có thể đổi trả (còn lại {Math.Max(0L, remaining)}/{oi.Quantity}).";
+                    var productName = oi.Product?.Name ?? "Sản phẩm";
+                    TempData["Error"] = $"Số lượng đổi trả của \"{productName}\" vượt quá số lượng còn lại có thể đổi trả (còn lại {remaining}/{oi.Quantity}).";
                     return RedirectToAction(nameof(Create), new { orderId });
                 }
                 lines.Add(new ReturnLine(oi.Id, q));

@@ -1,6 +1,8 @@
-@model TaiNgheVN.Core.Entities.Order
+@model TaiNgheVN.Web.Controllers.ReturnCreateViewModel
+@using TaiNgheVN.Core.Entities
 @{
     ViewData["Title"] = "Yêu cầu đổi trả";
+    var hasReturnable = Model.Lines.Any(l => l.CanReturn);
 }
 
 <div class="account-page">
@@ -8,19 +10,73 @@
         <nav aria-label="breadcrumb">
             <ol class="breadcrumb">
                 <li class="breadcrumb-item"><a asp-controller="Account" asp-action="MyOrders">Đơn hàng của tôi</a></li>
-                <li class="breadcrumb-item"><a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@Model.Id">Đơn hàng #@Model.Id</a></li>
+                <li class="breadcrumb-item"><a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@Model.OrderId">Đơn hàng #@Model.OrderId</a></li>
                 <li class="breadcrumb-item active" aria-current="page">Đổi trả</li>
             </ol>
         </nav>
 
         <div class="page-header">
             <div>
-                <h1 class="page-title">Đổi trả đơn #@Model.Id</h1>
+                <h1 class="page-title">Đổi trả đơn #@Model.OrderId</h1>
                 <p class="page-subtitle mb-0">Chọn sản phẩm và số lượng cần đổi trả. Shop phản hồi trong 24 giờ.</p>
             </div>
         </div>
 
-        <form asp-action="Create" asp-route-orderId="@Model.Id" method="post">
+        @if (Model.PriorRequests.Any())
+        {
+            <div class="account-panel">
+                <div class="panel-head">
+                    <h2>Yêu cầu đổi trả trước đó</h2>
+                    <span class="text-muted small">@Model.PriorRequests.Count yêu cầu</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Mã</th>
+                                <th>Trạng thái</th>
+                                <th>Sản phẩm</th>
+                                <th>Ngày gửi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var prior in Model.PriorRequests)
+                            {
+                                var (statusLabel, statusBadge) = prior.Status switch
+                                {
+                                    ReturnStatus.Pending => ("Chờ duyệt", "badge--warning"),
+                                    ReturnStatus.Approved => ("Đã duyệt", "badge--info"),
+                                    ReturnStatus.Rejected => ("Từ chối", "badge--danger"),
+                                    ReturnStatus.Completed => ("Hoàn tất", "badge--success"),
+                                    _ => (prior.Status.ToString(), "badge--neutral")
+                                };
+
+                                <tr>
+                                    <td class="fw-semibold">#@prior.Id</td>
+                                    <td><span class="badge @statusBadge">@statusLabel</span></td>
+                                    <td class="small">
+                                        @if (prior.Lines.Any())
+                                        {
+                                            @foreach (var priorLine in prior.Lines)
+                                            {
+                                                <div>@priorLine.ProductName x@priorLine.Quantity</div>
+                                            }
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">—</span>
+                                        }
+                                    </td>
+                                    <td class="text-muted small">@prior.RequestedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+
+        <form asp-action="Create" asp-route-orderId="@Model.OrderId" method="post">
             @Html.AntiForgeryToken()
             <input type="hidden" name="idempotencyKey" value="@ViewBag.IdempotencyKey" />
 
@@ -30,6 +86,13 @@
                     <span class="text-muted small">Chọn món và số lượng</span>
                 </div>
 
+                @if (!hasReturnable)
+                {
+                    <div class="alert alert-info mb-0" role="status">
+                        Tất cả sản phẩm trong đơn đã được yêu cầu đổi trả trước đó. Vui lòng theo dõi trạng thái các yêu cầu hiện có.
+                    </div>
+                }
+
                 <div class="table-responsive">
                     <table class="data-table">
                         <thead>
@@ -37,30 +100,40 @@
                                 <th></th>
                                 <th>Sản phẩm</th>
                                 <th>Đã mua</th>
+                                <th>Đã yêu cầu</th>
+                                <th>Còn lại</th>
                                 <th>Trả lại</th>
                             </tr>
                         </thead>
                         <tbody>
-                            @foreach (var item in Model.OrderItems)
+                            @foreach (var line in Model.Lines)
                             {
-                                var productName = item.Product?.Name ?? "Sản phẩm";
-                                <tr>
+                                var productName = line.ProductName;
+                                <tr class="@(line.CanReturn ? null : "text-muted")">
                                     <td>
-                                        <input type="checkbox" class="form-check-input js-ret-check" data-max="@item.Quantity"
+                                        <input type="checkbox" class="form-check-input js-ret-check" data-max="@line.RemainingQty"
+                                               disabled="@(line.RemainingQty == 0)"
                                                aria-label="Chọn @productName" />
                                     </td>
                                     <td>
                                         <div class="fw-medium">@productName</div>
-                                        @if (!string.IsNullOrEmpty(item.VariantInfo))
+                                        @if (!string.IsNullOrEmpty(line.VariantInfo))
                                         {
-                                            <div class="text-muted small">@item.VariantInfo</div>
+                                            <div class="text-muted small">@line.VariantInfo</div>
                                         }
-                                        <div class="text-muted small">@item.UnitPrice.ToString("N0")₫</div>
+                                        <div class="text-muted small">@line.UnitPrice.ToString("N0")₫</div>
+                                        @if (line.RemainingQty == 0)
+                                        {
+                                            <div class="text-muted small">Đã yêu cầu đổi trả hết số lượng đã mua.</div>
+                                        }
                                     </td>
-                                    <td>x@(item.Quantity)</td>
+                                    <td>x@(line.PurchasedQty)</td>
+                                    <td>x@(line.PriorRequestedQty)</td>
+                                    <td>x@(line.RemainingQty)</td>
                                     <td>
-                                        <input type="number" name="qty[@item.Id]" value="0" min="0" max="@item.Quantity"
+                                        <input type="number" name="qty[@line.OrderItemId]" value="0" min="0" max="@line.RemainingQty"
                                                class="form-control form-control-sm js-ret-qty w-auto"
+                                               disabled="@(line.RemainingQty == 0)"
                                                aria-label="Số lượng trả lại của @productName" />
                                     </td>
                                 </tr>
@@ -78,8 +151,8 @@
             </div>
 
             <div class="d-flex flex-wrap gap-2 mt-4">
-                <button type="submit" class="btn btn-primary">Gửi yêu cầu</button>
-                <a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@Model.Id" class="btn btn-secondary">Quay lại</a>
+                <button type="submit" class="btn btn-primary" disabled="@(!hasReturnable)">Gửi yêu cầu</button>
+                <a asp-controller="Account" asp-action="OrderDetails" asp-route-id="@Model.OrderId" class="btn btn-secondary">Quay lại</a>
             </div>
         </form>
     </div>
@@ -90,6 +163,7 @@
         document.querySelectorAll('.js-ret-check').forEach(function (checkbox) {
             checkbox.addEventListener('change', function () {
                 var quantity = this.closest('tr').querySelector('.js-ret-qty');
+                if (!quantity || quantity.disabled) return;
                 quantity.value = this.checked ? this.dataset.max : 0;
             });
         });
