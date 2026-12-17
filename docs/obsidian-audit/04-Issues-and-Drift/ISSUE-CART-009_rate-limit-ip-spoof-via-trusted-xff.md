@@ -2,7 +2,9 @@
 id: ISSUE-CART-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: fe224cf
 source_files:
   - TaiNgheVN.Web/Program.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -16,6 +18,8 @@ tags:
 ---
 
 # ISSUE-CART-009 — `ForwardedHeaders` tin mọi proxy (`KnownNetworks/KnownProxies` bị clear) → spoof `X-Forwarded-For` để né rate limit `checkout`/`auth`
+
+> **Resolved by [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]]** (fix commit `fe224cf`, wave 5; xem "Fix Verification" ở canonical issue). Alias file giữ lại để tra cứu dedupe.
 
 ## Summary
 `Program.cs:51-56` cấu hình `ForwardedHeadersOptions` với `XForwardedFor | XForwardedProto` và **clear sạch** `KnownNetworks` + `KnownProxies`. Với ASP.NET Core, khi cả hai danh sách rỗng, middleware coi mọi peer là proxy tin cậy và ghi đè `HttpContext.Connection.RemoteIpAddress` bằng giá trị `X-Forwarded-For` do client gửi. Rate limiter dùng `ClientIp(http) = http.Connection.RemoteIpAddress` (`Program.cs:74-75`) cho global 200/phút, `auth` 10/phút và `checkout` 15/phút (`:77-108`); `UseForwardedHeaders()` chạy trước `UseRateLimiter()` (`:387` vs `:501`). Do đó bất kỳ client trực tiếp nào cũng có thể đổi `X-Forwarded-For` mỗi request để nhận bucket rate limit mới → né giới hạn checkout/login/register; đồng thời làm sai IP trong log/rate-limit partition.
@@ -64,3 +68,4 @@ Medium: không trực tiếp chiếm tài khoản hay sửa dữ liệu, nhưng 
 - [[BR-CART-08_checkout-request-validation-and-abuse-guards]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] (fix `fe224cf`, prover-xff seq 217 · critic-4 seq 219 · integrator wave 5 seq 221)

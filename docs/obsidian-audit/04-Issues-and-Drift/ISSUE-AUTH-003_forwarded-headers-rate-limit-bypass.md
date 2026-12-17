@@ -2,7 +2,9 @@
 id: ISSUE-AUTH-003
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: fe224cf
 source_files:
   - TaiNgheVN.Web/Program.cs
   - docker-compose.yml
@@ -72,3 +74,17 @@ Architecture/config SSOT drift (proxy trust config vs deployment topology) + edg
 ## Links
 - [[BR-AUTH-08_rate-limiting-forwarded-headers]]
 - Liên quan: [[BR-AUTH-01_role-authorization-stealth-admin]] (cùng pipeline Program.cs)
+- Alias resolved: [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]]
+
+## Fix Verification
+- **Status:** fixed (wave 5, sau reject → rework) · **fix_commit:** `fe224cf` (rework; prior `f268529`) · **red_commit:** `be95de7` + follow-up red `9f4b3f1` · **baseline:** `0304a7b` (branch `fix/auth-xff`).
+- **Files changed:** `TaiNgheVN.Web/Services/ClientIpSecurity.cs` (mới: opt-in `ForwardedHeaders:Enabled` default false; fail-closed validate `KnownProxies`/`KnownNetworks` canonical CIDR + `ForwardLimit` 1..10; luôn đăng ký `ForwardedHeadersOptions` với `ForwardedHeaders.None` + clear lists khi disabled để vô hiệu hóa ambient `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true`; partition key chỉ dùng `Connection.RemoteIpAddress` đã normalize IPv4-mapped), `TaiNgheVN.Web/Program.cs` (chỉ `UseForwardedHeaders()` khi enabled, trước `UseRateLimiter()`; limiter dùng `ClientIpSecurity.ResolveClientIp`), `TaiNgheVN.Web/appsettings.json`, `TaiNgheVN.Web/appsettings.Production.json`, `docker-compose.yml`, `Dockerfile`, `README.md` (mặc định `ForwardedHeaders:Enabled=false`, hướng dẫn proxy opt-in + CIDR canonical), `TaiNgheVN.Tests/AuditFix_ISSUE-AUTH-003_Tests.cs` (mới, 26 case: real Kestrel E2E Production + parser/config/startup fail-closed).
+- **Reject → rework (critic-4 seq 215):** (1) `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` ambient vẫn bật middleware framework tin mọi peer dù config disabled → bypass rate limit tái hiện được (15/15 request không 429); (2) `TryParseNetwork` kiểm tra sai bit (host-bit mask) nên từ chối CIDR canonical như `172.16.0.0/12`, `10.1.2.128/25`, `192.168.4.0/22` nhưng lại chấp nhận `0.0.0.0/0`. Cả hai đã sửa ở `fe224cf` + follow-up red `9f4b3f1` (E2E test ambient env; CIDR host-bit mask + reject `/0`; ForwardLimit cap 1..10; E2E KnownNetworks range).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_AUTH_003` → Total 26, Passed 26, Failed 0, Skipped 0.
+  - Follow-up red rerun (export `9f4b3f1`) → Total 26, Passed 18, **Failed 8** (6 test gốc pass; 8 case mới fail đúng lỗ hổng reject).
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Failed 0, Passed 417, Skipped 0, Total 417.
+  - Integrator wave 5 (seq 221, HEAD `c2ffb75`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 420, Failed: 0, Skipped: 0, Total: 420`; `has-pending-model-changes` EXIT 0 ("No changes have been made to the model since the last migration."); same 12 migrations coherent, fresh DB migrate 2 lần ổn định.
+- **Gate confirmations:** prover-xff PASS (seq 213, recheck seq 217) · critic-4 PASS (seq 219, sau reject seq 215) · integrator-2 wave 5 PASS (seq 221).
+- **Alias resolved:** [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]].
+- **Residual (non-blocking):** `AuditLogger.cs` vẫn dùng raw `Connection.RemoteIpAddress` (không có bypass spoof nhưng thiếu normalize IPv4-mapped/SSOT); chưa thêm rate limit cho `HomeController.Subscribe` / `ProductsController.AddReview` (ngoài root chính); limiter vẫn in-memory per instance; `ForwardedHeaders:Enabled=true` kết hợp ambient env chưa E2E test (explicit options đăng ký sau nên thắng); startup test dùng `GetFreeTcpPort` (rủi ro flake nhỏ).
