@@ -999,6 +999,21 @@ static async Task SeedExtendedCatalogAsync(AppDbContext db)
                 existing.CategoryId = targetCatId;
                 await db.SaveChangesAsync();
             }
+
+            // Nâng cấp dữ liệu seed cũ: variant "fixed" ở đúng giá gốc khiến sale sản phẩm
+            // bị bỏ qua trên storefront nhưng vẫn hiện trong Admin filter "sale".
+            if (existing.SalePrice.HasValue && existing.SalePrice < existing.Price)
+            {
+                var existingVariants = await db.ProductVariants
+                    .Where(v => v.ProductId == existing.Id)
+                    .ToListAsync();
+                if (TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.HasLegacyFixedSaleVariants(existing, existingVariants))
+                {
+                    foreach (var existingVariant in existingVariants)
+                        existingVariant.PriceType = "base";
+                    await db.SaveChangesAsync();
+                }
+            }
             continue;
         }
         var entity = new TaiNgheVN.Core.Entities.Product
@@ -1010,16 +1025,13 @@ static async Task SeedExtendedCatalogAsync(AppDbContext db)
         };
         db.Products.Add(entity);
         await db.SaveChangesAsync();
-        foreach (var (color, option, price, stock, sku) in variants)
+        foreach (var seedVariant in variants)
         {
-            var safeSku = sku;
+            var safeSku = seedVariant.Sku;
             if (await db.ProductVariants.AnyAsync(v => v.SKU == safeSku))
                 safeSku += "-" + entity.Id;
-            db.ProductVariants.Add(new TaiNgheVN.Core.Entities.ProductVariant
-            {
-                ProductId = entity.Id, Color = color, OptionName = option, PriceType = "fixed",
-                Price = price ?? entity.Price, ExtraPrice = 0, Stock = stock, SKU = safeSku
-            });
+            db.ProductVariants.Add(
+                TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.CreateVariant(entity, seedVariant, safeSku));
         }
         await db.SaveChangesAsync();
         // Sync stock tổng

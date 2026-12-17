@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
@@ -39,7 +40,7 @@ public class ProductsController : Controller
         var now = DateTime.UtcNow;
         query = filter switch
         {
-            "sale" => query.Where(p => p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now)),
+            "sale" => query.Where(Product.IsSaleApplicableAt(now)),
             "low" => query.Where(p => p.Stock > 0 && p.Stock <= 5),
             "out" => query.Where(p => p.Stock <= 0),
             _ => query
