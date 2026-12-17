@@ -6,7 +6,7 @@
   var box = document.getElementById('chatMessages');
   var input = document.getElementById('chatInput');
   var badge = document.getElementById('chatFabBadge');
-  var lastId = 0, opened = false, unread = 0, conn = null;
+  var lastId = 0, opened = false, unread = 0, pendingRead = false, conn = null;
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function scroll() { box.scrollTop = box.scrollHeight; }
@@ -28,15 +28,44 @@
     if (unread > 0) { badge.textContent = unread > 9 ? '9+' : unread; badge.classList.remove('d-none'); }
     else badge.classList.add('d-none');
   }
-  function markRead() { if (conn && conn.state === signalR.HubConnectionState.Connected) conn.invoke('MarkRead', '').catch(function () {}); }
+  function isConnected() {
+    return !!(conn && typeof signalR !== 'undefined' && signalR.HubConnectionState &&
+      conn.state === signalR.HubConnectionState.Connected);
+  }
+  function markRead() {
+    if (!isConnected()) {
+      // SignalR chưa nối xong: đánh dấu chờ, sẽ gọi lại khi kết nối/reconnect thành công.
+      pendingRead = true;
+      return;
+    }
+    pendingRead = false;
+    conn.invoke('MarkRead', '').catch(function () { if (opened) pendingRead = true; });
+  }
 
   function fetchHistory() {
     return fetch('/Chat/History', { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
+  function historyMessages(data) {
+    if (Array.isArray(data)) return data;
+    return (data && Array.isArray(data.messages)) ? data.messages : [];
+  }
+  function historyUnread(data, items) {
+    if (data && typeof data.unreadCount === 'number' && isFinite(data.unreadCount)) {
+      return Math.max(0, Math.floor(data.unreadCount));
+    }
+    return items.filter(function (m) { return m.isFromAdmin && !m.isRead; }).length;
+  }
 
-  fetchHistory().then(function (items) {
-    (Array.isArray(items) ? items : []).forEach(function (m) { render(m); lastId = Math.max(lastId, m.id); });
+  fetchHistory().then(function (data) {
+    var items = historyMessages(data);
+    items.forEach(function (m) { render(m); lastId = Math.max(lastId, m.id); });
+    if (!opened) {
+      unread = historyUnread(data, items);
+      setBadge();
+    } else {
+      markRead();
+    }
     scroll();
     startConn();
   }).catch(function () { startConn(); });
@@ -54,7 +83,9 @@
         scroll();
       }
     });
-    conn.start().catch(function () {});
+    function flushRead() { if (opened || pendingRead) markRead(); }
+    conn.start().then(flushRead).catch(function () {});
+    if (conn.onreconnected) conn.onreconnected(flushRead);
   }
   function toggle(open) {
     opened = open === undefined ? panel.classList.contains('d-none') : open;
@@ -80,10 +111,11 @@
   setInterval(function () {
     var connectedState = (typeof signalR !== 'undefined' && signalR.HubConnectionState) ? signalR.HubConnectionState.Connected : 1;
     if (!conn || conn.state !== connectedState) {
-      fetchHistory().then(function (items) {
-        (Array.isArray(items) ? items : []).filter(function (m) { return m.id > lastId; }).forEach(function (m) {
+      fetchHistory().then(function (data) {
+        historyMessages(data).filter(function (m) { return m.id > lastId; }).forEach(function (m) {
           render(m); lastId = Math.max(lastId, m.id);
           if (m.isFromAdmin && !opened) { unread++; setBadge(); }
+          else if (m.isFromAdmin && opened) { markRead(); }
         });
         scroll();
       }).catch(function () {});
