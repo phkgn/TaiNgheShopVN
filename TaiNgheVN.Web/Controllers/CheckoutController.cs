@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using QRCoder;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -40,6 +41,7 @@ public class CheckoutController : Controller
     private readonly Services.StockService _stock;
     private readonly IConfiguration _configuration;
     private readonly ILogger<CheckoutController> _logger;
+    private readonly IWebHostEnvironment _env;
 
     public CheckoutController(
         IProductRepository productRepo,
@@ -55,6 +57,7 @@ public class CheckoutController : Controller
         Services.StockService stock,
         IConfiguration configuration,
         ILogger<CheckoutController> logger,
+        IWebHostEnvironment env,
         IOptions<VietQrOptions>? vietQrOptions = null)
     {
         _productRepo = productRepo;
@@ -71,6 +74,7 @@ public class CheckoutController : Controller
         _stock = stock;
         _configuration = configuration;
         _logger = logger;
+        _env = env;
     }
 
     private static string ComposeShippingAddress(string? detail, string? ward, string? district, string? province)
@@ -414,6 +418,14 @@ public class CheckoutController : Controller
             ModelState.AddModelError(nameof(vm.PaymentMethod), "Phương thức thanh toán không hợp lệ.");
         }
 
+        // BankTransfer chỉ khả dụng khi đã cấu hình VietQR; ngoài Development tuyệt đối không
+        // fallback sang PaymentSimulator và phải fail-fast TRƯỚC khi tạo đơn/trừ kho.
+        if (vm.PaymentMethod == PaymentMethod.BankTransfer && !_vietQrOptions.IsConfigured && !_env.IsDevelopment())
+        {
+            ModelState.AddModelError(nameof(vm.PaymentMethod),
+                "Chuyển khoản ngân hàng (VietQR) chưa được cấu hình. Vui lòng chọn phương thức thanh toán khác.");
+        }
+
         // Tính lại giá từ DB + kiểm tra lại coupon trong session
         var (lines, subtotal, priceError) = await PriceCartAsync(items);
         var couponCode = HttpContext.Session.GetString("CouponCode");
@@ -547,16 +559,21 @@ public class CheckoutController : Controller
             return RedirectToAction(nameof(Success), new { orderId = order.Id });
         }
 
-        // BankTransfer → nếu đã cấu hình VietQR thì hiện thẳng mã QR thật trên trang Success; chưa thì fallback simulator
+        // BankTransfer → nếu đã cấu hình VietQR thì hiện thẳng mã QR thật trên trang Success;
+        // chỉ ở Development và chưa cấu hình mới dùng cổng mô phỏng (môi trường thật đã fail-fast ở trên).
         if (vm.PaymentMethod == PaymentMethod.BankTransfer)
         {
             if (_vietQrOptions.IsConfigured)
             {
                 return RedirectToAction(nameof(Success), new { orderId = order.Id });
             }
-            var callbackUrl = Url.Action("PaymentCallback", "Checkout", new { orderId = order.Id }, Request.Scheme);
-            return RedirectToAction("BankGateway", "PaymentSimulator",
-                new { orderId = order.Id, amount = grandTotal, returnUrl = callbackUrl });
+            if (_env.IsDevelopment())
+            {
+                var callbackUrl = Url.Action("PaymentCallback", "Checkout", new { orderId = order.Id }, Request.Scheme);
+                return RedirectToAction("BankGateway", "PaymentSimulator",
+                    new { orderId = order.Id, amount = grandTotal, returnUrl = callbackUrl });
+            }
+            return RedirectToAction(nameof(Success), new { orderId = order.Id });
         }
 
         return RedirectToAction(nameof(Success), new { orderId = order.Id });
@@ -808,11 +825,16 @@ public class CheckoutController : Controller
     }
 
     // GET: Checkout/PaymentCallback?orderId=1&status=Success&txnId=...
+    // Chỉ là callback của cổng mô phỏng (Development). Không xác nhận thanh toán thật và
+    // không được báo "đã thanh toán" khi Order.Status vẫn Pending.
     public IActionResult PaymentCallback(int orderId, string status, string? txnId)
     {
-        if (status == "Success")
+        if (!_env.IsDevelopment()) return NotFound();
+
+        if (string.Equals(status, "Success", StringComparison.OrdinalIgnoreCase))
         {
-            TempData["Success"] = $"Thanh toán thành công! Mã giao dịch: {txnId}";
+            TempData["Info"] = $"Cổng thanh toán mô phỏng (môi trường phát triển) đã giả lập kết quả thành công cho đơn #{orderId}. " +
+                "Đây không phải xác nhận thanh toán thật — đơn hàng vẫn đang chờ xác nhận thanh toán.";
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
@@ -965,6 +987,13 @@ public class CheckoutController : Controller
             return Json(new { success = true, txnId = momoResult.RequestId, message = momoResult.Message, paymentUrl = momoResult.PayUrl, qrCodeUrl = momoResult.QrCodeUrl });
         }
 
+        // Không bao giờ trả URL PaymentSimulator ngoài Development; ở môi trường thật
+        // chỉ MoMo mới có phiên thanh toán trực tuyến (BankTransfer dùng VietQR + admin đối soát).
+        if (!_env.IsDevelopment() || order.PaymentMethod != PaymentMethod.BankTransfer || _vietQrOptions.IsConfigured)
+        {
+            return Json(new { success = false, message = "Phương thức thanh toán này không hỗ trợ tạo phiên thanh toán trực tuyến." });
+        }
+
         var result = await _paymentGateway.ProcessPayment(order);
         if (!result.IsSuccess) return Json(new { success = false, message = result.Message });
         return Json(new { success = true, txnId = result.TransactionId, message = result.Message, paymentUrl = Url.Action("BankGateway", "PaymentSimulator", new { orderId, amount = order.DiscountedTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId }, Request.Scheme) }) });
@@ -1067,6 +1096,9 @@ public class CheckoutController : Controller
 
         if (!Enum.TryParse<PaymentMethod>(dto.PaymentMethod, true, out var payMethod) || !Enum.IsDefined(typeof(PaymentMethod), payMethod))
             return Json(new { success = false, message = "Phương thức thanh toán không hợp lệ." });
+
+        if (payMethod == PaymentMethod.BankTransfer && !_vietQrOptions.IsConfigured && !_env.IsDevelopment())
+            return Json(new { success = false, message = "Chuyển khoản ngân hàng (VietQR) chưa được cấu hình. Vui lòng chọn phương thức thanh toán khác." });
 
         var items = _cart.GetCart();
         if (items.Count == 0) return Json(new { success = false, message = "Giỏ hàng trống." });
@@ -1174,7 +1206,7 @@ public class CheckoutController : Controller
         }
         else if (payMethod == PaymentMethod.BankTransfer)
         {
-            redirect = _vietQrOptions.IsConfigured
+            redirect = _vietQrOptions.IsConfigured || !_env.IsDevelopment()
                 ? Url.Action(nameof(Success), new { orderId = order.Id })
                 : Url.Action("BankGateway", "PaymentSimulator", new { orderId = order.Id, amount = order.DiscountedTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId = order.Id }, Request.Scheme) });
         }

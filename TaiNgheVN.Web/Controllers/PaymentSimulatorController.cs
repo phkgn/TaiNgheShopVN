@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using TaiNgheVN.Core.Entities;
@@ -8,24 +9,30 @@ using TaiNgheVN.Web.Services;
 namespace TaiNgheVN.Web.Controllers;
 
 /// <summary>
-/// Simulates a bank payment gateway for offline development.
-/// Shows a fake QR code page, then auto-redirects back after 3 seconds.
+/// Simulates a bank payment gateway for offline development only.
+/// Shows a fake QR code page; in every non-Development environment the route returns 404.
 /// </summary>
 [Authorize]
 public class PaymentSimulatorController : Controller
 {
     private readonly IOrderRepository _orders;
     private readonly UserManager<AppUser> _userManager;
+    private readonly IWebHostEnvironment _env;
 
-    public PaymentSimulatorController(IOrderRepository orders, UserManager<AppUser> userManager)
+    public PaymentSimulatorController(IOrderRepository orders, UserManager<AppUser> userManager, IWebHostEnvironment env)
     {
         _orders = orders;
         _userManager = userManager;
+        _env = env;
     }
 
     // GET: PaymentSimulator/BankGateway?orderId=1&amount=...&returnUrl=...
     public async Task<IActionResult> BankGateway(int orderId, long amount, string? returnUrl)
     {
+        // Cổng giả lập chỉ được phép hoạt động ở Development; môi trường thật trả 404
+        // để không bao giờ lộ trang thanh toán giả cho khách hàng production.
+        if (!_env.IsDevelopment()) return NotFound();
+
         var order = await _orders.GetByIdWithItemsAsync(orderId);
         if (order is null) return NotFound();
         var user = await _userManager.GetUserAsync(User);
