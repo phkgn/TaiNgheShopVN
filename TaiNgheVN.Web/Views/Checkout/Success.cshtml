@@ -12,6 +12,7 @@
     var momoQrDataUri = ViewBag.MoMoQrDataUri as string;
     var vietQrImageUrl = ViewBag.VietQrImageUrl as string;
     var isPendingVietQr = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !string.IsNullOrEmpty(vietQrImageUrl);
+    var isPendingBankTransferUnconfigured = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && string.IsNullOrEmpty(vietQrImageUrl);
     var vietQrTransferContent = ViewBag.VietQrTransferContent as string ?? $"TAINGHEVN {Model.Id}";
     var vietQrBankName = ViewBag.VietQrBankName as string ?? "MBBank";
     var vietQrAccountNo = ViewBag.VietQrAccountNo as string ?? "";
@@ -23,16 +24,18 @@
 <div class="container-narrow page-section--tight">
     <div class="confirmation-card">
         <div class="confirmation-icon" id="confirmIcon">
-            <i class="bi @(isPendingMoMo ? "bi-wallet2" : isPendingVietQr ? "bi-qr-code-scan" : "bi-check-lg")" aria-hidden="true"></i>
+            <i class="bi @(isPendingMoMo ? "bi-wallet2" : isPendingVietQr ? "bi-qr-code-scan" : isPendingBankTransferUnconfigured ? "bi-hourglass-split" : "bi-check-lg")" aria-hidden="true"></i>
         </div>
 
-        <h1 id="confirmHeading">@(isPendingMoMo ? "Chờ thanh toán MoMo" : isPendingVietQr ? "Chuyển khoản qua VietQR" : "Đặt hàng thành công")</h1>
+        <h1 id="confirmHeading">@(isPendingMoMo ? "Chờ thanh toán MoMo" : isPendingVietQr ? "Chuyển khoản qua VietQR" : isPendingBankTransferUnconfigured ? "Chờ xác nhận thanh toán" : "Đặt hàng thành công")</h1>
         <p class="page-subtitle" id="confirmSubtitle">
             @(isPendingMoMo
                 ? "Quét mã QR hoặc mở cổng MoMo ở tab mới để hoàn tất. Trang này sẽ tự cập nhật ngay khi thanh toán xong."
                 : isPendingVietQr
                     ? "Mở app ngân hàng bất kỳ và quét mã VietQR bên dưới — số tiền và nội dung chuyển khoản sẽ tự động điền sẵn."
-                    : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.")
+                    : isPendingBankTransferUnconfigured
+                        ? $"Đơn hàng #{Model.Id} đã được tạo nhưng chưa được xác nhận thanh toán. Đây không phải xác nhận đã thanh toán — shop sẽ kiểm tra và xác nhận đơn hàng."
+                        : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.")
         </p>
 
         @if (isPendingVietQr)

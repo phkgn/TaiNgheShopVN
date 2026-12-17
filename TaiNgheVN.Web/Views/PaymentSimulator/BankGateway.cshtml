@@ -79,21 +79,6 @@
         .qr-cell.light {
             background: var(--surface);
         }
-
-        .bank-progress {
-            height: 3px;
-            border-radius: 999px;
-            background: var(--line);
-            overflow: hidden;
-        }
-
-        .bank-progress .progress-bar {
-            width: 0;
-            height: 100%;
-            border-radius: 999px;
-            background: var(--accent);
-            transition: width 3s linear;
-        }
     </style>
 </head>
 <body>
@@ -102,7 +87,10 @@
             <div class="text-center">
                 <p class="bank-kicker">Cổng thanh toán / Mô phỏng</p>
                 <h1 class="page-title mb-1">Thanh toán ngân hàng</h1>
-                <p class="text-muted small mb-4">Cổng thanh toán mô phỏng cho môi trường phát triển.</p>
+                <p class="text-muted small mb-4">
+                    Cổng thanh toán mô phỏng chỉ dành cho môi trường phát triển.
+                    Không ghi nhận giao dịch thật — đơn hàng vẫn chờ xác nhận thanh toán.
+                </p>
             </div>
 
             <div class="qr-placeholder rounded-4" aria-hidden="true">
@@ -140,13 +128,10 @@
             </div>
 
             <div class="text-center mt-4">
-                <p class="text-muted small mb-0" id="countdownText">Tự động xác nhận sau <strong id="timer" class="mono">3</strong> giây.</p>
-                <div class="bank-progress mt-2" aria-hidden="true">
-                    <div class="progress-bar" id="progressFill"></div>
-                </div>
+                <p class="text-muted small mb-0" id="countdownText">Chọn kết quả mô phỏng bên dưới (không tự động xác nhận).</p>
                 <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
                     <button type="button" class="btn btn-primary" onclick="complete('Success')">
-                        <i class="bi bi-check2" aria-hidden="true"></i> Thanh toán thành công
+                        <i class="bi bi-check2" aria-hidden="true"></i> Mô phỏng: khách đã chuyển khoản
                     </button>
                     <button type="button" class="btn btn-secondary" onclick="complete('Failed')">
                         <i class="bi bi-x-lg" aria-hidden="true"></i> Huỷ giao dịch
@@ -166,33 +151,17 @@
             grid.appendChild(cell);
         }
 
-        requestAnimationFrame(() => {
-            document.getElementById('progressFill').style.width = '100%';
-        });
-
-        let seconds = 3;
-        const timerEl = document.getElementById('timer');
-        const interval = setInterval(() => {
-            seconds--;
-            timerEl.textContent = seconds;
-            if (seconds <= 0) {
-                clearInterval(interval);
-                complete('Success');
-            }
-        }, 1000);
-
         const returnUrl = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(returnUrl));
         const transactionId = @Html.Raw(System.Text.Json.JsonSerializer.Serialize(txnId));
 
         function complete(status) {
-            clearInterval(interval);
             const badge = document.getElementById('statusBadge');
             const countdown = document.getElementById('countdownText');
 
             if (status === 'Success') {
                 badge.className = 'badge badge--success';
-                badge.textContent = 'Thanh toán thành công';
-                countdown.textContent = 'Đang chuyển hướng về TaiNgheVN…';
+                badge.textContent = 'Mô phỏng: đã gửi kết quả';
+                countdown.textContent = 'Đang quay lại TaiNgheVN… (đơn hàng vẫn chờ xác nhận thanh toán)';
             } else {
                 badge.className = 'badge badge--danger';
                 badge.textContent = 'Giao dịch đã huỷ';
