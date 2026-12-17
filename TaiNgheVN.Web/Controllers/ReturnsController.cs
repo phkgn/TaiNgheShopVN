@@ -53,61 +53,138 @@ public class ReturnsController : Controller
         var deliveredAt = await GetDeliveredAtAsync(order.Id, order.OrderDate);
         var (ok, msg) = CheckEligible(order, deliveredAt);
         if (!ok) { TempData["Error"] = msg; return RedirectToAction("OrderDetails", "Account", new { id = orderId }); }
+        ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
         return View(order);
     }
 
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(int orderId, Dictionary<int, int>? qty, string reason)
+    public async Task<IActionResult> Create(int orderId, Dictionary<int, int>? qty, string reason, string? idempotencyKey = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
-        var order = await _db.Orders
-            .Include(o => o.OrderItems)
-            .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
-        if (order is null) return NotFound();
-        var deliveredAt = await GetDeliveredAtAsync(order.Id, order.OrderDate);
-        var (ok, msg) = CheckEligible(order, deliveredAt);
-        if (!ok) { TempData["Error"] = msg; return RedirectToAction("OrderDetails", "Account", new { id = orderId }); }
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10)
         {
             TempData["Error"] = "Vui lòng ghi lý do đổi trả (tối thiểu 10 ký tự).";
             return RedirectToAction(nameof(Create), new { orderId });
         }
 
-        // Trừ các món đã yêu cầu trước đó (chưa bị từ chối)
-        var prior = await _db.ReturnRequests
-            .Where(r => r.OrderId == orderId && r.Status != ReturnStatus.Rejected)
-            .ToListAsync();
-        var priorQty = new Dictionary<int, int>();
-        foreach (var pr in prior)
-            foreach (var l in ParseLines(pr.ItemsJson))
-                priorQty[l.OrderItemId] = priorQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
-
-        var lines = new List<ReturnLine>();
-        foreach (var oi in order.OrderItems)
+        idempotencyKey = idempotencyKey?.Trim();
+        if (idempotencyKey is { Length: 0 }) idempotencyKey = null;
+        if (idempotencyKey is { Length: > 64 })
         {
-            if (qty is null || !qty.TryGetValue(oi.Id, out var q) || q <= 0) continue;
-            var already = priorQty.GetValueOrDefault(oi.Id);
-            q = Math.Min(q, oi.Quantity - already);
-            if (q > 0) lines.Add(new ReturnLine(oi.Id, q));
-        }
-        if (lines.Count == 0)
-        {
-            TempData["Error"] = "Chưa chọn món nào (hoặc số lượng vượt quá đã mua/đã yêu cầu).";
+            TempData["Error"] = "Mã biểu mẫu không hợp lệ. Vui lòng tải lại trang và thử lại.";
             return RedirectToAction(nameof(Create), new { orderId });
         }
 
-        _db.ReturnRequests.Add(new ReturnRequest
+        // BEGIN IMMEDIATE trên SQLite: khóa ghi được lấy trước khi đọc prior,
+        // nên request thứ hai phải chờ request đầu commit rồi mới đọc lại tổng SL.
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        try
         {
-            OrderId = orderId,
-            UserId = user.Id,
-            ItemsJson = JsonSerializer.Serialize(lines),
-            Reason = reason.Trim(),
-            Status = ReturnStatus.Pending
-        });
-        await _db.SaveChangesAsync();
-        TempData["Success"] = "Đã gửi yêu cầu đổi trả. Shop sẽ phản hồi trong 24h.";
-        return RedirectToAction(nameof(Index));
+            var order = await _db.Orders
+                .Include(o => o.OrderItems)
+                .FirstOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
+            if (order is null)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                return NotFound();
+            }
+            var deliveredAt = await GetDeliveredAtAsync(order.Id, order.OrderDate);
+            var (ok, msg) = CheckEligible(order, deliveredAt);
+            if (!ok)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = msg;
+                return RedirectToAction("OrderDetails", "Account", new { id = orderId });
+            }
+
+            // Idempotency: cùng form key đã tạo request cho đơn này → không tạo lần nữa.
+            if (idempotencyKey is not null)
+            {
+                var existing = await _db.ReturnRequests.AsNoTracking()
+                    .Where(r => r.UserId == user.Id && r.IdempotencyKey == idempotencyKey)
+                    .Select(r => new { r.OrderId })
+                    .FirstOrDefaultAsync();
+                if (existing is not null)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    if (existing.OrderId == orderId)
+                    {
+                        TempData["Success"] = "Yêu cầu đổi trả đã được gửi trước đó.";
+                        return RedirectToAction(nameof(Index));
+                    }
+                    TempData["Error"] = "Mã biểu mẫu đã được dùng cho đơn hàng khác. Vui lòng tải lại trang.";
+                    return RedirectToAction(nameof(Create), new { orderId });
+                }
+            }
+
+            // Trừ các món đã yêu cầu trước đó (chưa bị từ chối), đọc trong write transaction.
+            var priorJson = await _db.ReturnRequests.AsNoTracking()
+                .Where(r => r.OrderId == orderId && r.Status != ReturnStatus.Rejected)
+                .Select(r => r.ItemsJson)
+                .ToListAsync();
+            var priorQty = new Dictionary<int, long>();
+            foreach (var json in priorJson)
+                foreach (var l in ParseLines(json))
+                {
+                    if (l.Quantity <= 0) continue;
+                    priorQty[l.OrderItemId] = priorQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
+                }
+
+            var lines = new List<ReturnLine>();
+            foreach (var oi in order.OrderItems)
+            {
+                if (qty is null || !qty.TryGetValue(oi.Id, out var q) || q <= 0) continue;
+                var remaining = (long)oi.Quantity - priorQty.GetValueOrDefault(oi.Id);
+                if (q > remaining)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    TempData["Error"] = $"Số lượng đổi trả vượt quá số lượng còn lại có thể đổi trả (còn lại {Math.Max(0L, remaining)}/{oi.Quantity}).";
+                    return RedirectToAction(nameof(Create), new { orderId });
+                }
+                lines.Add(new ReturnLine(oi.Id, q));
+            }
+            if (lines.Count == 0)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Chưa chọn món nào để đổi trả.";
+                return RedirectToAction(nameof(Create), new { orderId });
+            }
+
+            _db.ReturnRequests.Add(new ReturnRequest
+            {
+                OrderId = orderId,
+                UserId = user.Id,
+                ItemsJson = JsonSerializer.Serialize(lines),
+                Reason = reason.Trim(),
+                Status = ReturnStatus.Pending,
+                IdempotencyKey = idempotencyKey
+            });
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+            TempData["Success"] = "Đã gửi yêu cầu đổi trả. Shop sẽ phản hồi trong 24h.";
+            return RedirectToAction(nameof(Index));
+        }
+        catch (DbUpdateException) when (idempotencyKey is not null)
+        {
+            // Unique index (UserId, IdempotencyKey) fallback: request trùng đã commit trước.
+            if (tx is not null) await tx.RollbackAsync();
+            _db.ChangeTracker.Clear();
+            var existingOrderId = await _db.ReturnRequests.AsNoTracking()
+                .Where(r => r.UserId == user.Id && r.IdempotencyKey == idempotencyKey)
+                .Select(r => (int?)r.OrderId)
+                .FirstOrDefaultAsync();
+            if (existingOrderId == orderId)
+            {
+                TempData["Success"] = "Yêu cầu đổi trả đã được gửi trước đó.";
+                return RedirectToAction(nameof(Index));
+            }
+            TempData["Error"] = "Không thể gửi yêu cầu đổi trả. Vui lòng tải lại trang và thử lại.";
+            return RedirectToAction(nameof(Create), new { orderId });
+        }
     }
 
     /// <summary>
