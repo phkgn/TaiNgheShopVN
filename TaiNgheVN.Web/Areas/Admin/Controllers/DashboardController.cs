@@ -36,28 +36,32 @@ public class DashboardController : Controller
         OrderStatus.Delivered
     ];
 
+    public static bool IsRevenueStatus(OrderStatus status)
+        => Array.IndexOf(CompletedStatuses, status) >= 0;
+
     public async Task<IActionResult> Index()
     {
         var now = DateTime.UtcNow;
         var localToday = now.ToLocalFromUtc().Date;
 
-        // ---- All confirmed/shipped/delivered orders (exclude cancelled & pending) ----
+        // Load all orders for status breakdown / recent list; revenue KPIs/chart use the revenue cohort.
         var allOrders = await _db.Orders
             .Include(o => o.OrderItems)
             .ThenInclude(oi => oi.Product)
             .ToListAsync();
 
         var validOrders = allOrders
-            .Where(o => CompletedStatuses.Contains(o.Status))
+            .Where(o => IsRevenueStatus(o.Status))
             .ToList();
 
-        // ---- Quick Stats ----
+        // ---- Quick Stats (revenue cohort only: exclude Pending & Cancelled) ----
         var totalRevenue = validOrders.Sum(o => o.DiscountedTotal);
-        var totalOrders = allOrders.Count;
-        var todayOrders = allOrders.Count(o => o.OrderDate.ToLocalFromUtc().Date == localToday);
-        var todayRevenue = validOrders
+        var totalOrders = validOrders.Count;
+        var todayValidOrders = validOrders
             .Where(o => o.OrderDate.ToLocalFromUtc().Date == localToday)
-            .Sum(o => o.DiscountedTotal);
+            .ToList();
+        var todayOrders = todayValidOrders.Count;
+        var todayRevenue = todayValidOrders.Sum(o => o.DiscountedTotal);
         var totalProducts = await _db.Products.CountAsync();
         var totalCustomers = _userManager.Users.Count();
 
@@ -180,11 +184,12 @@ public class DashboardController : Controller
             _ => "30d"
         };
 
-    public static List<RevenueDataPoint> BuildRevenueSeries(IEnumerable<Order> validOrders, DateTime localToday, string range)
+    public static List<RevenueDataPoint> BuildRevenueSeries(IEnumerable<Order> orders, DateTime localToday, string range)
     {
         var normalized = NormalizeRange(range);
         var today = localToday.Date;
         var list = new List<RevenueDataPoint>();
+        var validOrders = orders.Where(o => IsRevenueStatus(o.Status));
 
         if (normalized == "12m")
         {

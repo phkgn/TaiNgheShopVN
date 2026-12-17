@@ -74,12 +74,12 @@
         </div>
     </div>
     <div class="admin-stat" style="--si:1">
-        <div class="admin-stat__label">Tổng đơn hàng</div>
+        <div class="admin-stat__label">Tổng đơn tính doanh thu</div>
         <div class="admin-stat__value">@Model.TotalOrders</div>
-        <div class="admin-stat__meta">@Model.PendingOrders đơn chờ xử lý</div>
+        <div class="admin-stat__meta">@Model.PendingOrders chờ xử lý · @Model.CancelledOrders đã hủy (không tính)</div>
     </div>
     <div class="admin-stat" style="--si:2">
-        <div class="admin-stat__label">Đơn hôm nay</div>
+        <div class="admin-stat__label">Đơn hợp lệ hôm nay</div>
         <div class="admin-stat__value">@Model.TodayOrders</div>
         <div class="admin-stat__meta">Doanh thu: @Model.TodayRevenue.ToString("N0") ₫</div>
         <div class="admin-stat__meta @(orderDelta > 0 ? "up" : orderDelta < 0 ? "down" : "")">
@@ -122,8 +122,8 @@
 
     <section class="admin-card">
         <div class="admin-card__head">
-            <h2>Trạng thái đơn hàng</h2>
-            <span class="text-muted small">@statusTotal đơn</span>
+            <h2>Tất cả đơn theo trạng thái</h2>
+            <span class="text-muted small">@statusTotal đơn (mọi trạng thái)</span>
         </div>
         <div class="admin-card__body">
             @if (statusTotal > 0)
