@@ -36,8 +36,56 @@ public class DashboardController : Controller
         OrderStatus.Delivered
     ];
 
+    private const string CustomerRole = "Customer";
+    private static readonly string[] StaffRoles = ["Admin", "Manager"];
+
     public static bool IsRevenueStatus(OrderStatus status)
         => Array.IndexOf(CompletedStatuses, status) >= 0;
+
+    /// <summary>
+    /// Customer conversion cohort:
+    /// - denominator: active accounts in the Customer role (excludes Admin/Manager and locked-out accounts)
+    /// - numerator: distinct customers in that cohort with at least one revenue-cohort order
+    ///   (<see cref="CompletedStatuses"/>), matching TotalOrders/TotalRevenue. Guest orders count
+    ///   toward revenue but cannot belong to the registered-customer cohort.
+    /// </summary>
+    private async Task<(int TotalCustomers, int BuyingCustomers)> LoadCustomerConversionAsync()
+    {
+        var nowOffset = DateTimeOffset.UtcNow;
+
+        var staffUserIds = await (
+                from ur in _db.UserRoles.AsNoTracking()
+                join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                where StaffRoles.Contains(r.Name!)
+                select ur.UserId)
+            .Distinct()
+            .ToListAsync();
+        var staffSet = staffUserIds.ToHashSet(StringComparer.Ordinal);
+
+        var customerRoleRows = await (
+                from ur in _db.UserRoles.AsNoTracking()
+                join r in _db.Roles.AsNoTracking() on ur.RoleId equals r.Id
+                join u in _userManager.Users.AsNoTracking() on ur.UserId equals u.Id
+                where r.Name == CustomerRole
+                select new { u.Id, u.LockoutEnd })
+            .ToListAsync();
+
+        var activeCustomerIds = customerRoleRows
+            .Where(x => !staffSet.Contains(x.Id))
+            .Where(x => !(x.LockoutEnd.HasValue && x.LockoutEnd.Value > nowOffset))
+            .Select(x => x.Id)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var revenueBuyerIds = await _db.Orders
+            .AsNoTracking()
+            .Where(o => o.UserId != null && CompletedStatuses.Contains(o.Status))
+            .Select(o => o.UserId!)
+            .Distinct()
+            .ToListAsync();
+
+        var buyingCustomers = revenueBuyerIds.Count(activeCustomerIds.Contains);
+        return (activeCustomerIds.Count, buyingCustomers);
+    }
 
     public async Task<IActionResult> Index()
     {
@@ -59,7 +107,10 @@ public class DashboardController : Controller
         var todayRevenue = await todayQuery.SumAsync(o => (long?)o.DiscountedTotal) ?? 0;
 
         var totalProducts = await _db.Products.CountAsync();
-        var totalCustomers = await _userManager.Users.CountAsync();
+        var (totalCustomers, buyingCustomers) = await LoadCustomerConversionAsync();
+        var conversion = totalCustomers > 0
+            ? Math.Round((double)buyingCustomers / totalCustomers * 100, 1)
+            : 0;
 
         // ---- Order Status Breakdown (aggregated in SQL) ----
         var statusCounts = (await _db.Orders
@@ -134,14 +185,6 @@ public class DashboardController : Controller
         var totalCoupons = await _db.Coupons.CountAsync();
         var activeCoupons = await _db.Coupons.CountAsync(c => c.IsActive && (!c.ExpiryDate.HasValue || c.ExpiryDate > now) && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage));
         var totalSubs = await _db.Subscribers.CountAsync(s => s.IsActive);
-        var buyingCustomers = await _db.Orders
-            .Where(o => o.UserId != null)
-            .Select(o => o.UserId)
-            .Distinct()
-            .CountAsync();
-        var conversion = totalCustomers > 0
-            ? Math.Round((double)buyingCustomers / totalCustomers * 100, 1)
-            : 0;
 
         var vm = new DashboardViewModel
         {

@@ -12,7 +12,9 @@ public class DashboardViewModel
     public int TodayOrders { get; set; }
     public long TodayRevenue { get; set; }
     public int TotalProducts { get; set; }
+    /// <summary>Active registered customers (role Customer; excludes Admin/Manager and locked-out accounts).</summary>
     public int TotalCustomers { get; set; }
+    /// <summary>Distinct registered customers with at least one order in the revenue cohort (CompletedStatuses). Guest orders are excluded.</summary>
     public int BuyingCustomers { get; set; }
 
     // ---- Low Stock Alert ----
@@ -39,6 +41,7 @@ public class DashboardViewModel
     public int TotalCoupons { get; set; }
     public int ActiveCoupons { get; set; }
     public int TotalSubscribers { get; set; }
+    /// <summary>BuyingCustomers / TotalCustomers * 100, rounded to 1 decimal (0 when there are no customers).</summary>
     public double ConversionRate { get; set; }
 }
 

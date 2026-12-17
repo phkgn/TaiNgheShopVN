@@ -39,9 +39,10 @@
 </form>
 
 <div class="admin-toolbar">
-    <span class="small text-muted">
+    <span class="small text-muted"
+          title="Tỷ lệ khách hàng đăng ký (vai trò Customer, đang hoạt động) có ít nhất một đơn thuộc nhóm tính doanh thu (Confirmed/Processing/Shipped/Delivered). Không tính tài khoản Admin/Manager, tài khoản bị khóa và đơn guest.">
         <i class="bi bi-funnel"></i>
-        <strong>@Model.BuyingCustomers</strong>/<strong>@Model.TotalCustomers</strong> khách đã mua
+        <strong>@Model.BuyingCustomers</strong>/<strong>@Model.TotalCustomers</strong> khách đăng ký đã mua
         (<strong>@Model.ConversionRate.ToString("0.#")%</strong>)
     </span>
     <span class="small text-muted">—</span>
@@ -88,7 +89,7 @@
         </div>
     </div>
     <div class="admin-stat" style="--si:3">
-        <div class="admin-stat__label">Khách hàng</div>
+        <div class="admin-stat__label" title="Khách hàng đăng ký đang hoạt động (không gồm Admin/Manager, tài khoản bị khóa)">Khách hàng đăng ký</div>
         <div class="admin-stat__value">@Model.TotalCustomers</div>
         <div class="admin-stat__meta">@Model.TotalProducts sản phẩm trong cửa hàng</div>
     </div>
