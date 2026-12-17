@@ -1051,6 +1051,46 @@ public class CheckoutController : Controller
         return (order, tx, false);
     }
 
+    private sealed record MoMoProcessResult(
+        MoMoPaymentOutcome Outcome,
+        Order? FreshOrder,
+        PaymentTransaction? FreshTransaction,
+        bool Retry = false);
+
+    private static void ApplyOrderPaymentState(Order target, Order source)
+    {
+        target.Status = source.Status;
+        target.PaymentStatus = source.PaymentStatus;
+        target.PaidAtUtc = source.PaidAtUtc;
+        target.PaidAmount = source.PaidAmount;
+        target.ProviderTransactionId = source.ProviderTransactionId;
+        target.ProviderOrderId = source.ProviderOrderId;
+    }
+
+    private static void ApplyTransactionState(PaymentTransaction? target, PaymentTransaction source)
+    {
+        if (target is null) return;
+        target.OrderId = source.OrderId;
+        target.Provider = source.Provider;
+        target.ProviderOrderId = source.ProviderOrderId;
+        target.RequestId = source.RequestId;
+        target.Amount = source.Amount;
+        target.Status = source.Status;
+        target.TransId = source.TransId;
+        target.ResultCode = source.ResultCode;
+        target.CompletedAt = source.CompletedAt;
+        target.Note = source.Note;
+    }
+
+    /// <summary>
+    /// Processes a successful MoMo payment callback atomically and idempotently. All state reads
+    /// and writes happen inside a SQLite serializable write transaction (BEGIN IMMEDIATE): the
+    /// Pending → Confirmed transition is a conditional compare-and-set
+    /// (WHERE Status = Pending AND PaymentMethod = MoMo AND PaymentStatus != Paid), and the
+    /// order payment fields, PaymentTransaction row and single OrderLog commit together. Stale
+    /// in-memory entities passed by callers are never trusted for state decisions; fresh DB state
+    /// is reloaded and Callers' entities are refreshed after commit.
+    /// </summary>
     private async Task<MoMoPaymentOutcome> ProcessMoMoPaidEventAsync(
         Order order,
         PaymentTransaction? tx,
@@ -1062,227 +1102,347 @@ public class CheckoutController : Controller
         var providerOrderId = NormalizeProviderOrderId(ev.ProviderOrderId);
         if (providerOrderId is null) return MoMoPaymentOutcome.Error;
 
-        if (tx is null)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
-            // Legacy order already paid with this same transId and no transaction row yet → replay.
-            if (order.PaymentStatus == PaymentState.Paid
-                && string.Equals(order.ProviderTransactionId, transIdText, StringComparison.Ordinal))
-                return MoMoPaymentOutcome.Replay;
-
-            tx = new PaymentTransaction
+            try
             {
-                OrderId = order.Id,
-                Provider = MoMoProvider,
-                ProviderOrderId = providerOrderId,
-                RequestId = NormalizeShortText(ev.RequestId, 128),
-                Amount = order.DiscountedTotal,
-                Status = PaymentTransactionStatus.Pending,
-                CreatedAt = now
-            };
-            _db.PaymentTransactions.Add(tx);
+                await using var dbTx = await _db.Database.BeginTransactionAsync(
+                    IsolationLevel.Serializable, cancellationToken);
+
+                var result = await ProcessMoMoPaidEventInTransactionAsync(
+                    order, tx, ev, now, transIdText, providerOrderId, cancellationToken);
+
+                if (result.Retry)
+                {
+                    await dbTx.RollbackAsync(cancellationToken);
+                    _db.ChangeTracker.Clear();
+                    continue;
+                }
+                if (result.Outcome == MoMoPaymentOutcome.Error)
+                {
+                    await dbTx.RollbackAsync(cancellationToken);
+                    return MoMoPaymentOutcome.Error;
+                }
+
+                await dbTx.CommitAsync(cancellationToken);
+
+                if (result.FreshOrder is not null)
+                    ApplyOrderPaymentState(order, result.FreshOrder);
+                if (result.FreshTransaction is not null)
+                    ApplyTransactionState(tx, result.FreshTransaction);
+                return result.Outcome;
+            }
+            catch (DbUpdateException ex)
+            {
+                _logger.LogWarning(ex,
+                    "Failed to persist MoMo payment atomically for order #{OrderId} transId={TransId}",
+                    order.Id, transIdText);
+                _db.ChangeTracker.Clear();
+                return MoMoPaymentOutcome.Error;
+            }
         }
 
-        // Idempotent replay of the exact transaction already recorded.
-        if (string.Equals(tx.TransId, transIdText, StringComparison.Ordinal))
+        _logger.LogWarning(
+            "MoMo payment confirmation exhausted CAS retries for order #{OrderId} transId={TransId}",
+            order.Id, transIdText);
+        return MoMoPaymentOutcome.Error;
+    }
+
+    private async Task<MoMoProcessResult> ProcessMoMoPaidEventInTransactionAsync(
+        Order order,
+        PaymentTransaction? tx,
+        MoMoPaymentEvent ev,
+        DateTime now,
+        string transIdText,
+        string providerOrderId,
+        CancellationToken cancellationToken)
+    {
+        // Always decide from fresh committed state inside the serializable write transaction.
+        var dbOrder = await _db.Orders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
+        if (dbOrder is null)
+            return new MoMoProcessResult(MoMoPaymentOutcome.Error, null, null);
+
+        PaymentTransaction? txRow = null;
+        if (tx is not null && tx.Id > 0)
         {
-            if (tx.Status == PaymentTransactionStatus.Paid)
-                return order.Status == OrderStatus.Cancelled ? MoMoPaymentOutcome.Orphan : MoMoPaymentOutcome.Replay;
-            if (tx.Status == PaymentTransactionStatus.Duplicate)
-                return MoMoPaymentOutcome.Duplicate;
+            txRow = await _db.PaymentTransactions.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == tx.Id, cancellationToken);
+        }
+        if (txRow is null)
+        {
+            txRow = await _db.PaymentTransactions.AsNoTracking()
+                .FirstOrDefaultAsync(
+                    t => t.Provider == MoMoProvider && t.ProviderOrderId == providerOrderId,
+                    cancellationToken);
         }
 
-        if (order.PaymentStatus == PaymentState.Paid)
+        // Legacy order already paid with this same transId and no transaction row yet → replay.
+        if (txRow is null
+            && dbOrder.PaymentStatus == PaymentState.Paid
+            && string.Equals(dbOrder.ProviderTransactionId, transIdText, StringComparison.Ordinal))
         {
-            if (string.Equals(order.ProviderTransactionId, transIdText, StringComparison.Ordinal))
-                return MoMoPaymentOutcome.Replay;
-            await PersistDuplicateMoMoPaymentAsync(
-                order, tx, ev, now, "đơn hàng đã thanh toán bằng giao dịch khác", cancellationToken);
-            return MoMoPaymentOutcome.Duplicate;
+            return new MoMoProcessResult(MoMoPaymentOutcome.Replay, dbOrder, null);
         }
 
-        if (order.Status == OrderStatus.Cancelled)
+        // Idempotent replay of the exact transaction already recorded (no new OrderLog).
+        if (txRow is not null && string.Equals(txRow.TransId, transIdText, StringComparison.Ordinal))
         {
-            tx.OrderId = order.Id;
-            tx.Provider = MoMoProvider;
-            if (string.IsNullOrWhiteSpace(tx.ProviderOrderId)) tx.ProviderOrderId = providerOrderId;
-            tx.Amount = order.DiscountedTotal;
-            tx.Status = PaymentTransactionStatus.Paid;
-            tx.TransId = transIdText;
-            tx.ResultCode = 0;
-            tx.CompletedAt = now;
-            if (string.IsNullOrWhiteSpace(tx.RequestId)) tx.RequestId = NormalizeShortText(ev.RequestId, 128);
-            tx.Note = NormalizeShortText(
-                $"CẢNH BÁO: MoMo báo thanh toán thành công (Mã GD: {transIdText}) cho đơn đã hủy. Cần hoàn tiền/đối soát thủ công.",
-                500);
-            await _db.SaveChangesAsync(cancellationToken);
-            await RecordOrphanMoMoPaymentAsync(order, ev.TransId, ev.Source, cancellationToken);
-            return MoMoPaymentOutcome.Orphan;
+            if (txRow.Status == PaymentTransactionStatus.Paid)
+            {
+                return new MoMoProcessResult(
+                    dbOrder.Status == OrderStatus.Cancelled ? MoMoPaymentOutcome.Orphan : MoMoPaymentOutcome.Replay,
+                    dbOrder, txRow);
+            }
+            if (txRow.Status == PaymentTransactionStatus.Duplicate)
+                return new MoMoProcessResult(MoMoPaymentOutcome.Duplicate, dbOrder, txRow);
+        }
+
+        if (dbOrder.PaymentStatus == PaymentState.Paid)
+        {
+            if (string.Equals(dbOrder.ProviderTransactionId, transIdText, StringComparison.Ordinal))
+                return new MoMoProcessResult(MoMoPaymentOutcome.Replay, dbOrder, txRow);
+
+            var duplicateTx = await PersistDuplicateMoMoPaymentAsync(
+                dbOrder, txRow, ev, now, "đơn hàng đã thanh toán bằng giao dịch khác", cancellationToken);
+            return new MoMoProcessResult(MoMoPaymentOutcome.Duplicate, dbOrder, duplicateTx);
+        }
+
+        if (dbOrder.Status == OrderStatus.Cancelled)
+        {
+            var orphanTx = await RecordOrphanMoMoPaymentAsync(dbOrder, txRow, ev, now, cancellationToken);
+            return new MoMoProcessResult(MoMoPaymentOutcome.Orphan, dbOrder, orphanTx);
         }
 
         // transId must not belong to another order/transaction; otherwise record duplicate + warning.
-        var usedByOtherOrder = await _db.Orders.AnyAsync(
-            o => o.Id != order.Id && o.ProviderTransactionId == transIdText, cancellationToken)
-            || await _db.PaymentTransactions.AnyAsync(
-                t => t.OrderId != order.Id
+        var usedByOtherOrder = await _db.Orders.AsNoTracking().AnyAsync(
+            o => o.Id != dbOrder.Id && o.ProviderTransactionId == transIdText, cancellationToken)
+            || await _db.PaymentTransactions.AsNoTracking().AnyAsync(
+                t => t.OrderId != dbOrder.Id
                     && t.Provider == MoMoProvider
                     && t.TransId == transIdText
                     && (t.Status == PaymentTransactionStatus.Paid || t.Status == PaymentTransactionStatus.Duplicate),
                 cancellationToken);
         if (usedByOtherOrder)
         {
-            await PersistDuplicateMoMoPaymentAsync(
-                order, tx, ev, now, "mã giao dịch đã được ghi nhận cho đơn hàng khác", cancellationToken);
-            return MoMoPaymentOutcome.Duplicate;
+            var duplicateTx = await PersistDuplicateMoMoPaymentAsync(
+                dbOrder, txRow, ev, now, "mã giao dịch đã được ghi nhận cho đơn hàng khác", cancellationToken);
+            return new MoMoProcessResult(MoMoPaymentOutcome.Duplicate, dbOrder, duplicateTx);
         }
 
-        var oldStatus = order.Status;
-        var prevPaymentStatus = order.PaymentStatus;
-        var prevPaidAt = order.PaidAtUtc;
-        var prevPaidAmount = order.PaidAmount;
-        var prevProviderTransactionId = order.ProviderTransactionId;
-        var prevProviderOrderId = order.ProviderOrderId;
+        var effectiveProviderOrderId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.ProviderOrderId)
+            ? txRow.ProviderOrderId
+            : providerOrderId;
+        var targetProviderOrderId = dbOrder.ProviderOrderId;
+        if (!string.IsNullOrWhiteSpace(effectiveProviderOrderId)
+            && !string.Equals(targetProviderOrderId, effectiveProviderOrderId, StringComparison.Ordinal))
+        {
+            var orderConflict = await _db.Orders.AsNoTracking().AnyAsync(
+                o => o.Id != dbOrder.Id && o.ProviderOrderId == effectiveProviderOrderId, cancellationToken);
+            if (!orderConflict) targetProviderOrderId = effectiveProviderOrderId;
+        }
 
-        var prevTxStatus = tx.Status;
-        var prevTxTransId = tx.TransId;
-        var prevTxResultCode = tx.ResultCode;
-        var prevTxCompletedAt = tx.CompletedAt;
-        var prevTxNote = tx.Note;
-        var prevTxRequestId = tx.RequestId;
-        var txWasNew = tx.Id == 0;
+        var oldStatus = dbOrder.Status;
+        var newStatus = oldStatus == OrderStatus.Pending ? OrderStatus.Confirmed : oldStatus;
+        var orderUpdate = _db.Orders
+            .Where(o => o.Id == dbOrder.Id
+                && o.PaymentMethod == PaymentMethod.MoMo
+                && o.PaymentStatus != PaymentState.Paid);
+        if (oldStatus == OrderStatus.Pending)
+        {
+            orderUpdate = orderUpdate.Where(o => o.Status == OrderStatus.Pending);
+        }
+        else
+        {
+            var expectedStatus = oldStatus;
+            orderUpdate = orderUpdate.Where(o => o.Status == expectedStatus);
+        }
 
-        tx.OrderId = order.Id;
-        tx.Provider = MoMoProvider;
-        if (string.IsNullOrWhiteSpace(tx.ProviderOrderId)) tx.ProviderOrderId = providerOrderId;
-        tx.Amount = order.DiscountedTotal;
-        tx.Status = PaymentTransactionStatus.Paid;
-        tx.TransId = transIdText;
-        tx.ResultCode = 0;
-        tx.CompletedAt = now;
-        tx.Note = NormalizeShortText($"Thanh toán MoMo thành công (Mã GD: {transIdText})", 500);
-        if (string.IsNullOrWhiteSpace(tx.RequestId))
-            tx.RequestId = NormalizeShortText(ev.RequestId, 128);
+        int updated;
+        if (oldStatus == OrderStatus.Pending)
+        {
+            updated = await orderUpdate.ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.Status, OrderStatus.Confirmed)
+                .SetProperty(o => o.PaymentStatus, PaymentState.Paid)
+                .SetProperty(o => o.PaidAtUtc, now)
+                .SetProperty(o => o.PaidAmount, dbOrder.DiscountedTotal)
+                .SetProperty(o => o.ProviderTransactionId, transIdText)
+                .SetProperty(o => o.ProviderOrderId, targetProviderOrderId), cancellationToken);
+        }
+        else
+        {
+            updated = await orderUpdate.ExecuteUpdateAsync(s => s
+                .SetProperty(o => o.PaymentStatus, PaymentState.Paid)
+                .SetProperty(o => o.PaidAtUtc, now)
+                .SetProperty(o => o.PaidAmount, dbOrder.DiscountedTotal)
+                .SetProperty(o => o.ProviderTransactionId, transIdText)
+                .SetProperty(o => o.ProviderOrderId, targetProviderOrderId), cancellationToken);
+        }
+        if (updated == 0)
+        {
+            // The order state no longer matches what we read; retry from fresh committed state.
+            return new MoMoProcessResult(MoMoPaymentOutcome.Error, null, null, Retry: true);
+        }
+
+        var txProviderOrderId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.ProviderOrderId)
+            ? txRow.ProviderOrderId
+            : providerOrderId;
+        var txRequestId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.RequestId)
+            ? txRow.RequestId
+            : NormalizeShortText(ev.RequestId, 128);
+        var successNote = NormalizeShortText($"Thanh toán MoMo thành công (Mã GD: {transIdText})", 500);
+
+        int currentTxId;
+        if (txRow is null)
+        {
+            var newTx = new PaymentTransaction
+            {
+                OrderId = dbOrder.Id,
+                Provider = MoMoProvider,
+                ProviderOrderId = txProviderOrderId,
+                RequestId = txRequestId,
+                Amount = dbOrder.DiscountedTotal,
+                Status = PaymentTransactionStatus.Paid,
+                TransId = transIdText,
+                ResultCode = 0,
+                CompletedAt = now,
+                Note = successNote,
+                CreatedAt = now
+            };
+            _db.PaymentTransactions.Add(newTx);
+            await _db.SaveChangesAsync(cancellationToken);
+            currentTxId = newTx.Id;
+        }
+        else
+        {
+            currentTxId = txRow.Id;
+            await _db.PaymentTransactions
+                .Where(t => t.Id == txRow.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.OrderId, dbOrder.Id)
+                    .SetProperty(t => t.Provider, MoMoProvider)
+                    .SetProperty(t => t.ProviderOrderId, txProviderOrderId)
+                    .SetProperty(t => t.RequestId, txRequestId)
+                    .SetProperty(t => t.Amount, dbOrder.DiscountedTotal)
+                    .SetProperty(t => t.Status, PaymentTransactionStatus.Paid)
+                    .SetProperty(t => t.TransId, transIdText)
+                    .SetProperty(t => t.ResultCode, (int?)0)
+                    .SetProperty(t => t.CompletedAt, (DateTime?)now)
+                    .SetProperty(t => t.Note, successNote), cancellationToken);
+        }
 
         // Any other still-pending QR for this order must no longer be usable as current.
-        var otherPending = await _db.PaymentTransactions
-            .Where(t => t.OrderId == order.Id
+        var supersededNote = NormalizeShortText($"Đã bị thay thế bởi giao dịch {transIdText}.", 500);
+        await _db.PaymentTransactions
+            .Where(t => t.OrderId == dbOrder.Id
                 && t.Provider == MoMoProvider
                 && t.Status == PaymentTransactionStatus.Pending
-                && t.Id != tx.Id)
-            .ToListAsync(cancellationToken);
-        foreach (var other in otherPending)
-        {
-            other.Status = PaymentTransactionStatus.Superseded;
-            other.CompletedAt = now;
-            other.Note = NormalizeShortText($"Đã bị thay thế bởi giao dịch {transIdText}.", 500);
-        }
+                && t.Id != currentTxId)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.Status, PaymentTransactionStatus.Superseded)
+                .SetProperty(t => t.CompletedAt, (DateTime?)now)
+                .SetProperty(t => t.Note, supersededNote), cancellationToken);
 
-        order.PaymentStatus = PaymentState.Paid;
-        order.PaidAtUtc = now;
-        order.PaidAmount = order.DiscountedTotal;
-        order.ProviderTransactionId = transIdText;
-        if (!string.IsNullOrWhiteSpace(tx.ProviderOrderId)
-            && !string.Equals(order.ProviderOrderId, tx.ProviderOrderId, StringComparison.Ordinal))
+        _db.OrderLogs.Add(new OrderLog
         {
-            var orderConflict = await _db.Orders.AnyAsync(
-                o => o.Id != order.Id && o.ProviderOrderId == tx.ProviderOrderId, cancellationToken);
-            if (!orderConflict) order.ProviderOrderId = tx.ProviderOrderId;
-        }
-        if (order.Status == OrderStatus.Pending)
-            order.Status = OrderStatus.Confirmed;
-
-        var log = new OrderLog
-        {
-            OrderId = order.Id,
+            OrderId = dbOrder.Id,
             PerformedBy = NormalizeShortText(ev.Source, 100) ?? "MoMo",
             OldStatus = oldStatus,
-            NewStatus = order.Status,
-            Note = NormalizeShortText($"Thanh toán MoMo thành công (Mã GD: {transIdText})", 500),
+            NewStatus = newStatus,
+            Note = successNote,
             Timestamp = now
-        };
-        _db.OrderLogs.Add(log);
+        });
+        await _db.SaveChangesAsync(cancellationToken);
 
-        try
-        {
-            await _db.SaveChangesAsync(cancellationToken);
-            return MoMoPaymentOutcome.Confirmed;
-        }
-        catch (DbUpdateException ex)
-        {
-            _logger.LogWarning(ex, "Failed to persist MoMo payment for order #{OrderId} transId={TransId}", order.Id, transIdText);
-            order.Status = oldStatus;
-            order.PaymentStatus = prevPaymentStatus;
-            order.PaidAtUtc = prevPaidAt;
-            order.PaidAmount = prevPaidAmount;
-            order.ProviderTransactionId = prevProviderTransactionId;
-            order.ProviderOrderId = prevProviderOrderId;
-            _db.Entry(order).State = EntityState.Unchanged;
-            _db.Entry(log).State = EntityState.Detached;
-            tx.Status = prevTxStatus;
-            tx.TransId = prevTxTransId;
-            tx.ResultCode = prevTxResultCode;
-            tx.CompletedAt = prevTxCompletedAt;
-            tx.Note = prevTxNote;
-            tx.RequestId = prevTxRequestId;
-            if (txWasNew) _db.Entry(tx).State = EntityState.Detached;
-            else _db.Entry(tx).State = EntityState.Unchanged;
-            return MoMoPaymentOutcome.Error;
-        }
+        var freshOrder = await _db.Orders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.Id == dbOrder.Id, cancellationToken);
+        var freshTx = await _db.PaymentTransactions.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == currentTxId, cancellationToken);
+        return new MoMoProcessResult(MoMoPaymentOutcome.Confirmed, freshOrder, freshTx);
     }
 
-    private async Task PersistDuplicateMoMoPaymentAsync(
-        Order order,
-        PaymentTransaction tx,
+    private async Task<PaymentTransaction?> PersistDuplicateMoMoPaymentAsync(
+        Order dbOrder,
+        PaymentTransaction? txRow,
         MoMoPaymentEvent ev,
         DateTime now,
         string reason,
         CancellationToken cancellationToken)
     {
         var transIdText = ev.TransId.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var providerOrderId = NormalizeProviderOrderId(ev.ProviderOrderId) ?? tx.ProviderOrderId;
-        var previousStatus = tx.Id > 0 ? tx.Status : (PaymentTransactionStatus?)null;
-
-        tx.OrderId = order.Id;
-        tx.Provider = MoMoProvider;
-        if (string.IsNullOrWhiteSpace(tx.ProviderOrderId)) tx.ProviderOrderId = providerOrderId;
-        tx.Amount = ev.Amount;
-        tx.Status = PaymentTransactionStatus.Duplicate;
-        tx.TransId = transIdText;
-        tx.ResultCode = 0;
-        tx.CompletedAt = now;
-        if (string.IsNullOrWhiteSpace(tx.RequestId))
-            tx.RequestId = NormalizeShortText(ev.RequestId, 128);
+        var providerOrderId = NormalizeProviderOrderId(ev.ProviderOrderId)
+            ?? (string.IsNullOrWhiteSpace(txRow?.ProviderOrderId) ? string.Empty : txRow!.ProviderOrderId);
+        var effectiveProviderOrderId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.ProviderOrderId)
+            ? txRow.ProviderOrderId
+            : providerOrderId;
+        var requestId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.RequestId)
+            ? txRow.RequestId
+            : NormalizeShortText(ev.RequestId, 128);
+        var previousStatus = txRow?.Status;
         var statusNote = previousStatus.HasValue ? $" (trước đó: {previousStatus})" : "";
-        tx.Note = NormalizeShortText(
+        var duplicateNote = NormalizeShortText(
             $"Giao dịch MoMo hợp lệ nhưng {reason}{statusNote}. Không ghi đè thanh toán hiện tại; cần đối soát/hoàn tiền.",
             500);
 
+        int duplicateTxId;
+        if (txRow is null)
+        {
+            var newTx = new PaymentTransaction
+            {
+                OrderId = dbOrder.Id,
+                Provider = MoMoProvider,
+                ProviderOrderId = effectiveProviderOrderId,
+                RequestId = requestId,
+                Amount = ev.Amount,
+                Status = PaymentTransactionStatus.Duplicate,
+                TransId = transIdText,
+                ResultCode = 0,
+                CompletedAt = now,
+                Note = duplicateNote,
+                CreatedAt = now
+            };
+            _db.PaymentTransactions.Add(newTx);
+            await _db.SaveChangesAsync(cancellationToken);
+            duplicateTxId = newTx.Id;
+        }
+        else
+        {
+            duplicateTxId = txRow.Id;
+            await _db.PaymentTransactions
+                .Where(t => t.Id == txRow.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.OrderId, dbOrder.Id)
+                    .SetProperty(t => t.Provider, MoMoProvider)
+                    .SetProperty(t => t.ProviderOrderId, effectiveProviderOrderId)
+                    .SetProperty(t => t.RequestId, requestId)
+                    .SetProperty(t => t.Amount, ev.Amount)
+                    .SetProperty(t => t.Status, PaymentTransactionStatus.Duplicate)
+                    .SetProperty(t => t.TransId, transIdText)
+                    .SetProperty(t => t.ResultCode, (int?)0)
+                    .SetProperty(t => t.CompletedAt, (DateTime?)now)
+                    .SetProperty(t => t.Note, duplicateNote), cancellationToken);
+        }
+
         var duplicateLog = new OrderLog
         {
-            OrderId = order.Id,
+            OrderId = dbOrder.Id,
             PerformedBy = NormalizeShortText($"{ev.Source} (duplicate)", 100) ?? "MoMo (duplicate)",
-            OldStatus = order.Status,
-            NewStatus = order.Status,
+            OldStatus = dbOrder.Status,
+            NewStatus = dbOrder.Status,
             Note = NormalizeShortText(
                 $"CẢNH BÁO: MoMo báo thanh toán thành công (Mã GD: {transIdText}) nhưng {reason}. Không ghi đè giao dịch hiện tại; cần đối soát/hoàn tiền.",
                 500),
             Timestamp = now
         };
         _db.OrderLogs.Add(duplicateLog);
-
-        try
-        {
-            await _db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException ex)
-        {
-            _logger.LogWarning(ex,
-                "Failed to persist duplicate MoMo transaction for order #{OrderId} transId={TransId}",
-                order.Id, transIdText);
-        }
+        await _db.SaveChangesAsync(cancellationToken);
 
         _logger.LogWarning(
             "DUPLICATE MoMo payment for order #{OrderId}: transId={TransId}, source={Source}, existingTransId={ExistingTransId}, reason={Reason}. Manual reconciliation/refund required.",
-            order.Id, transIdText, ev.Source, order.ProviderTransactionId, reason);
+            dbOrder.Id, transIdText, ev.Source, dbOrder.ProviderTransactionId, reason);
+
+        return await _db.PaymentTransactions.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == duplicateTxId, cancellationToken);
     }
 
     /// <summary>
@@ -1290,32 +1450,90 @@ public class CheckoutController : Controller
     /// admin đối soát/hoàn tiền, đồng thời cảnh báo qua logger. Idempotent theo transId để IPN/Return
     /// lặp lại không sinh log trùng.
     /// </summary>
-    private async Task RecordOrphanMoMoPaymentAsync(Order order, long transId, string source, CancellationToken cancellationToken)
+    private async Task<PaymentTransaction?> RecordOrphanMoMoPaymentAsync(
+        Order dbOrder,
+        PaymentTransaction? txRow,
+        MoMoPaymentEvent ev,
+        DateTime now,
+        CancellationToken cancellationToken)
     {
-        var marker = $"Mã GD: {transId}";
-        var alreadyRecorded = await _db.OrderLogs.AnyAsync(
-            l => l.OrderId == order.Id && l.Note != null && l.Note.Contains(marker),
-            cancellationToken);
-        if (alreadyRecorded)
-            return;
+        var transIdText = ev.TransId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var providerOrderId = NormalizeProviderOrderId(ev.ProviderOrderId)
+            ?? (string.IsNullOrWhiteSpace(txRow?.ProviderOrderId) ? string.Empty : txRow!.ProviderOrderId);
+        var effectiveProviderOrderId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.ProviderOrderId)
+            ? txRow.ProviderOrderId
+            : providerOrderId;
+        var requestId = txRow is not null && !string.IsNullOrWhiteSpace(txRow.RequestId)
+            ? txRow.RequestId
+            : NormalizeShortText(ev.RequestId, 128);
+        var orphanNote = NormalizeShortText(
+            $"CẢNH BÁO: MoMo báo thanh toán thành công (Mã GD: {transIdText}) cho đơn đã hủy. Cần hoàn tiền/đối soát thủ công.",
+            500);
 
-        var performedBy = $"{source} (orphan)";
-        if (performedBy.Length > 100) performedBy = performedBy[..100];
-
-        _db.OrderLogs.Add(new OrderLog
+        int txId;
+        if (txRow is null)
         {
-            OrderId = order.Id,
-            PerformedBy = performedBy,
-            OldStatus = order.Status,
-            NewStatus = order.Status,
-            Note = $"CẢNH BÁO: MoMo báo thanh toán thành công (Mã GD: {transId}) cho đơn đã hủy. Cần hoàn tiền/đối soát thủ công.",
-            Timestamp = DateTime.UtcNow
-        });
-        await _db.SaveChangesAsync(cancellationToken);
+            var newTx = new PaymentTransaction
+            {
+                OrderId = dbOrder.Id,
+                Provider = MoMoProvider,
+                ProviderOrderId = effectiveProviderOrderId,
+                RequestId = requestId,
+                Amount = dbOrder.DiscountedTotal,
+                Status = PaymentTransactionStatus.Paid,
+                TransId = transIdText,
+                ResultCode = 0,
+                CompletedAt = now,
+                Note = orphanNote,
+                CreatedAt = now
+            };
+            _db.PaymentTransactions.Add(newTx);
+            await _db.SaveChangesAsync(cancellationToken);
+            txId = newTx.Id;
+        }
+        else
+        {
+            txId = txRow.Id;
+            await _db.PaymentTransactions
+                .Where(t => t.Id == txRow.Id)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.OrderId, dbOrder.Id)
+                    .SetProperty(t => t.Provider, MoMoProvider)
+                    .SetProperty(t => t.ProviderOrderId, effectiveProviderOrderId)
+                    .SetProperty(t => t.RequestId, requestId)
+                    .SetProperty(t => t.Amount, dbOrder.DiscountedTotal)
+                    .SetProperty(t => t.Status, PaymentTransactionStatus.Paid)
+                    .SetProperty(t => t.TransId, transIdText)
+                    .SetProperty(t => t.ResultCode, (int?)0)
+                    .SetProperty(t => t.CompletedAt, (DateTime?)now)
+                    .SetProperty(t => t.Note, orphanNote), cancellationToken);
+        }
 
-        _logger.LogWarning(
-            "ORPHAN MoMo payment for cancelled order #{OrderId}: transId={TransId}, source={Source}, amount={Amount}. Manual refund/reconciliation required.",
-            order.Id, transId, source, order.DiscountedTotal);
+        var marker = $"Mã GD: {transIdText}";
+        var alreadyRecorded = await _db.OrderLogs.AsNoTracking().AnyAsync(
+            l => l.OrderId == dbOrder.Id && l.Note != null && l.Note.Contains(marker),
+            cancellationToken);
+        if (!alreadyRecorded)
+        {
+            var performedBy = NormalizeShortText($"{ev.Source} (orphan)", 100) ?? "MoMo (orphan)";
+            _db.OrderLogs.Add(new OrderLog
+            {
+                OrderId = dbOrder.Id,
+                PerformedBy = performedBy,
+                OldStatus = dbOrder.Status,
+                NewStatus = dbOrder.Status,
+                Note = orphanNote,
+                Timestamp = now
+            });
+            await _db.SaveChangesAsync(cancellationToken);
+
+            _logger.LogWarning(
+                "ORPHAN MoMo payment for cancelled order #{OrderId}: transId={TransId}, source={Source}, amount={Amount}. Manual refund/reconciliation required.",
+                dbOrder.Id, ev.TransId, ev.Source, dbOrder.DiscountedTotal);
+        }
+
+        return await _db.PaymentTransactions.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.Id == txId, cancellationToken);
     }
 
     // POST: Checkout/PayWithMoMo — tái sử dụng giao dịch MoMo Pending còn hiệu lực hoặc supersede rồi tạo mới
