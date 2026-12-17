@@ -6,6 +6,7 @@ using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Models;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
@@ -15,7 +16,6 @@ public class HomeController : Controller
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _config;
-    private const string HomeCacheKey = "home:index:v1";
 
     public HomeController(IProductRepository productRepo, AppDbContext db, IMemoryCache cache, IConfiguration config)
     {
@@ -29,7 +29,7 @@ public class HomeController : Controller
     {
         // Cache trang chủ 5 phút (chỉ đọc). Muốn dùng Redis: đổi IMemoryCache
         // thành IDistributedCache (đã đăng ký sẵn trong Program.cs) + serialize.
-        if (!_cache.TryGetValue(HomeCacheKey, out (HomeViewModel vm, Dictionary<int, int> counts, List<string> brands)? cached) || cached is null)
+        if (!_cache.TryGetValue(HomeCache.IndexKey, out (HomeViewModel vm, Dictionary<int, int> counts, List<string> brands)? cached) || cached is null)
         {
             var featured = (await _productRepo.GetInStockAsync()).Take(8).ToList();
             var featIds = featured.Select(p => p.Id).ToList();
@@ -63,7 +63,7 @@ public class HomeController : Controller
                 Banners = banners,
                 Categories = categories
             }, counts.ToDictionary(x => x.id!.Value, x => x.c), brands);
-            _cache.Set(HomeCacheKey, cached, TimeSpan.FromMinutes(5));
+            _cache.Set(HomeCache.IndexKey, cached, TimeSpan.FromMinutes(5));
         }
 
         ViewBag.CategoryCounts = cached.Value.counts;

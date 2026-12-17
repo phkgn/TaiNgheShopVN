@@ -96,6 +96,7 @@
     if (streamRow2.Count < 4) streamRow2 = allPool.Take(6).Reverse().ToList();
 
     var brands = (ViewBag.Brands as IEnumerable<string> ?? Enumerable.Empty<string>()).Take(10).ToList();
+    var banners = Model.Banners.ToList();
 }
 
 <!-- 1. ATMOSPHERIC HERO + UTILITY PILLS -->
@@ -126,6 +127,36 @@
         </div>
     </div>
 </section>
+
+@if (banners.Any())
+{
+    <section class="banner-carousel-section" id="homeBanners" aria-label="Banner khuyến mãi nổi bật">
+        @foreach (var banner in banners)
+        {
+            var href = HomeViewModel.SafeBannerLink(banner.LinkUrl);
+            <article class="banner-slide" style="gap:2rem; flex-wrap:wrap;">
+                @if (!string.IsNullOrWhiteSpace(banner.ImageUrl))
+                {
+                    <img src="@banner.ImageUrl" alt="@banner.Title" width="720" height="360" loading="lazy" decoding="async"
+                         style="flex:1 1 420px; width:50%; max-height:420px; object-fit:cover; align-self:stretch;" />
+                }
+                <div class="banner-content" style="flex:1 1 320px;">
+                    <h2 class="banner-title">@banner.Title</h2>
+                    @if (!string.IsNullOrWhiteSpace(banner.Subtitle))
+                    {
+                        <p class="banner-subtitle">@banner.Subtitle</p>
+                    }
+                    @if (href is not null)
+                    {
+                        <a class="btn btn-primary" href="@href">
+                            Khám phá ngay <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                        </a>
+                    }
+                </div>
+            </article>
+        }
+    </section>
+}
 
 <!-- 2. OVERLAPPING TABBED 3D SHOWCASE -->
 <section class="home-hero" id="showcase" aria-label="Sản phẩm nổi bật">
