@@ -533,21 +533,21 @@ tags:
 
 ## 8. Fix progress (remediation waves)
 
-> Cập nhật sau **wave 5** (integrator-2 PASS seq 221, HEAD `c2ffb75`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator PASS. Không suy diễn fixed cho issue chưa có xác nhận.
+> Cập nhật sau **wave 6** (integrator-3 PASS seq 246, HEAD `8fc17be`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator PASS. Không suy diễn fixed cho issue chưa có xác nhận.
 
-**Integrator wave 5 (seq 221, HEAD `c2ffb75`):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:147`, non-blocking); `dotnet test TaiNgheVN.sln` → **420/420 passed**, 0 failed, 0 skipped (+29 tests so với wave 4: 26 AUTH-003 + 3 DB-001); `has-pending-model-changes` **EXIT 0** ("No changes have been made to the model since the last migration." — seed drift đã đóng bởi DB-001); same 12 migrations coherent, fresh DB migrate 2 lần ổn định; Web DB vẫn 11 applied + 1 pending `AddReturnRequestPointsRevoked` (deployment note không đổi). **Wave 4 (seq 201, HEAD `0304a7b`):** **391/391 passed** (+22); **Wave 3 (seq 176, HEAD `4f6b570`):** **369/369 passed** (+43); **Wave 2 (seq 153, HEAD `277355a`):** **326/326 passed**; **Wave 1 (seq 117, HEAD `6254b84`):** **263/263 passed**.
+**Integrator wave 6 (seq 246, HEAD `8fc17be`):** `dotnet build TaiNgheVN.sln` → succeeded, 0 errors (1 pre-existing CS8602 warning tại `Edit.cshtml:147`, non-blocking); `dotnet test TaiNgheVN.sln` → **438/438 passed**, 0 failed, 0 skipped (+18 so với wave 5: 9 RMA-002 + 9 CART-001 characterization); **13 migrations** coherent (mới `20261217135109_AddReturnRequestIdempotencyKey`: nullable `IdempotencyKey` TEXT(64) + unique index `(UserId, IdempotencyKey)`); `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB hiện **11 applied + 2 pending** deploy migrations (`AddReturnRequestPointsRevoked`, `AddReturnRequestIdempotencyKey`). **Wave 5 (seq 221, HEAD `c2ffb75`):** **420/420 passed** (+29); `has-pending-model-changes` EXIT 0 ("No changes have been made to the model since the last migration." — seed drift đã đóng bởi DB-001); same 12 migrations coherent, fresh DB migrate 2 lần ổn định; Web DB 11 applied + 1 pending `AddReturnRequestPointsRevoked`. **Wave 4 (seq 201, HEAD `0304a7b`):** **391/391 passed** (+22); **Wave 3 (seq 176, HEAD `4f6b570`):** **369/369 passed** (+43); **Wave 2 (seq 153, HEAD `277355a`):** **326/326 passed**; **Wave 1 (seq 117, HEAD `6254b84`):** **263/263 passed**.
 
 ### Counts theo unique canonical root (113)
 
-| Severity | Tổng canonical | Fixed | Pending |
-| :--- | ---: | ---: | ---: |
-| Critical | 0 | 0 | 0 |
-| High | 22 | 16 | 6 |
-| Medium | 54 | 0 | 54 |
-| Low | 37 | 0 | 37 |
-| **Tổng** | **113** | **16** | **97** |
+| Severity | Tổng canonical | Fixed | Invalid | Pending |
+| :--- | ---: | ---: | ---: | ---: |
+| Critical | 0 | 0 | 0 | 0 |
+| High | 22 | 17 | 1 | 4 |
+| Medium | 54 | 0 | 0 | 54 |
+| Low | 37 | 0 | 0 | 37 |
+| **Tổng** | **113** | **17** | **1** | **95** |
 
-*Ghi chú đếm:* raw issue files 145 — **20 file** đã chuyển `status: fixed` (16 canonical + 4 alias: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-STOCK-003_po-complete-double-import-race]], [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]], [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]]); 125 raw file còn lại chưa fixed. [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần nên giữ `audited`, không mark fixed alias. Counts unique canonical giữ theo dedupe ở §5. Tổng test tích hợp hiện tại: **420/420 passed** (wave 5).
+*Ghi chú đếm:* raw issue files 145 — **22 file** đã chuyển `status: fixed` (17 canonical + 5 alias: [[ISSUE-DB-004_return-approve-not-idempotent]], [[ISSUE-STOCK-003_po-complete-double-import-race]], [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]], [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]], [[ISSUE-DB-005_return-create-quantity-race]]); **1 file** `status: invalid` ([[ISSUE-CART-001_login-merge-noop-http-user-anonymous]], canonical, false-positive verified wave 6, **không** tính fixed); còn **122 raw file** pending chưa fixed/invalid. [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] chỉ được cover một phần nên giữ `audited`, không mark fixed alias. Counts unique canonical giữ theo dedupe ở §5 (4 High open pending: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]; 95 unique pending = 4 High + 54 Medium + 37 Low). Tổng test tích hợp hiện tại: **438/438 passed** (wave 6).
 
 ### Wave 1 — 5 canonical roots fixed (High)
 
@@ -590,4 +590,11 @@ tags:
 | [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] | High | `fe224cf` (rework; prior `f268529`) | `be95de7` + follow-up `9f4b3f1` | prover-xff PASS seq 213, recheck seq 217 | critic-4 PASS seq 219 (sau reject seq 215) | wave 5 PASS seq 221 (targeted 26/26; pre-int full 417/417; integrated 420/420) | Reject → rework đã đóng (ambient env neutralization + CIDR host-bit//0); alias [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]] fixed; residual AuditLogger raw IP + extra rate limits |
 | [[ISSUE-DB-001_nondeterministic-seed-migration-churn]] | High | `12e47d8` | `7ffecbc` | prover-db PASS seq 209 | critic-3 PASS seq 211 | wave 5 PASS seq 221 (targeted 3/3; pre-int full 394/394; integrated 420/420) | `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; không thêm migration |
 
-**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **4 reject qua các wave (2 ở wave 2, 1 ở wave 3, 1 ở wave 5) đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:147`) là pre-existing/non-blocking. **6 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.
+### Wave 6 — 2 canonical roots resolved (1 fixed + 1 invalid false-positive, High)
+
+| Canonical issue | Sev | Fix commit | Red commit | Prover | Critic | Integrator | Ghi chú |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [[ISSUE-RMA-002_create-race-over-request]] | High | `cf6d35f` | `38ea097` | prover-rma2 PASS seq 241 | critic-6 PASS seq 244 | wave 6 PASS seq 246 (targeted 9/9; pre-int full 429/429; integrated 438/438) | Serialize create trong transaction `Serializable` (SQLite `BEGIN IMMEDIATE`), reject overflow thay vì clamp, idempotency key + unique index `(UserId, IdempotencyKey)`; migration mới `20261217135109_AddReturnRequestIdempotencyKey`; `has-pending` EXIT 0; alias [[ISSUE-DB-005_return-create-quantity-race]] fixed; Web DB còn 2 pending deploy migrations |
+| [[ISSUE-CART-001_login-merge-noop-http-user-anonymous]] | High | — (invalid false-positive; verification-only `6a627d9` test-only) | — (baseline `0b4b3c1`: 9/9 pass) | prover-cart PASS seq 239 | critic-5 PASS seq 243 | wave 6 PASS seq 246 (targeted 9/9; integrated 438/438) | Không sửa production; premise bị bác bỏ trên .NET 8.0.34 vì `SignInManager.SignInWithClaimsAsync` set `Context.User = userPrincipal`; cả 6 login path merge + xoá `ShoppingCart` trên baseline; giữ 9 characterization tests; [[ISSUE-CART-002_logout-retains-session-cart-and-coupon]] vẫn open |
+
+**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên (và `## Invalid / False-Positive Verification` cho CART-001). **4 reject qua các wave (2 ở wave 2, 1 ở wave 3, 1 ở wave 5) đã được rework và pass lại**; cảnh báo build duy nhất (CS8602 `Edit.cshtml:147`) là pre-existing/non-blocking. **4 High còn open pending** ([[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]) và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt; CART-001 là invalid false-positive (không phải fixed).

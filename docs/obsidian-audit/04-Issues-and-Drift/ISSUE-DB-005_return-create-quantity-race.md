@@ -2,7 +2,9 @@
 id: ISSUE-DB-005
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: cf6d35f
 source_files:
   - TaiNgheVN.Web/Controllers/ReturnsController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -13,6 +15,8 @@ tags:
 ---
 
 # ISSUE-DB-005 — Race tạo ReturnRequest có thể vượt số lượng đã mua
+
+> **Resolved by [[ISSUE-RMA-002_create-race-over-request]]** (fix commit `cf6d35f`, wave 6; xem "Fix Verification" ở canonical issue). Alias file giữ lại để tra cứu dedupe.
 
 ## Summary
 `ReturnsController.Create` tính số lượng còn được trả bằng cách đọc các ReturnRequest trước đó (trừ Rejected), sau đó insert request mới, không transaction/isolation hay unique constraint theo `(OrderId, OrderItemId/Status)`. Hai POST đồng thời đều thấy `priorQty = 0` và cùng được tạo với đủ số lượng.
@@ -48,3 +52,4 @@ Edge cases/data integrity (race, transaction).
 ## Links
 - Source rule: [[BR-DB-04_transactional-atomicity-multi-write]]
 - Liên quan: [[ISSUE-DB-004_return-approve-not-idempotent]]
+- Resolved by: [[ISSUE-RMA-002_create-race-over-request]] (fix `cf6d35f`, prover-rma2 seq 241 · critic-6 seq 244 · integrator wave 6 seq 246)
