@@ -63,7 +63,7 @@ public class Product : IValidatableObject
 
     // Không phụ thuộc navigation Product trên từng variant để luôn đúng kể cả khi
     // variant được nạp rời hoặc entity bị detach khỏi DbContext.
-    private long EffectiveVariantPrice(ProductVariant v) => v.PriceType switch
+    public long GetVariantEffectivePrice(ProductVariant v) => v.PriceType switch
     {
         "base" => CurrentPrice,
         "extra" => CurrentPrice + v.ExtraPrice,
@@ -71,15 +71,49 @@ public class Product : IValidatableObject
     };
 
     /// <summary>
+    /// Variant có thực sự hưởng sale sản phẩm hay không (SSOT): chỉ base/extra khi
+    /// sale sản phẩm đang áp dụng (<see cref="IsSaleApplicable"/>); fixed luôn false.
+    /// </summary>
+    public bool IsVariantOnSale(ProductVariant v)
+        => IsSaleApplicable && (v.PriceType == "base" || v.PriceType == "extra");
+
+    /// <summary>
+    /// Giá gốc gạch ngang của variant (base → Product.Price, extra → Product.Price + ExtraPrice).
+    /// Null khi variant không hưởng sale thực (fixed hoặc sale hết hạn/không hợp lệ).
+    /// </summary>
+    public long? GetVariantOriginalPrice(ProductVariant v)
+        => !IsVariantOnSale(v)
+            ? null
+            : v.PriceType switch
+            {
+                "base" => Price,
+                "extra" => Price + v.ExtraPrice,
+                _ => null
+            };
+
+    /// <summary>
+    /// Phần trăm giảm thực của variant theo đúng giá gốc/giá hiện tại của variant
+    /// (không dùng % cấp product cho variant extra/fixed). 0 khi không sale.
+    /// </summary>
+    public int GetVariantDiscountPercentage(ProductVariant v)
+    {
+        var originalPrice = GetVariantOriginalPrice(v);
+        if (originalPrice is null or <= 0) return 0;
+        var effectivePrice = GetVariantEffectivePrice(v);
+        if (effectivePrice <= 0 || effectivePrice >= originalPrice.Value) return 0;
+        return (int)Math.Round((1.0 - (double)effectivePrice / originalPrice.Value) * 100);
+    }
+
+    /// <summary>
     /// Giá thấp nhất từ các variant (null nếu chưa có variant).
     /// Sử dụng PriceType để tính (fixed/base/extra).
     /// </summary>
-    public long? MinVariantPrice => HasVariants ? Variants.Min(EffectiveVariantPrice) : null;
+    public long? MinVariantPrice => HasVariants ? Variants.Min(GetVariantEffectivePrice) : null;
 
     /// <summary>
     /// Giá cao nhất từ các variant (null nếu chưa có variant).
     /// </summary>
-    public long? MaxVariantPrice => HasVariants ? Variants.Max(EffectiveVariantPrice) : null;
+    public long? MaxVariantPrice => HasVariants ? Variants.Max(GetVariantEffectivePrice) : null;
 
     /// <summary>
     /// Tổng tồn kho từ tất cả variant.
@@ -161,14 +195,9 @@ public class Product : IValidatableObject
         {
             if (!DisplayIsOnSale) return null;
             if (!HasVariants) return Price;
-            var minVariant = Variants.OrderBy(EffectiveVariantPrice).FirstOrDefault();
+            var minVariant = Variants.OrderBy(GetVariantEffectivePrice).FirstOrDefault();
             if (minVariant is null) return Price;
-            return minVariant.PriceType switch
-            {
-                "base" => Price,
-                "extra" => Price + minVariant.ExtraPrice,
-                _ => null
-            };
+            return GetVariantOriginalPrice(minVariant);
         }
     }
 

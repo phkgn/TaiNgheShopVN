@@ -773,21 +773,15 @@ public class ProductsController : Controller
         var product = await _repo.GetByIdAsync(id);
         if (product is null) return NotFound(new { message = "Không tìm thấy sản phẩm." });
 
-        var currentPrice = product.CurrentPrice;
-
         var variants = await _db.ProductVariants
             .Where(v => v.ProductId == id)
             .ToListAsync();
 
         var result = variants.Select(v =>
         {
-            // Calculate effective price based on PriceType
-            long effectivePrice = v.PriceType switch
-            {
-                "base" => currentPrice,
-                "extra" => currentPrice + v.ExtraPrice,
-                _ => v.Price // "fixed"
-            };
+            var effectivePrice = product.GetVariantEffectivePrice(v);
+            var originalPrice = product.GetVariantOriginalPrice(v);
+            var isOnSale = product.IsVariantOnSale(v);
 
             return new
             {
@@ -796,6 +790,10 @@ public class ProductsController : Controller
                 optionName = v.OptionName,
                 price = effectivePrice,
                 priceType = v.PriceType,
+                // Sale fields theo từng variant để Details cập nhật badge/giá gốc khi đổi variant
+                originalPrice,
+                isOnSale,
+                discountPercentage = product.GetVariantDiscountPercentage(v),
                 stock = v.Stock,
                 sku = v.SKU,
                 priceFormatted = effectivePrice.ToString("N0") + "₫"
