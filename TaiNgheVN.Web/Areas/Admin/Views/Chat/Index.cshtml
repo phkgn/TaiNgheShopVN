@@ -125,7 +125,9 @@
                     bumpRoomUnread(m.roomId);
                 });
                 conn.on('ChatRead', function (d) {
-                    if (d && d.roomId) setRoomUnread(d.roomId, 0);
+                    if (!d || !d.roomId || d.byStaff !== true) return;
+                    var unread = (typeof d.unread === 'number' && d.unread > 0) ? d.unread : 0;
+                    setRoomUnread(d.roomId, unread);
                 });
                 conn.start().then(joinRoom).catch(function () { });
                 if (conn.onreconnected) conn.onreconnected(joinRoom);
