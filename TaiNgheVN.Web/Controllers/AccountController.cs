@@ -23,6 +23,7 @@ public class AccountController : Controller
     private readonly Services.StockService _stock;
     private readonly Core.Interfaces.IEmailSender _emailSender;
     private readonly IConfiguration _configuration;
+    private readonly ILogger<AccountController> _logger;
 
     public AccountController(
         UserManager<AppUser> userManager,
@@ -31,7 +32,8 @@ public class AccountController : Controller
         DbCartService cartService,
         Services.StockService stock,
         Core.Interfaces.IEmailSender emailSender,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        ILogger<AccountController> logger)
     {
         _userManager = userManager;
         _signInManager = signInManager;
@@ -40,6 +42,7 @@ public class AccountController : Controller
         _stock = stock;
         _emailSender = emailSender;
         _configuration = configuration;
+        _logger = logger;
     }
 
     private async Task LoadExternalProvidersAsync()
@@ -277,17 +280,15 @@ public class AccountController : Controller
 
             if (requireConfirmedEmail)
             {
-                var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
-                var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
-                var confirmUrl = BuildAbsoluteActionUrl(nameof(ConfirmEmail), new { userId = user.Id, code = encodedCode });
-                var safeName = WebUtility.HtmlEncode(user.FullName);
-                var safeUrl = WebUtility.HtmlEncode(confirmUrl);
-                await _emailSender.SendEmailAsync(
-                    user.Email!,
-                    "Xác thực email tài khoản TaiNgheVN",
-                    $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Vui lòng nhấn vào liên kết sau để xác thực email của bạn:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p>");
-
-                TempData["Success"] = "Tài khoản đã được tạo. Vui lòng kiểm tra email để xác thực trước khi đăng nhập.";
+                var confirmationEmailSent = await SendConfirmationEmailAsync(user);
+                if (confirmationEmailSent)
+                {
+                    TempData["Success"] = "Tài khoản đã được tạo. Vui lòng kiểm tra email để xác thực trước khi đăng nhập.";
+                }
+                else
+                {
+                    TempData["Error"] = "Tài khoản đã được tạo nhưng chưa thể gửi email xác thực. Vui lòng dùng chức năng \"Gửi lại email xác thực\" hoặc liên hệ hỗ trợ.";
+                }
                 return RedirectToAction(nameof(Login), new { returnUrl = model.ReturnUrl });
             }
 
@@ -758,15 +759,8 @@ public class AccountController : Controller
         // Luôn trả cùng thông báo để tránh lộ danh sách email đã đăng ký (account enumeration)
         if (user is not null)
         {
-            var token = await _userManager.GeneratePasswordResetTokenAsync(user);
-            var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
-            var resetUrl = BuildAbsoluteActionUrl(nameof(ResetPassword), new { email = user.Email, code = encodedCode });
-            var safeName = WebUtility.HtmlEncode(user.FullName);
-            var safeUrl = WebUtility.HtmlEncode(resetUrl);
-            await _emailSender.SendEmailAsync(
-                user.Email!,
-                "Đặt lại mật khẩu tài khoản TaiNgheVN",
-                $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Bạn đã yêu cầu đặt lại mật khẩu. Nhấn vào liên kết sau để tiếp tục:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p><p>Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p>");
+            // Không để lỗi gửi email (SMTP down/timeout) làm hỏng phản hồi; vẫn trả cùng trang xác nhận để chống enumeration.
+            await SendPasswordResetEmailAsync(user);
         }
 
         return RedirectToAction(nameof(ForgotPasswordConfirmation));
@@ -774,6 +768,25 @@ public class AccountController : Controller
 
     [AllowAnonymous, HttpGet]
     public IActionResult ForgotPasswordConfirmation() => View();
+
+    [AllowAnonymous, HttpGet]
+    public IActionResult ResendEmailConfirmation() => View(new ResendEmailConfirmationViewModel());
+
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ResendEmailConfirmation(ResendEmailConfirmationViewModel model)
+    {
+        if (!ModelState.IsValid) return View(model);
+
+        var user = await _userManager.FindByEmailAsync(model.Email);
+        if (user is not null && !await _userManager.IsEmailConfirmedAsync(user))
+        {
+            await SendConfirmationEmailAsync(user);
+        }
+
+        // Luôn trả cùng thông báo để tránh lộ email đã đăng ký (account enumeration).
+        TempData["Info"] = "Nếu email tồn tại và chưa được xác thực, chúng tôi đã gửi lại liên kết xác thực. Vui lòng kiểm tra hộp thư (kể cả thư mục Spam).";
+        return RedirectToAction(nameof(Login));
+    }
 
     [AllowAnonymous, HttpGet]
     public IActionResult ResetPassword(string? email, string? code)
@@ -856,6 +869,43 @@ public class AccountController : Controller
         }
 
         return View();
+    }
+
+    private async Task<bool> SendConfirmationEmailAsync(AppUser user)
+    {
+        var token = await _userManager.GenerateEmailConfirmationTokenAsync(user);
+        var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+        var confirmUrl = BuildAbsoluteActionUrl(nameof(ConfirmEmail), new { userId = user.Id, code = encodedCode });
+        var safeName = WebUtility.HtmlEncode(user.FullName);
+        var safeUrl = WebUtility.HtmlEncode(confirmUrl);
+        var htmlBody = $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Vui lòng nhấn vào liên kết sau để xác thực email của bạn:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p>";
+        return await TrySendEmailAsync(user, "Xác thực email tài khoản TaiNgheVN", htmlBody, "confirmation");
+    }
+
+    private async Task<bool> SendPasswordResetEmailAsync(AppUser user)
+    {
+        var token = await _userManager.GeneratePasswordResetTokenAsync(user);
+        var encodedCode = WebEncoders.Base64UrlEncode(Encoding.UTF8.GetBytes(token));
+        var resetUrl = BuildAbsoluteActionUrl(nameof(ResetPassword), new { email = user.Email, code = encodedCode });
+        var safeName = WebUtility.HtmlEncode(user.FullName);
+        var safeUrl = WebUtility.HtmlEncode(resetUrl);
+        var htmlBody = $"<p>Xin chào <strong>{safeName}</strong>,</p><p>Bạn đã yêu cầu đặt lại mật khẩu. Nhấn vào liên kết sau để tiếp tục:</p><p><a href=\"{safeUrl}\">{safeUrl}</a></p><p>Nếu bạn không thực hiện yêu cầu này, hãy bỏ qua email này.</p>";
+        return await TrySendEmailAsync(user, "Đặt lại mật khẩu tài khoản TaiNgheVN", htmlBody, "password reset");
+    }
+
+    private async Task<bool> TrySendEmailAsync(AppUser user, string subject, string htmlBody, string purpose)
+    {
+        try
+        {
+            await _emailSender.SendEmailAsync(user.Email!, subject, htmlBody);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            // Không log email/token/nội dung thư để tránh rò rỉ PII và token xác thực/đặt lại mật khẩu.
+            _logger.LogWarning(ex, "Failed to send {EmailPurpose} email for user {UserId}", purpose, user.Id);
+            return false;
+        }
     }
 
     private string BuildAbsoluteActionUrl(string actionName, object routeValues)
