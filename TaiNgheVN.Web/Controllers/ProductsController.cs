@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Web.Services;
@@ -204,6 +205,7 @@ public class ProductsController : Controller
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Create(Product product, IFormFile? imageFile, List<IFormFile>? galleryFiles)
     {
+        NormalizeAndValidateSale(product);
         if (!ModelState.IsValid)
         {
             ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
@@ -274,6 +276,11 @@ public class ProductsController : Controller
         if (id != product.Id) return BadRequest();
         ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
 
+        // Nạp bản đang lưu trước để phân biệt SaleEndDate lịch sử (giữ nguyên) với giá trị mới đổi.
+        var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
+        if (existing is null) return NotFound();
+        NormalizeAndValidateSale(product, existing);
+
         // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
         // Validate tường minh ở server (không đọc raw Request.Form) để chặn dữ liệu xấu và
         // giữ nguyên bảng biến thể khi re-render do lỗi.
@@ -334,9 +341,6 @@ public class ProductsController : Controller
             await PopulateEditImagesAsync(product);
             return View(product);
         }
-
-        var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
-        if (existing is null) return NotFound();
 
         _db.Entry(existing).Property(p => p.ConcurrencyStamp).OriginalValue = product.ConcurrencyStamp;
 
@@ -459,6 +463,68 @@ public class ProductsController : Controller
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
+    }
+
+    /// <summary>
+    /// Chuẩn hóa SaleEndDate từ input datetime-local (giờ cửa hàng UTC+7, Kind=Unspecified)
+    /// sang UTC và validate SalePrice/SaleEndDate trước khi ghi DB. Khi Edit (existing != null),
+    /// cửa sổ sale chỉ được kiểm tra cho giá trị SaleEndDate mới/đổi để không chặn việc sửa
+    /// các trường khác của sản phẩm có sale đã hết hạn từ trước.
+    /// </summary>
+    private void NormalizeAndValidateSale(Product product, Product? existing = null)
+    {
+        if (product.SaleEndDate.HasValue)
+        {
+            try
+            {
+                product.SaleEndDate = product.SaleEndDate.Value.StoreLocalToUtc();
+            }
+            catch (ArgumentException)
+            {
+                AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi không hợp lệ.");
+            }
+        }
+
+        foreach (var result in product.ValidateSalePrice())
+        {
+            var message = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                ? "Giá trị khuyến mãi không hợp lệ."
+                : result.ErrorMessage!;
+            var members = result.MemberNames.Any() ? result.MemberNames : new[] { nameof(Product.SalePrice) };
+            foreach (var member in members)
+                AddModelErrorOnce(member, message);
+        }
+
+        var storedEndUtc = existing?.SaleEndDate?.AsUtc();
+        var saleEndDateChanged = existing is null
+            || product.SaleEndDate.HasValue != storedEndUtc.HasValue
+            || (product.SaleEndDate.HasValue
+                && product.SaleEndDate.Value.Ticks != storedEndUtc!.Value.Ticks);
+
+        if (product.SaleEndDate.HasValue && !product.SalePrice.HasValue)
+        {
+            // Cho phép dữ liệu cũ đã có SaleEndDate không kèm SalePrice nếu giữ nguyên khi Edit;
+            // mọi trường hợp tạo mới/đổi SaleEndDate hoặc xóa SalePrice khỏi sale đang có đều bị chặn.
+            var legacyUnchanged = existing is not null
+                && !saleEndDateChanged
+                && existing.SalePrice is null;
+            if (!legacyUnchanged)
+                AddModelErrorOnce(nameof(Product.SaleEndDate), "Chỉ được đặt ngày kết thúc khuyến mãi khi có giá khuyến mãi.");
+        }
+
+        if (product.SaleEndDate.HasValue && product.SalePrice.HasValue
+            && saleEndDateChanged && product.SaleEndDate.Value <= DateTime.UtcNow)
+        {
+            AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi phải ở trong tương lai.");
+        }
+    }
+
+    private void AddModelErrorOnce(string key, string message)
+    {
+        if (ModelState.TryGetValue(key, out var entry)
+            && entry.Errors.Any(e => e.ErrorMessage == message))
+            return;
+        ModelState.AddModelError(key, message);
     }
 
     /// <summary>

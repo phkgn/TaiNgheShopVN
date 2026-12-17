@@ -1,9 +1,10 @@
 using System.ComponentModel.DataAnnotations;
 using System.Linq.Expressions;
+using TaiNgheVN.Core;
 
 namespace TaiNgheVN.Core.Entities;
 
-public class Product
+public class Product : IValidatableObject
 {
     public int Id { get; set; }
 
@@ -16,9 +17,10 @@ public class Product
     public long Price { get; set; }
 
     /// <summary>Giá sale (null = không sale)</summary>
+    [Range(1, long.MaxValue, ErrorMessage = "Giá khuyến mãi phải lớn hơn 0.")]
     public long? SalePrice { get; set; }
 
-    /// <summary>Ngày kết thúc sale</summary>
+    /// <summary>Ngày kết thúc sale (lưu UTC)</summary>
     public DateTime? SaleEndDate { get; set; }
 
     /// <summary>Thương hiệu</summary>
@@ -49,7 +51,7 @@ public class Product
     public long CurrentPrice => IsOnSale ? SalePrice!.Value : Price;
 
     /// <summary>Đang giảm giá? Cho phép sale vĩnh viễn nếu không đặt SaleEndDate.</summary>
-    public bool IsOnSale => SalePrice.HasValue && SalePrice < Price
+    public bool IsOnSale => SalePrice.HasValue && SalePrice > 0 && SalePrice < Price
         && (!SaleEndDate.HasValue || SaleEndDate > DateTime.UtcNow);
 
     /// <summary>Phần trăm giảm giá (0 nếu không sale)</summary>
@@ -103,7 +105,7 @@ public class Product
     /// Truyền now = DateTime.UtcNow để có cùng mốc thời gian với <see cref="IsOnSale"/>.
     /// </summary>
     public static Expression<Func<Product, bool>> IsSaleApplicableAt(DateTime now) => p =>
-        p.SalePrice.HasValue && p.SalePrice < p.Price
+        p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price
         && (!p.SaleEndDate.HasValue || p.SaleEndDate > now)
         && (!p.Variants.Any() || p.Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"));
 
@@ -128,6 +130,32 @@ public class Product
                 "extra" => Price + minVariant.ExtraPrice,
                 _ => null
             };
+        }
+    }
+
+    /// <summary>
+    /// Ràng buộc SalePrice không phụ thuộc ngữ cảnh (0 &lt; SalePrice &lt; Price), dùng chung
+    /// cho mọi đường ghi sản phẩm. Ràng buộc cửa sổ SaleEndDate cần biết giá trị đã lưu
+    /// nên được kiểm tra ở controller (Create luôn kiểm tra; Edit chỉ kiểm tra khi đổi mới).
+    /// </summary>
+    public IEnumerable<ValidationResult> ValidateSalePrice()
+        => ValidateSalePriceCore(includePositiveCheck: true);
+
+    IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
+        => ValidateSalePriceCore(includePositiveCheck: false);
+
+    private IEnumerable<ValidationResult> ValidateSalePriceCore(bool includePositiveCheck)
+    {
+        if (!SalePrice.HasValue) yield break;
+
+        if (SalePrice.Value <= 0)
+        {
+            if (includePositiveCheck)
+                yield return new ValidationResult("Giá khuyến mãi phải lớn hơn 0.", new[] { nameof(SalePrice) });
+        }
+        else if (SalePrice.Value >= Price)
+        {
+            yield return new ValidationResult("Giá khuyến mãi phải nhỏ hơn giá gốc.", new[] { nameof(SalePrice) });
         }
     }
 
