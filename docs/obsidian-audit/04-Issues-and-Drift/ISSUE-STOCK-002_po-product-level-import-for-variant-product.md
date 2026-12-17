@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-002
 type: issue
 severity: High
-status: audited
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 8a6641f
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Views/Inventory/CreatePO.cshtml
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
@@ -57,3 +59,13 @@ Business logic consistency (variant vs product stock) + edge/data integrity + SS
 - [[BR-STOCK-01_stock-deduction-and-availability]]
 - [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]]
 - [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]]
+
+## Fix Verification
+- **Status:** fixed (wave 2) · **fix commit:** `8a6641f` (rework, nối tiếp `39a2b46`) · **red commit:** `c9fab89` · **branch:** `fix/stock-po-variant`
+- **Reject → rework:** critic-2 reject lần đầu (seq 134) → worker rework (`8a6641f`, Program.cs seed POs dùng `Include(Variants)`) → prover-stock PASS lại (seq 147) → critic-2 PASS (seq 149).
+- **Files changed (summary):** `TaiNgheVN.Web/Services/StockService.cs` (guard product-level import cho sản phẩm có variant), `TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs` (validate dòng PO), `TaiNgheVN.Web/Areas/Admin/Views/Inventory/CreatePO.cshtml` (ẩn option kho chung khi có variant), `PurchaseOrderLineOption.cs`, `TaiNgheVN.Infrastructure/Data/DemoDataSeeder.cs`, `TaiNgheVN.Web/Program.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-STOCK-002_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_STOCK_002_Tests` → Total 14, Passed 14, Failed 0, Skipped 0.
+  - Integrator wave 2 (seq 153, HEAD `277355a`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 326, Failed: 0, Skipped: 0, Total: 326`; 12 migrations coherent.
+- **Gate confirmations:** prover-stock PASS (seq 147) · critic-2 PASS (seq 149, sau reject seq 134) · integrator-test wave 2 PASS (seq 153).
+- **Aliases resolved:** none.

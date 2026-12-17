@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-001
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: d554490
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Controllers/PaymentSimulatorController.cs
@@ -55,3 +57,12 @@ Cross-layer contract drift (UI/BE/DB) + architecture (mock giao diện productio
 - Source flows: [[FLOW-PAYMENT-02_vietqr-bank-transfer-simulator]]
 - Liên quan: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-008_unconfigured-methods-still-offered]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 2) · **fix commit:** `d554490` · **red commit:** `cc659da` · **branch:** `fix/payment-sim`
+- **Files changed (summary):** `TaiNgheVN.Web/Controllers/CheckoutController.cs` (chặn fallback simulator ngoài Development, xử lý callback có kiểm soát), `TaiNgheVN.Web/Controllers/PaymentSimulatorController.cs` (gate theo environment), `TaiNgheVN.Web/Views/PaymentSimulator/BankGateway.cshtml`, `TaiNgheVN.Web/Views/Checkout/Success.cshtml`, `TaiNgheVN.Web/appsettings.json`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-001_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_PAYMENT_001_Tests` → Total 8, Passed 8, Failed 0, Skipped 0.
+  - Integrator wave 2 (seq 153, HEAD `277355a`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 326, Failed: 0, Skipped: 0, Total: 326`; 12 migrations coherent.
+- **Gate confirmations:** prover-payment PASS (seq 139) · critic-1 PASS (seq 141) · integrator-test wave 2 PASS (seq 153).
+- **Aliases resolved:** none.

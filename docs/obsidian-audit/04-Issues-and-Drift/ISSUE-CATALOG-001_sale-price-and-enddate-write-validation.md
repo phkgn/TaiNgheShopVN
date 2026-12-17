@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-001
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 2536909
 source_files:
   - TaiNgheVN.Core/Entities/Product.cs
   - TaiNgheVN.Web/Controllers/ProductsController.cs
@@ -57,3 +59,13 @@ Cross-layer contract/validation drift (UI client-only constraint vs BE không va
 ## Links
 - Source rules: [[BR-CATALOG-01_display-price-sale]], [[BR-CATALOG-05_admin-product-write-validation]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 2) · **fix commit:** `2536909` (rework, nối tiếp `a3b90b3`) · **red commit:** `a02d456` · **branch:** `fix/catalog-sale`
+- **Reject → rework:** critic-2 reject lần đầu (seq 138) → worker rework commit `2536909` → prover-catalog recheck PASS (seq 144) → critic-2 recheck PASS (seq 143).
+- **Files changed (summary):** `TaiNgheVN.Core/Entities/Product.cs` (validation `SalePrice`/`SaleEndDate`), `TaiNgheVN.Core/DateTimeExtensions.cs`, `TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs` (server-side validation Create/Edit), `TaiNgheVN.Web/Views/Products/Create.cshtml`, `Edit.cshtml` (constraint client khớp BE), `TaiNgheVN.Tests/AuditFix_ISSUE_CATALOG-001_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_CATALOG_001_Tests` → Total 32, Passed 32, Failed 0, Skipped 0.
+  - Integrator wave 2 (seq 153, HEAD `277355a`): build succeeded 0 errors (1 warning CS8602 có sẵn), `Passed: 326, Failed: 0, Skipped: 0, Total: 326`; 12 migrations coherent.
+- **Gate confirmations:** prover-catalog PASS (seq 144) · critic-2 PASS (seq 143, sau reject seq 138) · integrator-test wave 2 PASS (seq 153).
+- **Aliases resolved:** none.

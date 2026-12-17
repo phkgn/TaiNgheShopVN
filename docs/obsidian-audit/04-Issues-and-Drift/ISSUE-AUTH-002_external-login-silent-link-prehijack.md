@@ -2,7 +2,9 @@
 id: ISSUE-AUTH-002
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: d28a9f1
 source_files:
   - TaiNgheVN.Web/Controllers/AccountController.cs
   - TaiNgheVN.Web/appsettings.Production.json
@@ -73,3 +75,14 @@ Cross-layer contract drift (OAuth ↔ Identity email confirmation) + authorizati
 - [[BR-AUTH-03_external-oauth-account-linking]]
 - [[BR-AUTH-05_password-reset-email-confirm]]
 - Liên quan: [[ISSUE-AUTH-001_external-login-2fa-bypass]]
+
+## Fix Verification
+- **Status:** fixed (wave 2) · **fix commit:** `d28a9f1` · **red commit:** `3aea5ba` · **branch:** `fix/auth-prehijack` (fix chain dựa trên baseline wave-1 của `AccountController.cs`)
+- **Files changed (summary):** `TaiNgheVN.Web/Controllers/AccountController.cs` (bỏ auto-link/auto-confirm theo email trong ExternalLoginCallback; không set `EmailConfirmed=true`; không tạo login association khi chưa liên kết chủ động), `TaiNgheVN.Web/Program.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_AUTH-002_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Targeted `AuditFix_ISSUE_AUTH_002_Tests` → Total 9, Passed 9, Failed 0, Skipped 0.
+  - Pre-integration full → Passed 272, Failed 0.
+  - Integrator wave 2 (seq 153, HEAD `277355a`): build succeeded 0 errors (1 warning CS8602 có sẵn ở `Edit.cshtml:132`), `Passed: 326, Failed: 0, Skipped: 0, Total: 326`; 12 migrations coherent.
+- **Gate confirmations:** prover-auth PASS (seq 126) · critic-1 PASS (seq 128) · integrator-test wave 2 PASS (seq 153).
+- **Aliases resolved:** none.
+- **Residual note:** [[ISSUE-AUTH-001_external-login-2fa-bypass]] là defect OAuth riêng (bypass 2FA external login), vẫn **open** theo coordinator.
