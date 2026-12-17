@@ -44,7 +44,7 @@ TaiNgheVN.sln
 ### 2. Tài khoản & Bảo mật
 - ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes.
 - **Đăng nhập bằng Google OAuth & Facebook OAuth** (tự động ẩn nút nếu chưa cấu hình credentials, tự tạo tài khoản & gộp giỏ hàng).
-- **Gửi email thật qua Gmail SMTP** (`SmtpEmailSender`, tự động fallback về `LocalFileEmailSender` ở dev khi chưa có credentials) cho Quên mật khẩu, Xác thực email và Xác nhận đơn hàng.
+- **Gửi email thật qua Gmail SMTP** (`SmtpEmailSender`) cho Quên mật khẩu, Xác thực email và Xác nhận đơn hàng. Chỉ **Development/Testing** mới fallback về `LocalFileEmailSender` ghi HTML vào `wwwroot/sent-emails/` khi thiếu credentials (HTTP bị chặn 404); **Production/Staging bắt buộc cấu hình SMTP** và fail-fast khi khởi động nếu thiếu — không ghi token/PII ra file.
 - Rate Limiting (`global`, `auth`, `checkout`), Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`), chống Open Redirect & XSS.
 
 ### 3. Quản trị (Admin) & API
@@ -78,7 +78,8 @@ Mở trình duyệt tại: **`http://localhost:5037`** (Swagger API: `http://loc
 ```powershell
 dotnet user-secrets init --project TaiNgheVN.Web
 
-# Gmail SMTP (tùy chọn — thiếu sẽ tự lưu file HTML tại wwwroot/sent-emails/)
+# Gmail SMTP (Development/Testing: tùy chọn — thiếu sẽ lưu file HTML tại wwwroot/sent-emails/;
+# Production/Staging: BẮT BUỘC qua env Email__Smtp__Username / Email__Smtp__Password, thiếu sẽ fail-fast khi khởi động)
 dotnet user-secrets set "Email:Smtp:Username" "<gmail>" --project TaiNgheVN.Web
 dotnet user-secrets set "Email:Smtp:Password" "<app-password-16-ky-tu>" --project TaiNgheVN.Web
 

@@ -28,6 +28,12 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV DatabaseProvider=Sqlite
 ENV ConnectionStrings__DefaultConnection="Data Source=/app/data/TaiNgheVN.db"
 ENV DataProtection__KeysPath=/app/keys
+# SMTP bắt buộc ở Production (container mặc định ASPNETCORE_ENVIRONMENT=Production):
+# truyền -e Email__Smtp__Username=... -e Email__Smtp__Password=... khi chạy container.
+# Thiếu credentials app sẽ fail-fast khi khởi động, KHÔNG fallback ghi email/token/PII vào wwwroot/sent-emails.
+ENV Email__Smtp__Host=smtp.gmail.com
+ENV Email__Smtp__Port=587
+ENV Email__Smtp__EnableSsl=true
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS http://localhost:8080/health || exit 1
 ENTRYPOINT ["dotnet", "TaiNgheVN.Web.dll"]
