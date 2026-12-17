@@ -1797,11 +1797,14 @@ body.page-home .site-footer { margin-top: 0; border-top-color: rgba(148, 197, 25
 }
 .lf-scene.is-dark .lf-content { color: #EEF7FF; }
 .lf-scene.is-dark .lf-content .sec-kicker { color: #A5E6FF; }
+.newsletter-band__copy,
+.newsletter-band__form { min-width: 0; }
 .newsletter-band h2 { margin: 0 0 4px; font-size: 24px; }
 .newsletter-band p { margin: 0; color: var(--ink-3); font-size: 13px; line-height: 1.55; }
 .newsletter-band form { display: flex; gap: 8px; }
 .newsletter-band .form-control { flex: 1 1 auto; min-width: 0; }
 .newsletter-band .btn { flex: none; }
+.newsletter-band .newsletter-band__hint { margin-top: 8px; font-size: 12px; }
 
 /* ============================================================
    Shared page container + catalog

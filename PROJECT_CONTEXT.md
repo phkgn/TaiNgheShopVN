@@ -701,7 +701,7 @@ flowchart TD
 | POST   | `/Account/Login`                   | Account#Login      | Xử lý đăng nhập            |
 | GET    | `/Account/Register`                | Account#Register   | Form đăng ký                |
 | POST   | `/Account/Register`                | Account#Register   | Xử lý đăng ký              |
-| POST   | `/Home/Subscribe`                  | Home#Subscribe     | Đăng ký newsletter          |
+| POST   | `/Home/Subscribe`                  | Home#Subscribe     | Đăng ký newsletter (form trang chủ, TempData Success/Error) |
 | GET    | `/Home/About`                      | Home#About         | Giới thiệu                  |
 | GET    | `/Home/Faq`                        | Home#Faq           | FAQ                          |
 | GET    | `/Home/ShippingPolicy`             | Home#ShippingPolicy| Chính sách vận chuyển       |
@@ -769,7 +769,7 @@ flowchart TD
 - Grid danh mục (Categories)
 - Flash Sale + Countdown timer
 - Sản phẩm nổi bật (in stock)
-- Newsletter đăng ký email (Subscribers table)
+- Newsletter đăng ký email (section `#newsletter`, POST `/Home/Subscribe` + anti-forgery, Subscribers table, phản hồi qua TempData Success/Error)
 
 ### 8.2 Sản phẩm (`Products/Index`)
 - **Tìm kiếm**: keyword (tên + brand)
