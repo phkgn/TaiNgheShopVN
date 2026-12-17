@@ -21,14 +21,21 @@ public class ProductsController : Controller
     private readonly AppDbContext _db;
     private readonly UserManager<AppUser> _userManager;
     private readonly Services.AuditLogger _audit;
+    private readonly StockService _stock;
 
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit)
+        : this(repo, fileStorage, db, userManager, audit, new StockService(db))
+    {
+    }
+
+    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock)
     {
         _repo = repo;
         _fileStorage = fileStorage;
         _db = db;
         _userManager = userManager;
         _audit = audit;
+        _stock = stock;
     }
 
     // GET: Products?keyword=&category=&sort=&page=&pageSize=
@@ -279,6 +286,17 @@ public class ProductsController : Controller
         // Nạp bản đang lưu trước để phân biệt SaleEndDate lịch sử (giữ nguyên) với giá trị mới đổi.
         var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
         if (existing is null) return NotFound();
+
+        // Concurrency sớm: mọi thay đổi tồn kho (checkout/PO/adjust/return) đều đổi ConcurrencyStamp,
+        // nên form Edit cũ không được phép ghi đè tồn kho hoặc metadata đã thay đổi sau khi mở form.
+        if (!string.Equals(product.ConcurrencyStamp, existing.ConcurrencyStamp, StringComparison.Ordinal))
+        {
+            TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
+        }
+
+        if (product.Stock < 0)
+            ModelState.AddModelError(nameof(Product.Stock), "Tồn kho không được âm.");
         NormalizeAndValidateSale(product, existing);
 
         // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
@@ -310,6 +328,47 @@ public class ProductsController : Controller
             if (v.ExtraPrice < 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: phụ thu không được âm.");
             if (v.Stock < 0) ModelState.AddModelError(string.Empty, $"Biến thể #{i + 1}: tồn kho không được âm.");
         }
+
+        // ===== Kiểm tra quyền đổi tồn kho + bảo toàn tồn khi xóa biến thể (trước mọi mutation/file IO) =====
+        var incomingExistingIds = postedVariants.Where(v => v.Id > 0).Select(v => v.Id).ToHashSet();
+        var variantsToDelete = existing.Variants.Where(v => !incomingExistingIds.Contains(v.Id)).ToList();
+        foreach (var dv in variantsToDelete)
+        {
+            if (dv.Stock > 0)
+            {
+                ModelState.AddModelError(string.Empty,
+                    $"Không thể xóa biến thể \"{dv.Color} - {dv.OptionName}\" vì còn tồn kho {dv.Stock}. Vui lòng điều chỉnh tồn kho về 0 trước.");
+            }
+        }
+
+        var existingVariantById = existing.Variants.ToDictionary(v => v.Id);
+        var postedExistingPairs = new List<(ProductVariant Existing, ProductVariant Posted)>();
+        var postedNewVariants = new List<ProductVariant>();
+        foreach (var pv in postedVariants)
+        {
+            if (pv.Id > 0)
+            {
+                if (existingVariantById.TryGetValue(pv.Id, out var ev))
+                    postedExistingPairs.Add((ev, pv));
+            }
+            else
+            {
+                postedNewVariants.Add(pv);
+            }
+        }
+
+        var hadVariants = existing.Variants.Count > 0;
+        var stockChangeRequested =
+            postedExistingPairs.Any(p => p.Posted.Stock != p.Existing.Stock)
+            || postedNewVariants.Any(v => v.Stock != 0)
+            || (!hadVariants && postedVariants.Count == 0 && product.Stock != existing.Stock)
+            || (!hadVariants && postedNewVariants.Count > 0 && postedNewVariants.Sum(v => v.Stock) != existing.Stock);
+        if (stockChangeRequested && !User.IsInRole("Admin"))
+        {
+            ModelState.AddModelError(string.Empty,
+                "Chỉ Admin được điều chỉnh tồn kho. Vui lòng dùng màn hình Kho → Điều chỉnh tồn kho.");
+        }
+
         if (seenSkus.Count > 0)
         {
             var skuList = seenSkus.ToList();
@@ -342,92 +401,95 @@ public class ProductsController : Controller
             return View(product);
         }
 
-        _db.Entry(existing).Property(p => p.ConcurrencyStamp).OriginalValue = product.ConcurrencyStamp;
-
         var oldPrice = existing.Price; var oldSale = existing.SalePrice; var oldStock = existing.Stock; var oldName = existing.Name;
-        existing.Name = product.Name;
-        existing.Price = product.Price;
-        existing.SalePrice = product.SalePrice;
-        existing.SaleEndDate = product.SaleEndDate;
-        existing.Brand = product.Brand;
-        existing.Stock = product.Stock;
-        existing.CategoryId = product.CategoryId;
-        existing.TechSpecsJson = product.TechSpecsJson;
-        existing.Description = product.Description;
-        existing.ConcurrencyStamp = Guid.NewGuid().ToString();
+        var performedBy = User.Identity?.Name ?? "Admin";
+        var userId = _userManager.GetUserId(User) ?? string.Empty;
 
-        if (imageFile is not null && imageFile.Length > 0)
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        try
         {
-            var newUrl = await TrySaveUploadAsync(imageFile, "products");
-            if (newUrl is null)
-            {
-                TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-                return RedirectToAction(nameof(Edit), new { id });
-            }
-            if (!string.IsNullOrEmpty(existing.ImageUrl))
-                await _fileStorage.DeleteFileAsync(existing.ImageUrl);
-            existing.ImageUrl = newUrl;
-        }
+            _db.Entry(existing).Property(p => p.ConcurrencyStamp).OriginalValue = product.ConcurrencyStamp;
 
-        // ===== Handle Gallery Images =====
-        // Delete gallery images marked for removal
-        var deleteImageIds = Request.Form["DeleteGalleryIds"]
-            .SelectMany(v => v?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>())
-            .Select(s => int.TryParse(s, out var gid) ? gid : 0)
-            .Where(gid => gid > 0)
-            .ToHashSet();
+            existing.Name = product.Name;
+            existing.Price = product.Price;
+            existing.SalePrice = product.SalePrice;
+            existing.SaleEndDate = product.SaleEndDate;
+            existing.Brand = product.Brand;
+            existing.CategoryId = product.CategoryId;
+            existing.TechSpecsJson = product.TechSpecsJson;
+            existing.Description = product.Description;
+            existing.ConcurrencyStamp = Guid.NewGuid().ToString();
 
-        if (deleteImageIds.Any())
-        {
-            var toDeleteImages = existing.Images.Where(i => deleteImageIds.Contains(i.Id)).ToList();
-            foreach (var img in toDeleteImages)
+            if (imageFile is not null && imageFile.Length > 0)
             {
-                await _fileStorage.DeleteFileAsync(img.ImageUrl);
-                _db.ProductImages.Remove(img);
-            }
-        }
-
-        // Add new gallery images
-        if (galleryFiles is not null)
-        {
-            int maxSort = existing.Images.Any() ? existing.Images.Max(i => i.SortOrder) + 1 : 0;
-            foreach (var file in galleryFiles.Where(f => f.Length > 0))
-            {
-                var url = await TrySaveUploadAsync(file, "products");
-                if (url is null)
+                var newUrl = await TrySaveUploadAsync(imageFile, "products");
+                if (newUrl is null)
                 {
-                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
-                    continue;
+                    TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+                    return RedirectToAction(nameof(Edit), new { id });
                 }
-                _db.ProductImages.Add(new ProductImage { ProductId = existing.Id, ImageUrl = url, SortOrder = maxSort++ });
+                if (!string.IsNullOrEmpty(existing.ImageUrl))
+                    await _fileStorage.DeleteFileAsync(existing.ImageUrl);
+                existing.ImageUrl = newUrl;
             }
-        }
 
-        // ===== Handle Variants (đã bind + validate ở trên) =====
-        var incomingExistingIds = postedVariants.Where(v => v.Id > 0).Select(v => v.Id).ToHashSet();
+            // ===== Handle Gallery Images =====
+            // Delete gallery images marked for removal
+            var deleteImageIds = Request.Form["DeleteGalleryIds"]
+                .SelectMany(v => v?.Split(',', StringSplitOptions.RemoveEmptyEntries) ?? Array.Empty<string>())
+                .Select(s => int.TryParse(s, out var gid) ? gid : 0)
+                .Where(gid => gid > 0)
+                .ToHashSet();
 
-        // Delete variants not in the incoming form
-        var toDelete = existing.Variants.Where(v => !incomingExistingIds.Contains(v.Id)).ToList();
-        _db.ProductVariants.RemoveRange(toDelete);
-
-        // Update existing + add new
-        foreach (var pv in postedVariants)
-        {
-            if (pv.Id > 0)
+            if (deleteImageIds.Any())
             {
-                var ev = existing.Variants.FirstOrDefault(v => v.Id == pv.Id);
-                if (ev is null) continue; // ID không thuộc sản phẩm đang sửa
+                var toDeleteImages = existing.Images.Where(i => deleteImageIds.Contains(i.Id)).ToList();
+                foreach (var img in toDeleteImages)
+                {
+                    await _fileStorage.DeleteFileAsync(img.ImageUrl);
+                    _db.ProductImages.Remove(img);
+                }
+            }
+
+            // Add new gallery images
+            if (galleryFiles is not null)
+            {
+                int maxSort = existing.Images.Any() ? existing.Images.Max(i => i.SortOrder) + 1 : 0;
+                foreach (var file in galleryFiles.Where(f => f.Length > 0))
+                {
+                    var url = await TrySaveUploadAsync(file, "products");
+                    if (url is null)
+                    {
+                        TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                        continue;
+                    }
+                    _db.ProductImages.Add(new ProductImage { ProductId = existing.Id, ImageUrl = url, SortOrder = maxSort++ });
+                }
+            }
+
+            // ===== Handle Variants (đã bind + validate ở trên) =====
+            // Delete variants not in the incoming form (đã chặn xóa variant còn tồn > 0 ở trên)
+            foreach (var dv in variantsToDelete) existing.Variants.Remove(dv);
+            _db.ProductVariants.RemoveRange(variantsToDelete);
+
+            // Update existing metadata (không ghi đè Stock trực tiếp; stock đi qua StockService.AdjustAsync)
+            foreach (var (ev, pv) in postedExistingPairs)
+            {
                 ev.Color = pv.Color;
                 ev.OptionName = pv.OptionName;
                 ev.PriceType = pv.PriceType;
                 ev.Price = pv.Price;
                 ev.ExtraPrice = pv.ExtraPrice;
-                ev.Stock = pv.Stock;
                 ev.SKU = pv.SKU;
             }
-            else
+
+            // Add new variants with Stock = 0 trước; tồn ban đầu được áp dụng qua StockService sau SaveChanges.
+            var addedVariants = new List<(ProductVariant Entity, int PostedStock)>();
+            foreach (var pv in postedNewVariants)
             {
-                existing.Variants.Add(new ProductVariant
+                var nv = new ProductVariant
                 {
                     ProductId = existing.Id,
                     Color = pv.Color,
@@ -435,34 +497,61 @@ public class ProductsController : Controller
                     PriceType = pv.PriceType,
                     Price = pv.Price,
                     ExtraPrice = pv.ExtraPrice,
-                    Stock = pv.Stock,
+                    Stock = 0,
                     SKU = pv.SKU
-                });
+                };
+                existing.Variants.Add(nv);
+                addedVariants.Add((nv, pv.Stock));
             }
-        }
 
-        // Auto-sync: Product.Stock = sum of variant stocks if variants exist (dùng danh sách posted,
-        // vì collection existing.Variants vẫn còn các dòng đang bị RemoveRange).
-        if (postedVariants.Count > 0)
-        {
-            existing.Stock = postedVariants.Sum(v => v.Stock);
-        }
+            var stockNote = $"Sửa sản phẩm \"{existing.Name}\"";
 
-        try
-        {
-            var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
+            // Thay đổi tồn của variant hiện có: ghi StockLog Adjust + sync Product.Stock = SUM(variants)
+            foreach (var (ev, pv) in postedExistingPairs)
+            {
+                if (pv.Stock != ev.Stock)
+                    await _stock.AdjustAsync(existing.Id, ev.Id, pv.Stock, performedBy, userId, stockNote);
+            }
+
+            // Sản phẩm không có biến thể: đổi tồn product-level qua StockService (ghi StockLog)
+            if (!hadVariants && postedVariants.Count == 0 && product.Stock != existing.Stock)
+            {
+                await _stock.AdjustAsync(existing.Id, 0, product.Stock, performedBy, userId, stockNote);
+            }
+
             await _repo.SaveChangesAsync();
-            var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
-            var uid = _userManager.GetUserId(User);
-            await _audit.LogProductChangeAsync(existing.Id, oldSnap, newSnap, uid, User.Identity?.Name);
-            TempData["Success"] = "Cập nhật sản phẩm thành công!";
-            return RedirectToAction("Index", "Products", new { area = "Admin" });
+
+            // Variant mới đã có Id: áp dụng tồn ban đầu qua StockService để có StockLog + sync invariant
+            foreach (var (nv, postedStock) in addedVariants)
+            {
+                if (postedStock > 0)
+                    await _stock.AdjustAsync(existing.Id, nv.Id, postedStock, performedBy, userId, stockNote);
+            }
+            if (!hadVariants && addedVariants.Count > 0)
+            {
+                var newTotal = addedVariants.Sum(a => a.PostedStock);
+                if (existing.Stock != newTotal)
+                    await _stock.AdjustAsync(existing.Id, addedVariants[0].Entity.Id, addedVariants[0].PostedStock,
+                        performedBy, userId, stockNote);
+            }
+            if (addedVariants.Count > 0)
+                await _repo.SaveChangesAsync();
+
+            if (transaction is not null) await transaction.CommitAsync();
         }
         catch (DbUpdateConcurrencyException)
         {
+            if (transaction is not null) await transaction.RollbackAsync();
+            _db.ChangeTracker.Clear();
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
+
+        var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
+        var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
+        await _audit.LogProductChangeAsync(existing.Id, oldSnap, newSnap, userId, User.Identity?.Name);
+        TempData["Success"] = "Cập nhật sản phẩm thành công!";
+        return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
 
     /// <summary>
