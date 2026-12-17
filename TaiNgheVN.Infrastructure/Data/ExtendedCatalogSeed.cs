@@ -38,6 +38,22 @@ public static class ExtendedCatalogSeed
         { product = Product; variants = Variants; }
     }
 
+    // Dựng entity variant từ dữ liệu seed để startup seeding và test dùng chung một logic.
+    public static ProductVariant CreateVariant(Product product, SeedVariant variant, string sku)
+    {
+        return new ProductVariant
+        {
+            ProductId = product.Id,
+            Color = variant.Color,
+            OptionName = variant.Option,
+            PriceType = "fixed",
+            Price = variant.Price ?? product.Price,
+            ExtraPrice = 0,
+            Stock = variant.Stock,
+            SKU = sku
+        };
+    }
+
     // (Name, Brand, Price, SalePrice, SaleEnd, CategoryId, Stock, Specs, Desc)
     public static List<SeedItem> Catalog => new()
     {
