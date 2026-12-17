@@ -3,24 +3,31 @@
 @{
     ViewData["Title"] = $"Đơn hàng #{Model.Id}";
 
+    var blocksOnlineUnpaid = TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
+        && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid;
     var nextStatuses = new List<TaiNgheVN.Core.Entities.OrderStatus>();
     switch (Model.Status)
     {
         case TaiNgheVN.Core.Entities.OrderStatus.Pending:
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Confirmed);
+            // MoMo Pending chưa Paid không thể xác nhận tay; BankTransfer Pending dùng UpdateStatus kèm mã GD.
+            if (Model.PaymentMethod != TaiNgheVN.Core.Entities.PaymentMethod.MoMo || !blocksOnlineUnpaid)
+                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Confirmed);
             if (!TaiNgheVN.Core.Entities.OrderCancellationPolicy.IsPendingOnlinePayment(Model))
                 nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
             break;
         case TaiNgheVN.Core.Entities.OrderStatus.Confirmed:
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Processing);
+            if (!blocksOnlineUnpaid)
+                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Processing);
             nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
             break;
         case TaiNgheVN.Core.Entities.OrderStatus.Processing:
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Shipped);
+            if (!blocksOnlineUnpaid)
+                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Shipped);
             nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
             break;
         case TaiNgheVN.Core.Entities.OrderStatus.Shipped:
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Delivered);
+            if (!blocksOnlineUnpaid)
+                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Delivered);
             break;
     }
 
@@ -114,6 +121,16 @@
                         Đơn thanh toán trực tuyến đang chờ thanh toán — không thể hủy khi giao dịch có thể đang xử lý. Vui lòng đối soát thanh toán trước.
                     </div>
                 }
+                @if (TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
+                     && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid
+                     && Model.Status != TaiNgheVN.Core.Entities.OrderStatus.Cancelled)
+                {
+                    <div class="alert alert-danger small mt-3 mb-0" role="alert">
+                        <i class="bi bi-credit-card-2-front"></i>
+                        Đơn thanh toán trực tuyến chưa có chứng từ thanh toán (@TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(Model.PaymentStatus)).
+                        Chưa thể xác nhận/giao hàng cho đến khi đối soát thanh toán.
+                    </div>
+                }
 
                 @if (nextStatuses.Any())
                 {
@@ -126,10 +143,18 @@
                             var confirmMsg = isCancel
                                 ? "Bạn chắc chắn muốn HUỶ đơn hàng này? Hàng sẽ được hoàn kho."
                                 : $"Chuyển trạng thái sang \"{OrdersController.GetStatusName(ns)}\"?";
-                            <form asp-action="UpdateStatus" method="post" class="d-inline">
+                            <form asp-action="UpdateStatus" method="post" class="d-inline-flex align-items-center gap-1">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="orderId" value="@Model.Id" />
                                 <input type="hidden" name="newStatus" value="@((int)ns)" />
+                                @if (ns == TaiNgheVN.Core.Entities.OrderStatus.Confirmed
+                                     && Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer
+                                     && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid)
+                                {
+                                    <input type="text" name="providerTransactionId" required maxlength="100"
+                                           class="form-control form-control-sm" style="width:190px"
+                                           placeholder="Mã GD ngân hàng (bắt buộc)" aria-label="Mã giao dịch ngân hàng" />
+                                }
                                 <button type="submit" class="btn btn-sm @btnClass"
                                         onclick="return confirm('@confirmMsg')">
                                     @OrdersController.GetStatusName(ns)
@@ -263,6 +288,58 @@
                     </span>
                     @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)
                 </div>
+                <div>
+                    <span class="text-muted small">Trạng thái thanh toán:</span>
+                    <span class="badge @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetBadgeClass(Model.PaymentStatus)">
+                        @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(Model.PaymentStatus)
+                    </span>
+                </div>
+                @if (Model.PaidAtUtc.HasValue)
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-clock"></i> Đã thanh toán: @Model.PaidAtUtc.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")
+                    </div>
+                }
+                @if (Model.PaidAmount.HasValue)
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-cash-coin"></i> Số tiền đã thu: @Model.PaidAmount.Value.ToString("N0") ₫
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.ProviderTransactionId))
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-receipt"></i> Mã GD: <span class="mono">@Model.ProviderTransactionId</span>
+                    </div>
+                }
+                @if (!string.IsNullOrWhiteSpace(Model.ProviderOrderId))
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-hash"></i> Mã đơn cổng: <span class="mono">@Model.ProviderOrderId</span>
+                    </div>
+                }
+                @if (TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
+                     && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid
+                     && (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Confirmed
+                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Processing
+                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Shipped
+                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered))
+                {
+                    <form asp-action="ConfirmLegacyOnlinePayment" method="post" class="d-grid gap-2 mt-1">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="orderId" value="@Model.Id" />
+                        <input type="text" name="providerTransactionId" required maxlength="100"
+                               class="form-control form-control-sm"
+                               placeholder="@(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer ? "Mã GD ngân hàng (bắt buộc)" : "Mã GD MoMo (bắt buộc)")"
+                               aria-label="Mã giao dịch thanh toán" />
+                        <button type="submit" class="btn btn-sm btn-success">
+                            <i class="bi bi-check2-circle"></i>
+                            @(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer
+                                ? "Ghi nhận đã nhận chuyển khoản"
+                                : "Ghi nhận đã nhận thanh toán MoMo")
+                        </button>
+                    </form>
+                }
                 @if (Model.PointsEarned > 0)
                 {
                     <div class="text-muted small">

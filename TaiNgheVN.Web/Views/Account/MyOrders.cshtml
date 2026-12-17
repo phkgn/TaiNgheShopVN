@@ -72,7 +72,12 @@
                                 <a asp-action="OrderDetails" asp-route-id="@order.Id" class="fw-semibold">#@order.Id</a>
                                 <div class="text-muted small">@order.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</div>
                             </div>
-                            <span class="badge @badgeClass">@statusName</span>
+                            <div class="d-flex flex-wrap gap-1 justify-content-end">
+                                <span class="badge @badgeClass">@statusName</span>
+                                <span class="badge @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetBadgeClass(order.PaymentStatus)">
+                                    @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(order.PaymentStatus)
+                                </span>
+                            </div>
                         </div>
 
                         @if (items.Count == 0)

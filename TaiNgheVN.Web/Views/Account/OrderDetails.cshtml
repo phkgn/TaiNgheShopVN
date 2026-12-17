@@ -124,6 +124,25 @@
                         <div class="fw-medium">
                             @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)
                         </div>
+                        <div class="mt-1">
+                            <span class="badge @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetBadgeClass(Model.PaymentStatus)">
+                                @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(Model.PaymentStatus)
+                            </span>
+                        </div>
+                        @if (Model.PaidAtUtc.HasValue)
+                        {
+                            <div class="text-muted small mt-1">
+                                Đã thanh toán lúc @Model.PaidAtUtc.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")
+                            </div>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.ProviderTransactionId))
+                        {
+                            <div class="text-muted small">Mã GD: <span class="mono">@Model.ProviderTransactionId</span></div>
+                        }
+                        @if (Model.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation)
+                        {
+                            <div class="text-muted small">Đã báo chuyển khoản — chờ shop đối soát.</div>
+                        }
                         @if (Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.MoMo && Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending)
                         {
                             <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="mt-2">
