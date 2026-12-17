@@ -10,13 +10,17 @@ public class OrderRepository : Repository<Order>, IOrderRepository
     public OrderRepository(AppDbContext context) : base(context) { }
 
     /// <summary>
-    /// Override to always include OrderItems + Product navigation properties.
+    /// Override <see cref="Repository{Order}.GetAllAsync"/> so calls through
+    /// <see cref="IOrderRepository"/> / <see cref="IRepository{Order}"/> always load
+    /// OrderItems + Product and return newest-first with a deterministic Id tie-breaker.
     /// </summary>
-    public new async Task<IEnumerable<Order>> GetAllAsync()
+    public override async Task<IEnumerable<Order>> GetAllAsync()
         => await _dbSet
+            .AsNoTracking()
             .Include(o => o.OrderItems)
             .ThenInclude(oi => oi.Product)
             .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
             .ToListAsync();
 
     public async Task<Order?> GetByIdWithItemsAsync(int id)

@@ -22,9 +22,12 @@ public class OrdersController : Controller
         return View(orders);
     }
 
-    // Accessible by any logged-in user — redirects to Account/OrderDetails
+    // Staff can view any order in the Admin area; customers stay on the owner-only Account view.
     public IActionResult Details(int id)
     {
+        if (User.IsInRole("Admin") || User.IsInRole("Manager"))
+            return RedirectToAction("Details", "Orders", new { area = "Admin", id });
+
         return RedirectToAction("OrderDetails", "Account", new { id });
     }
 }
