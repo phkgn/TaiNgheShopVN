@@ -1,4 +1,6 @@
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
 @{
+    var store = StoreOpts.Value;
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
     var currentSort = Context.Request.Query["sort"].ToString();
@@ -25,8 +27,9 @@
     {
         <link rel="canonical" href="@canonical" />
     }
-    <script type="application/ld+json">{"@@context":"https://schema.org","@@type":"Organization","name":"TaiNgheVN","url":"https://tainghe.vn","logo":"/favicon.ico","contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
-    <link rel="icon" type="image/x-icon" href="~/favicon.ico" />
+    <script type="application/ld+json">{"@@context":"https://schema.org","@@type":"Organization","name":"@store.Name","url":"https://tainghe.vn","logo":"/images/logo.png","address":{"@@type":"PostalAddress","streetAddress":"@store.Street, @store.District","addressLocality":"@store.Province","addressCountry":"VN"},"contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
+    <link rel="icon" type="image/png" href="~/images/logo-mark.png" asp-append-version="true" />
+    <link rel="icon" type="image/x-icon" href="~/favicon.ico" asp-append-version="true" />
     <link rel="manifest" href="~/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="~/icons/icon-192.png" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -70,7 +73,9 @@
         <nav class="site-nav" aria-label="Điều hướng chính">
             <div class="site-nav__inner">
                 <a class="site-brand" asp-controller="Home" asp-action="Index" aria-label="TaiNgheVN — trang chủ">
-                    <span class="brand-mark" aria-hidden="true">TN</span>
+                    <span class="brand-mark brand-mark--logo" aria-hidden="true">
+                        <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="28" height="28" />
+                    </span>
                     <span class="brand-name">TaiNgheVN</span>
                     <span class="brand-sub">audio / 2026</span>
                 </a>
@@ -179,7 +184,9 @@
             <div class="site-footer__grid">
                 <div>
                     <a class="site-brand" asp-controller="Home" asp-action="Index" aria-label="TaiNgheVN — trang chủ">
-                        <span class="brand-mark" aria-hidden="true">TN</span>
+                        <span class="brand-mark brand-mark--logo" aria-hidden="true">
+                            <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                        </span>
                         <span class="brand-name">TaiNgheVN</span>
                     </a>
                     <p>Tai nghe chính hãng cho người nghe kỹ. Tuyển chọn từ Sony, Apple, Bose, Sennheiser và các thương hiệu audio chuyên nghiệp.</p>
@@ -211,9 +218,10 @@
                 <div>
                     <h2>Liên hệ</h2>
                     <ul>
-                        <li><a href="mailto:support@tainghe.vn">support@tainghe.vn</a></li>
-                        <li><a href="tel:19006789">1900 6789</a></li>
-                        <li><span class="text-muted">Thứ 2 – Thứ 7, 8:00 – 21:00</span></li>
+                        <li><span class="text-muted"><i class="bi bi-geo-alt me-1" aria-hidden="true"></i>@store.FullAddress</span></li>
+                        <li><a href="mailto:@store.Email">@store.Email</a></li>
+                        <li><a href="tel:@store.Hotline.Replace(" ", "")">@store.Hotline</a></li>
+                        <li><span class="text-muted">@store.Hours</span></li>
                         <li><a asp-controller="Home" asp-action="About">Hệ thống cửa hàng</a></li>
                     </ul>
                 </div>

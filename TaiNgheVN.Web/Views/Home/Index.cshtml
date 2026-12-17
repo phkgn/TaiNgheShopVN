@@ -154,7 +154,7 @@
                             data-orig-price="@(p.DisplayIsOnSale && p.DisplayOriginalPrice.HasValue ? p.DisplayOriginalPrice.Value.ToString("N0") + "₫" : "")"
                             data-img="@pImg"
                             data-url="@Url.Action("Details", "Products", new { id = p.Id })"
-                            data-stock="@(pStock > 0 ? $"Còn {pStock} máy" : "Hết hàng")"
+                            data-stock="@(pStock > 0 ? $"Còn {pStock}" : "Hết hàng")"
                             data-specs="@JsonSerializer.Serialize(pReadouts.Select(r => new { k = r.Label, v = r.Value }))">
                         @shortLabel
                     </button>
@@ -170,7 +170,7 @@
                         <span><span class="code" id="heroShowcaseCode">TN-@(featured != null ? featured.Id.ToString("00") : "01")</span><span id="heroShowcaseMeta"> — @heroCategory — @(featured?.Brand ?? "TaiNgheVN")</span></span>
                         @if (featured != null)
                         {
-                            <span class="stock-inline" id="heroShowcaseStock">@(featuredStock > 0 ? $"Còn {featuredStock} máy" : "Hết hàng")</span>
+                            <span class="stock-inline" id="heroShowcaseStock">@(featuredStock > 0 ? $"Còn {featuredStock}" : "Hết hàng")</span>
                         }
                     </div>
                     <div class="stage-media">
@@ -274,7 +274,7 @@
         </div>
 
         <div class="ts-feats" data-vel-tilt>
-            <article class="ts-feature" data-ts-reveal>
+            <article class="ts-feature" data-fdir="-1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p01-sony-xm5.webp" alt="Sony WH-1000XM5" loading="lazy" /></div>
                 <div class="ts-feature-copy">
                     <span class="sec-kicker">01 — SO SÁNH SONG SONG</span>
@@ -283,7 +283,7 @@
                 </div>
             </article>
 
-            <article class="ts-feature ts-feature--flip" data-ts-reveal>
+            <article class="ts-feature ts-feature--flip" data-fdir="1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p39-fiio-k11.png" alt="FiiO K11 Balanced" loading="lazy" /></div>
                 <div class="ts-feature-copy">
                     <span class="sec-kicker">02 — PHỐI GHÉP DAC / AMP</span>
@@ -292,7 +292,7 @@
                 </div>
             </article>
 
-            <article class="ts-feature" data-ts-reveal>
+            <article class="ts-feature" data-fdir="-1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p23-nothing-eara.png" alt="Nothing Ear (a)" loading="lazy" /></div>
                 <div class="ts-feature-copy">
                     <span class="sec-kicker">03 — CHỌN EARTIPS CHUẨN TAI</span>
@@ -301,7 +301,7 @@
                 </div>
             </article>
 
-            <article class="ts-feature ts-feature--flip" data-ts-reveal>
+            <article class="ts-feature ts-feature--flip" data-fdir="1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p45-hiby-r3ii.png" alt="HiBy R3 II Lossless" loading="lazy" /></div>
                 <div class="ts-feature-copy">
                     <span class="sec-kicker">04 — ĐỔI MỚI 7 NGÀY</span>
@@ -413,8 +413,8 @@
         <div class="ts-tc" data-ts-reveal>
             <div>
                 <span class="sec-kicker ts-tc__kicker">CHƯƠNG TRÌNH THÀNH VIÊN</span>
-                <h2>Tích điểm mỗi đơn hàng, tự động giảm đến 10%.</h2>
-                <p>Mỗi 10.000₫ chi tiêu tích 1 điểm vào tài khoản. Mức ưu đãi tự động áp dụng ngay tại bước thanh toán — không cần nhập mã voucher.</p>
+                <h2>Tích điểm mỗi đơn hàng, ưu đãi giảm đến 5% &amp; freeship.</h2>
+                <p>Mỗi 10.000₫ chi tiêu tích 1 điểm vào tài khoản. Lên hạng Bạc giảm 3% (tối đa 250.000₫, freeship từ 300.000₫) và hạng Vàng giảm 5% (tối đa 500.000₫, freeship mọi đơn).</p>
                 <div class="ts-tc__actions">
                     <a asp-controller="Account" asp-action="Register" class="btn-hero-neon">
                         Đăng ký thành viên <i class="bi bi-arrow-right" aria-hidden="true"></i>
@@ -433,18 +433,18 @@
                         </div>
                         <div class="mem-card__mid">
                             <span class="mem-card__tier" id="memTierName">Hạng Vàng</span>
-                            <span class="mem-card__disc" id="memTierDisc">-10%</span>
+                            <span class="mem-card__disc" id="memTierDisc">-5%</span>
                         </div>
                         <div class="mem-card__bot">
-                            <span class="mem-card__pts" id="memTierPts">Từ 5.000 điểm</span>
-                            <span class="mem-card__perk" id="memTierPerk">Ưu tiên bảo hành &amp; freeship</span>
+                            <span class="mem-card__pts" id="memTierPts">Từ 10.000 điểm</span>
+                            <span class="mem-card__perk" id="memTierPerk">Tối đa 500k · Freeship 0₫ · Ưu tiên bảo hành</span>
                         </div>
                     </div>
                 </div>
                 <div class="mem-tabs" role="tablist" aria-label="Chọn hạng thành viên để xem thẻ 3D">
                     <button class="mem-tab" type="button" aria-pressed="false" data-mem="bronze"><strong>Đồng</strong><span>0%</span></button>
-                    <button class="mem-tab" type="button" aria-pressed="false" data-mem="silver"><strong>Bạc</strong><span>-5%</span></button>
-                    <button class="mem-tab" type="button" aria-pressed="true" data-mem="gold"><strong>Vàng</strong><span>-10%</span></button>
+                    <button class="mem-tab" type="button" aria-pressed="false" data-mem="silver"><strong>Bạc</strong><span>-3%</span></button>
+                    <button class="mem-tab" type="button" aria-pressed="true" data-mem="gold"><strong>Vàng</strong><span>-5%</span></button>
                 </div>
             </div>
         </div>

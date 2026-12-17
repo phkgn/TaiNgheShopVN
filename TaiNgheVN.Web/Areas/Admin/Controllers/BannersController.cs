@@ -31,10 +31,10 @@ public class BannersController : Controller
 
     private async Task<string?> TrySaveUploadAsync(IFormFile file)
     {
-        const long maxBytes = 5 * 1024 * 1024;
-        if (file.Length > maxBytes)
+        var uploadErr = TaiNgheVN.Web.Services.UploadValidator.Validate(file);
+        if (uploadErr is not null)
         {
-            ModelState.AddModelError("", $"Ảnh \"{file.FileName}\" vượt quá 5MB.");
+            ModelState.AddModelError("", uploadErr);
             return null;
         }
         try
@@ -44,9 +44,9 @@ public class BannersController : Controller
                 new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
                 "banners");
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            ModelState.AddModelError("", ex.Message);
+            ModelState.AddModelError("", "Ảnh tải lên không hợp lệ. Vui lòng chọn file JPG, PNG, GIF hoặc WebP dưới 5MB.");
             return null;
         }
     }

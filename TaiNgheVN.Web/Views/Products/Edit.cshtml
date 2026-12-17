@@ -11,7 +11,7 @@
         <p>@Model.Name</p>
     </div>
     <div class="admin-page-head__actions">
-        <a asp-action="Index" class="btn btn-secondary btn-sm">
+        <a asp-area="Admin" asp-controller="Products" asp-action="Index" class="btn btn-secondary btn-sm">
             <i class="bi bi-arrow-left"></i> Quay lại
         </a>
     </div>
@@ -104,14 +104,14 @@
         <div class="col-md-6">
             <label asp-for="SalePrice" class="form-label" for="salePriceInput">Giá khuyến mãi</label>
             <div class="input-group">
-                <input asp-for="SalePrice" class="form-control" type="number" step="1000" id="salePriceInput" />
+                <input asp-for="SalePrice" class="form-control" type="number" step="1" min="0" id="salePriceInput" />
                 <span class="input-group-text">₫</span>
             </div>
             <small class="text-muted" id="salePriceHint">Nhập trực tiếp hoặc dùng nút % ở trên</small>
         </div>
         <div class="col-md-6">
             <label asp-for="SaleEndDate" class="form-label">Khuyến mãi kết thúc lúc</label>
-            <input asp-for="SaleEndDate" type="datetime-local" class="form-control" />
+            <input asp-for="SaleEndDate" asp-format="{0:yyyy-MM-ddTHH:mm}" type="datetime-local" class="form-control" />
             <div class="form-text">Để trống nếu khuyến mãi không giới hạn.</div>
         </div>
 
@@ -216,8 +216,8 @@
                                 </select>
                             </td>
                             <td>
-                                <input type="number" data-field="Price" name="Variants[@vIndex].Price" value="@v.Price" class="form-control form-control-sm variant-price-input @(isFixed ? "" : "d-none")" step="1000" min="1" aria-label="Giá riêng" />
-                                <input type="number" data-field="ExtraPrice" name="Variants[@vIndex].ExtraPrice" value="@v.ExtraPrice" class="form-control form-control-sm variant-extra-input @(isExtra ? "" : "d-none")" step="1000" min="0" placeholder="+50,000" aria-label="Phụ thu" />
+                                <input type="number" data-field="Price" name="Variants[@vIndex].Price" value="@v.Price" class="form-control form-control-sm variant-price-input @(isFixed ? "" : "d-none")" step="1" min="1" aria-label="Giá riêng" />
+                                <input type="number" data-field="ExtraPrice" name="Variants[@vIndex].ExtraPrice" value="@v.ExtraPrice" class="form-control form-control-sm variant-extra-input @(isExtra ? "" : "d-none")" step="1" min="0" placeholder="+50,000" aria-label="Phụ thu" />
                                 <span class="variant-base-label text-success small @(isBase ? "" : "d-none")"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>
                                 <span class="variant-extra-label text-info small @(isExtra ? "" : "d-none")"><i class="bi bi-plus-circle"></i> + phụ thu so với giá sản phẩm</span>
                             </td>
@@ -247,7 +247,7 @@
         <button type="submit" class="btn btn-primary">
             <i class="bi bi-check-lg"></i> Lưu thay đổi
         </button>
-        <a asp-action="Index" class="btn btn-secondary">Hủy</a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="Index" class="btn btn-secondary">Hủy</a>
     </div>
 </form>
 

@@ -185,26 +185,32 @@
                         </tr>
                         @if (Model.DiscountPercent > 0)
                         {
+                            var memberDisc = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
                             <tr>
                                 <td colspan="3" class="text-end text-success">
                                     Giảm giá thành viên (@Model.DiscountPercent%)
                                 </td>
                                 <td class="text-end text-success">
-                                    -@((Model.Total * Model.DiscountPercent / 100).ToString("N0")) ₫
+                                    -@memberDisc.ToString("N0") ₫
                                 </td>
                             </tr>
                         }
                         @if (Model.CouponDiscountPercent > 0 || !string.IsNullOrEmpty(Model.CouponCode))
                         {
+                            var couponDisc = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
                             <tr>
                                 <td colspan="3" class="text-end text-success">
                                     Mã giảm giá @Model.CouponCode (@Model.CouponDiscountPercent%)
                                 </td>
                                 <td class="text-end text-success">
-                                    -@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0")) ₫
+                                    -@couponDisc.ToString("N0") ₫
                                 </td>
                             </tr>
                         }
+                        <tr>
+                            <td colspan="3" class="text-end text-muted">Phí vận chuyển</td>
+                            <td class="text-end">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫")</td>
+                        </tr>
                         <tr>
                             <td colspan="3" class="text-end fw-semibold">Tổng thanh toán</td>
                             <td class="text-end fw-semibold text-accent">@Model.DiscountedTotal.ToString("N0") ₫</td>
@@ -242,14 +248,12 @@
                 <h2>Thanh toán</h2>
             </div>
             <div class="admin-card__body d-grid gap-2">
-                @if (Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD)
-                {
-                    <div><span class="badge bg-secondary">COD</span> Thanh toán khi nhận hàng</div>
-                }
-                else
-                {
-                    <div><span class="badge bg-info">Chuyển khoản</span> Chuyển khoản ngân hàng</div>
-                }
+                <div>
+                    <span class="badge @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetBadgeClass(Model.PaymentMethod)">
+                        @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetShortName(Model.PaymentMethod)
+                    </span>
+                    @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)
+                </div>
                 @if (Model.PointsEarned > 0)
                 {
                     <div class="text-muted small">

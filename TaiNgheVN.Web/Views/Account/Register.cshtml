@@ -4,75 +4,124 @@
 }
 
 <div class="auth-page">
-    <div class="auth-card">
+    <div class="auth-card auth-card--wide">
         <a class="auth-card__brand" asp-controller="Home" asp-action="Index">
             <i class="bi bi-headphones" aria-hidden="true"></i>
             <span>TaiNgheVN</span>
         </a>
 
         <h1>Tạo tài khoản</h1>
-        <p class="auth-card__sub">Tham gia TaiNgheVN để tích điểm và nhận ưu đãi thành viên.</p>
+        <p class="auth-card__sub">Đăng ký nhanh để theo dõi đơn hàng, lưu địa chỉ giao hàng và tích điểm thành viên.</p>
 
-        <div asp-validation-summary="All" class="alert alert-danger" role="alert"></div>
+        <div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
 
-        <form asp-action="Register" method="post">
+        <form asp-action="Register" method="post" id="registerForm" novalidate>
             <input type="hidden" asp-for="ReturnUrl" />
 
-            <div class="mb-3">
-                <label asp-for="FullName" class="form-label">Họ và tên</label>
-                <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" autofocus />
-                <span asp-validation-for="FullName" class="field-error d-block"></span>
+            <div class="auth-grid">
+                <div>
+                    <label asp-for="FullName" class="form-label">Họ và tên</label>
+                    <input asp-for="FullName" class="form-control" placeholder="Nguyễn Văn A" autocomplete="name" autofocus />
+                    <span asp-validation-for="FullName" class="field-error d-block"></span>
+                </div>
+
+                <div>
+                    <label asp-for="PhoneNumber" class="form-label">Số điện thoại</label>
+                    <input asp-for="PhoneNumber" class="form-control" placeholder="0912 345 678" inputmode="tel" autocomplete="tel" />
+                    <span asp-validation-for="PhoneNumber" class="field-error d-block"></span>
+                </div>
+
+                <div class="auth-grid__full">
+                    <label asp-for="Email" class="form-label">Email</label>
+                    <input asp-for="Email" type="email" class="form-control" placeholder="email@example.com" autocomplete="email" />
+                    <span asp-validation-for="Email" class="field-error d-block"></span>
+                </div>
+
+                <div class="auth-grid__full">
+                    <label asp-for="Address" class="form-label">
+                        Địa chỉ <span class="text-muted fw-normal">(tùy chọn)</span>
+                    </label>
+                    <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện, TP" autocomplete="street-address" />
+                    <span asp-validation-for="Address" class="field-error d-block"></span>
+                </div>
+
+                <div>
+                    <label asp-for="Password" class="form-label">Mật khẩu</label>
+                    <div class="password-field">
+                        <input asp-for="Password" id="registerPassword" class="form-control" placeholder="Tối thiểu 6 ký tự" autocomplete="new-password" aria-describedby="registerPwRules" />
+                        <button type="button" class="password-field__toggle" data-password-toggle aria-label="Hiện mật khẩu" title="Hiện mật khẩu" aria-pressed="false">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <span asp-validation-for="Password" class="field-error d-block"></span>
+                </div>
+
+                <div>
+                    <label asp-for="ConfirmPassword" class="form-label">Xác nhận mật khẩu</label>
+                    <div class="password-field">
+                        <input asp-for="ConfirmPassword" id="registerConfirmPassword" class="form-control" placeholder="Nhập lại mật khẩu" autocomplete="new-password" />
+                        <button type="button" class="password-field__toggle" data-password-toggle aria-label="Hiện mật khẩu" title="Hiện mật khẩu" aria-pressed="false">
+                            <i class="bi bi-eye" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="pw-match" data-pw-match-for="registerPassword:registerConfirmPassword" aria-live="polite"></div>
+                    <span asp-validation-for="ConfirmPassword" class="field-error d-block"></span>
+                </div>
             </div>
 
-            <div class="mb-3">
-                <label asp-for="Email" class="form-label">Email</label>
-                <input asp-for="Email" class="form-control" placeholder="email@example.com" />
-                <span asp-validation-for="Email" class="field-error d-block"></span>
-            </div>
+            <ul class="pw-checklist" id="registerPwRules" data-pw-rules-for="registerPassword" aria-label="Yêu cầu mật khẩu">
+                <li class="pw-checklist__item" data-pw-rule="len"><i class="bi bi-circle" aria-hidden="true"></i> ≥ 6 ký tự</li>
+                <li class="pw-checklist__item" data-pw-rule="upper"><i class="bi bi-circle" aria-hidden="true"></i> Chữ hoa</li>
+                <li class="pw-checklist__item" data-pw-rule="lower"><i class="bi bi-circle" aria-hidden="true"></i> Chữ thường</li>
+                <li class="pw-checklist__item" data-pw-rule="digit"><i class="bi bi-circle" aria-hidden="true"></i> Số</li>
+                <li class="pw-checklist__item" data-pw-rule="special"><i class="bi bi-circle" aria-hidden="true"></i> Ký tự đặc biệt</li>
+            </ul>
 
-            <div class="mb-3">
-                <label asp-for="Address" class="form-label">Địa chỉ</label>
-                <input asp-for="Address" class="form-control" placeholder="Số nhà, đường, quận/huyện, TP" />
-                <span asp-validation-for="Address" class="field-error d-block"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="PhoneNumber" class="form-label">Số điện thoại</label>
-                <input asp-for="PhoneNumber" class="form-control" placeholder="0912 345 678" />
-                <span asp-validation-for="PhoneNumber" class="field-error d-block"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="Password" class="form-label">Mật khẩu</label>
-                <input asp-for="Password" class="form-control" placeholder="••••••" />
-                <span asp-validation-for="Password" class="field-error d-block"></span>
-            </div>
-
-            <div class="mb-3">
-                <label asp-for="ConfirmPassword" class="form-label">Xác nhận mật khẩu</label>
-                <input asp-for="ConfirmPassword" class="form-control" placeholder="••••••" />
-                <span asp-validation-for="ConfirmPassword" class="field-error d-block"></span>
-            </div>
-
-            <p class="form-text mb-4">
-                Mật khẩu tối thiểu 6 ký tự, gồm chữ hoa, chữ thường, số và ký tự đặc biệt.
-            </p>
-
-            <button type="submit" class="btn btn-primary">Tạo tài khoản</button>
+            <button type="submit" id="btnRegisterSubmit" class="btn btn-primary">Tạo tài khoản</button>
         </form>
+
+        <partial name="_ExternalLogins" model="Model.ReturnUrl" />
 
         <div class="auth-card__links">
             <span>Đã có tài khoản?</span>
             <a asp-action="Login" asp-route-returnUrl="@Model.ReturnUrl">Đăng nhập</a>
         </div>
 
-        <div class="auth-card__note">
-            <p class="mb-1">Tích 1 điểm cho mỗi 10.000₫.</p>
-            <p class="mb-0">Đồng 0% — Bạc −5% — Vàng −10%</p>
+        <div class="auth-perks" aria-label="Ưu đãi thành viên">
+            <div class="auth-perks__head">
+                <span>Quyền lợi thành viên</span>
+                <span class="auth-perks__rate">1 điểm / 10.000₫</span>
+            </div>
+            <div class="auth-perks__tiers">
+                <div class="auth-perks__tier"><strong>Đồng</strong>0% · Freeship 500k</div>
+                <div class="auth-perks__tier"><strong>Bạc</strong>−3% (tối đa 250k) · Freeship 300k</div>
+                <div class="auth-perks__tier"><strong>Vàng</strong>−5% (tối đa 500k) · Freeship 0₫</div>
+            </div>
         </div>
     </div>
 </div>
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script>
+        (function () {
+            var form = document.getElementById('registerForm');
+            var btn = document.getElementById('btnRegisterSubmit');
+            if (!form || !btn) return;
+            var defaultHtml = btn.innerHTML;
+            form.addEventListener('submit', function (e) {
+                if (window.jQuery) {
+                    var $f = jQuery(form);
+                    if ($f.data('validator') && !$f.valid()) return;
+                }
+                if (e.defaultPrevented) return;
+                btn.disabled = true;
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Đang tạo tài khoản…';
+            });
+            window.addEventListener('pageshow', function () {
+                btn.disabled = false;
+                btn.innerHTML = defaultHtml;
+            });
+        })();
+    </script>
 }

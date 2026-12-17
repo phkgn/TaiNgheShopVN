@@ -173,7 +173,7 @@
             <tbody>
                 @foreach (var x in debtRows)
                 {
-                    var paymentName = x.Payment == "BankTransfer" ? "Chuyển khoản" : "COD";
+                    var paymentName = TaiNgheVN.Core.Entities.PaymentMethodHelper.GetShortName(x.Payment);
                     var statusName = x.Status switch
                     {
                         "Pending" => "Chờ xử lý",

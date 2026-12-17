@@ -16,6 +16,9 @@ using TaiNgheVN.Infrastructure.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Ẩn header "Server: Kestrel" để không lộ phiên bản web server
+builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
+
 if (!builder.Environment.IsDevelopment())
 {
     builder.Logging.AddJsonConsole();
@@ -126,6 +129,12 @@ builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
 .AddEntityFrameworkStores<AppDbContext>()
 .AddDefaultTokenProviders();
 
+// Kiểm tra SecurityStamp mỗi 30 giây (thay vì mặc định 30 phút) để thu hồi session nhanh khi bị khóa hoặc hạ quyền
+builder.Services.Configure<SecurityStampValidatorOptions>(options =>
+{
+    options.ValidationInterval = TimeSpan.FromSeconds(30);
+});
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Account/Login";
@@ -165,7 +174,8 @@ builder.Services.ConfigureApplicationCookie(options =>
         }
         else
         {
-            context.Response.Redirect(context.RedirectUri);
+            // Stealth 404: không redirect sang /Account/AccessDenied để không lộ tài nguyên tồn tại
+            context.Response.StatusCode = StatusCodes.Status404NotFound;
         }
         return Task.CompletedTask;
     };
@@ -176,11 +186,23 @@ builder.Services.AddScoped<IProductRepository, ProductRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 
+// ----- Store Info -----
+builder.Services.Configure<TaiNgheVN.Core.Models.StoreOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.StoreOptions.SectionName));
+
 // ----- Payment Gateway -----
 builder.Services.AddScoped<IPaymentGateway, MockPaymentService>();
+builder.Services.Configure<TaiNgheVN.Core.Models.VietQrOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.VietQrOptions.SectionName));
+builder.Services.Configure<MoMoOptions>(builder.Configuration.GetSection(MoMoOptions.SectionName));
+builder.Services.AddHttpClient<IMoMoPaymentService, MoMoPaymentService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
 
-// ----- Email Sender (local file for dev) -----
-builder.Services.AddScoped<TaiNgheVN.Core.Interfaces.IEmailSender, TaiNgheVN.Infrastructure.Services.LocalFileEmailSender>();
+// ----- Email Sender (SMTP thật nếu đã cấu hình Email:Smtp, tự fallback về local file ở dev) -----
+builder.Services.Configure<TaiNgheVN.Infrastructure.Services.SmtpEmailOptions>(
+    builder.Configuration.GetSection(TaiNgheVN.Infrastructure.Services.SmtpEmailOptions.SectionName));
+builder.Services.AddScoped<TaiNgheVN.Infrastructure.Services.LocalFileEmailSender>();
+builder.Services.AddScoped<TaiNgheVN.Core.Interfaces.IEmailSender, TaiNgheVN.Infrastructure.Services.SmtpEmailSender>();
 
 // ----- Perf: compression + caching -----
 builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; });
@@ -210,6 +232,7 @@ builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.SemanticSuggestService>();
 builder.Services.AddSingleton<TaiNgheVN.Web.Services.JwtService>();
+builder.Services.AddSingleton<TaiNgheVN.Web.Services.VnLocationsService>();
 
 // ----- JWT Bearer cho Mobile API (không đụng cookie MVC) -----
 // Deploy: đặt env Jwt__Key (≥32 ký tự). Dev thiếu key → dùng key dev-only.
@@ -228,10 +251,12 @@ if (!string.IsNullOrEmpty(jwtKey) && jwtKey.Length >= 32)
             {
                 ValidateIssuerSigningKey = true,
                 IssuerSigningKey = new Microsoft.IdentityModel.Tokens.SymmetricSecurityKey(System.Text.Encoding.UTF8.GetBytes(jwtKey)),
+                ValidAlgorithms = new[] { Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256 },
                 ValidateIssuer = true,
                 ValidIssuer = builder.Configuration["Jwt:Issuer"] ?? "TaiNgheVN",
                 ValidateAudience = true,
                 ValidAudience = builder.Configuration["Jwt:Audience"] ?? "TaiNgheVN-Mobile",
+                ValidateLifetime = true,
                 ClockSkew = TimeSpan.FromMinutes(2)
             };
         });
@@ -239,6 +264,43 @@ if (!string.IsNullOrEmpty(jwtKey) && jwtKey.Length >= 32)
 else
 {
     Console.WriteLine("[WARN] Jwt:Key thiếu/ngắn — /api/auth/token trả 503. Đặt env Jwt__Key khi deploy.");
+}
+
+// ----- External OAuth (Google & Facebook) — chỉ bật khi có đủ credentials, thiếu thì nút tự ẩn -----
+var googleClientId = builder.Configuration["Authentication:Google:ClientId"];
+var googleClientSecret = builder.Configuration["Authentication:Google:ClientSecret"];
+if (!string.IsNullOrWhiteSpace(googleClientId) && !string.IsNullOrWhiteSpace(googleClientSecret))
+{
+    builder.Services.AddAuthentication().AddGoogle(options =>
+    {
+        options.ClientId = googleClientId.Trim();
+        options.ClientSecret = googleClientSecret.Trim();
+        options.AccessDeniedPath = "/Account/Login";
+        options.Events.OnRemoteFailure = ctx =>
+        {
+            ctx.Response.Redirect("/Account/Login?remoteError=google_cancelled");
+            ctx.HandleResponse();
+            return Task.CompletedTask;
+        };
+    });
+}
+
+var fbAppId = builder.Configuration["Authentication:Facebook:AppId"];
+var fbAppSecret = builder.Configuration["Authentication:Facebook:AppSecret"];
+if (!string.IsNullOrWhiteSpace(fbAppId) && !string.IsNullOrWhiteSpace(fbAppSecret))
+{
+    builder.Services.AddAuthentication().AddFacebook(options =>
+    {
+        options.AppId = fbAppId.Trim();
+        options.AppSecret = fbAppSecret.Trim();
+        options.AccessDeniedPath = "/Account/Login";
+        options.Events.OnRemoteFailure = ctx =>
+        {
+            ctx.Response.Redirect("/Account/Login?remoteError=facebook_cancelled");
+            ctx.HandleResponse();
+            return Task.CompletedTask;
+        };
+    });
 }
 
 // ----- Swagger (chỉ Development) -----
@@ -282,10 +344,38 @@ var app = builder.Build();
     await SeedDataAsync(scope.ServiceProvider);
 }
 
-// Configure the HTTP request pipeline.
+// Global Exception Handler: chặn tuyệt đối rò rỉ stack trace / đường dẫn nội bộ ở MỌI môi trường (kể cả Development).
+// Lỗi chi tiết chỉ ghi ra server log (ILogger); client chỉ nhận trang /Home/Error hoặc JSON 500 sạch.
+app.UseWhen(
+    ctx => TaiNgheVN.Web.Services.SecurityGuards.IsJsonOrAjaxRequest(ctx.Request),
+    branch => branch.UseExceptionHandler(errorApp =>
+    {
+        errorApp.Run(async context =>
+        {
+            var feature = context.Features.Get<Microsoft.AspNetCore.Diagnostics.IExceptionHandlerPathFeature>();
+            if (feature?.Error is not null)
+            {
+                var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("GlobalExceptionHandler");
+                logger.LogError(feature.Error, "Unhandled API exception at {Path} (TraceId: {TraceId})", feature.Path, context.TraceIdentifier);
+            }
+
+            context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsJsonAsync(new
+            {
+                success = false,
+                message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau.",
+                traceId = context.TraceIdentifier
+            });
+        });
+    }));
+
+app.UseWhen(
+    ctx => !TaiNgheVN.Web.Services.SecurityGuards.IsJsonOrAjaxRequest(ctx.Request),
+    branch => branch.UseExceptionHandler("/Home/Error"));
+
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
     app.UseHsts();
 }
 else
@@ -328,7 +418,32 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 });
 
 // Baseline security headers. CSP allows the CDN assets and inline scripts used by
-// the current Razor views; tighten it if those dependencies are removed later.
+// the current Razor views, plus MoMo gateway and OAuth (Google/Facebook) origins for POST -> 302 redirects.
+var formActionOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "'self'",
+    "https://test-payment.momo.vn",
+    "https://payment.momo.vn",
+    "https://accounts.google.com",
+    "https://www.facebook.com",
+    "https://m.facebook.com",
+    "https://web.facebook.com"
+};
+var momoEndpointCfg = builder.Configuration["MoMo:Endpoint"];
+if (Uri.TryCreate(momoEndpointCfg, UriKind.Absolute, out var momoUri)
+    && (momoUri.Scheme == Uri.UriSchemeHttps || momoUri.Scheme == Uri.UriSchemeHttp))
+{
+    formActionOrigins.Add(momoUri.GetLeftPart(UriPartial.Authority));
+}
+var cspHeaderValue =
+    "default-src 'self'; " +
+    "img-src 'self' data: https:; " +
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
+    "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
+    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
+    "connect-src 'self' ws: wss: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
+    $"frame-ancestors 'none'; base-uri 'self'; form-action {string.Join(' ', formActionOrigins)}";
+
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -336,14 +451,7 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    headers["Content-Security-Policy"] =
-        "default-src 'self'; " +
-        "img-src 'self' data: https:; " +
-        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
-        "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
-        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
-        "connect-src 'self' ws: wss: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
-        "frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+    headers["Content-Security-Policy"] = cspHeaderValue;
     await next();
 });
 
@@ -393,6 +501,24 @@ app.UseRouting();
 app.UseRateLimiter();
 
 app.UseAuthentication();
+
+// Stealth Admin (Anti-Route-Enumeration): khách vãng lai hoặc user không đủ quyền vào /Admin/*
+// sẽ nhận 404 Not Found (y hệt URL không tồn tại), không lộ 302 Login hay 403 AccessDenied.
+app.Use(async (context, next) =>
+{
+    if (TaiNgheVN.Web.Services.SecurityGuards.ShouldStealthHideAs404(context.Request.Path, context.User))
+    {
+        context.Response.StatusCode = StatusCodes.Status404NotFound;
+        if (TaiNgheVN.Web.Services.SecurityGuards.IsJsonOrAjaxRequest(context.Request))
+        {
+            context.Response.ContentType = "application/json; charset=utf-8";
+            await context.Response.WriteAsync("""{"success":false,"message":"Not found"}""");
+        }
+        return;
+    }
+    await next();
+});
+
 app.UseAuthorization();
 app.UseSession();
 
@@ -451,12 +577,13 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
         var adminPassword = env.IsDevelopment() ? "Admin@123" : config["Seed:AdminPassword"];
         if (!string.IsNullOrWhiteSpace(adminPassword))
         {
+            var storeOpts = config.GetSection(TaiNgheVN.Core.Models.StoreOptions.SectionName).Get<TaiNgheVN.Core.Models.StoreOptions>() ?? new TaiNgheVN.Core.Models.StoreOptions();
             var admin = new AppUser
             {
                 UserName = adminEmail,
                 Email = adminEmail,
                 FullName = "Quản Trị Viên",
-                Address = "123 Nguyễn Huệ, Q.1, TP.HCM",
+                Address = storeOpts.FullAddress,
                 MembershipPoints = 10000,
                 EmailConfirmed = true
             };

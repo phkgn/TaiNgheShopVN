@@ -1,5 +1,7 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
@@ -27,8 +29,23 @@ public class CartController : Controller
         var cartTotal = _cart.GetTotal();
         await RevalidateSessionCouponAsync(cartTotal);
         ViewBag.Total = cartTotal;
+        var freeShipThreshold = MembershipHelper.BronzeFreeShippingThreshold;
+        if (User?.Identity?.IsAuthenticated == true)
+        {
+            var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (!string.IsNullOrEmpty(uid))
+            {
+                var pts = await _db.Users.Where(u => u.Id == uid).Select(u => (int?)u.MembershipPoints).FirstOrDefaultAsync();
+                if (pts.HasValue)
+                {
+                    freeShipThreshold = MembershipHelper.GetFreeShippingThreshold(MembershipHelper.GetLevel(pts.Value));
+                }
+            }
+        }
+        ViewBag.FreeShippingThreshold = freeShipThreshold;
         ViewBag.CouponCode = HttpContext.Session.GetString("CouponCode");
         ViewBag.CouponDiscount = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
+        ViewBag.CouponMaxDiscount = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
 
         // Load available variants for each product in cart
         var productIds = items.Select(i => i.ProductId).Distinct().ToList();
@@ -64,7 +81,8 @@ public class CartController : Controller
         var subtotal = _cart.GetTotal();
         var couponCode = HttpContext.Session.GetString("CouponCode");
         var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct);
+        var couponMax = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
+        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, couponMax);
         var finalTotal = OrderMath.GrandTotal(subtotal, 0, couponAmount);
         return new
         {
@@ -87,6 +105,7 @@ public class CartController : Controller
             subtotalFormatted = subtotal.ToString("N0") + " ₫",
             couponCode,
             couponDiscountPercent = couponPct,
+            couponMaxDiscount = couponMax,
             couponAmount,
             finalTotal,
             finalTotalFormatted = finalTotal.ToString("N0") + " ₫"
@@ -125,11 +144,13 @@ public class CartController : Controller
         if (valid)
         {
             HttpContext.Session.SetInt32("CouponDiscount", coupon!.DiscountPercent);
+            HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
         }
         else
         {
             HttpContext.Session.Remove("CouponCode");
             HttpContext.Session.Remove("CouponDiscount");
+            HttpContext.Session.Remove("CouponMaxDiscount");
             TempData["Info"] = "Mã giảm giá không còn hiệu lực và đã được hủy.";
         }
     }
@@ -229,6 +250,7 @@ public class CartController : Controller
         _cart.ClearCart();
         HttpContext.Session.Remove("CouponCode");
         HttpContext.Session.Remove("CouponDiscount");
+        HttpContext.Session.Remove("CouponMaxDiscount");
         return Json(new { success = true, message = "Đã xóa toàn bộ giỏ.", cart = BuildCartSummary() });
     }
 
@@ -250,7 +272,9 @@ public class CartController : Controller
             return Json(new { success = false, message = $"Đơn tối thiểu {coupon.MinOrderAmount:N0} ₫ để dùng mã này." });
         HttpContext.Session.SetString("CouponCode", coupon.Code);
         HttpContext.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
-        return Json(new { success = true, message = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%.", cart = BuildCartSummary() });
+        HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        var capNote = coupon.MaxDiscountAmount > 0 ? $" (tối đa {coupon.MaxDiscountAmount:N0} ₫)" : "";
+        return Json(new { success = true, message = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.", cart = BuildCartSummary() });
     }
 
     // POST: Cart/RemoveCouponJson
@@ -259,6 +283,7 @@ public class CartController : Controller
     {
         HttpContext.Session.Remove("CouponCode");
         HttpContext.Session.Remove("CouponDiscount");
+        HttpContext.Session.Remove("CouponMaxDiscount");
         return Json(new { success = true, message = "Đã hủy mã giảm giá.", cart = BuildCartSummary() });
     }
 
@@ -556,6 +581,7 @@ public class CartController : Controller
         _cart.ClearCart();
         HttpContext.Session.Remove("CouponCode");
         HttpContext.Session.Remove("CouponDiscount");
+        HttpContext.Session.Remove("CouponMaxDiscount");
         TempData["Success"] = "Đã xóa toàn bộ giỏ hàng.";
         return RedirectToAction(nameof(Index));
     }
@@ -607,7 +633,9 @@ public class CartController : Controller
         // Store coupon in session
         HttpContext.Session.SetString("CouponCode", coupon.Code);
         HttpContext.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
-        TempData["Success"] = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%.";
+        HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        var capNote = coupon.MaxDiscountAmount > 0 ? $" (tối đa {coupon.MaxDiscountAmount:N0} ₫)" : "";
+        TempData["Success"] = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.";
         return RedirectToAction(nameof(Index));
     }
 
@@ -617,6 +645,7 @@ public class CartController : Controller
     {
         HttpContext.Session.Remove("CouponCode");
         HttpContext.Session.Remove("CouponDiscount");
+        HttpContext.Session.Remove("CouponMaxDiscount");
         TempData["Success"] = "Đã hủy mã giảm giá.";
         return RedirectToAction(nameof(Index));
     }

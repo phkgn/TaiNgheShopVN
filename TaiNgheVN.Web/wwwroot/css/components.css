@@ -458,25 +458,37 @@ textarea.form-control { min-height: 104px; resize: vertical; }
 .spec-table tr:last-child th,
 .spec-table tr:last-child td { border-bottom: 0; }
 
-/* ---------- Alerts ---------- */
+/* ---------- Alerts (Liquid Glass) ---------- */
 .alert {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 11px 13px;
-    border: 1px solid var(--line);
-    border-radius: var(--r-sm);
-    background: var(--panel);
-    color: var(--ink-2);
-    font-size: 12.5px;
+    display: block;
+    padding: 13px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.86);
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(244, 248, 255, 0.66) 100%);
+    backdrop-filter: blur(20px) saturate(175%);
+    -webkit-backdrop-filter: blur(20px) saturate(175%);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 4px 18px rgba(15, 23, 42, 0.05);
+    color: var(--ink);
+    font-size: 13px;
     line-height: 1.55;
 }
-.alert i { margin-top: 2px; line-height: 1.2; }
+.alert > i,
+.alert > .bi { margin-right: 6px; line-height: 1.2; }
+.alert.d-flex > i,
+.alert.d-flex > .bi { margin-right: 0; margin-top: 2px; flex-shrink: 0; }
 .alert a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-.alert-success { background: var(--success-soft); border-color: var(--success-line); color: var(--success); }
-.alert-danger { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
-.alert-warning { background: var(--warning-soft); border-color: var(--warning-line); color: var(--warning); }
-.alert-info { background: var(--info-soft); border-color: var(--info-line); color: var(--info); }
+.alert-success,
+.alert-info,
+.alert-warning {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.82) 0%, rgba(244, 248, 255, 0.66) 100%);
+    border-color: rgba(255, 255, 255, 0.86);
+    color: var(--ink);
+}
+.alert-danger {
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.86) 0%, rgba(255, 244, 246, 0.72) 100%);
+    border-color: rgba(225, 29, 72, 0.24);
+    color: #BE123C;
+}
 .alert-dismissible { position: relative; padding-right: 40px; }
 .alert-dismissible .btn-close { position: absolute; top: 50%; right: 10px; padding: 8px; transform: translateY(-50%); }
 .validation-summary-valid { display: none; }
@@ -648,22 +660,25 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     color: var(--line-strong);
 }
 
-/* ---------- Toasts ---------- */
+/* ---------- Toasts (Liquid Glass) ---------- */
 .toast-notification {
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 10px 14px;
-    border: 1px solid rgba(148, 197, 255, 0.18);
-    border-left: 3px solid var(--accent);
-    border-radius: var(--r-sm);
-    background: rgba(6, 16, 36, 0.94);
-    backdrop-filter: blur(14px) saturate(150%);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    color: var(--bench);
-    font-size: 12.5px;
-    line-height: 1.5;
-    box-shadow: var(--shadow-pop);
+    gap: 9px;
+    padding: 11px 15px;
+    border: 1px solid rgba(255, 255, 255, 0.90);
+    border-radius: 16px;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(242, 248, 255, 0.74) 100%);
+    backdrop-filter: blur(24px) saturate(190%);
+    -webkit-backdrop-filter: blur(24px) saturate(190%);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.45;
+    box-shadow:
+        inset 0 1px 0 #FFFFFF,
+        0 14px 34px -10px rgba(15, 23, 42, 0.18),
+        0 2px 6px rgba(15, 23, 42, 0.06);
     opacity: 0;
     transform: translate3d(24px, 0, 0) scale(0.96);
     transition: opacity 240ms var(--ease-expo), transform 320ms var(--ease-expo);
@@ -678,22 +693,22 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     transform: translate3d(18px, -4px, 0) scale(0.94);
     pointer-events: none;
 }
-.toast-notification i { font-size: 14px; line-height: 1; }
-.toast-notification.toast-success { border-left-color: var(--success); }
-.toast-notification.toast-error { border-left-color: var(--danger); }
-.toast-notification.toast-warning { border-left-color: var(--warning-dot); }
-.toast-notification.toast-info { border-left-color: var(--accent); }
+.toast-notification i { font-size: 15px; line-height: 1; flex-shrink: 0; }
+.toast-notification.toast-success i { color: #059669; }
+.toast-notification.toast-error i { color: #DC2626; }
+.toast-notification.toast-warning i { color: #D97706; }
+.toast-notification.toast-info i { color: #0F172A; }
 .toast-close {
     margin-left: auto;
     padding: 0 2px;
     border: 0;
     background: transparent;
-    color: inherit;
+    color: var(--ink-3);
     font-size: 17px;
     line-height: 1;
-    opacity: 0.65;
+    opacity: 0.7;
 }
-.toast-close:hover { opacity: 1; }
+.toast-close:hover { color: var(--ink); opacity: 1; }
 
 /* ---------- Cart badge pop ---------- */
 @keyframes cartBadgePop {
@@ -823,14 +838,19 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     top: 10px;
     left: 10px;
     z-index: 2;
-    padding: 4px 9px;
-    border-radius: 999px;
-    background: #030816;
-    color: #2EC8FF;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    background: #E11D48;
+    color: #FFFFFF;
     font-family: var(--font-mono);
     font-size: 11px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    line-height: 1.25;
+    box-shadow: 0 2px 6px rgba(225, 29, 72, 0.24);
 }
 
 .product-media-actions {
@@ -1420,7 +1440,7 @@ p a:not(.btn):not(.badge),
 
 @media (max-width: 560px) {
     .product-media-link { padding: 10px; }
-    .sale-badge { top: 8px; left: 8px; font-size: 10px; padding: 2px 5px; }
+    .sale-badge { top: 8px; left: 8px; font-size: 10px; padding: 2px 6px; border-radius: 5px; }
     .product-media-actions { top: 7px; right: 7px; gap: 4px; }
     .wishlist-heart-btn,
     .compare-toggle-btn { width: 40px; height: 40px; font-size: 14px; }

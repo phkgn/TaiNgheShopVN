@@ -5,18 +5,163 @@
     var pointsEarned = (int)(ViewBag.PointsEarned ?? 0);
     var newMembershipLevel = ViewBag.NewMembershipLevel as string;
     var totalPoints = (int)(ViewBag.TotalPoints ?? 0);
-    var memberDiscount = Model.Total * Model.DiscountPercent / 100;
-    var couponDiscount = Model.Total * Model.CouponDiscountPercent / 100;
+    var memberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
+    var couponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
+    var isPendingMoMo = Model.PaymentMethod == PaymentMethod.MoMo && Model.Status == OrderStatus.Pending;
+    var momoPayUrl = ViewBag.MoMoPayUrl as string;
+    var momoQrDataUri = ViewBag.MoMoQrDataUri as string;
+    var vietQrImageUrl = ViewBag.VietQrImageUrl as string;
+    var isPendingVietQr = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !string.IsNullOrEmpty(vietQrImageUrl);
+    var vietQrTransferContent = ViewBag.VietQrTransferContent as string ?? $"TAINGHEVN {Model.Id}";
+    var vietQrBankName = ViewBag.VietQrBankName as string ?? "MBBank";
+    var vietQrAccountNo = ViewBag.VietQrAccountNo as string ?? "";
+    var vietQrAccountName = ViewBag.VietQrAccountName as string ?? "";
+    var bankTransferNotified = ViewBag.BankTransferNotified is true;
+    var isPendingOnline = isPendingMoMo || isPendingVietQr;
 }
 
 <div class="container-narrow page-section--tight">
     <div class="confirmation-card">
-        <div class="confirmation-icon">
-            <i class="bi bi-check-lg" aria-hidden="true"></i>
+        <div class="confirmation-icon" id="confirmIcon">
+            <i class="bi @(isPendingMoMo ? "bi-wallet2" : isPendingVietQr ? "bi-qr-code-scan" : "bi-check-lg")" aria-hidden="true"></i>
         </div>
 
-        <h1>Đặt hàng thành công</h1>
-        <p class="page-subtitle">Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.</p>
+        <h1 id="confirmHeading">@(isPendingMoMo ? "Chờ thanh toán MoMo" : isPendingVietQr ? "Chuyển khoản qua VietQR" : "Đặt hàng thành công")</h1>
+        <p class="page-subtitle" id="confirmSubtitle">
+            @(isPendingMoMo
+                ? "Quét mã QR hoặc mở cổng MoMo ở tab mới để hoàn tất. Trang này sẽ tự cập nhật ngay khi thanh toán xong."
+                : isPendingVietQr
+                    ? "Mở app ngân hàng bất kỳ và quét mã VietQR bên dưới — số tiền và nội dung chuyển khoản sẽ tự động điền sẵn."
+                    : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.")
+        </p>
+
+        @if (isPendingVietQr)
+        {
+            <div class="panel text-start mb-4" id="vietQrPayPanel">
+                <div class="panel-head">
+                    <h2>Chuyển khoản ngân hàng (VietQR)</h2>
+                    <span class="badge @(bankTransferNotified ? "bg-info text-dark" : "bg-warning text-dark")" id="vietQrStatusBadge">
+                        @(bankTransferNotified ? "Đã báo chuyển khoản · Chờ đối soát" : "Chờ chuyển khoản")
+                    </span>
+                </div>
+
+                <div class="d-flex flex-column flex-md-row align-items-center gap-4 py-2">
+                    <div class="p-2 bg-white rounded-3 border flex-shrink-0 text-center">
+                        <img src="@vietQrImageUrl" alt="Mã VietQR thanh toán đơn #@Model.Id" width="220" height="220" style="display:block;object-fit:contain;" />
+                        <div class="small text-muted mt-1">Quét bằng app ngân hàng VN</div>
+                    </div>
+                    <div class="flex-grow-1 w-100">
+                        <table class="spec-table mb-3">
+                            <tbody>
+                                <tr>
+                                    <th scope="row">Ngân hàng</th>
+                                    <td><strong>@vietQrBankName</strong></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Số tài khoản</th>
+                                    <td class="d-flex align-items-center justify-content-between gap-2">
+                                        <strong class="mono">@vietQrAccountNo</strong>
+                                        <button type="button" class="btn btn-ghost btn-sm js-copy-text" data-copy="@vietQrAccountNo">
+                                            <i class="bi bi-clipboard" aria-hidden="true"></i> Copy
+                                        </button>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Chủ tài khoản</th>
+                                    <td><strong>@vietQrAccountName</strong></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Số tiền</th>
+                                    <td><strong class="text-danger fs-5">@Model.DiscountedTotal.ToString("N0")₫</strong></td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Nội dung CK</th>
+                                    <td class="d-flex align-items-center justify-content-between gap-2">
+                                        <strong class="mono text-primary">@vietQrTransferContent</strong>
+                                        <button type="button" class="btn btn-ghost btn-sm js-copy-text" data-copy="@vietQrTransferContent">
+                                            <i class="bi bi-clipboard" aria-hidden="true"></i> Copy
+                                        </button>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            @if (!bankTransferNotified)
+                            {
+                                <form asp-controller="Checkout" asp-action="ConfirmBankTransferNotice" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="orderId" value="@Model.Id" />
+                                    <button type="submit" class="btn btn-primary">
+                                        <i class="bi bi-check2-circle" aria-hidden="true"></i> Tôi đã chuyển khoản
+                                    </button>
+                                </form>
+                            }
+                            else
+                            {
+                                <span class="text-success small fw-medium">
+                                    <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Đã báo shop — trang sẽ tự cập nhật ngay khi Admin xác nhận!
+                                </span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+
+        @if (isPendingMoMo)
+        {
+            <div class="panel text-start mb-4" id="momoPayPanel">
+                <div class="panel-head">
+                    <h2>Thanh toán ví MoMo (Sandbox)</h2>
+                    <span class="badge bg-warning text-dark" id="momoStatusBadge">Chờ thanh toán</span>
+                </div>
+
+                @if (!string.IsNullOrEmpty(momoPayUrl))
+                {
+                    <div class="d-flex flex-column flex-md-row align-items-center gap-4 py-2">
+                        @if (!string.IsNullOrEmpty(momoQrDataUri))
+                        {
+                            <div class="p-2 bg-white rounded-3 border flex-shrink-0 text-center">
+                                <img src="@momoQrDataUri" alt="Mã QR thanh toán MoMo đơn #@Model.Id" width="176" height="176" style="display:block;" />
+                                <div class="small text-muted mt-1">Quét bằng MoMo Test App</div>
+                            </div>
+                        }
+                        <div class="flex-grow-1">
+                            <p class="mb-2">
+                                Số tiền cần thanh toán: <strong class="fs-5 text-danger">@Model.DiscountedTotal.ToString("N0")₫</strong>
+                            </p>
+                            <p class="text-muted small mb-3">
+                                Bấm nút bên dưới để mở cổng MoMo Sandbox ở tab mới. Bạn không cần chờ MoMo đếm ngược redirect — trang này sẽ tự động nhận kết quả ngay khi đơn được xác nhận.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2">
+                                <a href="@momoPayUrl" target="_blank" rel="noopener noreferrer" class="btn btn-danger" id="btnOpenMoMoTab">
+                                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Mở cổng MoMo (tab mới)
+                                </a>
+                                <button type="button" class="btn btn-secondary" id="btnCheckMoMoStatus">
+                                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Kiểm tra trạng thái ngay
+                                </button>
+                            </div>
+                            <div class="small text-muted mt-2 d-flex align-items-center gap-2" id="momoPollNote">
+                                <span class="spinner-border spinner-border-sm text-danger" role="status" aria-hidden="true"></span>
+                                <span>Đang tự động kiểm tra trạng thái thanh toán…</span>
+                            </div>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    <p class="text-muted small mb-3">Phiên mã QR MoMo đã hết hạn hoặc chưa được tạo. Bấm bên dưới để tạo mã thanh toán mới.</p>
+                    <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="d-inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="orderId" value="@Model.Id" />
+                        <button type="submit" class="btn btn-danger">
+                            <i class="bi bi-wallet2" aria-hidden="true"></i> Tạo mã thanh toán MoMo
+                        </button>
+                    </form>
+                }
+            </div>
+        }
 
         <div class="panel text-start">
             <div class="panel-head">
@@ -40,11 +185,11 @@
                     </tr>
                     <tr>
                         <th scope="row">Thanh toán</th>
-                        <td>@(Model.PaymentMethod == PaymentMethod.COD ? "Thanh toán khi nhận hàng" : "Chuyển khoản ngân hàng")</td>
+                        <td>@PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)</td>
                     </tr>
                     <tr>
                         <th scope="row">Trạng thái</th>
-                        <td>@TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status)</td>
+                        <td id="orderStatusText">@TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status)</td>
                     </tr>
                     <tr>
                         <th scope="row">Ngày đặt</th>
@@ -102,6 +247,10 @@
                         </tr>
                     }
                     <tr>
+                        <th scope="row">Phí vận chuyển</th>
+                        <td class="text-end">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + "₫")</td>
+                    </tr>
+                    <tr>
                         <th scope="row">Thành tiền</th>
                         <td class="text-end"><strong>@Model.DiscountedTotal.ToString("N0")₫</strong></td>
                     </tr>
@@ -111,13 +260,22 @@
             @if (pointsEarned > 0)
             {
                 <div class="alert alert-success mt-4 mb-0">
-                    <i class="bi bi-stars" aria-hidden="true"></i>
                     Bạn sẽ nhận <strong>@pointsEarned điểm tích lũy</strong> sau khi đơn hàng được giao thành công. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.
                 </div>
             }
         </div>
 
         <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
+            @if (isPendingMoMo && !string.IsNullOrEmpty(momoPayUrl))
+            {
+                <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="d-inline" id="retryMoMoForm">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="orderId" value="@Model.Id" />
+                    <button type="submit" class="btn btn-outline-danger">
+                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tạo lại mã MoMo
+                    </button>
+                </form>
+            }
             <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i> Tiếp tục mua hàng
             </a>
@@ -130,4 +288,73 @@
         </div>
     </div>
 </div>
+
+@if (isPendingOnline)
+{
+@section Scripts {
+<script>
+(function () {
+    const orderId = @Model.Id;
+    const statusUrl = '@Url.Action("PaymentStatus", "Checkout")?orderId=' + orderId;
+    const momoPanel = document.getElementById('momoPayPanel');
+    const vietQrPanel = document.getElementById('vietQrPayPanel');
+    const heading = document.getElementById('confirmHeading');
+    const subtitle = document.getElementById('confirmSubtitle');
+    const icon = document.getElementById('confirmIcon');
+    const statusText = document.getElementById('orderStatusText');
+    const retryForm = document.getElementById('retryMoMoForm');
+    const btnCheck = document.getElementById('btnCheckMoMoStatus');
+    let timer = null;
+    let stopped = false;
+
+    document.querySelectorAll('.js-copy-text').forEach(function (btn) {
+        btn.addEventListener('click', async function () {
+            const val = btn.dataset.copy || '';
+            try {
+                await navigator.clipboard.writeText(val);
+                if (window.showToast) showToast('Đã sao chép: ' + val, 'success');
+            } catch (_) { }
+        });
+    });
+
+    function markPaid(statusName) {
+        stopped = true;
+        if (timer) clearInterval(timer);
+        if (momoPanel) momoPanel.remove();
+        if (vietQrPanel) vietQrPanel.remove();
+        if (retryForm) retryForm.remove();
+        if (icon) icon.innerHTML = '<i class="bi bi-check-lg" aria-hidden="true"></i>';
+        if (heading) heading.textContent = 'Thanh toán thành công';
+        if (subtitle) subtitle.textContent = 'Đơn hàng #' + orderId + ' đã được xác nhận thanh toán. Cảm ơn bạn đã mua hàng tại TaiNgheVN.';
+        if (statusText) statusText.textContent = statusName === 'Confirmed' ? 'Đã xác nhận' : statusName;
+        if (window.showToast) window.showToast('Đơn hàng đã được xác nhận thanh toán!', 'success');
+    }
+
+    async function checkStatus() {
+        if (stopped) return;
+        try {
+            const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+            if (!res.ok) return;
+            const data = await res.json();
+            if (data && data.success && data.status && data.status !== 'Pending') {
+                markPaid(data.status);
+            }
+        } catch (_) { }
+    }
+
+    if (btnCheck) {
+        btnCheck.addEventListener('click', checkStatus);
+    }
+    window.addEventListener('focus', checkStatus);
+    document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) checkStatus();
+    });
+
+    timer = setInterval(function () {
+        if (!document.hidden) checkStatus();
+    }, 3000);
+})();
+</script>
+}
+}
 

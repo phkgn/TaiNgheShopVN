@@ -122,8 +122,18 @@
                     <div class="col-sm-4">
                         <div class="text-muted small">Thanh toán</div>
                         <div class="fw-medium">
-                            @(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD ? "Thanh toán khi nhận hàng" : "Chuyển khoản ngân hàng")
+                            @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)
                         </div>
+                        @if (Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.MoMo && Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending)
+                        {
+                            <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="mt-2">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="orderId" value="@Model.Id" />
+                                <button type="submit" class="btn btn-sm btn-danger">
+                                    <i class="bi bi-wallet2" aria-hidden="true"></i> Thanh toán MoMo
+                                </button>
+                            </form>
+                        }
                     </div>
                 </div>
 
@@ -190,18 +200,24 @@
                     </div>
                     @if (Model.DiscountPercent > 0)
                     {
+                        var recordedMemberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
                         <div class="d-flex justify-content-between py-1 text-success">
                             <span>Giảm giá thành viên (@Model.DiscountPercent%)</span>
-                            <span class="mono tnum">−@((Model.Total * Model.DiscountPercent / 100).ToString("N0"))₫</span>
+                            <span class="mono tnum">−@recordedMemberDiscount.ToString("N0")₫</span>
                         </div>
                     }
                     @if (!string.IsNullOrEmpty(Model.CouponCode))
                     {
+                        var recordedCouponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
                         <div class="d-flex justify-content-between py-1 text-success">
                             <span>Mã giảm giá @Model.CouponCode (@Model.CouponDiscountPercent%)</span>
-                            <span class="mono tnum">−@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0"))₫</span>
+                            <span class="mono tnum">−@recordedCouponDiscount.ToString("N0")₫</span>
                         </div>
                     }
+                    <div class="d-flex justify-content-between py-1 text-muted">
+                        <span>Phí vận chuyển</span>
+                        <span class="mono tnum">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + "₫")</span>
+                    </div>
                     <div class="d-flex justify-content-between align-items-baseline mt-2 pt-3" style="border-top: 1px solid var(--line);">
                         <span class="fw-semibold">Tổng cộng</span>
                         <span class="price price--lg mono tnum">@Model.DiscountedTotal.ToString("N0")₫</span>

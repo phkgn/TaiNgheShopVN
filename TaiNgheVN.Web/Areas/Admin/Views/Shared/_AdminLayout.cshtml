@@ -36,7 +36,9 @@
         <aside class="admin-sidebar" id="adminSidebar" aria-label="Điều hướng quản trị">
             <div class="admin-sidebar__brand">
                 <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" aria-label="TaiNgheVN — quản trị">
-                    <span class="admin-brand-mark" aria-hidden="true">TN</span>
+                    <span class="admin-brand-mark admin-brand-mark--logo" aria-hidden="true">
+                        <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                    </span>
                     <span class="admin-brand-text">
                         <strong>TaiNgheVN</strong>
                         <small>Quản trị</small>
@@ -67,7 +69,7 @@
 
                 <div class="admin-nav__group">
                     <span class="admin-nav__label">Danh mục</span>
-                    <a class="admin-nav__link @(currentController == "Products" ? "active" : "")" asp-area="" asp-controller="Products" asp-action="Index">
+                    <a class="admin-nav__link @(currentController == "Products" ? "active" : "")" asp-area="Admin" asp-controller="Products" asp-action="Index">
                         <i class="bi bi-headphones"></i> Sản phẩm
                     </a>
                     <a class="admin-nav__link @(currentController == "Categories" ? "active" : "")" asp-area="Admin" asp-controller="Categories" asp-action="Index">

@@ -99,7 +99,22 @@ public class Product
     public int DisplayDiscountPercentage => DisplayIsOnSale ? DiscountPercentage : 0;
 
     /// <summary>Giá gốc gạch ngang tương ứng giá hiển thị (null khi không có sale thực).</summary>
-    public long? DisplayOriginalPrice => DisplayIsOnSale && !HasVariants ? Price : null;
+    public long? DisplayOriginalPrice
+    {
+        get
+        {
+            if (!DisplayIsOnSale) return null;
+            if (!HasVariants) return Price;
+            var minVariant = Variants.OrderBy(EffectiveVariantPrice).FirstOrDefault();
+            if (minVariant is null) return Price;
+            return minVariant.PriceType switch
+            {
+                "base" => Price,
+                "extra" => Price + minVariant.ExtraPrice,
+                _ => null
+            };
+        }
+    }
 
     // Navigation
     public ICollection<OrderItem> OrderItems { get; set; } = new List<OrderItem>();

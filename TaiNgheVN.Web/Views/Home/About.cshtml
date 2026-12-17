@@ -1,5 +1,7 @@
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
 @{
     ViewData["Title"] = "Về chúng tôi";
+    var store = StoreOpts.Value;
 }
 
 <div class="info-page">
@@ -65,8 +67,8 @@
     </div>
 
     <h2>Liên hệ</h2>
-    <p><i class="bi bi-geo-alt me-1" aria-hidden="true"></i> 123 Nguyễn Huệ, Quận 1, TP.HCM</p>
-    <p><i class="bi bi-telephone me-1" aria-hidden="true"></i> <a href="tel:19006789">1900 6789</a></p>
-    <p><i class="bi bi-envelope me-1" aria-hidden="true"></i> <a href="mailto:support@tainghe.vn">support@tainghe.vn</a></p>
-    <p class="text-muted">Thứ 2 – Thứ 7, 8:00 – 21:00</p>
+    <p><i class="bi bi-geo-alt me-1" aria-hidden="true"></i> @store.FullAddress</p>
+    <p><i class="bi bi-telephone me-1" aria-hidden="true"></i> <a href="tel:@store.Hotline.Replace(" ", "")">@store.Hotline</a></p>
+    <p><i class="bi bi-envelope me-1" aria-hidden="true"></i> <a href="mailto:@store.Email">@store.Email</a></p>
+    <p class="text-muted">@store.Hours</p>
 </div>

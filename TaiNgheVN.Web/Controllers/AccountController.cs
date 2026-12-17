@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Claims;
 using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
@@ -41,20 +42,38 @@ public class AccountController : Controller
         _configuration = configuration;
     }
 
+    private async Task LoadExternalProvidersAsync()
+    {
+        var schemes = await _signInManager.GetExternalAuthenticationSchemesAsync();
+        ViewBag.ExternalProviders = schemes
+            .Where(s => !string.IsNullOrWhiteSpace(s.Name) && !string.Equals(s.Name, "Bearer", StringComparison.OrdinalIgnoreCase))
+            .ToList();
+    }
+
     // ===== LOGIN =====
     [HttpGet]
-    public IActionResult Login(string? returnUrl = null)
+    public async Task<IActionResult> Login(string? returnUrl = null, string? remoteError = null)
     {
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Products");
 
+        if (!string.IsNullOrWhiteSpace(remoteError))
+        {
+            TempData["Error"] = "Bạn đã hủy đăng nhập bằng mạng xã hội hoặc xảy ra lỗi kết nối. Vui lòng thử lại.";
+        }
+
+        await LoadExternalProvidersAsync();
         return View(new LoginViewModel { ReturnUrl = returnUrl });
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Login(LoginViewModel model)
     {
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid)
+        {
+            await LoadExternalProvidersAsync();
+            return View(model);
+        }
 
         var result = await _signInManager.PasswordSignInAsync(
             model.Email, model.Password, model.RememberMe, lockoutOnFailure: true);
@@ -91,23 +110,152 @@ public class AccountController : Controller
             ModelState.AddModelError(string.Empty, "Email hoặc mật khẩu không đúng.");
         }
 
+        await LoadExternalProvidersAsync();
         return View(model);
+    }
+
+    // ===== EXTERNAL LOGIN (Google / Facebook OAuth) =====
+    [AllowAnonymous, HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
+    public async Task<IActionResult> ExternalLogin(string provider, string? returnUrl = null)
+    {
+        var schemes = await _signInManager.GetExternalAuthenticationSchemesAsync();
+        var matched = schemes.FirstOrDefault(s =>
+            string.Equals(s.Name, provider, StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(s.Name, "Bearer", StringComparison.OrdinalIgnoreCase));
+
+        if (matched is null)
+        {
+            TempData["Error"] = "Phương thức đăng nhập này chưa được kích hoạt.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var redirectUrl = Url.Action(nameof(ExternalLoginCallback), "Account", new { returnUrl });
+        var properties = _signInManager.ConfigureExternalAuthenticationProperties(matched.Name, redirectUrl);
+        return Challenge(properties, matched.Name);
+    }
+
+    [AllowAnonymous, HttpGet]
+    public async Task<IActionResult> ExternalLoginCallback(string? returnUrl = null, string? remoteError = null)
+    {
+        if (!string.IsNullOrWhiteSpace(remoteError))
+        {
+            TempData["Error"] = $"Lỗi đăng nhập từ nhà cung cấp: {remoteError}";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var info = await _signInManager.GetExternalLoginInfoAsync();
+        if (info is null)
+        {
+            TempData["Error"] = "Không thể lấy thông tin đăng nhập từ mạng xã hội. Vui lòng thử lại.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var signInResult = await _signInManager.ExternalLoginSignInAsync(
+            info.LoginProvider, info.ProviderKey, isPersistent: false, bypassTwoFactor: false);
+
+        if (signInResult.Succeeded)
+        {
+            _cartService.MergeSessionCartIntoDb();
+            TempData["Success"] = $"Đăng nhập bằng {info.LoginProvider} thành công!";
+            if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                return Redirect(returnUrl);
+            return RedirectToAction("Index", "Products");
+        }
+
+        if (signInResult.RequiresTwoFactor)
+        {
+            return RedirectToAction(nameof(LoginWith2fa), new { returnUrl, rememberMe = false });
+        }
+
+        if (signInResult.IsLockedOut)
+        {
+            TempData["Error"] = "Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var email = info.Principal.FindFirstValue(ClaimTypes.Email)?.Trim();
+        if (string.IsNullOrWhiteSpace(email))
+        {
+            TempData["Error"] = $"Tài khoản {info.LoginProvider} không chia sẻ địa chỉ email. Vui lòng cấp quyền email hoặc đăng ký bằng email trực tiếp.";
+            return RedirectToAction(nameof(Login), new { returnUrl });
+        }
+
+        var displayName = info.Principal.FindFirstValue(ClaimTypes.Name)?.Trim();
+        if (string.IsNullOrWhiteSpace(displayName))
+            displayName = email.Split('@')[0];
+
+        var user = await _userManager.FindByEmailAsync(email);
+        if (user is not null)
+        {
+            if (await _userManager.IsLockedOutAsync(user))
+            {
+                TempData["Error"] = "Tài khoản của bạn đang bị khóa. Vui lòng liên hệ quản trị viên.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            if (!user.EmailConfirmed)
+            {
+                user.EmailConfirmed = true;
+                await _userManager.UpdateAsync(user);
+            }
+
+            var addLoginRes = await _userManager.AddLoginAsync(user, info);
+            if (!addLoginRes.Succeeded)
+            {
+                TempData["Error"] = "Không thể liên kết tài khoản mạng xã hội. Vui lòng thử lại.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+        }
+        else
+        {
+            user = new AppUser
+            {
+                UserName = email,
+                Email = email,
+                FullName = displayName.Length > 100 ? displayName[..100] : displayName,
+                EmailConfirmed = true,
+                MembershipPoints = 0
+            };
+
+            var createRes = await _userManager.CreateAsync(user);
+            if (!createRes.Succeeded)
+            {
+                TempData["Error"] = "Không thể tạo tài khoản mới từ mạng xã hội. Vui lòng thử lại.";
+                return RedirectToAction(nameof(Login), new { returnUrl });
+            }
+
+            await _userManager.AddToRoleAsync(user, "Customer");
+            await _userManager.AddLoginAsync(user, info);
+        }
+
+        await _signInManager.SignInAsync(user, isPersistent: false);
+        _cartService.MergeSessionCartIntoDb();
+
+        TempData["Success"] = $"Chào mừng {user.FullName}! Đăng nhập bằng {info.LoginProvider} thành công.";
+        if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+            return Redirect(returnUrl);
+        return RedirectToAction("Index", "Products");
     }
 
     // ===== REGISTER =====
     [HttpGet]
-    public IActionResult Register(string? returnUrl = null)
+    public async Task<IActionResult> Register(string? returnUrl = null)
     {
         if (User.Identity?.IsAuthenticated == true)
             return RedirectToAction("Index", "Products");
 
+        await LoadExternalProvidersAsync();
         return View(new RegisterViewModel { ReturnUrl = returnUrl });
     }
 
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("auth")]
     public async Task<IActionResult> Register(RegisterViewModel model)
     {
-        if (!ModelState.IsValid) return View(model);
+        if (!ModelState.IsValid)
+        {
+            await LoadExternalProvidersAsync();
+            return View(model);
+        }
 
         var requireConfirmedEmail = _configuration.GetValue("Identity:RequireConfirmedEmail", false);
         var user = new AppUser
@@ -178,6 +326,7 @@ public class AccountController : Controller
                 ModelState.AddModelError(string.Empty, msg);
         }
 
+        await LoadExternalProvidersAsync();
         return View(model);
     }
 
@@ -293,11 +442,11 @@ public class AccountController : Controller
         return View(orders);
     }
 
-    // ===== ACCESS DENIED =====
+    // ===== ACCESS DENIED (Stealth 404 — không lộ trang từ chối truy cập) =====
     [HttpGet]
     public IActionResult AccessDenied()
     {
-        return View();
+        return NotFound();
     }
 
     // ===== ORDER DETAILS (Customer View) =====

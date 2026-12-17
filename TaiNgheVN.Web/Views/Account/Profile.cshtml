@@ -23,7 +23,7 @@
     var discountLabel = Model.DiscountPercent > 0 ? $"-{Model.DiscountPercent}%" : "0%";
     var perkLabel = Model.PointsToNextLevel > 0
         ? $"Còn {Model.PointsToNextLevel:N0} điểm lên {nextLevelName}"
-        : "Ưu tiên bảo hành & freeship";
+        : "Tối đa 500k · Freeship 0₫ · Ưu tiên bảo hành";
 }
 
 <div class="account-page">
@@ -86,7 +86,11 @@
                         <div class="text-muted small mb-1">Tổng đơn hàng</div>
                         <div class="fs-3 fw-semibold mono tnum">@Model.TotalOrders</div>
                         <div class="text-muted small mt-1">
-                            @(Model.DiscountPercent > 0 ? $"Ưu đãi thành viên −{Model.DiscountPercent}% mỗi đơn" : "Tích 1 điểm mỗi 10.000₫")
+                            @(memTier == "gold"
+                                ? "Ưu đãi −5% (tối đa 500.000₫) · Freeship mọi đơn"
+                                : memTier == "silver"
+                                    ? "Ưu đãi −3% (tối đa 250.000₫) · Freeship từ 300.000₫"
+                                    : "Tích 1 điểm mỗi 10.000₫ · Freeship từ 500.000₫")
                         </div>
                     </div>
                     <div class="account-panel rounded-4 flex-fill d-flex flex-column justify-content-center mb-0">

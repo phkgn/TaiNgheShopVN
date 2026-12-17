@@ -26,7 +26,7 @@ public class ProductVariant
     /// "extra"  = Giá gốc/sale + phụ thu (= Product.CurrentPrice + ExtraPrice).
     /// </summary>
     [StringLength(10)]
-    public string PriceType { get; set; } = "fixed";
+    public string PriceType { get; set; } = "base";
 
     /// <summary>Giá cố định (chỉ dùng khi PriceType = "fixed").</summary>
     public long Price { get; set; }

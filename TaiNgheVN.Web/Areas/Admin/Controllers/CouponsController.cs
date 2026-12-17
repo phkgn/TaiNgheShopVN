@@ -32,6 +32,7 @@ public class CouponsController : Controller
         coupon.Code = coupon.Code?.Trim().ToUpper() ?? "";
         if (string.IsNullOrWhiteSpace(coupon.Code)) ModelState.AddModelError(nameof(coupon.Code), "Mã là bắt buộc.");
         if (coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100) ModelState.AddModelError(nameof(coupon.DiscountPercent), "Giảm 1-100%.");
+        if (coupon.MaxDiscountAmount < 0) ModelState.AddModelError(nameof(coupon.MaxDiscountAmount), "Giảm tối đa không được âm.");
         if (await _db.Coupons.AnyAsync(c => c.Code == coupon.Code)) ModelState.AddModelError(nameof(coupon.Code), "Mã đã tồn tại.");
         if (!ModelState.IsValid) return View(coupon);
         _db.Coupons.Add(coupon);
@@ -64,6 +65,9 @@ public class CouponsController : Controller
         if ((coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100)
             && (!ModelState.TryGetValue(nameof(Coupon.DiscountPercent), out var discountState) || discountState.Errors.Count == 0))
             ModelState.AddModelError(nameof(Coupon.DiscountPercent), "Phần trăm giảm phải từ 1 đến 100.");
+        if (coupon.MaxDiscountAmount < 0
+            && (!ModelState.TryGetValue(nameof(Coupon.MaxDiscountAmount), out var maxDiscState) || maxDiscState.Errors.Count == 0))
+            ModelState.AddModelError(nameof(Coupon.MaxDiscountAmount), "Giảm tối đa không được âm.");
         if (coupon.MinOrderAmount < 0
             && (!ModelState.TryGetValue(nameof(Coupon.MinOrderAmount), out var minState) || minState.Errors.Count == 0))
             ModelState.AddModelError(nameof(Coupon.MinOrderAmount), "Đơn tối thiểu không được âm.");
@@ -73,6 +77,7 @@ public class CouponsController : Controller
         if (!ModelState.IsValid) return View(coupon);
 
         existing.DiscountPercent = coupon.DiscountPercent;
+        existing.MaxDiscountAmount = coupon.MaxDiscountAmount;
         existing.MinOrderAmount = coupon.MinOrderAmount;
         existing.MaxUsage = coupon.MaxUsage;
         existing.ExpiryDate = coupon.ExpiryDate;
@@ -113,8 +118,8 @@ public class CouponsController : Controller
     public async Task<IActionResult> ExportCsv()
     {
         var list = await _db.Coupons.OrderBy(c => c.Id).ToListAsync();
-        var csv = "Code,DiscountPercent,MinOrder,MaxUsage,TimesUsed,Expiry,IsActive\n"
-            + string.Join("\n", list.Select(c => $"{CsvFormat.Escape(c.Code)},{c.DiscountPercent},{c.MinOrderAmount},{c.MaxUsage},{c.TimesUsed},{c.ExpiryDate:yyyy-MM-dd},{c.IsActive}"));
+        var csv = "Code,DiscountPercent,MaxDiscountAmount,MinOrder,MaxUsage,TimesUsed,Expiry,IsActive\n"
+            + string.Join("\n", list.Select(c => $"{CsvFormat.Escape(c.Code)},{c.DiscountPercent},{c.MaxDiscountAmount},{c.MinOrderAmount},{c.MaxUsage},{c.TimesUsed},{c.ExpiryDate:yyyy-MM-dd},{c.IsActive}"));
         var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
         return File(bytes, "text/csv", "coupons.csv");
     }

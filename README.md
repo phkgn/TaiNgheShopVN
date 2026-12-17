@@ -1,114 +1,113 @@
-# TaiNgheVN — Headphone Shop 🎧
+# TaiNgheVN — E-Commerce Platform chuyên Tai Nghe Chính Hãng
 
-Clean Architecture ASP.NET Core 8 MVC solution for managing headphone (tai nghe) products and orders.
+Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng bằng **ASP.NET Core 8 MVC**, kiến trúc **Clean Architecture (3 layers + Tests)**, **Entity Framework Core 8 (SQLite)**, **ASP.NET Identity**, **SignalR**, và **REST API (JWT + Swagger)**.
 
-## Project Structure
+- **Địa chỉ cửa hàng mặc định:** `31 Trịnh Đình Thảo, Quận Tân Phú, TP. Hồ Chí Minh` (cấu hình tập trung qua mục `Store` trong `appsettings.json`).
+- **URL mặc định (Development):** `http://localhost:5037`
 
-```
+---
+
+## Kiến trúc dự án
+
+```text
 TaiNgheVN.sln
-├── TaiNgheVN.Core/              # Entities, Interfaces (no dependencies)
-│   ├── Entities/
-│   │   ├── Product.cs
-│   │   ├── Order.cs
-│   │   └── OrderItem.cs
-│   └── Interfaces/
-│       ├── IRepository.cs
-│       ├── IProductRepository.cs
-│       └── IOrderRepository.cs
-│
-├── TaiNgheVN.Infrastructure/     # EF Core DbContext, Repositories
-│   ├── Data/
-│   │   ├── AppDbContext.cs
-│   │   └── Migrations/
-│   └── Repositories/
-│       ├── Repository.cs
-│       ├── ProductRepository.cs
-│       └── OrderRepository.cs
-│
-└── TaiNgheVN.Web/                # ASP.NET Core MVC (UI + DI + Startup)
-    ├── Controllers/
-    ├── Views/
-    ├── Program.cs
-    └── appsettings.json
+├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, OrderMath, ShippingFeeCalculator
+├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations, Repositories, MoMoPaymentService, SmtpEmailSender
+├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, REST API, SignalR Hubs, Razor Views, wwwroot
+└── TaiNgheVN.Tests/           # xUnit automated test suite (190 unit & integration tests)
 ```
 
-## Prerequisites
+---
 
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or later — the SDK is backwards compatible)
-- (Optional) [Visual Studio 2022 17.8+](https://visualstudio.microsoft.com/) **or** [VS Code](https://code.visualstudio.com/) with C# Dev Kit
+## Tính năng chính đã triển khai
 
-## Database
+### 1. Khách hàng & Mua sắm
+- **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), sản phẩm liên quan.
+- **Tìm kiếm & So sánh:** Tìm kiếm ngữ nghĩa tiếng Việt offline (`SemanticSuggestService` TF-IDF + chuẩn hóa tiếng Việt + nhận diện khoảng giá), lọc/sắp xếp/phân trang, so sánh sản phẩm, Wishlist, đánh giá có kiểm duyệt.
+- **Giỏ hàng & Sổ địa chỉ:** Đồng bộ giỏ hàng Session → DB khi đăng nhập, sổ địa chỉ nhiều bản ghi, dropdown **63 Tỉnh/Thành → Quận/Huyện → Phường/Xã** (`/api/locations/*`).
+- **Phí vận chuyển theo vùng (xuất phát từ kho 31 Trịnh Đình Thảo, Q. Tân Phú):**
+  - Lân cận kho Tân Phú (Tân Phú, Tân Bình, Bình Tân, Q.6, Q.10, Q.11, Q.12): `15.000₫` (`2–4 giờ`)
+  - Nội thành TP.HCM: `20.000₫` (`1 ngày`)
+  - Ngoại thành TP.HCM & đô thị lân cận: `25.000₫` (`1–3 ngày`)
+  - Liên tỉnh tiêu chuẩn: `30.000₫` (`3–4 ngày`) · Vùng xa / Miền núi / Hải đảo: `35.000₫` (`4–5 ngày`)
+  - Lưu snapshot `ShippingFee` trực tiếp vào `Order` và cộng vào tổng thanh toán (tích điểm & hoàn trả tự động tách riêng phí ship).
+- **Chương trình thành viên (`1 điểm / 10.000₫`):**
+  - **Đồng** (`0 – 1.999 điểm`): `0%` · Freeship từ `500.000₫`
+  - **Bạc** (`2.000 – 9.999 điểm`): `-3%` (tối đa `250.000₫`/đơn) · Freeship từ `300.000₫`
+  - **Vàng** (`≥ 10.000 điểm`): `-5%` (tối đa `500.000₫`/đơn) · **Freeship mọi đơn (`0₫`)** + ưu tiên bảo hành
+- **Mã giảm giá (Coupon):** Hỗ trợ điều kiện đơn tối thiểu (`MinOrderAmount`), giới hạn lượt dùng, hạn sử dụng, và **trần giảm tối đa (`MaxDiscountAmount`, VD giảm 10% tối đa 60.000₫)**.
+- **Thanh toán đa phương thức:**
+  - **COD** (Thanh toán khi nhận hàng)
+  - **MoMo Sandbox v2:** Sinh mã QR + mở cổng ở tab mới + chủ động truy vấn trạng thái qua **MoMo Query API (`/v2/gateway/api/query`)** và IPN/Return callback, chống double-submit (Idempotency) & trừ kho nguyên tử.
+  - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`, nút báo đã chuyển khoản gửi thông báo realtime sang Admin.
 
-| Environment | Provider | Connection String |
-|-------------|----------|-------------------|
-| Development | **SQLite** | `Data Source=TaiNgheVN.db` |
-| Production  | SQL Server | Change `DatabaseProvider` to `"SqlServer"` and update `DefaultConnection` in `appsettings.json` |
+### 2. Tài khoản & Bảo mật
+- ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes.
+- **Đăng nhập bằng Google OAuth & Facebook OAuth** (tự động ẩn nút nếu chưa cấu hình credentials, tự tạo tài khoản & gộp giỏ hàng).
+- **Gửi email thật qua Gmail SMTP** (`SmtpEmailSender`, tự động fallback về `LocalFileEmailSender` ở dev khi chưa có credentials) cho Quên mật khẩu, Xác thực email và Xác nhận đơn hàng.
+- Rate Limiting (`global`, `auth`, `checkout`), Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`), chống Open Redirect & XSS.
 
-The database is **auto-migrated** on startup (including seed data with 3 sample headphone products).
+### 3. Quản trị (Admin) & API
+- **Admin Dashboard:** Thống kê doanh thu/đơn hàng/tồn kho, biểu đồ Chart.js, cảnh báo realtime qua SignalR (`AdminHub`).
+- **Quản lý nghiệp vụ:** Sản phẩm, Danh mục, Banner, Đơn hàng + **In hóa đơn A4 (`PrintInvoice`)**, Tồn kho & Phiếu nhập (`StockLog`, `PurchaseOrder`), Đổi trả RMA (`ReturnRequest` — tự tính tiền hoàn không gồm phí ship, thu hồi điểm & nhập lại kho), Coupon (+ xuất CSV), Đánh giá, Người dùng & Phân quyền, AuditLog, Chat hỗ trợ khách hàng realtime (`ChatHub`), Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)**.
+- **REST API (`/api/*` + `/swagger` ở Development):** `/api/auth/token`, `/api/products`, `/api/products/suggest`, `/api/orders` (JWT Bearer), `/api/locations/*`.
 
-### Switching to SQL Server
+---
 
-In `appsettings.json`:
-```json
-{
-  "DatabaseProvider": "SqlServer",
-  "ConnectionStrings": {
-    "DefaultConnection": "Server=localhost;Database=TaiNgheVN;Trusted_Connection=True;TrustServerCertificate=True;"
-  }
-}
-```
+## Yêu cầu & Cách chạy
 
-## How to Run
+- **[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)** (hoặc mới hơn)
 
-### Option A — VS Code (CLI)
-
-```bash
-# 1. Clone / open the folder
-cd TaiNgheShopVN
-
-# 2. Restore dependencies
+```powershell
+# 1. Cài dependencies & chạy ứng dụng (DB SQLite tự động migrate + seed dữ liệu mẫu khi khởi động)
 dotnet restore TaiNgheVN.sln
-
-# 3. Run the web app
 dotnet run --project TaiNgheVN.Web
 
-# 4. Open in browser
-#    https://localhost:5001  or  http://localhost:5000
+# Hoặc chạy kèm hot-reload:
+dotnet watch --project TaiNgheVN.Web
 ```
 
-> **Hot-reload:** Use `dotnet watch --project TaiNgheVN.Web` for live reload during development.
+Mở trình duyệt tại: **`http://localhost:5037`** (Swagger API: `http://localhost:5037/swagger`).
 
-### Option B — Visual Studio 2022
+### Tài khoản demo (Development)
+- **Admin:** `admin@tainghe.vn` / `Admin@123`
+- **Khách hàng:** `khach@tainghe.vn` / `User@123`
 
-1. Open `TaiNgheVN.sln`.
-2. Set **TaiNgheVN.Web** as the Startup Project (right-click → *Set as Startup Project*).
-3. Press **F5** (or Ctrl+F5 for no-debugger).
-4. The browser opens automatically.
+### Cấu hình dịch vụ bên ngoài (khuyến nghị dùng `dotnet user-secrets` ở máy local hoặc biến môi trường khi deploy)
 
-## EF Core Migrations
+```powershell
+dotnet user-secrets init --project TaiNgheVN.Web
 
-```bash
-# Add a new migration
-dotnet ef migrations add <MigrationName> \
-  --project TaiNgheVN.Infrastructure \
-  --startup-project TaiNgheVN.Web \
-  --output-dir Data/Migrations
+# Gmail SMTP (tùy chọn — thiếu sẽ tự lưu file HTML tại wwwroot/sent-emails/)
+dotnet user-secrets set "Email:Smtp:Username" "<gmail>" --project TaiNgheVN.Web
+dotnet user-secrets set "Email:Smtp:Password" "<app-password-16-ky-tu>" --project TaiNgheVN.Web
 
-# Update database manually (not needed — auto-migrated on startup)
-dotnet ef database update \
-  --project TaiNgheVN.Infrastructure \
-  --startup-project TaiNgheVN.Web
+# Google & Facebook OAuth (tùy chọn — thiếu thì nút tương ứng tự ẩn)
+dotnet user-secrets set "Authentication:Google:ClientId" "<client-id>" --project TaiNgheVN.Web
+dotnet user-secrets set "Authentication:Google:ClientSecret" "<client-secret>" --project TaiNgheVN.Web
+dotnet user-secrets set "Authentication:Facebook:AppId" "<app-id>" --project TaiNgheVN.Web
+dotnet user-secrets set "Authentication:Facebook:AppSecret" "<app-secret>" --project TaiNgheVN.Web
+
+# VietQR ngân hàng (tùy chọn — thiếu sẽ fallback sang PaymentSimulator)
+dotnet user-secrets set "VietQR:BankId" "MB" --project TaiNgheVN.Web
+dotnet user-secrets set "VietQR:BankName" "MBBank" --project TaiNgheVN.Web
+dotnet user-secrets set "VietQR:AccountNo" "<so-tai-khoan>" --project TaiNgheVN.Web
+dotnet user-secrets set "VietQR:AccountName" "<TEN CHU TAI KHOAN>" --project TaiNgheVN.Web
 ```
 
-## Seed Data
+---
 
-The initial migration seeds 3 products:
+## Chạy kiểm thử tự động & EF Migrations
 
-| Product | Price (VND) | Stock |
-|---------|------------|-------|
-| Sony WH-1000XM5 | 8,490,000 | 25 |
-| Apple AirPods Pro 2 | 6,190,000 | 40 |
-| Samsung Galaxy Buds2 Pro | 4,490,000 | 30 |
+```powershell
+# Chạy toàn bộ 190 unit & integration tests
+dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj
+
+# Tạo EF Core migration mới (bộ migrations hiện tại build cho SQLite)
+dotnet ef migrations add <MigrationName> --project TaiNgheVN.Infrastructure --startup-project TaiNgheVN.Web
+```
+
+> **Lưu ý về Database:** Bộ EF Migrations hiện tại được thiết kế cho **SQLite** (`TaiNgheVN.db`). Nếu chuyển sang PostgreSQL hoặc SQL Server khi deploy quy mô lớn, cần tạo lại bộ migrations tương ứng cho provider đích.
 
 ## License
 

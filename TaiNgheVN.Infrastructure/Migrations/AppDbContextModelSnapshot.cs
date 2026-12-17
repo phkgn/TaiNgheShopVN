@@ -458,6 +458,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long>("MaxDiscountAmount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("MaxUsage")
                         .HasColumnType("INTEGER");
 
@@ -481,6 +484,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Code = "WELCOME10",
                             DiscountPercent = 10,
                             IsActive = true,
+                            MaxDiscountAmount = 0L,
                             MaxUsage = 0,
                             MinOrderAmount = 0L,
                             TimesUsed = 0
@@ -491,6 +495,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Code = "VIP20",
                             DiscountPercent = 20,
                             IsActive = true,
+                            MaxDiscountAmount = 0L,
                             MaxUsage = 50,
                             MinOrderAmount = 5000000L,
                             TimesUsed = 0
@@ -501,6 +506,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Code = "SALE15",
                             DiscountPercent = 15,
                             IsActive = true,
+                            MaxDiscountAmount = 0L,
                             MaxUsage = 100,
                             MinOrderAmount = 3000000L,
                             TimesUsed = 0
@@ -517,6 +523,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasMaxLength(50)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("CouponDiscountAmount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("CouponDiscountPercent")
                         .HasColumnType("INTEGER");
 
@@ -527,6 +536,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsReadByAdmin")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("MembershipDiscountAmount")
                         .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("OrderDate")
@@ -544,6 +556,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(300)
                         .HasColumnType("TEXT");
+
+                    b.Property<long>("ShippingFee")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("ShippingName")
                         .IsRequired()
@@ -707,8 +722,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 1,
                             Brand = "Sony",
                             CategoryId = 1,
-                            ConcurrencyStamp = "dddff6fa-b68e-4ddc-8446-b5e0e1b3314a",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3788),
+                            ConcurrencyStamp = "a1ff3239-9365-462c-931f-fb1a6ec9aca1",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4353),
                             Name = "Sony WH-1000XM5",
                             Price = 8490000L,
                             Stock = 25,
@@ -719,8 +734,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 2,
                             Brand = "Apple",
                             CategoryId = 2,
-                            ConcurrencyStamp = "1ad83bd4-6066-4922-8318-a17945d562e4",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3803),
+                            ConcurrencyStamp = "ab2ab781-bf14-400d-a349-149dcdb0a7f4",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4371),
                             Name = "Apple AirPods Pro 2",
                             Price = 6190000L,
                             SaleEndDate = new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -733,8 +748,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 3,
                             Brand = "Samsung",
                             CategoryId = 2,
-                            ConcurrencyStamp = "5ec2a85a-5c7d-48c5-b809-eddb3cc58b02",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3822),
+                            ConcurrencyStamp = "f13dff63-6ccc-4480-afcf-987ac6c29bb7",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4386),
                             Name = "Samsung Galaxy Buds2 Pro",
                             Price = 4490000L,
                             Stock = 30,
@@ -745,8 +760,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 4,
                             Brand = "SteelSeries",
                             CategoryId = 3,
-                            ConcurrencyStamp = "d6fd5f48-1714-4d37-9ad9-60e6c7dc989c",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3825),
+                            ConcurrencyStamp = "fd70006d-a344-4517-b13f-13e3384a67ae",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4389),
                             Name = "SteelSeries Arctis Nova Pro",
                             Price = 7990000L,
                             SaleEndDate = new DateTime(2026, 6, 30, 0, 0, 0, 0, DateTimeKind.Unspecified),
@@ -759,8 +774,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 5,
                             Brand = "JBL",
                             CategoryId = 4,
-                            ConcurrencyStamp = "3d872b70-8115-409a-bd07-73e485923794",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3828),
+                            ConcurrencyStamp = "ab4b10e3-9fd3-46ee-aaae-5daa9977da55",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4393),
                             Name = "JBL Endurance Peak 3",
                             Price = 2990000L,
                             Stock = 50,
@@ -771,8 +786,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                             Id = 6,
                             Brand = "Bose",
                             CategoryId = 1,
-                            ConcurrencyStamp = "d54b15da-2666-41e1-9514-fe00f0df87de",
-                            CreatedDate = new DateTime(2026, 12, 16, 15, 44, 56, 618, DateTimeKind.Utc).AddTicks(3831),
+                            ConcurrencyStamp = "944209b5-3997-40ac-aaf5-c37d275a8c57",
+                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4396),
                             Name = "Bose QuietComfort Ultra",
                             Price = 9290000L,
                             Stock = 20,

@@ -21,15 +21,15 @@
 
             <div class="mb-3">
                 <label asp-for="Email" class="form-label">Email</label>
-                <input asp-for="Email" class="form-control" placeholder="email@example.com" autofocus />
+                <input asp-for="Email" type="email" class="form-control" placeholder="email@example.com" autocomplete="email" autofocus />
                 <span asp-validation-for="Email" class="field-error d-block"></span>
             </div>
 
             <div class="mb-3">
                 <label asp-for="Password" class="form-label">Mật khẩu</label>
-                <div class="input-group">
-                    <input asp-for="Password" class="form-control" placeholder="••••••" id="passwordInput" />
-                    <button class="btn btn-secondary" type="button" id="togglePassword" title="Hiện/ẩn mật khẩu" aria-label="Hiện/ẩn mật khẩu">
+                <div class="password-field">
+                    <input asp-for="Password" class="form-control" placeholder="••••••" id="passwordInput" autocomplete="current-password" />
+                    <button class="password-field__toggle" type="button" id="togglePassword" data-password-toggle title="Hiện mật khẩu" aria-label="Hiện mật khẩu" aria-pressed="false">
                         <i class="bi bi-eye" id="toggleIcon" aria-hidden="true"></i>
                     </button>
                 </div>
@@ -50,6 +50,8 @@
 
             <button type="submit" class="btn btn-primary">Đăng nhập</button>
         </form>
+
+        <partial name="_ExternalLogins" model="Model.ReturnUrl" />
 
         <div class="auth-card__links">
             <span>Chưa có tài khoản?</span>
@@ -80,12 +82,6 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script>
-        document.getElementById('togglePassword').addEventListener('click', function () {
-            const input = document.getElementById('passwordInput');
-            const icon = document.getElementById('toggleIcon');
-            if (input.type === 'password') { input.type = 'text'; icon.classList.replace('bi-eye', 'bi-eye-slash'); }
-            else { input.type = 'password'; icon.classList.replace('bi-eye-slash', 'bi-eye'); }
-        });
         function fillCredentials(email, password) {
             document.getElementById('Email').value = email;
             document.getElementById('passwordInput').value = password;

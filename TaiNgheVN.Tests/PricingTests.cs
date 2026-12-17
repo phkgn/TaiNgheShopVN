@@ -6,41 +6,88 @@ public class MembershipTests
 {
     [Theory]
     [InlineData(0, MembershipLevel.Bronze)]
-    [InlineData(999, MembershipLevel.Bronze)]
-    [InlineData(1000, MembershipLevel.Silver)]
-    [InlineData(4999, MembershipLevel.Silver)]
-    [InlineData(5000, MembershipLevel.Gold)]
+    [InlineData(1999, MembershipLevel.Bronze)]
+    [InlineData(2000, MembershipLevel.Silver)]
+    [InlineData(9999, MembershipLevel.Silver)]
     [InlineData(10000, MembershipLevel.Gold)]
+    [InlineData(25000, MembershipLevel.Gold)]
     public void GetLevel_ReturnsCorrectTier(int points, MembershipLevel expected)
         => Assert.Equal(expected, MembershipHelper.GetLevel(points));
 
     [Theory]
     [InlineData(MembershipLevel.Bronze, 0)]
-    [InlineData(MembershipLevel.Silver, 5)]
-    [InlineData(MembershipLevel.Gold, 10)]
+    [InlineData(MembershipLevel.Silver, 3)]
+    [InlineData(MembershipLevel.Gold, 5)]
     public void GetDiscountPercent_MatchesSpec(MembershipLevel level, int expected)
         => Assert.Equal(expected, MembershipHelper.GetDiscountPercent(level));
 
     [Theory]
-    [InlineData(0, 1000)]
-    [InlineData(999, 1)]
-    [InlineData(1000, 4000)]
-    [InlineData(5000, 0)]
+    [InlineData(MembershipLevel.Bronze, 0)]
+    [InlineData(MembershipLevel.Silver, 250_000)]
+    [InlineData(MembershipLevel.Gold, 500_000)]
+    public void GetMaxDiscountCap_MatchesSpec(MembershipLevel level, long expected)
+        => Assert.Equal(expected, MembershipHelper.GetMaxDiscountCap(level));
+
+    [Theory]
+    [InlineData(MembershipLevel.Bronze, 500_000)]
+    [InlineData(MembershipLevel.Silver, 300_000)]
+    [InlineData(MembershipLevel.Gold, 0)]
+    public void GetFreeShippingThreshold_MatchesSpec(MembershipLevel level, long expected)
+        => Assert.Equal(expected, MembershipHelper.GetFreeShippingThreshold(level));
+
+    [Theory]
+    [InlineData(0, 2000)]
+    [InlineData(1999, 1)]
+    [InlineData(2000, 8000)]
+    [InlineData(10000, 0)]
     public void PointsToNextLevel_Correct(int points, int expected)
         => Assert.Equal(expected, MembershipHelper.PointsToNextLevel(points));
+
+    [Theory]
+    [InlineData(2_000_000, MembershipLevel.Silver, 60_000)]   // 3% = 60k < cap 250k
+    [InlineData(12_000_000, MembershipLevel.Silver, 250_000)] // 3% = 360k -> capped 250k
+    [InlineData(4_000_000, MembershipLevel.Gold, 200_000)]    // 5% = 200k < cap 500k
+    [InlineData(15_000_000, MembershipLevel.Gold, 500_000)]   // 5% = 750k -> capped 500k
+    [InlineData(5_000_000, MembershipLevel.Bronze, 0)]
+    public void MembershipDiscountAmount_AppliesPercentAndCap(long subtotal, MembershipLevel level, long expected)
+        => Assert.Equal(expected, TaiNgheVN.Core.Pricing.OrderMath.MembershipDiscountAmount(subtotal, level));
+
+    [Fact]
+    public void ShippingFeeCalculator_RespectsMembershipFreeShippingThresholds()
+    {
+        var bronze = TaiNgheVN.Core.Pricing.ShippingFeeCalculator.Calculate("Tỉnh Hà Giang", 350_000, MembershipLevel.Bronze);
+        Assert.Equal(35_000, bronze.Fee);
+        Assert.False(bronze.IsFreeShipping);
+
+        var silver = TaiNgheVN.Core.Pricing.ShippingFeeCalculator.Calculate("Tỉnh Hà Giang", 350_000, MembershipLevel.Silver);
+        Assert.Equal(0, silver.Fee);
+        Assert.True(silver.IsFreeShipping);
+
+        var gold = TaiNgheVN.Core.Pricing.ShippingFeeCalculator.Calculate("Tỉnh Hà Giang", 50_000, MembershipLevel.Gold);
+        Assert.Equal(0, gold.Fee);
+        Assert.True(gold.IsFreeShipping);
+    }
+
+    [Fact]
+    public void RecordedMembershipDiscount_MatchesCappedOrderDiscountedTotal()
+    {
+        // Đơn 12 triệu, Bạc -3% bị trần 250k, coupon 10% = 1.2 triệu -> tổng giảm 1.45 triệu
+        var total = 12_000_000L;
+        var memberDisc = TaiNgheVN.Core.Pricing.OrderMath.MembershipDiscountAmount(total, MembershipLevel.Silver);
+        var couponDisc = TaiNgheVN.Core.Pricing.OrderMath.CouponDiscountAmount(total, 10);
+        var discountedTotal = TaiNgheVN.Core.Pricing.OrderMath.GrandTotal(total, memberDisc, couponDisc);
+
+        Assert.Equal(250_000L, TaiNgheVN.Core.Pricing.OrderMath.RecordedMembershipDiscount(total, discountedTotal, 3, 10));
+    }
 
     [Fact]
     public void CheckoutDiscountMath_MembershipThenCoupon()
     {
-        // Quy ước checkout: membership trước, coupon sau, không âm
-        long SubtotalAndDiscount(long subtotal, int memberPct, int couponPct)
-        {
-            var afterMember = subtotal - subtotal * memberPct / 100;
-            var grand = afterMember - subtotal * couponPct / 100;
-            return Math.Max(0, grand);
-        }
-        Assert.Equal(850000, SubtotalAndDiscount(1000000, 5, 10)); // 1M -5% (50k) -10% trên subtotal (100k)
-        Assert.Equal(0, SubtotalAndDiscount(100000, 10, 100));     // không âm
+        // Quy ước checkout: membership (có trần) trước, coupon sau, không âm
+        var member = TaiNgheVN.Core.Pricing.OrderMath.MembershipDiscountAmount(1_000_000, MembershipLevel.Silver); // 30k
+        var coupon = TaiNgheVN.Core.Pricing.OrderMath.CouponDiscountAmount(1_000_000, 10); // 100k
+        Assert.Equal(870_000, TaiNgheVN.Core.Pricing.OrderMath.GrandTotal(1_000_000, member, coupon));
+        Assert.Equal(0, TaiNgheVN.Core.Pricing.OrderMath.GrandTotal(100_000, 5_000, 100_000));
     }
 
     [Fact]

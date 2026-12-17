@@ -798,6 +798,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var searchDropdown = document.getElementById('liveSearchDropdown');
         var velTiltEls = Array.prototype.slice.call(document.querySelectorAll('[data-vel-tilt]'));
         var parallaxImgs = Array.prototype.slice.call(document.querySelectorAll('.ts-feature-art img'));
+        var featureCards = Array.prototype.slice.call(document.querySelectorAll('#how-it-works .ts-feature[data-fdir]'));
         var benefitCards = Array.prototype.slice.call(document.querySelectorAll('.benefit-card'));
         var footerWord = document.getElementById('footerWord');
         var footerWordWrap = document.getElementById('footerWordWrap');
@@ -823,9 +824,9 @@ document.addEventListener('DOMContentLoaded', function () {
         var memCard = document.getElementById('memCard');
         if (memCard) {
             var memTiers = {
-                bronze: { name: 'Hạng Đồng', disc: '0%', pts: '0 – 999 điểm', perk: 'Tích 1 điểm / 10.000₫' },
-                silver: { name: 'Hạng Bạc', disc: '-5%', pts: '1.000 – 4.999 điểm', perk: 'Giảm tự động toàn giỏ hàng' },
-                gold: { name: 'Hạng Vàng', disc: '-10%', pts: 'Từ 5.000 điểm', perk: 'Ưu tiên bảo hành & freeship' }
+                bronze: { name: 'Hạng Đồng', disc: '0%', pts: '0 – 1.999 điểm', perk: 'Freeship đơn từ 500.000₫' },
+                silver: { name: 'Hạng Bạc', disc: '-3%', pts: '2.000 – 9.999 điểm', perk: 'Tối đa 250k · Freeship từ 300k' },
+                gold: { name: 'Hạng Vàng', disc: '-5%', pts: 'Từ 10.000 điểm', perk: 'Tối đa 500k · Freeship 0₫ · Ưu tiên bảo hành' }
             };
             if (!reduceMotion && window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
                 memCard.addEventListener('pointerenter', function () { memCard.classList.add('is-interacting'); });
@@ -1082,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     el.style.transform = Math.abs(v) > 0.12 ? ('skewY(' + skew + 'deg)') : '';
                 });
             }
-            if (!reduceMotion && (parallaxImgs.length || benefitCards.length)) {
+            if (!reduceMotion && (parallaxImgs.length || featureCards.length || benefitCards.length)) {
                 var vh = window.innerHeight;
                 parallaxImgs.forEach(function (img) {
                     var r = img.parentElement.getBoundingClientRect();
@@ -1091,6 +1092,17 @@ document.addEventListener('DOMContentLoaded', function () {
                         var shift = (norm * -26).toFixed(1);
                         img.style.transform = 'translate3d(0, ' + shift + 'px, 0)';
                     }
+                });
+                featureCards.forEach(function (card) {
+                    var r = card.getBoundingClientRect();
+                    var prog = Math.min(1, Math.max(0, (vh * 0.96 - r.top) / (vh * 0.54)));
+                    var eased = 1 - Math.pow(1 - prog, 3);
+                    var dir = parseFloat(card.getAttribute('data-fdir') || '0');
+                    var tx = ((1 - eased) * dir * 72).toFixed(1);
+                    var ty = ((1 - eased) * 28).toFixed(1);
+                    var sc = (0.94 + eased * 0.06).toFixed(4);
+                    card.style.opacity = (0.12 + eased * 0.88).toFixed(3);
+                    card.style.transform = 'translate3d(' + tx + 'px, ' + ty + 'px, 0) scale(' + sc + ')';
                 });
                 benefitCards.forEach(function (card) {
                     var r = card.getBoundingClientRect();
@@ -1200,5 +1212,85 @@ document.addEventListener('DOMContentLoaded', function () {
             updateVisualScroll(window.scrollY, 0);
         }
     })();
+
+    // ============================================================
+    // SHARED AUTH UX: Show/Hide Password + Live Password Rules
+    // ============================================================
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-password-toggle]');
+        if (!btn) return;
+        var wrap = btn.closest('.password-field');
+        var input = wrap ? wrap.querySelector('input') : null;
+        if (!input) return;
+        var show = input.type === 'password';
+        input.type = show ? 'text' : 'password';
+        btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+        btn.setAttribute('aria-label', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        btn.setAttribute('title', show ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+        var icon = btn.querySelector('i');
+        if (icon) {
+            icon.classList.toggle('bi-eye', !show);
+            icon.classList.toggle('bi-eye-slash', show);
+        }
+        input.focus();
+    });
+
+    document.querySelectorAll('[data-pw-rules-for]').forEach(function (list) {
+        var targetId = list.getAttribute('data-pw-rules-for');
+        var input = targetId ? document.getElementById(targetId) : null;
+        if (!input) return;
+
+        var checks = {
+            len: function (v) { return v.length >= 6; },
+            upper: function (v) { return /[A-Z]/.test(v); },
+            lower: function (v) { return /[a-z]/.test(v); },
+            digit: function (v) { return /\d/.test(v); },
+            special: function (v) { return /[^A-Za-z0-9]/.test(v); }
+        };
+
+        function updateRules() {
+            var val = input.value || '';
+            list.querySelectorAll('[data-pw-rule]').forEach(function (item) {
+                var key = item.getAttribute('data-pw-rule');
+                var met = val.length > 0 && checks[key] && checks[key](val);
+                item.classList.toggle('is-met', !!met);
+                var icon = item.querySelector('i');
+                if (icon) {
+                    icon.classList.toggle('bi-check-circle-fill', !!met);
+                    icon.classList.toggle('bi-circle', !met);
+                }
+            });
+        }
+
+        input.addEventListener('input', updateRules);
+        updateRules();
+    });
+
+    document.querySelectorAll('[data-pw-match-for]').forEach(function (statusEl) {
+        var pair = (statusEl.getAttribute('data-pw-match-for') || '').split(':');
+        if (pair.length !== 2) return;
+        var pw = document.getElementById(pair[0]);
+        var confirm = document.getElementById(pair[1]);
+        if (!pw || !confirm) return;
+
+        function updateMatch() {
+            var cVal = confirm.value || '';
+            if (!cVal) {
+                statusEl.textContent = '';
+                statusEl.className = 'pw-match';
+                return;
+            }
+            if (pw.value === cVal) {
+                statusEl.innerHTML = '<i class="bi bi-check-circle-fill" aria-hidden="true"></i> Mật khẩu khớp';
+                statusEl.className = 'pw-match is-ok';
+            } else {
+                statusEl.innerHTML = '<i class="bi bi-exclamation-circle" aria-hidden="true"></i> Mật khẩu xác nhận chưa khớp';
+                statusEl.className = 'pw-match is-mismatch';
+            }
+        }
+
+        pw.addEventListener('input', updateMatch);
+        confirm.addEventListener('input', updateMatch);
+    });
 
 });

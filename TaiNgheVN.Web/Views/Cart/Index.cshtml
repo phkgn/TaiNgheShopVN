@@ -6,8 +6,9 @@
     long total = (long)(ViewBag.Total ?? 0L);
     string? couponCode = ViewBag.CouponCode as string;
     int couponDiscount = (int)(ViewBag.CouponDiscount ?? 0);
-    long couponAmount = total * couponDiscount / 100;
-    long finalTotal = total - couponAmount;
+    long couponMaxDiscount = (long)(ViewBag.CouponMaxDiscount ?? 0L);
+    long couponAmount = TaiNgheVN.Core.Pricing.OrderMath.CouponDiscountAmount(total, couponDiscount, couponMaxDiscount);
+    long finalTotal = TaiNgheVN.Core.Pricing.OrderMath.GrandTotal(total, 0, couponAmount);
     var variantsMap = ViewBag.VariantsMap as Dictionary<int, List<ProductVariant>> ?? new Dictionary<int, List<ProductVariant>>();
     var availableCoupons = ViewBag.AvailableCoupons as List<Coupon> ?? new List<Coupon>();
 }
@@ -132,8 +133,11 @@
             <aside class="cart-summary" aria-labelledby="cartSummaryTitle">
                 <h2 id="cartSummaryTitle">Tóm tắt đơn hàng</h2>
 
+                @{
+                    var freeShipThreshold = ViewBag.FreeShippingThreshold is long t ? t : TaiNgheVN.Core.Entities.MembershipHelper.BronzeFreeShippingThreshold;
+                }
                 <div class="freeship">
-                    @if (total >= 500000)
+                    @if (freeShipThreshold <= 0 || total >= freeShipThreshold)
                     {
                         <p class="freeship__text text-success mb-0">
                             <i class="bi bi-truck" aria-hidden="true"></i> Đơn hàng được miễn phí giao hàng.
@@ -142,7 +146,7 @@
                     else
                     {
                         <p class="freeship__text mb-0">
-                            Mua thêm <strong>@((500000 - total).ToString("N0"))₫</strong> để được miễn phí giao hàng.
+                            Mua thêm <strong>@((freeShipThreshold - total).ToString("N0"))₫</strong> để được miễn phí giao hàng.
                         </p>
                     }
                 </div>
@@ -152,7 +156,7 @@
                     {
                         <div class="coupon-row align-items-center justify-content-between">
                             <span class="small text-success fw-medium">
-                                <i class="bi bi-tag" aria-hidden="true"></i> @couponCode (−@couponDiscount%)
+                                <i class="bi bi-tag" aria-hidden="true"></i> @couponCode (−@couponDiscount%@(couponMaxDiscount > 0 ? $", tối đa {couponMaxDiscount:N0}₫" : ""))
                             </span>
                             <form asp-controller="Cart" asp-action="RemoveCoupon" method="post" class="js-coupon-remove">
                                 @Html.AntiForgeryToken()
@@ -176,8 +180,8 @@
                                     @foreach (var coupon in availableCoupons)
                                     {
                                         <button type="button" class="btn btn-ghost btn-sm js-apply-code"
-                                                data-code="@coupon.Code" title="Tối thiểu @coupon.MinOrderAmount.ToString("N0")₫">
-                                            -@coupon.DiscountPercent% — @coupon.Code
+                                                data-code="@coupon.Code" title="Tối thiểu @coupon.MinOrderAmount.ToString("N0")₫@(coupon.MaxDiscountAmount > 0 ? $" · Giảm tối đa {coupon.MaxDiscountAmount:N0}₫" : "")">
+                                            -@coupon.DiscountPercent%@(coupon.MaxDiscountAmount > 0 ? $" (max {coupon.MaxDiscountAmount / 1000}k)" : "") — @coupon.Code
                                         </button>
                                     }
                                 </div>

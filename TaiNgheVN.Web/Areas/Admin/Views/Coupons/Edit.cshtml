@@ -21,7 +21,7 @@
     Đã dùng <strong>@Model.TimesUsed</strong> lượt. Mã không thể đổi sau khi tạo.
 </div>
 
-<form asp-action="Edit" method="post" class="admin-form">
+<form asp-action="Edit" asp-route-id="@Model.Id" method="post" class="admin-form">
     @Html.AntiForgeryToken()
     <input type="hidden" asp-for="Id" />
     <input type="hidden" asp-for="Code" />
@@ -35,10 +35,10 @@
         </div>
         <div class="col-md-6">
             <label asp-for="ExpiryDate" class="form-label">Hạn dùng</label>
-            <input asp-for="ExpiryDate" type="date" class="form-control" />
+            <input asp-for="ExpiryDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
         </div>
 
-        <div class="col-md-6">
+        <div class="col-md-4">
             <label asp-for="DiscountPercent" class="form-label">Phần trăm giảm</label>
             <div class="input-group">
                 <input asp-for="DiscountPercent" type="number" min="1" max="100" class="form-control" />
@@ -46,10 +46,19 @@
             </div>
             <span asp-validation-for="DiscountPercent" class="text-danger small"></span>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
+            <label asp-for="MaxDiscountAmount" class="form-label">Giảm tối đa</label>
+            <div class="input-group">
+                <input asp-for="MaxDiscountAmount" type="number" min="0" step="1" class="form-control" />
+                <span class="input-group-text">₫</span>
+            </div>
+            <div class="form-text">0 = không giới hạn.</div>
+            <span asp-validation-for="MaxDiscountAmount" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
             <label asp-for="MinOrderAmount" class="form-label">Đơn tối thiểu</label>
             <div class="input-group">
-                <input asp-for="MinOrderAmount" type="number" min="0" class="form-control" />
+                <input asp-for="MinOrderAmount" type="number" min="0" step="1" class="form-control" />
                 <span class="input-group-text">₫</span>
             </div>
         </div>

@@ -32,7 +32,7 @@
             <div class="form-text">Để trống nếu không giới hạn thời gian.</div>
         </div>
 
-        <div class="col-md-6">
+        <div class="col-md-4">
             <label asp-for="DiscountPercent" class="form-label">Phần trăm giảm <span class="text-danger">*</span></label>
             <div class="input-group">
                 <input asp-for="DiscountPercent" type="number" min="1" max="100" class="form-control" />
@@ -40,10 +40,19 @@
             </div>
             <span asp-validation-for="DiscountPercent" class="text-danger small"></span>
         </div>
-        <div class="col-md-6">
+        <div class="col-md-4">
+            <label asp-for="MaxDiscountAmount" class="form-label">Giảm tối đa</label>
+            <div class="input-group">
+                <input asp-for="MaxDiscountAmount" type="number" min="0" step="1" class="form-control" placeholder="VD: 60000" />
+                <span class="input-group-text">₫</span>
+            </div>
+            <div class="form-text">0 = không giới hạn.</div>
+            <span asp-validation-for="MaxDiscountAmount" class="text-danger small"></span>
+        </div>
+        <div class="col-md-4">
             <label asp-for="MinOrderAmount" class="form-label">Đơn tối thiểu</label>
             <div class="input-group">
-                <input asp-for="MinOrderAmount" type="number" min="0" step="10000" class="form-control" />
+                <input asp-for="MinOrderAmount" type="number" min="0" step="1" class="form-control" />
                 <span class="input-group-text">₫</span>
             </div>
         </div>

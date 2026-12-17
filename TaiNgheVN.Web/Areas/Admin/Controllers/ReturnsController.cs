@@ -63,6 +63,7 @@ public class ReturnsController : Controller
             .FirstOrDefaultAsync(x => x.Id == id);
         if (r is null || r.Status != ReturnStatus.Pending) return RedirectToAction(nameof(Index));
         var order = r.Order!;
+        var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
 
         long refund = 0;
         await using var tx = await _db.Database.BeginTransactionAsync();
@@ -74,8 +75,8 @@ public class ReturnsController : Controller
                 if (oi is null || l.Quantity <= 0) continue;
                 var qty = Math.Min(l.Quantity, oi.Quantity); // không hoàn vượt quá số lượng đã mua
                 if (qty <= 0) continue;
-                // Hoàn theo giá thực khách đã trả (phân bổ giảm giá thành viên + coupon của đơn)
-                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, order.DiscountedTotal);
+                // Hoàn theo giá thực khách đã trả cho hàng hóa (không hoàn phí vận chuyển)
+                refund += OrderMath.RefundAmount(oi.UnitPrice, qty, order.Total, goodsPaidTotal);
                 await _stock.ReturnItemsAsync(oi.ProductId, oi.VariantId, qty, $"Return#{r.Id}", $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", Uname(), Uid());
             }
             r.RefundAmount = refund;
@@ -85,12 +86,12 @@ public class ReturnsController : Controller
             r.ResolvedAt = DateTime.UtcNow;
 
             // Thu hồi điểm tương ứng tỷ lệ hoàn (không vượt quá điểm đã cộng của đơn)
-            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && order.DiscountedTotal > 0 && refund > 0)
+            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
             {
                 var buyer = await _db.Users.FindAsync(order.UserId);
                 if (buyer is not null)
                 {
-                    var revoke = OrderMath.RevokePoints(order.PointsEarned, refund, order.DiscountedTotal);
+                    var revoke = OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal);
                     buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke);
                 }
             }

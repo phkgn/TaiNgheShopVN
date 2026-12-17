@@ -29,7 +29,7 @@ public class PaymentSimulatorController : Controller
         var order = await _orders.GetByIdWithItemsAsync(orderId);
         if (order is null) return NotFound();
         var user = await _userManager.GetUserAsync(User);
-        if (user is null || order.UserId != user.Id) return Forbid();
+        if (user is null || order.UserId != user.Id) return NotFound();
 
         // Không tin amount/orderId/returnUrl từ query: hiển thị đúng số tiền của đơn
         // và chỉ cho quay lại PaymentCallback nội bộ.

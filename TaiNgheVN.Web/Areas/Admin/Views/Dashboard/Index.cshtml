@@ -287,14 +287,9 @@
                             </td>
                             <td class="text-end">@order.DiscountedTotal.ToString("N0") ₫</td>
                             <td class="text-center">
-                                @if (order.PaymentMethod == PaymentMethod.COD)
-                                {
-                                    <span class="badge bg-secondary"><i class="bi bi-cash-coin"></i> COD</span>
-                                }
-                                else
-                                {
-                                    <span class="badge bg-info"><i class="bi bi-bank"></i> Chuyển khoản</span>
-                                }
+                                <span class="badge @PaymentMethodHelper.GetBadgeClass(order.PaymentMethod)">
+                                    <i class="bi @PaymentMethodHelper.GetIconClass(order.PaymentMethod)"></i> @PaymentMethodHelper.GetShortName(order.PaymentMethod)
+                                </span>
                             </td>
                             <td class="text-center">
                                 <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">

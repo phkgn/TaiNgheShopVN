@@ -6,8 +6,8 @@
     var pointsEarned = (int)(ViewBag.PointsEarned ?? 0);
     var newMembershipLevel = ViewBag.NewMembershipLevel as string;
     var totalPoints = (int)(ViewBag.TotalPoints ?? 0);
-    var memberDiscount = Model.Total * Model.DiscountPercent / 100;
-    var couponDiscount = Model.Total * Model.CouponDiscountPercent / 100;
+    var memberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
+    var couponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
 }
 
 <div class="container-narrow page-section--tight">
@@ -94,6 +94,10 @@
                         </tr>
                     }
                     <tr>
+                        <th scope="row">Phí vận chuyển</th>
+                        <td class="text-end">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + "₫")</td>
+                    </tr>
+                    <tr>
                         <th scope="row">Thành tiền</th>
                         <td class="text-end"><strong>@Model.DiscountedTotal.ToString("N0")₫</strong></td>
                     </tr>
@@ -103,7 +107,6 @@
             @if (pointsEarned > 0)
             {
                 <div class="alert alert-success mt-4 mb-0">
-                    <i class="bi bi-stars" aria-hidden="true"></i>
                     Bạn được cộng <strong>@pointsEarned điểm tích lũy</strong>. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.
                 </div>
             }

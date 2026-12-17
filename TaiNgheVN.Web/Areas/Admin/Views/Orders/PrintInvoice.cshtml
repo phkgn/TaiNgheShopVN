@@ -1,13 +1,13 @@
 @model TaiNgheVN.Core.Entities.Order
 @using TaiNgheVN.Web.Areas.Admin.Controllers
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
 @{
     Layout = null; // Trang in độc lập
+    var store = StoreOpts.Value;
     var taxRate = 0.10m; // VAT 10%
     var subtotalBeforeTax = Model.DiscountedTotal / (1 + taxRate);
     var taxAmount = Model.DiscountedTotal - subtotalBeforeTax;
-    var payLabel = Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD
-        ? "Thanh toán khi nhận hàng (COD)"
-        : "Chuyển khoản ngân hàng";
+    var payLabel = TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod);
 }
 <!DOCTYPE html>
 <html lang="vi">
@@ -38,10 +38,10 @@
 
         <header class="invoice-head">
             <div>
-                <div class="invoice-brand">TaiNgheVN</div>
+                <img src="~/images/logo.png" asp-append-version="true" alt="@store.Name" style="height: 46px; width: auto; display: block; margin-bottom: 6px;" />
                 <div>Chuyên tai nghe chính hãng</div>
-                <div>123 Nguyễn Huệ, Quận 1, TP. Hồ Chí Minh</div>
-                <div>Hotline: 1900 6789 — support&#64;tainghe.vn</div>
+                <div>@store.FullAddress</div>
+                <div>Hotline: @store.Hotline — @store.Email</div>
             </div>
             <div class="invoice-meta">
                 <strong>HOÁ ĐƠN #@Model.Id.ToString("D6")</strong>
@@ -125,18 +125,24 @@
             </div>
             @if (Model.DiscountPercent > 0)
             {
+                var recordedMemberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
                 <div>
                     <span>Giảm giá thành viên (@Model.DiscountPercent%)</span>
-                    <span>-@((Model.Total * Model.DiscountPercent / 100).ToString("N0")) ₫</span>
+                    <span>-@recordedMemberDiscount.ToString("N0") ₫</span>
                 </div>
             }
             @if (Model.CouponDiscountPercent > 0 || !string.IsNullOrEmpty(Model.CouponCode))
             {
+                var recordedCouponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
                 <div>
                     <span>Mã giảm giá @Model.CouponCode (@Model.CouponDiscountPercent%)</span>
-                    <span>-@((Model.Total * Model.CouponDiscountPercent / 100).ToString("N0")) ₫</span>
+                    <span>-@recordedCouponDiscount.ToString("N0") ₫</span>
                 </div>
             }
+            <div>
+                <span>Phí vận chuyển</span>
+                <span>@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫")</span>
+            </div>
             <div>
                 <span>Sau giảm giá</span>
                 <span>@Model.DiscountedTotal.ToString("N0") ₫</span>

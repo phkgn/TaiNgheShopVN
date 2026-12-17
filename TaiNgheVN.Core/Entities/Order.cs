@@ -10,17 +10,26 @@ public class Order
 
     public long Total { get; set; }
 
-    /// <summary>Total after membership discount applied.</summary>
+    /// <summary>Final payable total (goods after discounts + ShippingFee).</summary>
     public long DiscountedTotal { get; set; }
 
     /// <summary>Membership discount percentage applied at the time of order (snapshot).</summary>
     public int DiscountPercent { get; set; }
+
+    /// <summary>Actual membership discount amount in VND after cap (snapshot).</summary>
+    public long MembershipDiscountAmount { get; set; }
 
     /// <summary>Coupon code applied to this order (snapshot, null if none).</summary>
     public string? CouponCode { get; set; }
 
     /// <summary>Coupon discount percentage applied (snapshot).</summary>
     public int CouponDiscountPercent { get; set; }
+
+    /// <summary>Actual coupon discount amount in VND after cap (snapshot).</summary>
+    public long CouponDiscountAmount { get; set; }
+
+    /// <summary>Shipping fee in VND charged on this order (0 = free shipping).</summary>
+    public long ShippingFee { get; set; }
 
     /// <summary>Membership points earned from this order.</summary>
     public int PointsEarned { get; set; }
@@ -68,5 +77,49 @@ public enum OrderStatus
 public enum PaymentMethod
 {
     COD = 0,
-    BankTransfer = 1
+    BankTransfer = 1,
+    MoMo = 2
+}
+
+public static class PaymentMethodHelper
+{
+    public static string GetDisplayName(PaymentMethod method) => method switch
+    {
+        PaymentMethod.COD => "Thanh toán khi nhận hàng (COD)",
+        PaymentMethod.BankTransfer => "Chuyển khoản ngân hàng",
+        PaymentMethod.MoMo => "Ví MoMo (Sandbox)",
+        _ => method.ToString()
+    };
+
+    public static string GetShortName(PaymentMethod method) => method switch
+    {
+        PaymentMethod.COD => "COD",
+        PaymentMethod.BankTransfer => "Chuyển khoản",
+        PaymentMethod.MoMo => "MoMo",
+        _ => method.ToString()
+    };
+
+    public static string GetShortName(string? methodName) => methodName switch
+    {
+        nameof(PaymentMethod.COD) => "COD",
+        nameof(PaymentMethod.BankTransfer) => "Chuyển khoản",
+        nameof(PaymentMethod.MoMo) => "MoMo",
+        _ => string.IsNullOrWhiteSpace(methodName) ? "COD" : methodName
+    };
+
+    public static string GetBadgeClass(PaymentMethod method) => method switch
+    {
+        PaymentMethod.COD => "bg-secondary",
+        PaymentMethod.BankTransfer => "bg-info",
+        PaymentMethod.MoMo => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    public static string GetIconClass(PaymentMethod method) => method switch
+    {
+        PaymentMethod.COD => "bi-cash-coin",
+        PaymentMethod.BankTransfer => "bi-bank",
+        PaymentMethod.MoMo => "bi-wallet2",
+        _ => "bi-credit-card"
+    };
 }

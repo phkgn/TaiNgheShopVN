@@ -35,7 +35,9 @@ public class OrdersApiController : ControllerBase
             .ToListAsync();
         return Ok(list.Select(o => new
         {
-            o.Id, o.OrderDate, o.Total, o.DiscountedTotal, o.CouponCode,
+            o.Id, o.OrderDate, o.Total, o.ShippingFee, o.DiscountedTotal, o.CouponCode,
+            membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
+            couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             items = o.OrderItems.Select(i => new
             {
@@ -52,8 +54,11 @@ public class OrdersApiController : ControllerBase
         if (o is null || o.UserId != UserId()) return NotFound(new { message = "Không tìm thấy đơn." });
         return Ok(new
         {
-            o.Id, o.OrderDate, o.Total, o.DiscountedTotal, o.DiscountPercent,
-            o.CouponCode, o.CouponDiscountPercent, o.PointsEarned,
+            o.Id, o.OrderDate, o.Total, o.ShippingFee, o.DiscountedTotal, o.DiscountPercent,
+            membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
+            o.CouponCode, o.CouponDiscountPercent,
+            couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
+            o.PointsEarned,
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             o.ShippingName, o.ShippingAddress, o.ShippingPhone,
             items = o.OrderItems.Select(i => new

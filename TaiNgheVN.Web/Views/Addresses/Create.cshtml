@@ -36,17 +36,23 @@
                         <input asp-for="Phone" class="form-control" />
                         <span asp-validation-for="Phone" class="field-error d-block"></span>
                     </div>
-                    <div class="col-md-6">
-                        <label asp-for="Province" class="form-label">Tỉnh/TP</label>
-                        <input asp-for="Province" class="form-control" placeholder="TP.HCM" />
+                    <div class="col-md-4">
+                        <label asp-for="Province" class="form-label">Tỉnh / Thành phố</label>
+                        <select asp-for="Province" class="form-select" id="addrProvince" data-initial="@Model.Province">
+                            <option value="">Chọn Tỉnh / Thành phố</option>
+                        </select>
                     </div>
-                    <div class="col-md-6">
-                        <label asp-for="District" class="form-label">Quận/Huyện</label>
-                        <input asp-for="District" class="form-control" />
+                    <div class="col-md-4">
+                        <label asp-for="District" class="form-label">Quận / Huyện</label>
+                        <select asp-for="District" class="form-select" id="addrDistrict" data-initial="@Model.District" disabled>
+                            <option value="">Chọn Quận / Huyện</option>
+                        </select>
                     </div>
-                    <div class="col-md-6">
-                        <label asp-for="Ward" class="form-label">Phường/Xã</label>
-                        <input asp-for="Ward" class="form-control" />
+                    <div class="col-md-4">
+                        <label asp-for="Ward" class="form-label">Phường / Xã</label>
+                        <select asp-for="Ward" class="form-select" id="addrWard" data-initial="@Model.Ward" disabled>
+                            <option value="">Chọn Phường / Xã</option>
+                        </select>
                     </div>
                     <div class="col-12">
                         <label asp-for="Detail" class="form-label">Địa chỉ chi tiết</label>
@@ -71,4 +77,14 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/vn-location-picker.js" asp-append-version="true"></script>
+    <script>
+        if (window.VnLocationPicker) {
+            window.VnLocationPicker.init({
+                provinceEl: '#addrProvince',
+                districtEl: '#addrDistrict',
+                wardEl: '#addrWard'
+            });
+        }
+    </script>
 }

@@ -6,36 +6,117 @@
     ViewData["WishlistIds"] = Model.WishlistIds;
 }
 
+@{
+    var activeCategory = Model.CategoryId.HasValue
+        ? Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId.Value)
+        : null;
+    var isSaleTab = string.Equals(Model.Sort, "sale", StringComparison.OrdinalIgnoreCase);
+    var pageHeading = activeCategory?.Name ?? (isSaleTab ? "Ưu đãi đang giảm giá" : "Tất cả sản phẩm");
+    var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.Keyword)
+        || Model.CategoryId.HasValue
+        || !string.IsNullOrWhiteSpace(Model.Brand)
+        || Model.MinPrice.HasValue
+        || Model.MaxPrice.HasValue
+        || isSaleTab;
+}
+
 <div class="catalog-page">
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index">Trang chủ</a></li>
-            <li class="breadcrumb-item active">Sản phẩm</li>
-            @if (Model.CategoryId.HasValue)
-            {
-                var currentCategory = Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId);
-                if (currentCategory != null)
+            <li class="breadcrumb-item @(activeCategory == null ? "active" : "")">
+                @if (activeCategory != null)
                 {
-                    <li class="breadcrumb-item active">@currentCategory.Name</li>
+                    <a asp-controller="Products" asp-action="Index">Sản phẩm</a>
                 }
+                else
+                {
+                    <span>Sản phẩm</span>
+                }
+            </li>
+            @if (activeCategory != null)
+            {
+                <li class="breadcrumb-item active">@activeCategory.Name</li>
             }
         </ol>
     </nav>
 
     <div class="catalog-head flex-wrap">
         <div>
-            <p class="sec-kicker">Danh mục — Bộ lọc thông số</p>
-            <h1 class="page-title">Sản phẩm</h1>
-            <p class="page-subtitle mb-0">@Model.TotalCount sản phẩm phù hợp với bộ lọc.</p>
+            <p class="sec-kicker">Audio Catalog · Chính hãng 100%</p>
+            <h1 class="page-title">@pageHeading</h1>
+            <p class="page-subtitle mb-0">
+                <span class="mono fw-semibold text-dark">@Model.TotalCount</span> sản phẩm tuyển chọn
+                @if (!string.IsNullOrWhiteSpace(Model.Brand))
+                {
+                    <span> · Thương hiệu <strong>@Model.Brand</strong></span>
+                }
+            </p>
+        </div>
+
+        <div class="catalog-quick-pills" role="navigation" aria-label="Lọc nhanh danh mục">
+            <a class="catalog-pill @(!Model.CategoryId.HasValue && !isSaleTab ? "is-active" : "")"
+               asp-controller="Products" asp-action="Index">Tất cả</a>
+            @foreach (var cat in Model.Categories)
+            {
+                <a class="catalog-pill @(Model.CategoryId == cat.Id ? "is-active" : "")"
+                   asp-controller="Products" asp-action="Index" asp-route-category="@cat.Id">@cat.Name</a>
+            }
         </div>
     </div>
+
+    @if (hasActiveFilters)
+    {
+        <div class="catalog-active-filters" aria-label="Bộ lọc đang áp dụng">
+            <span class="catalog-active-filters__label">Đang lọc:</span>
+            @if (!string.IsNullOrWhiteSpace(Model.Keyword))
+            {
+                <a class="filter-chip" href="@Url.Action("Index", new { category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, pageSize = Model.PageSize })">
+                    Từ khóa: “@Model.Keyword” <i class="bi bi-x" aria-hidden="true"></i>
+                </a>
+            }
+            @if (activeCategory != null)
+            {
+                <a class="filter-chip" href="@Url.Action("Index", new { keyword = Model.Keyword, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, pageSize = Model.PageSize })">
+                    @activeCategory.Name <i class="bi bi-x" aria-hidden="true"></i>
+                </a>
+            }
+            @if (!string.IsNullOrWhiteSpace(Model.Brand))
+            {
+                <a class="filter-chip" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, sort = Model.Sort, pageSize = Model.PageSize })">
+                    @Model.Brand <i class="bi bi-x" aria-hidden="true"></i>
+                </a>
+            }
+            @if (Model.MinPrice.HasValue || Model.MaxPrice.HasValue)
+            {
+                var priceLabel = Model.MinPrice.HasValue && Model.MaxPrice.HasValue
+                    ? $"{Model.MinPrice.Value / 1_000_000.0:0.#}–{Model.MaxPrice.Value / 1_000_000.0:0.#}tr"
+                    : Model.MinPrice.HasValue
+                        ? $"Từ {Model.MinPrice.Value / 1_000_000.0:0.#}tr"
+                        : $"Dưới {Model.MaxPrice!.Value / 1_000_000.0:0.#}tr";
+                <a class="filter-chip" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, brand = Model.Brand, sort = Model.Sort, pageSize = Model.PageSize })">
+                    Giá: @priceLabel <i class="bi bi-x" aria-hidden="true"></i>
+                </a>
+            }
+            @if (isSaleTab)
+            {
+                <a class="filter-chip filter-chip--sale" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, pageSize = Model.PageSize })">
+                    Đang giảm giá <i class="bi bi-x" aria-hidden="true"></i>
+                </a>
+            }
+            <a class="filter-chip filter-chip--clear" asp-action="Index">Xóa tất cả</a>
+        </div>
+    }
 
     <div class="catalog-layout">
         <form asp-action="Index" method="get" class="filter-rail" id="filterRail">
             <div class="filter-group">
-                <label class="filter-group__title" for="filterKeyword">Tìm kiếm</label>
-                <input type="text" id="filterKeyword" name="keyword" value="@Model.Keyword" class="form-control"
-                       placeholder="Tên sản phẩm, thương hiệu…" autocomplete="off" />
+                <label class="filter-group__title" for="filterKeyword">Tìm nhanh</label>
+                <div class="filter-search-wrap">
+                    <i class="bi bi-search" aria-hidden="true"></i>
+                    <input type="text" id="filterKeyword" name="keyword" value="@Model.Keyword" class="form-control"
+                           placeholder="Tên tai nghe, hãng…" autocomplete="off" />
+                </div>
             </div>
 
             <div class="filter-group">
@@ -74,17 +155,19 @@
                         (Min: (long?)12000000, Max: (long?)null, Label: "Trên 12 triệu")
                     };
                 }
-                <div class="d-flex flex-column gap-1">
+                <div class="price-pill-grid">
                     @foreach (var range in priceRanges)
                     {
                         var isActive = Model.MinPrice == range.Min && Model.MaxPrice == range.Max;
-                        <div class="form-check">
-                            <input class="form-check-input price-range-radio" type="radio"
-                                   id="price_@(range.Min)_@(range.Max)"
+                        var radioId = $"price_{range.Min}_{range.Max}";
+                        <label class="price-pill @(isActive ? "is-active" : "")" for="@radioId">
+                            <input class="price-range-radio visually-hidden" type="radio"
+                                   name="pricePreset"
+                                   id="@radioId"
                                    data-min="@range.Min" data-max="@range.Max"
                                    checked="@isActive" />
-                            <label class="form-check-label" for="price_@(range.Min)_@(range.Max)">@range.Label</label>
-                        </div>
+                            <span>@range.Label</span>
+                        </label>
                     }
                 </div>
                 <details class="mt-2">
@@ -119,28 +202,71 @@
         </form>
 
         <div id="productGridContainer">
-            <div class="catalog-toolbar flex-wrap">
+            <div class="catalog-toolbar">
                 @{
                     var perPage = Model.PageSize > 0 ? Model.PageSize : Math.Max(Model.TotalCount, 1);
                     var firstOnPage = Model.TotalCount == 0 ? 0 : ((Model.CurrentPage - 1) * perPage) + 1;
                     var lastOnPage = Math.Min(Model.CurrentPage * perPage, Model.TotalCount);
+                    var sortOptions = new[]
+                    {
+                        (Val: "", Label: "Nổi bật"),
+                        (Val: "newest", Label: "Mới nhất"),
+                        (Val: "price_asc", Label: "Giá thấp"),
+                        (Val: "price_desc", Label: "Giá cao")
+                    };
+                    var priceShortcuts = new[]
+                    {
+                        (Min: (decimal?)null, Max: (decimal?)null, Label: "Tất cả giá"),
+                        (Min: (decimal?)null, Max: (decimal?)1000000m, Label: "< 1tr"),
+                        (Min: (decimal?)1000000m, Max: (decimal?)3000000m, Label: "1 – 3tr"),
+                        (Min: (decimal?)3000000m, Max: (decimal?)6000000m, Label: "3 – 6tr"),
+                        (Min: (decimal?)6000000m, Max: (decimal?)null, Label: "> 6tr")
+                    };
                 }
-                <span class="catalog-toolbar__count">Hiển thị @firstOnPage–@lastOnPage trên @Model.TotalCount</span>
-                <div class="catalog-toolbar__controls flex-wrap justify-content-end">
-                    <button type="button" id="btnFilterToggle" class="btn btn-secondary btn-sm btn-icon d-lg-none"
-                            aria-controls="filterRail" aria-expanded="false">
-                        <i class="bi bi-funnel" aria-hidden="true"></i> Bộ lọc
-                    </button>
-                    <label class="form-label mb-0" for="pageSizeSelector">Mỗi trang</label>
-                    <select id="pageSizeSelector" class="form-select w-auto" aria-label="Số sản phẩm mỗi trang">
-                        <option value="9" selected="@(Model.PageSize == 9)">9</option>
-                        <option value="18" selected="@(Model.PageSize == 18)">18</option>
-                        <option value="27" selected="@(Model.PageSize == 27)">27</option>
-                        <option value="0" selected="@(Model.PageSize == 0)">Tất cả</option>
-                    </select>
+                <div class="catalog-toolbar__row">
+                    <div class="d-flex align-items-center flex-wrap gap-2">
+                        <button type="button" id="btnFilterToggle" class="btn btn-secondary btn-sm btn-icon d-lg-none"
+                                aria-controls="filterRail" aria-expanded="false">
+                            <i class="bi bi-funnel" aria-hidden="true"></i> Bộ lọc
+                        </button>
+                        <div class="catalog-sort-pills" role="group" aria-label="Sắp xếp nhanh">
+                            <span class="sort-pill-thumb" aria-hidden="true"></span>
+                            @foreach (var opt in sortOptions)
+                            {
+                                var activeSort = string.Equals(Model.Sort ?? "", opt.Val, StringComparison.OrdinalIgnoreCase);
+                                <button type="button" class="sort-pill @(activeSort ? "is-active" : "")" data-sort-val="@opt.Val">
+                                    @opt.Label
+                                </button>
+                            }
+                        </div>
+                    </div>
+                    <div class="catalog-toolbar__controls flex-wrap justify-content-end">
+                        <span class="catalog-toolbar__count">@firstOnPage–@lastOnPage / @Model.TotalCount</span>
+                        <label class="form-label mb-0" for="pageSizeSelector">Hiển thị</label>
+                        <select id="pageSizeSelector" class="form-select w-auto" aria-label="Số sản phẩm mỗi trang">
+                            <option value="9" selected="@(Model.PageSize == 9)">9</option>
+                            <option value="18" selected="@(Model.PageSize == 18)">18</option>
+                            <option value="27" selected="@(Model.PageSize == 27)">27</option>
+                            <option value="0" selected="@(Model.PageSize == 0)">Tất cả</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="catalog-price-shortcuts" role="group" aria-label="Lọc nhanh theo mức giá">
+                    <span class="catalog-price-shortcuts__label"><i class="bi bi-tag" aria-hidden="true"></i> Mức giá:</span>
+                    @foreach (var pr in priceShortcuts)
+                    {
+                        var activeRange = Model.MinPrice == pr.Min && Model.MaxPrice == pr.Max;
+                        <button type="button"
+                                class="toolbar-price-pill @(activeRange ? "is-active" : "")"
+                                data-min="@(pr.Min.HasValue ? pr.Min.Value.ToString("0") : "")"
+                                data-max="@(pr.Max.HasValue ? pr.Max.Value.ToString("0") : "")">
+                            @pr.Label
+                        </button>
+                    }
                 </div>
             </div>
 
+            <div id="productGridResults">
             @if (!Model.Products.Any())
             {
                 <div class="catalog-empty">
@@ -164,17 +290,36 @@
                 {
                     <nav aria-label="Phân trang sản phẩm" class="mt-4">
                         <ul class="pagination justify-content-center flex-wrap">
+                            <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
+                                <a class="page-link"
+                                   aria-label="Trang đầu"
+                                   title="Trang đầu"
+                                   href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = 1, pageSize = Model.PageSize })"
+                                   tabindex="@(Model.CurrentPage <= 1 ? "-1" : null)">
+                                    <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
+                                </a>
+                            </li>
                             @for (int p = 1; p <= Model.TotalPages; p++)
                             {
                                 <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
                                     <a class="page-link" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = p, pageSize = Model.PageSize })">@p</a>
                                 </li>
                             }
+                            <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
+                                <a class="page-link"
+                                   aria-label="Trang cuối"
+                                   title="Trang cuối"
+                                   href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = Model.TotalPages, pageSize = Model.PageSize })"
+                                   tabindex="@(Model.CurrentPage >= Model.TotalPages ? "-1" : null)">
+                                    <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
+                                </a>
+                            </li>
                         </ul>
                     </nav>
 
                 }
             }
+            </div>
         </div>
     </div>
 </div>
@@ -193,6 +338,9 @@
                     var max = this.dataset.max;
                     if (minInput) minInput.value = (min && min !== '') ? min : '';
                     if (maxInput) maxInput.value = (max && max !== '') ? max : '';
+                    document.querySelectorAll('.price-pill').forEach(function (p) { p.classList.remove('is-active'); });
+                    var parentPill = this.closest('.price-pill');
+                    if (parentPill) parentPill.classList.add('is-active');
                 });
             });
 
@@ -200,6 +348,7 @@
                 if (!input) return;
                 input.addEventListener('input', function () {
                     radios.forEach(function (radio) { radio.checked = false; });
+                    document.querySelectorAll('.price-pill').forEach(function (p) { p.classList.remove('is-active'); });
                 });
             });
         })();
@@ -211,6 +360,40 @@
             if (!filterForm || !gridContainer) return;
 
             document.addEventListener('click', function (e) {
+                var sortBtn = e.target.closest('.sort-pill');
+                if (sortBtn) {
+                    var sortSelect = filterForm.querySelector('select[name="sort"]');
+                    var group = sortBtn.closest('.catalog-sort-pills');
+                    if (group) {
+                        group.querySelectorAll('.sort-pill').forEach(function (b) { b.classList.toggle('is-active', b === sortBtn); });
+                        positionSortThumb(group, true);
+                    }
+                    if (sortSelect) {
+                        sortSelect.value = sortBtn.dataset.sortVal || '';
+                        submitFilter();
+                    }
+                    return;
+                }
+                var priceBtn = e.target.closest('.toolbar-price-pill');
+                if (priceBtn) {
+                    var minVal = priceBtn.dataset.min || '';
+                    var maxVal = priceBtn.dataset.max || '';
+                    var minP = document.getElementById('minPriceInput');
+                    var maxP = document.getElementById('maxPriceInput');
+                    if (minP) minP.value = minVal;
+                    if (maxP) maxP.value = maxVal;
+                    gridContainer.querySelectorAll('.toolbar-price-pill').forEach(function (b) {
+                        b.classList.toggle('is-active', b === priceBtn);
+                    });
+                    filterForm.querySelectorAll('.price-range-radio').forEach(function (r) {
+                        var matched = ((r.dataset.min || '') === minVal) && ((r.dataset.max || '') === maxVal);
+                        r.checked = matched;
+                        var pill = r.closest('.price-pill');
+                        if (pill) pill.classList.toggle('is-active', matched);
+                    });
+                    submitFilter();
+                    return;
+                }
                 var toggle = e.target.closest('#btnFilterToggle');
                 if (!toggle) return;
                 var rail = document.getElementById('filterRail');
@@ -238,6 +421,50 @@
             var fetchSeq = 0;
             var activeController = null;
 
+            function positionSortThumb(group, animate) {
+                if (!group) return;
+                var thumb = group.querySelector('.sort-pill-thumb');
+                if (!thumb) return;
+                var activeBtn = group.querySelector('.sort-pill.is-active');
+                if (!activeBtn) {
+                    thumb.style.opacity = '0';
+                    return;
+                }
+                if (!animate) thumb.style.transition = 'none';
+                thumb.style.opacity = '1';
+                thumb.style.width = activeBtn.offsetWidth + 'px';
+                thumb.style.transform = 'translateX(' + activeBtn.offsetLeft + 'px)';
+                if (!animate) {
+                    void thumb.offsetWidth;
+                    thumb.style.transition = '';
+                }
+            }
+
+            function syncToolbarFromControls(animateThumb) {
+                var group = gridContainer.querySelector('.catalog-sort-pills');
+                var sortVal = filterForm.querySelector('select[name="sort"]')?.value || '';
+                if (group) {
+                    group.querySelectorAll('.sort-pill').forEach(function (b) {
+                        b.classList.toggle('is-active', (b.dataset.sortVal || '') === sortVal);
+                    });
+                    positionSortThumb(group, animateThumb);
+                }
+                var curMin = document.getElementById('minPriceInput')?.value || '';
+                var curMax = document.getElementById('maxPriceInput')?.value || '';
+                gridContainer.querySelectorAll('.toolbar-price-pill').forEach(function (b) {
+                    b.classList.toggle('is-active', (b.dataset.min || '') === curMin && (b.dataset.max || '') === curMax);
+                });
+            }
+
+            window.addEventListener('resize', function () {
+                positionSortThumb(gridContainer.querySelector('.catalog-sort-pills'), false);
+            });
+            if (document.fonts && document.fonts.ready) {
+                document.fonts.ready.then(function () {
+                    positionSortThumb(gridContainer.querySelector('.catalog-sort-pills'), false);
+                });
+            }
+
             // Đồng bộ các control bộ lọc theo URL hiện tại (khi Back/Forward)
             function syncControlsFromUrl() {
                 var params = new URLSearchParams(window.location.search);
@@ -256,7 +483,10 @@
                 if (minP) minP.value = curMin;
                 if (maxP) maxP.value = curMax;
                 filterForm.querySelectorAll('.price-range-radio').forEach(function (r) {
-                    r.checked = ((r.dataset.min || '') === curMin) && ((r.dataset.max || '') === curMax);
+                    var matched = ((r.dataset.min || '') === curMin) && ((r.dataset.max || '') === curMax);
+                    r.checked = matched;
+                    var pill = r.closest('.price-pill');
+                    if (pill) pill.classList.toggle('is-active', matched);
                 });
                 var ps = document.getElementById('pageSizeSelector');
                 if (ps && params.get('pageSize')) ps.value = params.get('pageSize');
@@ -293,7 +523,18 @@
                                 }
                             }
                         } else {
-                            gridContainer.innerHTML = newGrid.innerHTML;
+                            var curResults = document.getElementById('productGridResults');
+                            var newResults = doc.getElementById('productGridResults');
+                            if (curResults && newResults) {
+                                curResults.innerHTML = newResults.innerHTML;
+                                var curCount = gridContainer.querySelector('.catalog-toolbar__count');
+                                var newCount = newGrid.querySelector('.catalog-toolbar__count');
+                                if (curCount && newCount) curCount.textContent = newCount.textContent;
+                                syncToolbarFromControls(true);
+                            } else {
+                                gridContainer.innerHTML = newGrid.innerHTML;
+                                positionSortThumb(gridContainer.querySelector('.catalog-sort-pills'), false);
+                            }
                             gridContainer.classList.remove('opacity-50');
                             bindLoadMore();
                         }
@@ -318,6 +559,7 @@
                 var formData = new FormData(filterForm);
 
                 for (var pair of formData.entries()) {
+                    if (pair[0] === 'pricePreset') continue;
                     if (pair[1] !== '' && pair[1] !== null && pair[1] !== undefined) {
                         url.searchParams.append(pair[0], pair[1]);
                     }
@@ -366,6 +608,7 @@
             }
 
             bindLoadMore();
+            positionSortThumb(gridContainer.querySelector('.catalog-sort-pills'), false);
         })();
     </script>
 }

@@ -2,7 +2,7 @@
    Chỉ cache tài nguyên tĩnh (css/js/ảnh/font); mọi GET động (JSON, partial,
    /Products/Variants, /Products/QuickView, /Products/SearchSuggest, /Products/RecentlyViewed...)
    luôn đi mạng để không trả dữ liệu cũ. */
-const CACHE = 'tainghevn-shell-v4';
+const CACHE = 'tainghevn-shell-v15';
 const SHELL = [
   '/',
   '/css/site.css',
@@ -14,10 +14,13 @@ const SHELL = [
   '/css/print.css',
   '/js/site.js',
   '/js/chat.js',
+  '/js/vn-location-picker.js',
   '/lib/bootstrap/dist/css/bootstrap.min.css',
   '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
   '/lib/jquery/dist/jquery.min.js',
   '/favicon.ico',
+  '/images/logo-mark.png',
+  '/images/logo.png',
   '/icons/icon-192.png'
 ];
 const STATIC_PREFIXES = ['/css/', '/js/', '/lib/', '/fonts/', '/icons/', '/images/', '/user-uploads/'];
@@ -52,7 +55,23 @@ self.addEventListener('fetch', (e) => {
     return;
   }
 
-  // Chỉ cache-first cho tài nguyên tĩnh đã biết
+  // CSS & JS nội bộ: network-first để luôn nhận bản giao diện mới nhất ngay khi F5
+  if (url.pathname.startsWith('/css/') || url.pathname.startsWith('/js/')) {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Cache-first cho ảnh, font, thư viện bên thứ 3
   const isStatic = STATIC_PREFIXES.some((p) => url.pathname.startsWith(p))
     || url.pathname === '/favicon.ico'
     || url.pathname === '/manifest.webmanifest';

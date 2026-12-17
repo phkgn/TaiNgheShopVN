@@ -1,5 +1,7 @@
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
 @{
     ViewData["Title"] = "Chính sách đổi trả";
+    var store = StoreOpts.Value;
 }
 
 <div class="info-page">
@@ -30,7 +32,7 @@
     <ol>
         <li>Liên hệ hotline <a href="tel:19006789">1900 6789</a> hoặc email <a href="mailto:support@tainghe.vn">support@tainghe.vn</a>.</li>
         <li>Cung cấp mã đơn hàng và lý do đổi trả.</li>
-        <li>Gửi sản phẩm về địa chỉ: 123 Nguyễn Huệ, Quận 1, TP.HCM.</li>
+        <li>Gửi sản phẩm về địa chỉ: @store.FullAddress.</li>
         <li>Kiểm tra và xử lý trong 1–3 ngày làm việc.</li>
         <li>Hoàn tiền hoặc đổi sản phẩm mới.</li>
     </ol>

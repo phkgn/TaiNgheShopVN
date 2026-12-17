@@ -35,7 +35,7 @@
         <div class="alert alert-info mb-4 d-flex align-items-start gap-2" role="status">
             <i class="bi bi-tag" aria-hidden="true"></i>
             <div>
-                Thành viên <strong>@Model.MembershipLevel</strong> được giảm <strong>@Model.DiscountPercent%</strong> cho đơn hàng này.
+                Thành viên <strong>@Model.MembershipLevel</strong> được giảm <strong>@Model.DiscountPercent%</strong> (−@Model.DiscountAmount.ToString("N0")₫) cho đơn hàng này.
             </div>
         </div>
     }
@@ -95,6 +95,10 @@
                                     <option value="@address.Id"
                                             data-name="@address.ReceiverName"
                                             data-phone="@address.Phone"
+                                            data-province="@address.Province"
+                                            data-district="@address.District"
+                                            data-ward="@address.Ward"
+                                            data-detail="@address.Detail"
                                             data-addr="@address.FullAddress">
                                         @address.ReceiverName — @address.Phone — @address.FullAddress @(address.IsDefault ? "(Mặc định)" : "")
                                     </option>
@@ -113,32 +117,30 @@
                     </div>
 
                     <div class="row g-3 mb-3">
-                        <div class="col-md-6">
-                            <label class="form-label" for="shipProvince">Tỉnh / Thành phố</label>
-                            <select id="shipProvince" class="form-select">
-                                <option value="">Chọn tỉnh thành</option>
-                                <option>Hồ Chí Minh</option>
-                                <option>Hà Nội</option>
-                                <option>Đà Nẵng</option>
-                                <option>Hải Phòng</option>
-                                <option>Cần Thơ</option>
-                                <option>Đồng Nai</option>
-                                <option>Bình Dương</option>
-                                <option>Khánh Hòa</option>
-                                <option>Nghệ An</option>
-                                <option>Huế</option>
-                                <option>Khác</option>
+                        <div class="col-md-4">
+                            <label asp-for="ShippingProvince" class="form-label" for="shipProvince">Tỉnh / Thành phố</label>
+                            <select asp-for="ShippingProvince" id="shipProvince" class="form-select" data-initial="@Model.ShippingProvince">
+                                <option value="">Chọn Tỉnh / Thành phố</option>
                             </select>
                         </div>
-                        <div class="col-md-6">
-                            <label class="form-label" for="shipDistrict">Quận / Huyện</label>
-                            <input id="shipDistrict" class="form-control" placeholder="VD: Quận 1" />
+                        <div class="col-md-4">
+                            <label asp-for="ShippingDistrict" class="form-label" for="shipDistrict">Quận / Huyện</label>
+                            <select asp-for="ShippingDistrict" id="shipDistrict" class="form-select" data-initial="@Model.ShippingDistrict" disabled>
+                                <option value="">Chọn Quận / Huyện</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <label asp-for="ShippingWard" class="form-label" for="shipWard">Phường / Xã</label>
+                            <select asp-for="ShippingWard" id="shipWard" class="form-select" data-initial="@Model.ShippingWard" disabled>
+                                <option value="">Chọn Phường / Xã</option>
+                            </select>
                         </div>
                     </div>
 
                     <div class="mb-3">
-                        <label asp-for="ShippingAddress" class="form-label"></label>
-                        <textarea asp-for="ShippingAddress" class="form-control" rows="2" placeholder="Số nhà, đường, phường/xã — VD: 123 Nguyễn Huệ, P. Bến Nghé"></textarea>
+                        <label asp-for="ShippingDetail" class="form-label" for="shipDetail">Số nhà, tên đường</label>
+                        <input asp-for="ShippingDetail" id="shipDetail" class="form-control" placeholder="VD: 31 Trịnh Đình Thảo" />
+                        <input type="hidden" asp-for="ShippingAddress" id="ShippingAddress" />
                         <span asp-validation-for="ShippingAddress" class="text-danger small"></span>
                     </div>
 
@@ -167,12 +169,21 @@
                         </div>
                     </label>
 
+                    <label class="payment-option" for="payMoMo">
+                        <input type="radio" asp-for="PaymentMethod" value="MoMo" id="payMoMo" class="form-check-input" />
+                        <i class="bi bi-wallet2 fs-5 text-danger" aria-hidden="true"></i>
+                        <div>
+                            <strong>Ví MoMo (Sandbox)</strong>
+                            <span>Thanh toán trực tuyến qua cổng MoMo Sandbox (QR / thẻ test).</span>
+                        </div>
+                    </label>
+
                     <label class="payment-option" for="payBank">
                         <input type="radio" asp-for="PaymentMethod" value="BankTransfer" id="payBank" class="form-check-input" />
                         <i class="bi bi-bank fs-5" aria-hidden="true"></i>
                         <div>
-                            <strong>Chuyển khoản ngân hàng</strong>
-                            <span>Chuyển khoản trước qua cổng thanh toán mô phỏng.</span>
+                            <strong>Chuyển khoản ngân hàng (VietQR)</strong>
+                            <span>Quét mã VietQR bằng app ngân hàng — tự điền sẵn số tiền và nội dung chuyển khoản.</span>
                         </div>
                     </label>
                 </section>
@@ -196,8 +207,8 @@
 
                 @if (Model.CouponDiscountPercent > 0)
                 {
-                    <div class="cart-summary__row">
-                        <span><i class="bi bi-tag" aria-hidden="true"></i> @Model.CouponCode (−@Model.CouponDiscountPercent%)</span>
+                    <div class="cart-summary__row text-success">
+                        <span><i class="bi bi-tag" aria-hidden="true"></i> @Model.CouponCode (−@Model.CouponDiscountPercent%@(Model.CouponMaxDiscountAmount > 0 ? $", tối đa {Model.CouponMaxDiscountAmount:N0}₫" : ""))</span>
                         <span>−@Model.CouponDiscountAmount.ToString("N0")₫</span>
                     </div>
                 }
@@ -210,15 +221,15 @@
                 }
 
                 <div class="cart-summary__row">
-                    <span>Phí vận chuyển <small class="text-muted">(thanh toán khi nhận hàng)</small> <small id="shipNote" class="text-muted"></small></span>
-                    <span id="shipFeeEl">@(Model.Subtotal >= 500000 ? "Miễn phí" : "20.000 – 30.000₫")</span>
+                    <span>Phí vận chuyển <small id="shipNote" class="text-muted">@(!string.IsNullOrEmpty(Model.ShippingZone) ? $"({Model.ShippingZone} · dự kiến {Model.ShippingEstimatedDays})" : "")</small></span>
+                    <span id="shipFeeEl">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫")</span>
                 </div>
 
                 <div class="cart-summary__row cart-summary__row--total">
-                    <span>Tổng cộng</span>
+                    <span>Tổng thanh toán</span>
                     <strong id="grandTotalEl">@Model.GrandTotal.ToString("N0")₫</strong>
                 </div>
-                <p class="cart-summary__note mb-0">Tổng cộng chưa gồm phí vận chuyển (nếu có), phí này thanh toán khi nhận hàng.</p>
+                <p class="cart-summary__note mb-0">Tổng thanh toán đã bao gồm phí vận chuyển (tính từ kho Tân Phú, TP.HCM).</p>
 
                 <button type="submit" id="btnPlaceOrder" class="btn btn-primary btn-lg w-100 mt-3">
                     Đặt hàng
@@ -232,6 +243,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/vn-location-picker.js" asp-append-version="true"></script>
 <script>
 // jQuery Unobtrusive adapter cho VnPhoneAttribute (data-val-vnphone)
 (function () {
@@ -248,36 +260,83 @@
 (function() {
   function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
   const prov = document.getElementById('shipProvince');
+  const dist = document.getElementById('shipDistrict');
+  const ward = document.getElementById('shipWard');
+  const detailInput = document.getElementById('shipDetail');
+  const fullAddrInput = document.getElementById('ShippingAddress');
   const shipEl = document.getElementById('shipFeeEl');
+
+  function syncFullAddress() {
+    if (!fullAddrInput) return;
+    const parts = [
+      detailInput ? detailInput.value.trim() : '',
+      ward ? ward.value.trim() : '',
+      dist ? dist.value.trim() : '',
+      prov ? prov.value.trim() : ''
+    ].filter(Boolean);
+    fullAddrInput.value = parts.join(', ');
+  }
 
   async function refreshShip() {
     const province = prov ? prov.value : '';
+    const district = dist ? dist.value : '';
     try {
-      const res = await fetch('/Checkout/SummaryJson?province=' + encodeURIComponent(province), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+      const qs = new URLSearchParams({ province, district });
+      const res = await fetch('/Checkout/SummaryJson?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       if (!res.ok) return;
       const data = await res.json();
       if (shipEl) shipEl.textContent = data.shipFormatted || '';
-      // Phí ship thu khi nhận hàng nên KHÔNG cộng vào tổng thanh toán hiển thị
-      // (server cũng chỉ lưu tổng tiền hàng).
+      const grandEl = document.getElementById('grandTotalEl');
+      if (grandEl && data.grandWithShipFormatted) grandEl.textContent = data.grandWithShipFormatted;
       const note = document.getElementById('shipNote');
-      if (note) note.textContent = province ? '(' + province + ')' : '';
+      if (note) {
+        const meta = [data.shipZone, data.estimatedDays ? 'dự kiến ' + data.estimatedDays : ''].filter(Boolean).join(' · ');
+        note.textContent = province ? '(' + meta + ')' : '';
+      }
     } catch (e) { }
   }
-  if (prov) prov.addEventListener('change', refreshShip);
-  refreshShip();
 
-  // Address book autofill
+  let locationPicker = null;
+  if (window.VnLocationPicker) {
+    locationPicker = window.VnLocationPicker.init({
+      provinceEl: prov,
+      districtEl: dist,
+      wardEl: ward,
+      onChange: function () {
+        syncFullAddress();
+        refreshShip();
+      }
+    });
+  } else if (prov) {
+    prov.addEventListener('change', function () {
+      syncFullAddress();
+      refreshShip();
+    });
+    refreshShip();
+  }
+
+  if (detailInput) {
+    detailInput.addEventListener('input', syncFullAddress);
+  }
+  syncFullAddress();
+
+  // Address book autofill (đồng bộ cả 3 dropdown địa giới + phí ship)
   const addressSelect = document.getElementById('addressSelect');
   if (addressSelect) {
-    addressSelect.addEventListener('change', function() {
+    addressSelect.addEventListener('change', async function() {
       const option = this.selectedOptions[0];
       if (!option || !option.value) return;
       const nameInput = document.getElementById('ShippingName');
       const phoneInput = document.getElementById('ShippingPhone');
-      const addressInput = document.getElementById('ShippingAddress');
       if (nameInput) nameInput.value = option.dataset.name || '';
       if (phoneInput) phoneInput.value = option.dataset.phone || '';
-      if (addressInput) addressInput.value = option.dataset.addr || '';
+      if (detailInput) detailInput.value = option.dataset.detail || option.dataset.addr || '';
+      if (locationPicker) {
+        await locationPicker.setValues(option.dataset.province || '', option.dataset.district || '', option.dataset.ward || '', true);
+      } else {
+        if (fullAddrInput) fullAddrInput.value = option.dataset.addr || '';
+        refreshShip();
+      }
     });
   }
 
@@ -310,6 +369,7 @@
   if (idemInput) idemInput.value = idemKey;
   if (form) {
     form.addEventListener('submit', function (e) {
+      syncFullAddress();
       // jQuery Validate chạy trước và hủy submit nếu form lỗi — chỉ disable nút khi hợp lệ
       try {
         if (window.jQuery) {

@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
 
@@ -12,10 +13,11 @@ public class AddressesController : Controller
 {
     private readonly AppDbContext _db;
     private readonly UserManager<AppUser> _userManager;
+    private readonly VnLocationsService _locations;
 
-    public AddressesController(AppDbContext db, UserManager<AppUser> userManager)
+    public AddressesController(AppDbContext db, UserManager<AppUser> userManager, VnLocationsService locations)
     {
-        _db = db; _userManager = userManager;
+        _db = db; _userManager = userManager; _locations = locations;
     }
 
     public async Task<IActionResult> Index()
@@ -42,6 +44,10 @@ public class AddressesController : Controller
         addr.Id = 0;
         addr.CreatedAt = DateTime.UtcNow;
         addr.UserId = user.Id;
+        addr.Province = _locations.CanonicalizeProvince(addr.Province);
+        addr.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
+        addr.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();
+        addr.Detail = addr.Detail.Trim();
         var hasAny = await _db.UserAddresses.AnyAsync(a => a.UserId == user.Id);
         if (!hasAny) addr.IsDefault = true;
         if (addr.IsDefault)
@@ -73,8 +79,10 @@ public class AddressesController : Controller
         ModelState.Remove(nameof(addr.Id)); ModelState.Remove(nameof(addr.CreatedAt));
         if (!ModelState.IsValid) return View(addr);
         existing.ReceiverName = addr.ReceiverName; existing.Phone = addr.Phone;
-        existing.Province = addr.Province; existing.District = addr.District;
-        existing.Ward = addr.Ward; existing.Detail = addr.Detail;
+        existing.Province = _locations.CanonicalizeProvince(addr.Province);
+        existing.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
+        existing.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();
+        existing.Detail = addr.Detail.Trim();
         if (addr.IsDefault && !existing.IsDefault)
         {
             var others = await _db.UserAddresses.Where(a => a.UserId == user!.Id && a.IsDefault).ToListAsync();

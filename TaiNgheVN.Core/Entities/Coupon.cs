@@ -14,6 +14,10 @@ public class Coupon
     [Range(1, 100, ErrorMessage = "Phần trăm giảm phải từ 1 đến 100.")]
     public int DiscountPercent { get; set; }
 
+    /// <summary>Maximum discount amount in VND (0 = unlimited, e.g. 60000 = tối đa 60.000₫).</summary>
+    [Range(0, long.MaxValue, ErrorMessage = "Giảm tối đa không được âm.")]
+    public long MaxDiscountAmount { get; set; }
+
     /// <summary>Minimum order subtotal required to use this coupon (0 = no minimum).</summary>
     public long MinOrderAmount { get; set; }
 

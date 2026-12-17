@@ -83,14 +83,9 @@
                     </td>
                     <td>@order.ShippingPhone</td>
                     <td>
-                        @if (order.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.COD)
-                        {
-                            <span class="badge bg-secondary">COD</span>
-                        }
-                        else
-                        {
-                            <span class="badge bg-info">Chuyển khoản</span>
-                        }
+                        <span class="badge @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetBadgeClass(order.PaymentMethod)">
+                            @TaiNgheVN.Core.Entities.PaymentMethodHelper.GetShortName(order.PaymentMethod)
+                        </span>
                     </td>
                     <td class="text-end">@order.DiscountedTotal.ToString("N0") ₫</td>
                     <td>

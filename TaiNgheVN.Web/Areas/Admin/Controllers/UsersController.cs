@@ -207,6 +207,10 @@ public class UsersController : Controller
         if (rolesToAdd.Any())
             await _userManager.AddToRolesAsync(user, rolesToAdd);
 
+        // Thu hồi cookie/session cũ khi đổi quyền
+        if (rolesToRemove.Any() || rolesToAdd.Any())
+            await _userManager.UpdateSecurityStampAsync(user);
+
         TempData["Success"] = $"Đã cập nhật vai trò cho {user.Email}.";
         return RedirectToAction(nameof(Index));
     }
@@ -247,9 +251,10 @@ public class UsersController : Controller
         }
         else
         {
-            // Lock
+            // Lock + thu hồi ngay SecurityStamp để đá session cũ
             await _userManager.SetLockoutEnabledAsync(user, true);
             await _userManager.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddYears(100));
+            await _userManager.UpdateSecurityStampAsync(user);
             TempData["Success"] = $"Đã khoá tài khoản {user.Email}.";
         }
 

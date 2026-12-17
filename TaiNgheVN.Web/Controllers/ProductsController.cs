@@ -192,9 +192,9 @@ public class ProductsController : Controller
                 new FileUploadData { Content = stream, FileName = file.FileName, Length = file.Length },
                 folder);
         }
-        catch (ArgumentException ex)
+        catch (ArgumentException)
         {
-            ModelState.AddModelError("", ex.Message);
+            ModelState.AddModelError("", "Ảnh tải lên không hợp lệ. Vui lòng chọn file JPG, PNG, GIF hoặc WebP dưới 5MB.");
             return null;
         }
     }
@@ -250,7 +250,7 @@ public class ProductsController : Controller
         }
 
         TempData["Success"] = "Thêm sản phẩm thành công!";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
 
     // GET: Products/Edit/5
@@ -452,12 +452,12 @@ public class ProductsController : Controller
             var uid = _userManager.GetUserId(User);
             await _audit.LogProductChangeAsync(existing.Id, oldSnap, newSnap, uid, User.Identity?.Name);
             TempData["Success"] = "Cập nhật sản phẩm thành công!";
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
         catch (DbUpdateConcurrencyException)
         {
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
     }
 
@@ -504,7 +504,7 @@ public class ProductsController : Controller
         if (await _repo.HasOrdersAsync(id))
         {
             TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng.";
-            return RedirectToAction(nameof(Index));
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
 
         if (!string.IsNullOrEmpty(product.ImageUrl))
@@ -521,7 +521,7 @@ public class ProductsController : Controller
         _repo.Delete(product);
         await _repo.SaveChangesAsync();
         TempData["Success"] = "Xóa sản phẩm thành công!";
-        return RedirectToAction(nameof(Index));
+        return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
 
     // GET: Products/SearchSuggest?q=sony&limit=8 (JSON for live-search)

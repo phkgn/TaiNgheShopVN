@@ -68,7 +68,13 @@
                 {
                     <tr>
                         <td><strong class="mono">@c.Code</strong></td>
-                        <td><span class="badge bg-success">-@c.DiscountPercent%</span></td>
+                        <td>
+                            <span class="badge bg-success">-@c.DiscountPercent%</span>
+                            @if (c.MaxDiscountAmount > 0)
+                            {
+                                <small class="text-muted ms-1">tối đa @c.MaxDiscountAmount.ToString("N0")₫</small>
+                            }
+                        </td>
                         <td class="tnum">@c.MinOrderAmount.ToString("N0")₫</td>
                         <td class="tnum">@c.TimesUsed / @(c.MaxUsage == 0 ? "∞" : c.MaxUsage.ToString())</td>
                         <td class="text-nowrap">@(c.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>

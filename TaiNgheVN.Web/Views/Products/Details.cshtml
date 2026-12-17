@@ -122,7 +122,7 @@
                 <div class="gallery-stage">
                     <div class="gallery-top">
                         <span><span class="code">TN-@product.Id.ToString("00")</span> / @(product.Category?.Name ?? "Tai nghe") / @(product.Brand ?? "TaiNgheVN")</span>
-                        <span class="stock-inline">@(displayStock > 0 ? $"Còn {displayStock} máy" : "Hết hàng")</span>
+                        <span class="stock-inline">@(displayStock > 0 ? $"Còn {displayStock}" : "Hết hàng")</span>
                     </div>
                     <div class="gallery-canvas position-relative">
                         <button type="button" class="detail-gallery__main" onclick="openLightbox(this.querySelector('img').src)" aria-label="Phóng to ảnh @product.Name">
