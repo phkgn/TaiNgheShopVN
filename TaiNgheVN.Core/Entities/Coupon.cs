@@ -19,12 +19,15 @@ public class Coupon
     public long MaxDiscountAmount { get; set; }
 
     /// <summary>Minimum order subtotal required to use this coupon (0 = no minimum).</summary>
+    [Range(0, long.MaxValue, ErrorMessage = "Đơn tối thiểu không được âm.")]
     public long MinOrderAmount { get; set; }
 
     /// <summary>Maximum number of times this coupon can be used (0 = unlimited).</summary>
+    [Range(0, int.MaxValue, ErrorMessage = "Giới hạn lượt dùng không được âm.")]
     public int MaxUsage { get; set; }
 
     /// <summary>Number of times this coupon has been used.</summary>
+    [Range(0, int.MaxValue, ErrorMessage = "Số lượt đã dùng không được âm.")]
     public int TimesUsed { get; set; }
 
     public DateTime? ExpiryDate { get; set; }
