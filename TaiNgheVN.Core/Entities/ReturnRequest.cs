@@ -22,6 +22,9 @@ public class ReturnRequest
     /// <summary>JSON [{OrderItemId, Quantity}] — món nào + bao nhiêu.</summary>
     public string ItemsJson { get; set; } = "[]";
 
+    /// <summary>Khóa idempotency của form POST Create (chống double-submit tạo request trùng).</summary>
+    public string? IdempotencyKey { get; set; }
+
     public string Reason { get; set; } = string.Empty;
 
     /// <summary>Số tiền hoàn dự tính (VND, snapshot lúc duyệt).</summary>

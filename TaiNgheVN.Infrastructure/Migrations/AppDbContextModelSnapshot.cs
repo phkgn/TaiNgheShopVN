@@ -1101,6 +1101,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("ItemsJson")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -1144,6 +1148,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("OrderId");
 
                     b.HasIndex("UserId");
+
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique();
 
                     b.ToTable("ReturnRequests");
                 });

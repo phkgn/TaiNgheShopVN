@@ -22,6 +22,7 @@
 
         <form asp-action="Create" asp-route-orderId="@Model.Id" method="post">
             @Html.AntiForgeryToken()
+            <input type="hidden" name="idempotencyKey" value="@ViewBag.IdempotencyKey" />
 
             <div class="account-panel">
                 <div class="panel-head">
