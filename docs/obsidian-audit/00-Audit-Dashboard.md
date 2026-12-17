@@ -1,0 +1,532 @@
+---
+id: AUDIT-DASHBOARD
+type: dashboard
+severity: Info
+status: audited
+source_files:
+  - docs/obsidian-audit/01-System-Design-Map.md
+  - docs/obsidian-audit/02-Business-Rules-Audit/
+  - docs/obsidian-audit/03-Domain-Flows-Audit/
+  - docs/obsidian-audit/04-Issues-and-Drift/
+tags:
+  - audit/dashboard
+  - audit/index
+  - audit/vault
+---
+
+# 00-Audit-Dashboard — Dashboard tổng hợp audit TaiNgheShopVN
+
+> **Trạng thái:** audited · **Ngày:** 2026-12-17 · **Phạm vi:** static code audit + quan sát SQLite hiện có. **Không phải** pen-test hay chạy full runtime test; mức độ khai thác thực tế còn phụ thuộc cấu hình deploy.
+
+## 1. Verdict điều hành
+
+- **Critical: 0/145 — [Verified]** không có file issue nào có severity Critical (đọc frontmatter của cả 145 file). Không có defect nào trong vault được chứng minh là gây mất toàn bộ dữ liệu hoặc sập hệ thống tức thời.
+- **Không nên coi là "an toàn":** sau dedupe còn **22 unique High** trên tiền, kho, thanh toán, OAuth/rate-limit. Đây là các defect logic/race có thể gây double refund, double charge, mất tồn kho, chiếm tài khoản, bypass 2FA/rate-limit. Hệ thống ở trạng thái **chưa nên chạy production cho luồng tiền/kho/RMA** khi chưa xử lý P0.
+- **Cụm High ưu tiên (evidence nằm trong từng issue):**
+  1. **Tiền / hoàn tiền / thanh toán:** [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]], [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]], [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-001_simulator-noop-callback]].
+  2. **Auth / OAuth / rate-limit:** [[ISSUE-AUTH-002_external-login-silent-link-prehijack]], [[ISSUE-AUTH-001_external-login-2fa-bypass]], [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]], [[ISSUE-ADMIN-012_role-update-ignores-result-nonatomic]].
+  3. **Tồn kho / PO / seed:** [[ISSUE-DB-002_stock-dual-source-of-truth-drift]], [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]], [[ISSUE-DB-006_po-complete-race-silent-skip]], [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]], [[ISSUE-DB-001_nondeterministic-seed-migration-churn]], [[ISSUE-RMA-002_create-race-over-request]].
+  4. **Catalog / Cart / Email / Chat:** [[ISSUE-CATALOG-001_sale-price-and-enddate-write-validation]], [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]], [[ISSUE-CART-001_login-merge-noop-http-user-anonymous]], [[ISSUE-MSG-003_production-local-email-fallback-token-pii]], [[ISSUE-MSG-002_account-email-send-unhandled-exception]], [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]].
+- **Verdict calibrated:** chất lượng vault tốt (220/220 structural pass, 0 broken wikilink, 0 fabricated claim trong spot-check); chất lượng hệ thống **tạm ổn ở UI/rule hiển thị nhưng hổng nặng ở transaction/idempotency/SSOT tồn kho, thanh toán, RMA, OAuth**. Kết luận là [Verified] ở mức code/static + SQLite snapshot; exploitability thực tế phụ thuộc cấu hình (PaymentSimulator, ForwardedHeaders, MoMo sandbox, email sender ở Production).
+
+## 2. Vault inventory + QA status
+
+| Hạng mục | Số file | Ghi chú |
+| :--- | ---: | :--- |
+| [[01-System-Design-Map]] | 1 | ARCH-MAP, type architecture-map, severity Info |
+| 02-Business-Rules-Audit | 65 | BR-* (type business-rule) |
+| 03-Domain-Flows-Audit | 9 | FLOW-* (type domain-flow) |
+| 04-Issues-and-Drift | 145 | ISSUE-* (type issue) |
+| **Tổng trước dashboard** | **220** | **65 BR + 9 FLOW + 145 ISSUE + 1 ARCH-MAP** |
+| 00-Audit-Dashboard.md | +1 | file này |
+
+**QA status:**
+- **4 QA verifier độc lập phủ kín 220 file:** qa-platform 71 file (STOCK/DB/MSG), qa-commerce 58 (PRICING/CATALOG/CART), qa-admin-auth 46 (AUTH/ADMIN), qa-flows 45 (FLOW + ORDER/PAYMENT/RMA + ARCH-MAP). Kết quả cuối: **220/220 structural pass**, 0 open defect.
+- **0 broken wikilinks.** Trước khi tạo file này, link duy nhất còn chờ là [[00-Audit-Dashboard]] — nay resolve chính file này.
+- **Evidence spot-check 60+ claims** (tổng hợp báo cáo QA: 20+ platform, 20+ commerce, 12 admin-auth, 20+ flows) so với source và SQLite live; **0 fabricated**. Các claim đã sửa sau đó được QA re-check.
+- **QA fixes đã thực hiện (10):**
+  1. BR-DB-05: sửa path snapshot thành TaiNgheVN.Infrastructure/Migrations/AppDbContextModelSnapshot.cs.
+  2. BR-PRICING-06 ↔ ISSUE-PRICING-004: bổ sung backlink hai chiều.
+  3. BR-CATALOG-03 ↔ ISSUE-CATALOG-008: bổ sung link issue còn thiếu.
+  4. BR-CART-02 ↔ ISSUE-CART-010: bổ sung backlink hai chiều.
+  5. ISSUE-ADMIN-017: sửa path LocalFileStorageService sang TaiNgheVN.Infrastructure/Services/.
+  6. BR-ADMIN-03: bổ sung backlink tới ISSUE-ADMIN-007.
+  7. BR-ADMIN-07: sửa claim ForwardedHeaders (Program.cs:51-56 + :387 có UseForwardedHeaders).
+  8. FLOW-PAYMENT + ISSUE-PAYMENT (18 file): thay short-ID wikilink bằng exact basename.
+  9. ARCH-MAP: sửa 3 evidence (MockPaymentService/PaymentWebhook, checkout không ghi OrderLog, DemoDataSeeder grandTotal không gồm ship).
+  10. FLOW-ORDER: chuẩn hóa type: flow → type: domain-flow (cả 9 FLOW nhất quán).
+
+**Data quality notes (verify lại từ file):**
+- Severity raw thực tế là **High 25 / Medium 67 / Low 53** (không phải 24/68/53): ISSUE-PAYMENT-005 đã được nâng Medium → High sau QA để khớp cluster ISSUE-ORDER-002 (verify frontmatter; qa-flows re-check seq 63). Con số 24/68/53 là snapshot trước khi align.
+- 13/13 ISSUE-STOCK có status **audited** (không phải open) — hợp lệ theo enum nhưng lệch convention các issue khác; không ảnh hưởng nội dung.
+- ISSUE-DB-016 frontmatter ghi **Low**, nhưng cluster canonical theo QA dedupe dùng **Medium** (xem §5); dashboard không sửa file issue (chỉ sở hữu dashboard).
+- ID/type/filename khớp; BR 65 business-rule, FLOW 9 domain-flow, ISSUE 145 issue, ARCH-MAP 1 architecture-map.
+
+## 3. Ma trận sức khỏe hệ thống
+
+**Raw 145 issue files (frontmatter): Critical 0 · High 25 · Medium 67 · Low 53.**
+
+| Tập | Tổng | Critical | High | Medium | Low |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Raw issue files (145) | 145 | 0 | 25 | 67 | 53 |
+| Alias bị gộp (32 file) | 32 | 0 | 3 | 14 | 15 |
+| **Unique canonical roots (113)** | **113** | **0** | **22** | **54** | **37** |
+
+*Unique tính theo canonical cluster + severity cao nhất/canonical ở §5; DB-016 tính Medium theo QA dedupe (nếu giữ nguyên file Low: Medium 53 / Low 38). DB-007 ~ STOCK-006 (partial overlap) gộp làm 1 cluster; nếu tách riêng thì 114 unique.*
+
+**Theo domain/area (unique canonical roots):**
+
+| Domain / Area (prefix) | Tổng | High | Med | Low | Key pattern | Representative BR / FLOW |
+| :--- | ---: | ---: | ---: | ---: | :--- | :--- |
+| **Pricing** (PRICING) | 6 | 0 | 3 | 3 | Phí ship tin province/district client; cart bỏ giảm membership; coupon validate/timezone; rounding; seed drift | [[BR-PRICING-01_order-totals-and-discount-stacking]], [[BR-PRICING-02_shipping-fee-tiers-and-freeship-thresholds]], [[BR-PRICING-06_cart-state-repricing-and-server-authority]], [[FLOW-ORDER-01_checkout-order-finalization]] |
+| **Catalog** (CATALOG) | 14 | 2 | 6 | 6 | Thiếu validation server SalePrice/SaleEndDate; variant fixed bỏ qua sale; stock invariant; suggest cache/weight; file side-effect trước commit | [[BR-CATALOG-01_display-price-sale]], [[BR-CATALOG-05_admin-product-write-validation]], [[BR-CATALOG-02_stock-availability]] |
+| **Stock / Review** (STOCK) | 7 | 2 | 1 | 4 | Dual stock SSOT; Product.Edit bypass StockLog; PO nhập sai cấp/race; low-stock threshold drift; review validation/race/audit | [[BR-STOCK-01_stock-deduction-and-availability]], [[BR-STOCK-03_purchase-order-import]], [[BR-STOCK-06_review-eligibility-and-submission]], [[FLOW-RMA-02_admin-return-processing]] |
+| **Cart / Checkout** (CART) | 9 | 1 | 4 | 4 | Login merge mất giỏ khách; variant conflict; stale session price; address/phone/zone; XFF rate-limit; logout không dọn session | [[BR-CART-01_cart-storage-single-source]], [[BR-CART-02_cart-line-variant-quantity-stock]], [[BR-CART-04_address-book-ownership-and-default]], [[BR-CART-07_checkout-entry-preconditions]] |
+| **Order** (ORDER) | 7 | 2 | 1 | 4 | MoMo state race/cancel; idempotency; state machine lặp ở view; timezone CSV; invoice VAT hardcode | [[BR-DB-04_transactional-atomicity-multi-write]], [[FLOW-ORDER-01_checkout-order-finalization]], [[FLOW-ORDER-02_order-status-state-machine]] |
+| **Payment** (PAYMENT) | 13 | 3 | 5 | 5 | Không có payment state riêng; nhiều giao dịch MoMo; confirm non-atomic; simulator fake success; không expiry; static session state | [[BR-DB-04_transactional-atomicity-multi-write]], [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-02_vietqr-bank-transfer-simulator]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]] |
+| **RMA** (RMA) | 8 | 2 | 6 | 0 | Approve double refund/restock/points; create qty race; preview gross; points clawback im lặng; return không sync order/report; role mismatch | [[BR-STOCK-02_restock-on-cancel-and-return]], [[BR-PRICING-04_membership-points-and-tier-perks]], [[FLOW-RMA-01_return-request-creation]], [[FLOW-RMA-02_admin-return-processing]] |
+| **Auth / Security** (AUTH) | 7 | 3 | 2 | 2 | OAuth bypass 2FA & silent link/pre-hijack; XFF vô hiệu rate-limit; JWT không revoke; thiếu step-up; CSP unsafe-inline | [[BR-AUTH-03_external-oauth-account-linking]], [[BR-AUTH-04_two-factor-authentication]], [[BR-AUTH-08_rate-limiting-forwarded-headers]], [[BR-AUTH-01_role-authorization-stealth-admin]] |
+| **Admin / Reports** (ADMIN) | 15 | 1 | 10 | 4 | Role update bỏ qua IdentityResult; metric definition drift; report range/PDF truncation; coupon create validation; audit gaps; banner stale cache | [[BR-ADMIN-01_revenue-order-metric-definition]], [[BR-ADMIN-06_user-role-guardrails]], [[BR-ADMIN-07_audit-log-contract]], [[BR-ADMIN-09_admin-list-pagination-and-search]] |
+| **DB / Contracts** (DB) | 14 | 3 | 10 | 1 | Stock/PO concurrency; seed/migration churn; FK VariantId thiếu; date UTC; max-length; points/coupon counters; duplicate DB files; test mask drift | [[BR-DB-02_stock-integrity-and-concurrency]], [[BR-DB-03_referential-integrity-and-cascade]], [[BR-DB-04_transactional-atomicity-multi-write]], [[BR-DB-06_datetime-utc-contract]], [[BR-DB-10_app-vs-db-constraint-enforcement]] |
+| **Messaging / Chat** (MSG) | 13 | 3 | 6 | 4 | ChatRead xóa unread admin; email exception 500; LocalFileEmail lộ token/PII ở Production; unread không init; SignalR không fallback; history cap | [[BR-MSG-01_chat-room-ownership-and-xss]], [[BR-MSG-02_chat-unread-read-state]], [[BR-MSG-04_email-delivery-and-fallback]], [[BR-MSG-06_chat-message-validation-persistence]] |
+| **Architecture** (ARCH-MAP) | 0 | 0 | 0 | 0 | Không có issue file riêng; deviation kiến trúc phân bố trong DB/Contracts, Order/Payment SSOT, legacy paths, tests | [[01-System-Design-Map]], [[BR-DB-01_schema-migration-seed-parity]], [[BR-DB-04_transactional-atomicity-multi-write]] |
+| **Tổng unique** | **113** | **22** | **54** | **37** | | |
+
+## 4. Danh sách ưu tiên sửa (deduped, severity → blast radius)
+
+> **Raw vs unique:** 145 raw issue files → **113 unique canonical root** (Critical 0 · High 22 · Medium 54 · Low 37). Các dòng dưới đây là canonical root ở §5; alias không tính lặp.
+
+### 4.1 Toàn bộ unique High (22) — P0
+
+| # | Canonical issue | Domain | Impact 1 dòng |
+| ---: | :--- | :--- | :--- |
+| 1 | [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] | RMA | Approve thiếu cap lũy kế & atomic guard → 2 admin duyệt đồng thời double refund/restock/points. |
+| 2 | [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]] | Payment | Mỗi lần tạo/retry MoMo sinh giao dịch mới, không hủy/truy vết → double-charge không phát hiện. |
+| 3 | [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]] | Order/Payment | ConfirmMoMo không atomic: ghi đè Cancelled → Confirmed, ghi trùng OrderLog khi IPN/Return/Query đồng thời. |
+| 4 | [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]] | Order/Payment | Khách hủy được đơn MoMo Pending; IPN sau bị bỏ qua → tiền bị trừ nhưng đơn Cancelled. |
+| 5 | [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]] | Payment | Không có payment state/transaction riêng; Order.Status dùng lẫn cho thanh toán và xử lý đơn. |
+| 6 | [[ISSUE-PAYMENT-001_simulator-noop-callback]] | Payment | PaymentSimulator dùng được mọi môi trường; callback "thành công" ảo và không đổi trạng thái đơn. |
+| 7 | [[ISSUE-AUTH-002_external-login-silent-link-prehijack]] | Auth | OAuth tự liên kết theo email + ép EmailConfirmed=true → pre-account-hijacking. |
+| 8 | [[ISSUE-AUTH-001_external-login-2fa-bypass]] | Auth | Đăng nhập Google/Facebook lần đầu bỏ qua 2FA của tài khoản local. |
+| 9 | [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] | Auth | Spoof X-Forwarded-For (KnownProxies clear) → vô hiệu hóa toàn bộ rate limiting. |
+| 10 | [[ISSUE-ADMIN-012_role-update-ignores-result-nonatomic]] | Admin | Gán/cập nhật role bỏ qua IdentityResult, không whitelist role, không nguyên tử. |
+| 11 | [[ISSUE-CART-001_login-merge-noop-http-user-anonymous]] | Cart | MergeSessionCartIntoDb chạy khi HttpContext.User còn anonymous → giỏ khách bị mất sau đăng nhập. |
+| 12 | [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] | DB/Stock | Product.Stock và tổng ProductVariant.Stock là 2 SSOT và đã drift thực tế. |
+| 13 | [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] | Stock | Products/Edit ghi đè tồn kho trực tiếp, bỏ StockLog, lost-update với checkout. |
+| 14 | [[ISSUE-RMA-002_create-race-over-request]] | RMA | Check-then-insert race tạo ReturnRequest chồng số lượng vượt đã mua. |
+| 15 | [[ISSUE-DB-006_po-complete-race-silent-skip]] | DB/Stock | CompletePO không guard trạng thái atomic → nhập kho 2 lần + silent-skip dòng lỗi. |
+| 16 | [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]] | Stock | PO "kho chung" cho SP có variant: nhập vào Product.Stock rồi bị sync variant ghi đè → mất hàng nhập. |
+| 17 | [[ISSUE-DB-001_nondeterministic-seed-migration-churn]] | DB | Seed HasData không deterministic → migration churn và ghi đè dữ liệu thật. |
+| 18 | [[ISSUE-CATALOG-001_sale-price-and-enddate-write-validation]] | Catalog | Thiếu validation server SalePrice/SaleEndDate → giá âm/0 chảy vào CurrentPrice/Cart. |
+| 19 | [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]] | Catalog | Sale bị bỏ qua với variant fixed nhưng Admin filter/seed vẫn coi là đang sale. |
+| 20 | [[ISSUE-MSG-003_production-local-email-fallback-token-pii]] | Messaging | LocalFileEmail fallback bật ở Production → ghi token reset/confirm + PII vào wwwroot/sent-emails. |
+| 21 | [[ISSUE-MSG-002_account-email-send-unhandled-exception]] | Messaging | SendEmailAsync không try/catch ở Register/ForgotPassword → HTTP 500 sau khi đã tạo user/token. |
+| 22 | [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]] | Messaging | ChatRead broadcast từ khách xóa badge chưa đọc của Admin. |
+
+### 4.2 Top Medium systemic clusters (P1)
+
+| Canonical | Pattern | Impact/gợi ý |
+| :--- | :--- | :--- |
+| [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] | Date-only/local vs UTC (4 alias) | Hết hạn coupon/sale/banner lệch 7 giờ; cần thống nhất UTC hoặc biên ngày VN; display-only related: STOCK-010, ORDER-007, ADMIN-005. |
+| [[ISSUE-DB-016_length-limits-not-enforced]] | Max-length không enforce ở server (2 alias + related MSG-010) | SQLite không enforce metadata EF → chuỗi vượt schema lọt DB; cần validate request + CHECK. |
+| [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]] | AuditLogger shared DbContext + SaveChanges ngoài tx (2 alias) | Audit không atomic; RMA-010 còn rollback-after-commit; lỗi audit gây 500 sau commit. |
+| [[ISSUE-ADMIN-014_audit-coverage-gaps]] | Audit coverage gaps (2 alias) | Thiếu AuditLog cho user/coupon/banner/category/review/subscriber. |
+| [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] | DemoDataSeeder coherence (3 alias) | Seed đơn/RMA/chat sai invariant (bỏ StockLog, refund gộp, chat không idempotent); DB-018 tách riêng cho counter coupon live. |
+| [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]] | RemoveConflictingVariant vs multi-variant schema (DB-014) | Xóa biến thể khác cùng SP, mâu thuẫn unique index mới và test multi-variant. |
+| [[ISSUE-DB-017_membership-points-lost-update]] | Membership points read-modify-write | Mất cập nhật điểm khi cộng/trừ đồng thời. |
+| [[ISSUE-DB-018_coupon-timesused-counter-drift]] | Coupon.TimesUsed counter drift | Không đối soát được với Orders; seed hardcode gây lệch. |
+| [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] ~ [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]] | Deleted-variant orphan/restock | VariantId không FK; restock cộng nhầm Product.Stock khi variant đã xóa; partial overlap. |
+| [[ISSUE-CATALOG-011_file-storage-side-effects-before-db-commit]] | File ảnh trước DB commit (related ADMIN-017) | Rollback để lại file mồ côi/ảnh hỏng. |
+| [[ISSUE-DB-010_relative-connection-duplicate-db-drift]] + [[ISSUE-DB-011_tests-ensurecreated-mask-drift]] | Duplicate DB file + test EnsureCreated | Migration/schema drift khó phát hiện; test che khác biệt production. |
+| [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]] | Success polling coi Cancelled là paid (ORDER-004 part 1) | UI báo "Thanh toán thành công" cho đơn đã hủy. |
+| [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]] | CreatePayment thiếu guard trạng thái | Tạo giao dịch cho đơn không Pending, không lưu phiên MoMo. |
+| [[ISSUE-PAYMENT-007_unpaid-pending-order-no-expiry]] | Unpaid Pending không expiry | Giữ kho/coupon vô thời hạn. |
+| [[ISSUE-PAYMENT-009_static-session-momo-state]] | Static session MoMo state | Mất state khi restart, lệch đa instance, leak entry. |
+| [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]] | Shipping zone client-controlled (CART-007) | Province/district chữ tự do → lách phí ship, không lưu zone lên Order. |
+| [[ISSUE-ADMIN-010_coupon-create-missing-validation]] | Coupon create thiếu validation (PRICING-002) | MinOrderAmount/MaxUsage âm lọt DB; hạn dùng quá khứ. |
+| [[ISSUE-DB-015_address-default-invariant-gap]] | Address default invariant (CART-008) | Không bỏ được mặc định, không transaction/constraint. |
+| [[ISSUE-DB-009_orderrepository-getallasync-hiding]] | OrderRepository.GetAllAsync new-hiding (ORDER-006) | Gọi qua interface mất Include/sort; legacy /Orders hỏng. |
+| [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]] | Delete product thiếu PO guard (DB-008) | FK Restrict ném 500 sau khi file ảnh đã xóa. |
+| [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]] | Banner không render + cache stale | Thay đổi admin không có hiệu lực trên storefront. |
+
+## 5. Dedupe clusters (không double-count)
+
+| Canonical [severity] | Alias [severity file] | Pattern / note |
+| :--- | :--- | :--- |
+| [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] **[High]** | [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]] [Med], [[ISSUE-CATALOG-003_product-stock-vs-variant-stock-invariant]] [Med] | Stock dual SSOT: Product.Stock vs tổng variant.Stock. |
+| [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] **[High]** | [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]] [High] | Product.Edit stock bypass / lost update; concurrency token bị bypass. |
+| [[ISSUE-DB-006_po-complete-race-silent-skip]] **[High]** | [[ISSUE-STOCK-003_po-complete-double-import-race]] [Med], [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] [Low] | CompletePO race double import + silent-skip/false summary. |
+| [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] **[High]** | [[ISSUE-DB-004_return-approve-not-idempotent]] [High] | Returns Approve double refund/restock/points. |
+| [[ISSUE-RMA-002_create-race-over-request]] **[High]** | [[ISSUE-DB-005_return-create-quantity-race]] [Med] | Returns Create qty race; canonical dùng High theo QA. |
+| [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]] **[Med]** | [[ISSUE-DB-008_product-delete-po-guard-missing]] [Med] | Product delete thiếu PurchaseOrder guard. |
+| [[ISSUE-DB-009_orderrepository-getallasync-hiding]] **[Med]** | [[ISSUE-ORDER-006_legacy-orders-controller-broken-hidden-repo-method]] [Low] | OrderRepository GetAllAsync new-hiding / legacy Orders controller. |
+| [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]] **[High]** | [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]] [High*], [[ISSUE-DB-019_momo-confirm-non-atomic]] [Med] | MoMo confirm non-atomic overwrite/duplicate log; PAYMENT-005 đã nâng High để align. |
+| [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]] **[Med]** | [[ISSUE-DB-014_cart-variant-conflict-drift]] [Med] | RemoveConflictingVariant vs multi-variant unique index. |
+| [[ISSUE-DB-015_address-default-invariant-gap]] **[Med]** | [[ISSUE-CART-008_address-default-invariant-incomplete]] [Low] | Address default invariant; dùng Med. |
+| [[ISSUE-DB-016_length-limits-not-enforced]] **[Med theo dedupe; file ghi Low]** | [[ISSUE-STOCK-007_addreview-comment-length-unbounded]] [Med], [[ISSUE-RMA-009_reason-adminnote-maxlength-drift]] [Low]; related [[ISSUE-MSG-010_subscriber-email-length-limit-drift]] [Low] | Max-length server enforcement; MSG-010 related pattern (không gộp). |
+| [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] **[Med]** | [[ISSUE-CATALOG-014_saleenddate-local-vs-utc]] [Med], [[ISSUE-PRICING-003_coupon-expiry-date-timezone]] [Med], [[ISSUE-ADMIN-011_coupon-expiry-utc-date-boundary]] [Med], [[ISSUE-ADMIN-016_banner-schedule-validation-tz]] [Low] | Date-only/local vs UTC umbrella. Display-only related (distinct Low): [[ISSUE-STOCK-010_review-date-timezone-drift]], [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]], [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]]. |
+| [[ISSUE-ADMIN-014_audit-coverage-gaps]] **[Med]** | [[ISSUE-STOCK-012_review-moderation-no-auditlog]] [Low], [[ISSUE-MSG-013_subscribers-admin-mutations-not-audited]] [Low] | Audit coverage gaps; disjoint controllers, cùng pattern. |
+| [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]] **[Med]** | [[ISSUE-ORDER-010_admin-status-audit-outside-transaction]] [Low], [[ISSUE-RMA-010_approve-audit-outside-tx]] [Low] | AuditLogger ngoài transaction; call-site duplicates. |
+| [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] **[Med]** | [[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]] [Low], [[ISSUE-PRICING-004_demo-seed-order-pricing-drift]] [Low], [[ISSUE-MSG-012_demo-chat-seed-not-idempotent]] [Low] | DemoDataSeeder coherence. [[ISSUE-DB-018_coupon-timesused-counter-drift]] là live coupon counter drift, tách riêng. |
+| [[ISSUE-DB-020_admin-pagination-unclamped-ordering]] **[Low]** | [[ISSUE-ADMIN-018_auditlogs-pagination-unclamped]] [Low] | AuditLogs pagination clamp; ADMIN-018 còn EntityId search residual unique, giữ distinct trong cùng file. |
+| [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] **[Med]** ~ | [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]] [Med] | Deleted-variant orphan/restock path, partial overlap; gộp đếm unique (nếu tách: 114). |
+| [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]] **[Med]** | [[ISSUE-CART-007_location-inputs-unvalidated-shipping-fee-trust]] [Med] | Client-controlled shipping zone. |
+| [[ISSUE-ADMIN-010_coupon-create-missing-validation]] **[Med]** | [[ISSUE-PRICING-002_coupon-admin-create-negative-bounds]] [Low] | Coupon create negative bounds; dùng Med. |
+| [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] **[High]** | [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]] [Med] | ForwardedHeaders/XFF rate-limit bypass; dùng High. |
+| [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]] **[Med]** | [[ISSUE-ORDER-004_success-polling-and-callback-fake-paid]] part 1 [Low] | Success polling coi Cancelled là paid. |
+| [[ISSUE-PAYMENT-001_simulator-noop-callback]] **[High]** | [[ISSUE-ORDER-004_success-polling-and-callback-fake-paid]] part 2 [Low] | PaymentSimulator fake callback / không đổi trạng thái; ORDER-004 spans 2 cluster, chỉ tính 1 alias file. |
+
+**Related-only / không phải duplicate (giữ riêng, có cross-link):**
+- [[ISSUE-CATALOG-011_file-storage-side-effects-before-db-commit]] vs [[ISSUE-ADMIN-017_banner-file-deleted-before-commit]]: cùng pattern file/DB ordering nhưng khác endpoint (product image vs banner).
+- [[ISSUE-PRICING-004_demo-seed-order-pricing-drift]] / [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] / [[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]] là seed cluster (đã gộp dưới DB-013).
+- [[ISSUE-AUTH-001_external-login-2fa-bypass]] và [[ISSUE-AUTH-002_external-login-silent-link-prehijack]] là 2 defect OAuth khác nhau dù cùng fallback branch.
+- Display-only timezone lows [[ISSUE-STOCK-010_review-date-timezone-drift]], [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]], [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]] distinct; [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]] (server TZ analytics) distinct.
+- [[ISSUE-MSG-010_subscriber-email-length-limit-drift]] related pattern max-length, không gộp vào DB-016.
+
+**Ghi chú dedupe (spot-check của dashboard):**
+- Mapping trên là QA-verified + dashboard canonical hóa. Kiểm tra 32 file alias: **phần lớn không có wikilink trỏ tới canonical** (chỉ CATALOG-003 → DB-002, PAYMENT-005 → ORDER-002, CATALOG-014 → DB-012 có link trực tiếp); các cặp còn lại khớp theo nội dung/QA. Dashboard không sửa file issue (chỉ sở hữu file này) — nên bổ sung backlink canonical ở lượt sau nếu muốn dedupe sống trong vault.
+- Không phát hiện thêm duplicate chắc chắn; các pattern tương tự nhưng khác root/endpoint nên giữ riêng: (1) **silent truncation/cap**: [[ISSUE-ADMIN-009_pdf-export-silent-truncation]] (PDF 40/30/40), [[ISSUE-MSG-015_subscribers-admin-list-truncated-500]] (subscribers 500), [[ISSUE-MSG-009_chat-history-caps-unpaginated]] (chat caps), [[ISSUE-CATALOG-006_semantic-suggest-take500-unordered]] (take 500 unordered); (2) **cache invalidation**: [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]] (home banner) vs [[ISSUE-CATALOG-016_suggest-cache-stale-after-admin-edit]] (suggest cache); (3) max-length: [[ISSUE-CART-010_placeorderjson-unused-duplicate-validation-drift]] (PlaceOrderJson UserAddress length) related DB-016 pattern nhưng là validation-drift riêng của nhánh JSON.
+- ISSUE-DB-016: file issue ghi Low, cluster canonical ghi Med; đề nghị owner STOCK/DB align frontmatter ở lượt sửa sau.
+
+## 6. Vault navigation
+
+### 6.1 Architecture map
+- [[01-System-Design-Map]] — kiến trúc thực tế, DI/lifetime, middleware pipeline, deviations.
+
+### 6.2 Domain flows (9)
+
+| Flow | Mô tả |
+| :--- | :--- |
+| [[FLOW-ORDER-01_checkout-order-finalization]] | Checkout finalization → tạo Order/OrderItem/StockLog/Coupon/Points |
+| [[FLOW-ORDER-02_order-status-state-machine]] | Order status state machine (customer + admin + payment) |
+| [[FLOW-ORDER-03_order-views-and-api]] | Order views, admin details/index/invoice/export, customer history, API /api/orders |
+| [[FLOW-PAYMENT-01_momo-sandbox-payment]] | MoMo Sandbox (create / return / IPN / query) |
+| [[FLOW-PAYMENT-02_vietqr-bank-transfer-simulator]] | BankTransfer / VietQR, xác nhận thủ công & PaymentSimulator |
+| [[FLOW-PAYMENT-03_cod-online-order-state-effects]] | Tạo đơn & hiệu ứng thanh toán (COD / online) trên kho, coupon, điểm, trạng thái |
+| [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]] | Polling trạng thái, idempotency JSON, REST/API & legacy Mock/PaymentWebhook |
+| [[FLOW-RMA-01_return-request-creation]] | Khách tạo yêu cầu đổi trả (ReturnRequest) |
+| [[FLOW-RMA-02_admin-return-processing]] | Admin xử lý đổi trả, hoàn tiền, hoàn kho & thu hồi điểm |
+
+
+### 6.3 Business rules (65, theo area)
+
+
+**Admin / Reports (11)**
+- [[BR-ADMIN-01_revenue-order-metric-definition]]
+- [[BR-ADMIN-02_customer-conversion-metric]]
+- [[BR-ADMIN-03_report-export-integrity]]
+- [[BR-ADMIN-04_coupon-admin-validation]]
+- [[BR-ADMIN-05_coupon-expiry-semantics]]
+- [[BR-ADMIN-06_user-role-guardrails]]
+- [[BR-ADMIN-07_audit-log-contract]]
+- [[BR-ADMIN-08_banner-management-and-display]]
+- [[BR-ADMIN-09_admin-list-pagination-and-search]]
+- [[BR-ADMIN-10_admin-authorization-and-csrf]]
+- [[BR-ADMIN-11_category-delete-guard]]
+
+**Auth / Security (10)**
+- [[BR-AUTH-01_role-authorization-stealth-admin]]
+- [[BR-AUTH-02_ownership-idor-guards]]
+- [[BR-AUTH-03_external-oauth-account-linking]]
+- [[BR-AUTH-04_two-factor-authentication]]
+- [[BR-AUTH-05_password-reset-email-confirm]]
+- [[BR-AUTH-06_jwt-mobile-api-auth]]
+- [[BR-AUTH-07_csrf-antiforgery-open-redirect]]
+- [[BR-AUTH-08_rate-limiting-forwarded-headers]]
+- [[BR-AUTH-09_security-headers-csp-xss]]
+- [[BR-AUTH-10_identity-seeding-role-model]]
+
+**Cart / Checkout (8)**
+- [[BR-CART-01_cart-storage-single-source]]
+- [[BR-CART-02_cart-line-variant-quantity-stock]]
+- [[BR-CART-03_login-cart-merge-and-session-lifecycle]]
+- [[BR-CART-04_address-book-ownership-and-default]]
+- [[BR-CART-05_address-phone-and-field-validation]]
+- [[BR-CART-06_vn-locations-data-and-shipping-zone]]
+- [[BR-CART-07_checkout-entry-preconditions]]
+- [[BR-CART-08_checkout-request-validation-and-abuse-guards]]
+
+**Catalog (7)**
+- [[BR-CATALOG-01_display-price-sale]]
+- [[BR-CATALOG-02_stock-availability]]
+- [[BR-CATALOG-03_catalog-search-filter-pagination]]
+- [[BR-CATALOG-04_semantic-suggest-live-search]]
+- [[BR-CATALOG-05_admin-product-write-validation]]
+- [[BR-CATALOG-06_wishlist-compare-ownership]]
+- [[BR-CATALOG-07_product-detail-variant-display]]
+
+**DB / Contracts (10)**
+- [[BR-DB-01_schema-migration-seed-parity]]
+- [[BR-DB-02_stock-integrity-and-concurrency]]
+- [[BR-DB-03_referential-integrity-and-cascade]]
+- [[BR-DB-04_transactional-atomicity-multi-write]]
+- [[BR-DB-05_money-enum-json-persistence]]
+- [[BR-DB-06_datetime-utc-contract]]
+- [[BR-DB-07_denormalized-counters-consistency]]
+- [[BR-DB-08_demo-seed-coherence]]
+- [[BR-DB-09_query-pagination-ordering]]
+- [[BR-DB-10_app-vs-db-constraint-enforcement]]
+
+**Messaging / Chat (6)**
+- [[BR-MSG-01_chat-room-ownership-and-xss]]
+- [[BR-MSG-02_chat-unread-read-state]]
+- [[BR-MSG-03_admin-realtime-notifications]]
+- [[BR-MSG-04_email-delivery-and-fallback]]
+- [[BR-MSG-05_newsletter-subscribers]]
+- [[BR-MSG-06_chat-message-validation-persistence]]
+
+**Pricing (6)**
+- [[BR-PRICING-01_order-totals-and-discount-stacking]]
+- [[BR-PRICING-02_shipping-fee-tiers-and-freeship-thresholds]]
+- [[BR-PRICING-03_coupon-validity-limits-and-usage-lifecycle]]
+- [[BR-PRICING-04_membership-points-and-tier-perks]]
+- [[BR-PRICING-05_currency-rounding-tax-and-reporting-interface]]
+- [[BR-PRICING-06_cart-state-repricing-and-server-authority]]
+
+**Stock / Review (7)**
+- [[BR-STOCK-01_stock-deduction-and-availability]]
+- [[BR-STOCK-02_restock-on-cancel-and-return]]
+- [[BR-STOCK-03_purchase-order-import]]
+- [[BR-STOCK-04_manual-stock-adjustment]]
+- [[BR-STOCK-05_low-stock-alert-threshold]]
+- [[BR-STOCK-06_review-eligibility-and-submission]]
+- [[BR-STOCK-07_review-moderation-and-visibility]]
+
+
+### 6.4 Issue index (145, theo area — canonical / alias)
+
+*Sev = severity trong frontmatter file. DB-016 ghi Low* (cluster canonical dùng Med, xem §5).*
+
+
+#### Admin / Reports — 18 file (15 canonical + 3 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-ADMIN-001_dashboard-order-count-status-mismatch]] | Medium | — |
+| [[ISSUE-ADMIN-002_best-seller-gross-revenue-vs-net]] | Low | — |
+| [[ISSUE-ADMIN-003_dashboard-unbounded-orders-load]] | Medium | — |
+| [[ISSUE-ADMIN-004_report-range-only-to-swap-bug]] | Medium | — |
+| [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]] | Low | — |
+| [[ISSUE-ADMIN-006_debt-report-includes-prepaid-pending]] | Medium | — |
+| [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]] | Low | — |
+| [[ISSUE-ADMIN-008_conversion-rate-wrong-cohorts]] | Medium | — |
+| [[ISSUE-ADMIN-009_pdf-export-silent-truncation]] | Medium | — |
+| [[ISSUE-ADMIN-010_coupon-create-missing-validation]] | Medium | canonical (cluster) |
+| [[ISSUE-ADMIN-011_coupon-expiry-utc-date-boundary]] | Medium | alias → [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] |
+| [[ISSUE-ADMIN-012_role-update-ignores-result-nonatomic]] | High | — |
+| [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]] | Medium | canonical (cluster) |
+| [[ISSUE-ADMIN-014_audit-coverage-gaps]] | Medium | canonical (cluster) |
+| [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]] | Medium | — |
+| [[ISSUE-ADMIN-016_banner-schedule-validation-tz]] | Low | alias → [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] |
+| [[ISSUE-ADMIN-017_banner-file-deleted-before-commit]] | Low | — |
+| [[ISSUE-ADMIN-018_auditlogs-pagination-unclamped]] | Low | alias (pagination clamp) → [[ISSUE-DB-020_admin-pagination-unclamped-ordering]]; **EntityId search residual unique** |
+
+#### Auth / Security — 7 file (7 canonical + 0 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-AUTH-001_external-login-2fa-bypass]] | High | — |
+| [[ISSUE-AUTH-002_external-login-silent-link-prehijack]] | High | — |
+| [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] | High | canonical (cluster) |
+| [[ISSUE-AUTH-004_jwt-no-revocation]] | Medium | — |
+| [[ISSUE-AUTH-005_2fa-enrollment-recovery-no-reauth]] | Medium | — |
+| [[ISSUE-AUTH-006_csp-unsafe-inline]] | Low | — |
+| [[ISSUE-AUTH-007_jwt-scheme-missing-api-500]] | Low | — |
+
+#### Cart / Checkout — 12 file (9 canonical + 3 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-CART-001_login-merge-noop-http-user-anonymous]] | High | — |
+| [[ISSUE-CART-002_logout-retains-session-cart-and-coupon]] | Medium | — |
+| [[ISSUE-CART-003_merge-ignores-stock-cap]] | Low | — |
+| [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]] | Medium | canonical (cluster) |
+| [[ISSUE-CART-005_anonymous-session-cart-stale-price-vs-checkout-reprice]] | Medium | — |
+| [[ISSUE-CART-006_address-phone-unvalidated-checkout-reinject-bypasses-vnphone]] | Medium | — |
+| [[ISSUE-CART-007_location-inputs-unvalidated-shipping-fee-trust]] | Medium | alias → [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]] |
+| [[ISSUE-CART-008_address-default-invariant-incomplete]] | Low | alias → [[ISSUE-DB-015_address-default-invariant-gap]] |
+| [[ISSUE-CART-009_rate-limit-ip-spoof-via-trusted-xff]] | Medium | alias → [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]] |
+| [[ISSUE-CART-010_placeorderjson-unused-duplicate-validation-drift]] | Low | — |
+| [[ISSUE-CART-011_locations-shipping-fee-api-hardcodes-bronze]] | Low | — |
+| [[ISSUE-CART-012_fe-phone-pattern-blocks-formatted-phone-accepted-by-be]] | Low | — |
+
+#### Catalog — 16 file (14 canonical + 2 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-CATALOG-001_sale-price-and-enddate-write-validation]] | High | — |
+| [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]] | High | — |
+| [[ISSUE-CATALOG-003_product-stock-vs-variant-stock-invariant]] | Medium | alias → [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] |
+| [[ISSUE-CATALOG-004_semantic-suggest-cache-key-missing-limit]] | Medium | — |
+| [[ISSUE-CATALOG-005_semantic-suggest-token-weight-collapsed]] | Medium | — |
+| [[ISSUE-CATALOG-006_semantic-suggest-take500-unordered]] | Low | — |
+| [[ISSUE-CATALOG-007_sale-badge-stale-on-variant-switch]] | Medium | — |
+| [[ISSUE-CATALOG-008_live-search-min-length-drift]] | Low | — |
+| [[ISSUE-CATALOG-009_sort-sale-case-sensitivity-count-drift]] | Medium | — |
+| [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]] | Medium | canonical (cluster) |
+| [[ISSUE-CATALOG-011_file-storage-side-effects-before-db-commit]] | Medium | — |
+| [[ISSUE-CATALOG-012_related-wishlist-card-missing-includes]] | Low | — |
+| [[ISSUE-CATALOG-013_wishlist-toggle-race-unique-violation]] | Low | — |
+| [[ISSUE-CATALOG-014_saleenddate-local-vs-utc]] | Medium | alias → [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] |
+| [[ISSUE-CATALOG-015_product-invalid-categoryid-fk-500]] | Low | — |
+| [[ISSUE-CATALOG-016_suggest-cache-stale-after-admin-edit]] | Low | — |
+
+#### DB / Contracts — 20 file (14 canonical + 6 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-DB-001_nondeterministic-seed-migration-churn]] | High | — |
+| [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] | High | canonical (cluster) |
+| [[ISSUE-DB-003_concurrency-token-bypassed-by-stock-writes]] | High | alias → [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] |
+| [[ISSUE-DB-004_return-approve-not-idempotent]] | High | alias → [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] |
+| [[ISSUE-DB-005_return-create-quantity-race]] | Medium | alias → [[ISSUE-RMA-002_create-race-over-request]] |
+| [[ISSUE-DB-006_po-complete-race-silent-skip]] | High | canonical (cluster) |
+| [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] | Medium | canonical ~ [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]] (partial overlap) |
+| [[ISSUE-DB-008_product-delete-po-guard-missing]] | Medium | alias → [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]] |
+| [[ISSUE-DB-009_orderrepository-getallasync-hiding]] | Medium | canonical (cluster) |
+| [[ISSUE-DB-010_relative-connection-duplicate-db-drift]] | Medium | — |
+| [[ISSUE-DB-011_tests-ensurecreated-mask-drift]] | Medium | — |
+| [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] | Medium | canonical (cluster) |
+| [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] | Medium | canonical (cluster) |
+| [[ISSUE-DB-014_cart-variant-conflict-drift]] | Medium | alias → [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]] |
+| [[ISSUE-DB-015_address-default-invariant-gap]] | Medium | canonical (cluster) |
+| [[ISSUE-DB-016_length-limits-not-enforced]] | Low* | canonical (cluster) |
+| [[ISSUE-DB-017_membership-points-lost-update]] | Medium | — |
+| [[ISSUE-DB-018_coupon-timesused-counter-drift]] | Medium | — |
+| [[ISSUE-DB-019_momo-confirm-non-atomic]] | Medium | alias → [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]] |
+| [[ISSUE-DB-020_admin-pagination-unclamped-ordering]] | Low | canonical (cluster) |
+
+#### Messaging / Chat — 15 file (13 canonical + 2 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]] | High | — |
+| [[ISSUE-MSG-002_account-email-send-unhandled-exception]] | High | — |
+| [[ISSUE-MSG-003_production-local-email-fallback-token-pii]] | High | — |
+| [[ISSUE-MSG-004_customer-chat-unread-not-initialized]] | Medium | — |
+| [[ISSUE-MSG-005_chat-send-silent-failure-and-drop]] | Medium | — |
+| [[ISSUE-MSG-006_newsletter-endpoint-orphan-ui-tempdata]] | Medium | — |
+| [[ISSUE-MSG-007_adminhub-no-polling-fallback]] | Medium | — |
+| [[ISSUE-MSG-008_admin-chat-markread-signalr-only]] | Medium | — |
+| [[ISSUE-MSG-009_chat-history-caps-unpaginated]] | Medium | — |
+| [[ISSUE-MSG-010_subscriber-email-length-limit-drift]] | Low | — |
+| [[ISSUE-MSG-011_chatmessage-no-fk-roomid-unbounded]] | Low | — |
+| [[ISSUE-MSG-012_demo-chat-seed-not-idempotent]] | Low | alias → [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] |
+| [[ISSUE-MSG-013_subscribers-admin-mutations-not-audited]] | Low | alias → [[ISSUE-ADMIN-014_audit-coverage-gaps]] |
+| [[ISSUE-MSG-014_signalr-group-names-hardcoded]] | Low | — |
+| [[ISSUE-MSG-015_subscribers-admin-list-truncated-500]] | Low | — |
+
+#### Order — 10 file (7 canonical + 3 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]] | High | — |
+| [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]] | High | canonical (cluster) |
+| [[ISSUE-ORDER-003_placeorder-idempotency-unreachable-after-success]] | Medium | — |
+| [[ISSUE-ORDER-004_success-polling-and-callback-fake-paid]] | Low | alias (2 phần) → [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]] + [[ISSUE-PAYMENT-001_simulator-noop-callback]] |
+| [[ISSUE-ORDER-005_state-machine-duplicated-in-views]] | Low | — |
+| [[ISSUE-ORDER-006_legacy-orders-controller-broken-hidden-repo-method]] | Low | alias → [[ISSUE-DB-009_orderrepository-getallasync-hiding]] |
+| [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]] | Low | — |
+| [[ISSUE-ORDER-008_missing-initial-orderlog-on-checkout]] | Low | — |
+| [[ISSUE-ORDER-009_print-invoice-tax-hardcoded-misleading]] | Low | — |
+| [[ISSUE-ORDER-010_admin-status-audit-outside-transaction]] | Low | alias → [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]] |
+
+#### Payment — 14 file (13 canonical + 1 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-PAYMENT-001_simulator-noop-callback]] | High | — |
+| [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]] | High | — |
+| [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]] | High | — |
+| [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]] | Medium | — |
+| [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]] | High | alias → [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]] |
+| [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]] | Medium | canonical (cluster) |
+| [[ISSUE-PAYMENT-007_unpaid-pending-order-no-expiry]] | Medium | — |
+| [[ISSUE-PAYMENT-008_unconfigured-methods-still-offered]] | Medium | — |
+| [[ISSUE-PAYMENT-009_static-session-momo-state]] | Medium | — |
+| [[ISSUE-PAYMENT-010_get-polling-side-effects-unbounded]] | Low | — |
+| [[ISSUE-PAYMENT-011_legacy-mock-webhook-route-drift]] | Low | — |
+| [[ISSUE-PAYMENT-012_vietqr-notice-log-state-race]] | Low | — |
+| [[ISSUE-PAYMENT-013_requestaborted-cancel-and-http-status]] | Low | — |
+| [[ISSUE-PAYMENT-014_momo-return-unconditional-success]] | Low | — |
+
+#### Pricing — 9 file (6 canonical + 3 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]] | Medium | canonical (cluster) |
+| [[ISSUE-PRICING-002_coupon-admin-create-negative-bounds]] | Low | alias → [[ISSUE-ADMIN-010_coupon-create-missing-validation]] |
+| [[ISSUE-PRICING-003_coupon-expiry-date-timezone]] | Medium | alias → [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] |
+| [[ISSUE-PRICING-004_demo-seed-order-pricing-drift]] | Low | alias → [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] |
+| [[ISSUE-PRICING-005_order-confirmation-email-missing-discount-lines]] | Low | — |
+| [[ISSUE-PRICING-006_points-shown-before-delivery-or-cancelled]] | Low | — |
+| [[ISSUE-PRICING-007_cart-summary-omits-membership-discount]] | Medium | — |
+| [[ISSUE-PRICING-008_rounding-truncation-vs-refund-awayfromzero]] | Low | — |
+| [[ISSUE-PRICING-009_checkout-nonvariant-price-guard-wrong-field]] | Medium | — |
+
+#### RMA — 11 file (8 canonical + 3 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] | High | canonical (cluster) |
+| [[ISSUE-RMA-002_create-race-over-request]] | High | canonical (cluster) |
+| [[ISSUE-RMA-003_ui-return-button-orderdate-drift]] | Medium | — |
+| [[ISSUE-RMA-004_admin-refund-preview-gross-drift]] | Medium | — |
+| [[ISSUE-RMA-005_manager-complete-role-mismatch]] | Medium | — |
+| [[ISSUE-RMA-006_points-clawback-silent-cap]] | Medium | — |
+| [[ISSUE-RMA-007_return-not-synced-order-reports]] | Medium | — |
+| [[ISSUE-RMA-008_form-prior-qty-silent-clamp]] | Medium | — |
+| [[ISSUE-RMA-009_reason-adminnote-maxlength-drift]] | Low | alias → [[ISSUE-DB-016_length-limits-not-enforced]] |
+| [[ISSUE-RMA-010_approve-audit-outside-tx]] | Low | alias → [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]] |
+| [[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]] | Low | alias → [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] |
+
+#### Stock / Review — 13 file (7 canonical + 6 alias)
+
+| Issue | Sev | Dedupe |
+| :--- | :--- | :--- |
+| [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]] | Medium | alias → [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] |
+| [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]] | High | — |
+| [[ISSUE-STOCK-003_po-complete-double-import-race]] | Medium | alias → [[ISSUE-DB-006_po-complete-race-silent-skip]] |
+| [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]] | High | canonical (cluster) |
+| [[ISSUE-STOCK-005_low-stock-threshold-scope-drift]] | Medium | — |
+| [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]] | Medium | alias (partial overlap) → [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] |
+| [[ISSUE-STOCK-007_addreview-comment-length-unbounded]] | Medium | alias → [[ISSUE-DB-016_length-limits-not-enforced]] |
+| [[ISSUE-STOCK-008_addreview-duplicate-race-500]] | Low | — |
+| [[ISSUE-STOCK-009_addreview-nonexistent-product-fk-500]] | Low | — |
+| [[ISSUE-STOCK-010_review-date-timezone-drift]] | Low | — |
+| [[ISSUE-STOCK-011_adjust-silent-noop-false-success]] | Low | — |
+| [[ISSUE-STOCK-012_review-moderation-no-auditlog]] | Low | alias → [[ISSUE-ADMIN-014_audit-coverage-gaps]] |
+| [[ISSUE-STOCK-013_createpo-line-validation-and-false-summary]] | Low | alias → [[ISSUE-DB-006_po-complete-race-silent-skip]] |
+
+
+## 7. Ưu tiên hành động & lộ trình
+
+### P0 — High (security / money / inventory / OAuth / rate-limit)
+- **Payment & RMA (tiền):** [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]], [[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]], [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-001_simulator-noop-callback]], [[ISSUE-RMA-002_create-race-over-request]]. Hướng: tách payment state/transaction; unique constraint idempotency; transaction + conditional update (rowversion/ExecuteUpdate WHERE status=Pending); disable PaymentSimulator ngoài Development; cap lũy kế refund và unique constraint cho return request.
+- **Auth/Admin:** [[ISSUE-AUTH-002_external-login-silent-link-prehijack]], [[ISSUE-AUTH-001_external-login-2fa-bypass]], [[ISSUE-AUTH-003_forwarded-headers-rate-limit-bypass]], [[ISSUE-ADMIN-012_role-update-ignores-result-nonatomic]]. Hướng: OAuth không auto-link theo email, không ép EmailConfirmed; enforce 2FA cho external login; cấu hình KnownProxies/KnownNetworks cho ForwardedHeaders; whitelist role + kiểm tra IdentityResult + transaction.
+- **Inventory/DB:** [[ISSUE-DB-002_stock-dual-source-of-truth-drift]], [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]], [[ISSUE-DB-006_po-complete-race-silent-skip]], [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]], [[ISSUE-DB-001_nondeterministic-seed-migration-churn]]. Hướng: một SSOT tồn kho (variant hoặc product, có reconcile); mọi write qua StockService + StockLog + transaction; CompletePO idempotent; seed deterministic (không HasData mutable/random).
+- **Catalog/Cart/Messaging:** [[ISSUE-CATALOG-001_sale-price-and-enddate-write-validation]], [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]], [[ISSUE-CART-001_login-merge-noop-http-user-anonymous]], [[ISSUE-MSG-003_production-local-email-fallback-token-pii]], [[ISSUE-MSG-002_account-email-send-unhandled-exception]], [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]]. Hướng: validate server giá sale & variant fixed; merge cart sau khi identity đã có; tắt LocalFileEmail ở Production; bọc try/catch gửi mail; chỉ broadcast read cho đúng người/room.
+
+### P1 — Medium (integrity / transaction / contract)
+- Timezone umbrella [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (date-only coupon/sale/banner → biên ngày VN hoặc UTC tường minh).
+- Max-length server enforcement [[ISSUE-DB-016_length-limits-not-enforced]] (validate request + DB CHECK/trigger vì SQLite không enforce EF metadata).
+- Audit atomicity/coverage [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]], [[ISSUE-ADMIN-014_audit-coverage-gaps]].
+- Seeder/counter/migration/test: [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]], [[ISSUE-DB-017_membership-points-lost-update]], [[ISSUE-DB-018_coupon-timesused-counter-drift]], [[ISSUE-DB-010_relative-connection-duplicate-db-drift]], [[ISSUE-DB-011_tests-ensurecreated-mask-drift]].
+- Cart/Pricing/DB invariant: [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]], [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]], [[ISSUE-ADMIN-010_coupon-create-missing-validation]], [[ISSUE-DB-015_address-default-invariant-gap]], [[ISSUE-DB-007_variantid-no-fk-orphan-refs]], [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]].
+- Payment gaps: [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]], [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]], [[ISSUE-PAYMENT-007_unpaid-pending-order-no-expiry]], [[ISSUE-PAYMENT-009_static-session-momo-state]]; catalog/admin/order: [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]], [[ISSUE-CATALOG-011_file-storage-side-effects-before-db-commit]], [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]], [[ISSUE-DB-009_orderrepository-getallasync-hiding]].
+
+### P2 — Low (timezone/UI/audit)
+- Timezone hiển thị: [[ISSUE-STOCK-010_review-date-timezone-drift]], [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]], [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]], [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]].
+- Security/header low: [[ISSUE-AUTH-006_csp-unsafe-inline]], [[ISSUE-AUTH-007_jwt-scheme-missing-api-500]]; pagination/sort/truncation: [[ISSUE-DB-020_admin-pagination-unclamped-ordering]], [[ISSUE-ADMIN-018_auditlogs-pagination-unclamped]] (EntityId search), [[ISSUE-CATALOG-006_semantic-suggest-take500-unordered]], [[ISSUE-MSG-015_subscribers-admin-list-truncated-500]].
+- UI/validation/audit low còn lại: [[ISSUE-CART-012_fe-phone-pattern-blocks-formatted-phone-accepted-by-be]], [[ISSUE-CART-011_locations-shipping-fee-api-hardcodes-bronze]], [[ISSUE-PRICING-005_order-confirmation-email-missing-discount-lines]], [[ISSUE-PRICING-006_points-shown-before-delivery-or-cancelled]], [[ISSUE-PRICING-008_rounding-truncation-vs-refund-awayfromzero]], [[ISSUE-ORDER-005_state-machine-duplicated-in-views]], [[ISSUE-ORDER-008_missing-initial-orderlog-on-checkout]], [[ISSUE-ORDER-009_print-invoice-tax-hardcoded-misleading]], [[ISSUE-ADMIN-017_banner-file-deleted-before-commit]], [[ISSUE-ADMIN-002_best-seller-gross-revenue-vs-net]], [[ISSUE-MSG-011_chatmessage-no-fk-roomid-unbounded]], [[ISSUE-MSG-014_signalr-group-names-hardcoded]] và các Low khác trong §6.4.
+
+### Verification approach
+- **Concurrency tests** trên SQLite thật + migrations (không dùng EnsureCreated): chạy song song Approve RMA, CompletePO, ConfirmMoMo (IPN/Return/Query), Products/Edit vs checkout; assert StockLog, invariant Product.Stock == sum(variant.Stock), không double refund/charge/log.
+- **HTTP/security tests:** OAuth callback (first login + email trùng local account), 2FA external login, spoof X-Forwarded-For với KnownProxies, role update IdentityResult/whitelist, PaymentSimulator bị chặn ở Production.
+- **Boundary tests:** timezone 00:00–07:00 VN cho coupon/sale/banner/CSV; max-length; coupon âm; variant fixed sale; shipping zone giả.
+- **Vault checks:** mọi wikilink trong dashboard đã resolve; YAML parse hợp lệ; count khớp file thực tế (220 audit files + dashboard).
+
+### Scope limits
+- Đây là **static code audit + quan sát SQLite hiện có**, không phải pen-test, không phải full runtime/E2E test; chưa chạy exploit thực tế trên staging.
+- Một số finding phụ thuộc cấu hình deploy (PaymentSimulator bật/tắt theo môi trường, ForwardedHeaders/reverse proxy, OAuth credentials, MoMo sandbox/IPN, email sender Production) — cần verify lại trên staging trước khi đóng.
+- Severity/dedupe phản ánh file audit hiện tại; việc sửa code chưa được thực hiện trong scope dashboard.

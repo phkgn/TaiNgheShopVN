@@ -786,7 +786,7 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Nothing Ear (a)"] = "p23-nothing-eara.png",
         ["Moondrop Aria 2"] = "p24-moondrop-aria2.jpg",
         ["Moondrop Chu 2"] = "p25-moondrop-chu2.jpg",
-        ["Truthear Hexa"] = "p26-truthear-hexa.jpg",
+        ["Truthear Hexa"] = "p26-truthear-hexa.webp",
         ["Simgot EW200"] = "p27-simgot-ew200.jpg",
         ["7Hz Sonus"] = "p28-7hz-sonus.jpg",
         ["Fiio FH3"] = "p29-fiio-fh3.jpg",
@@ -797,40 +797,102 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Razer BlackShark V2 Pro 2024"] = "p34-razer-bsv2.jpg",
         ["Corsair Virtuoso RGB XT"] = "p35-corsair-virtuoso.webp",
         ["Shokz OpenRun Pro 2"] = "p36-shokz-orpro2.png",
-        ["JBL Reflect Aero"] = "p37-jbl-aero.webp",
-        ["Fiio K11 DAC/AMP Để Bàn"] = "p39-fiio-k11.svg",
-        ["Fiio KA11 Dongle DAC"] = "p40-fiio-ka11.svg",
-        ["Moondrop Dawn Pro"] = "p41-moondrop-dawnpro.svg",
-        ["Shanling UA2 Plus"] = "p42-shanling-ua2p.svg",
-        ["Fiio BTR15 Bluetooth DAC/AMP"] = "p43-fiio-btr15.svg",
-        ["iFi Zen DAC V3"] = "p44-ifi-zenv3.svg",
-        ["HiBy R3 II"] = "p45-hiby-r3ii.svg",
-        ["Shanling M1s"] = "p46-shanling-m1s.svg",
-        ["Sony NW-A306 Walkman"] = "p47-sony-a306.svg",
-        ["Fiio M11s"] = "p48-fiio-m11s.svg",
-        ["SpinFit CP100 Eartips"] = "p49-spinfit-cp100.svg",
-        ["Final Audio Type E Eartips"] = "p50-final-typee.svg",
-        ["Comply Foam Tips T-500"] = "p51-comply-t500.svg",
-        ["Dekoni Elite Velour Pads"] = "p52-dekoni-velour.svg",
-        ["Brainwavz HM5 Pleather Pads"] = "p53-brainwavz-hm5.svg",
-        ["Hộp Đựng Tai Nghe Chống Sốc"] = "p54-tnv-case.svg",
-        ["Dây IEM Tripowin Zonie 0.78mm"] = "p55-tripowin-zonie.svg",
-        ["Fiio UTWS5 APTX Module Bluetooth"] = "p56-fiio-utws5.svg",
-        ["Bộ Vệ Sinh Tai Nghe 5 Món"] = "p57-tnv-clean.svg",
-        ["Giá Treo Tai Nghe New Bee"] = "p58-newbee-stand.svg",
+        ["JBL Reflect Aero"] = "p37-jbl-aero.jpg",
+        ["Fiio K11 DAC/AMP Để Bàn"] = "p39-fiio-k11.png",
+        ["Fiio KA11 Dongle DAC"] = "p40-fiio-ka11.jpg",
+        ["Moondrop Dawn Pro"] = "p41-moondrop-dawnpro.png",
+        ["Shanling UA2 Plus"] = "p42-shanling-ua2p.png",
+        ["Fiio BTR15 Bluetooth DAC/AMP"] = "p43-fiio-btr15.png",
+        ["iFi Zen DAC V3"] = "p44-ifi-zenv3.png",
+        ["HiBy R3 II"] = "p45-hiby-r3ii.png",
+        ["Shanling M1s"] = "p46-shanling-m1s.png",
+        ["Sony NW-A306 Walkman"] = "p47-sony-a306.png",
+        ["Fiio M11s"] = "p48-fiio-m11s.jpg",
+        ["SpinFit CP100 Eartips"] = "p49-spinfit-cp100.png",
+        ["Final Audio Type E Eartips"] = "p50-final-typee.png",
+        ["Comply Foam Tips T-500"] = "p51-comply-t500.png",
+        ["Dekoni Elite Velour Pads"] = "p52-dekoni-velour.png",
+        ["Brainwavz HM5 Pleather Pads"] = "p53-brainwavz-hm5.png",
+        ["Hộp Đựng Tai Nghe Chống Sốc"] = "p54-tnv-case.png",
+        ["Dây IEM Tripowin Zonie 0.78mm"] = "p55-tripowin-zonie.png",
+        ["Fiio UTWS5 APTX Module Bluetooth"] = "p56-fiio-utws5.jpg",
+        ["Bộ Vệ Sinh Tai Nghe 5 Món"] = "p57-tnv-clean.png",
+        ["Giá Treo Tai Nghe New Bee"] = "p58-newbee-stand.png",
+        ["Sennheiser Momentum 5 Wireless"] = "p59-sennheiser-momentum5.webp",
+        ["Sennheiser Accentum Wireless"] = "p60-sennheiser-accentum.jpg",
+        ["Sennheiser HDB 630"] = "p61-sennheiser-hdb630.jpg",
+        ["JBL Live 780NC"] = "p62-jbl-live780nc.jpg",
+        ["Marshall Major V"] = "p63-marshall-major5.jpg",
+        ["Soundcore Space 2"] = "p64-soundcore-space2.webp",
+        ["Beats Studio Pro USB-C"] = "p65-beats-studiopro.jpg",
+        ["Sony WH-CH720N"] = "p66-sony-ch720n.jpg",
+        ["Apple AirPods Max 2"] = "p67-airpods-max2.jpg",
+        ["Apple AirPods 5"] = "p68-airpods5.jpg",
+        ["Apple AirPods Pro 3"] = "p69-airpods-pro3.jpg",
+        ["Samsung Galaxy Buds4 Pro"] = "p70-buds4pro.jpg",
+        ["Samsung Galaxy Buds3 FE"] = "p71-buds3fe.jpg",
+        ["Sony WF-1000XM6"] = "p72-sony-wf1000xm6.jpg",
+        ["Sennheiser Momentum True Wireless 5"] = "p73-sennheiser-mtw5.webp",
+        ["JBL Tour Pro 3"] = "p74-jbl-tourpro3.jpg",
+        ["Soundcore Liberty 5 Pro"] = "p75-soundcore-l5pro.jpg",
+        ["Huawei FreeBuds 7i"] = "p76-huawei-freebuds7i.jpg",
+        ["Xiaomi Redmi Buds 8 Pro"] = "p77-redmi-buds8pro.jpg",
+        ["ASUS ROG Pelta"] = "p78-rog-pelta.jpg",
+        ["HyperX Cloud Flight 2"] = "p79-hyperx-cf2.jpg",
+        ["Razer Barracuda X Chroma"] = "p80-razer-barracuda-x-chroma.jpg",
+        ["Logitech G522 Lightspeed"] = "p81-logitech-g522.jpg",
+        ["Corsair VOID MAX V2"] = "p82-corsair-void-max-v2.jpg",
+        ["Shokz OpenSwim Pro"] = "p83-shokz-openswim-pro.jpg",
+        ["Shokz OpenFit 2+"] = "p84-shokz-openfit2plus.jpg",
+        ["Beats Powerbeats Pro 2"] = "p85-powerbeats-pro2.jpg",
+        ["JBL Endurance Pace"] = "p86-jbl-endurance-pace.jpg",
+        ["Sennheiser IE 200"] = "p87-sennheiser-ie200.jpg",
+        ["Moondrop Chu III"] = "p88-moondrop-chu3.jpg",
+        ["Moondrop Starfield III"] = "p89-moondrop-starfield3.jpg",
+        ["Truthear Pure"] = "p90-truthear-pure.webp",
+        ["7Hz x Crinacle Zero: 3"] = "p91-7hz-zero3.webp",
+        ["Kefine Klean SV"] = "p92-kefine-klean-sv.webp",
+        ["KZ ZS10 Pro 2"] = "p93-kz-zs10pro2.jpg",
+        ["Kiwi Ears Orchestra II"] = "p94-kiwi-orchestra2.webp",
+        ["ZiiGaat Doscinco"] = "p95-ziigaat-doscinco.webp",
+        ["ThieAudio Hype 4 MKII"] = "p96-thieaudio-hype4-mk2.webp",
+        ["Topping DX3 Pro+"] = "p97-topping-dx3proplus.webp",
+        ["Fiio K11 R2R"] = "p98-fiio-k11-r2r.jpg",
+        ["iFi ZEN Air DAC 2"] = "p99-ifi-zen-air-dac2.jpg",
+        ["Moondrop Dawn Pro 2"] = "p100-moondrop-dawn-pro2.webp",
+        ["Qudelix-5K"] = "p101-qudelix-5k.webp",
+        ["HiBy R4"] = "p102-hiby-r4.webp",
+        ["Shanling M0 Pura"] = "p103-shanling-m0-pura.jpg",
+        ["Fiio Snowsky Disc"] = "p104-fiio-snowsky-disc.webp",
+        ["SpinFit CP145 Eartips"] = "p105-spinfit-cp145.jpg",
+        ["Azla SednaEarfit Origin Eartips"] = "p106-azla-origin.jpg",
+        ["Đệm Pad Tai Nghe Sony WH-1000XM5"] = "p107-pad-sony-xm5.jpg",
+        ["Tangzu Tang Sancai Eartips"] = "p108-tangzu-tangsancai.jpg",
+        ["Sony WH-CH520"] = "p109-sony-wh-ch520.jpg",
+        ["Beats Solo 4"] = "p110-beats-solo-4.jpg",
+        ["JBL Live 680NC"] = "p111-jbl-live-680nc.jpg",
+        ["Marshall Milton A.N.C."] = "p112-marshall-milton-a-n-c.jpg",
+        ["Sony MDR-ZX110AP"] = "p113-sony-mdr-zx110ap.jpg",
+        ["JBL Tune 520BT"] = "p114-jbl-tune-520bt.jpg",
     };
+
+    // Khớp tên chính xác trước; fallback so khớp đã chuẩn hóa dấu câu/khoảng trắng
+    // và chỉ nhận khi DUY NHẤT (tránh gán nhầm ảnh giữa các model gần giống tên).
+    static string NormalizeName(string s) => new string(s.Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
+    string? ResolveImageFile(string productName)
+    {
+        if (map.TryGetValue(productName, out var exact)) return exact;
+        var normalized = NormalizeName(productName);
+        var hits = map.Where(kv => NormalizeName(kv.Key) == normalized).ToList();
+        return hits.Count == 1 ? hits[0].Value : null;
+    }
 
     var products = await db.Products.ToListAsync();
     var changed = false;
     foreach (var p in products)
     {
-        if (!map.TryGetValue(p.Name, out var file))
-        {
-            // Fallback: khớp gần đúng 10 ký tự đầu (phòng dấu nháy đơn/kép khác nhau)
-            var hit = map.FirstOrDefault(kv => p.Name.StartsWith(kv.Key[..Math.Min(10, kv.Key.Length)], StringComparison.OrdinalIgnoreCase));
-            if (hit.Key is null) continue;
-            file = hit.Value;
-        }
+        var file = ResolveImageFile(p.Name);
+        if (file is null) continue;
         var abs = Path.Combine(env.WebRootPath, "user-uploads", "products", "real", file);
         if (!File.Exists(abs)) continue;
         var rel = "/user-uploads/products/real/" + file;
@@ -859,12 +921,8 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
             var galleryChanged = false;
             foreach (var p in products)
             {
-                if (!map.TryGetValue(p.Name, out var file))
-                {
-                    var hit = map.FirstOrDefault(kv => p.Name.StartsWith(kv.Key[..Math.Min(10, kv.Key.Length)], StringComparison.OrdinalIgnoreCase));
-                    if (hit.Key is null) continue;
-                    file = hit.Value;
-                }
+                var file = ResolveImageFile(p.Name);
+                if (file is null) continue;
                 var stem = Path.GetFileNameWithoutExtension(file);
                 var prefix = stem + "-g";
                 var sortOrder = 1;
@@ -926,6 +984,7 @@ static async Task SeedExtendedCatalogAsync(AppDbContext db)
         [6] = await EnsureCat("DAC & AMP", null, "DAC/AMP để bàn và di động.", 6),
         [7] = await EnsureCat("Máy nghe nhạc", null, "Máy nghe nhạc lossless (DAP).", 7),
         [8] = await EnsureCat("Phụ kiện", null, "Eartip, pad, hộp đựng, dây nâng cấp.", 8),
+        [9] = await EnsureCat("On ear", new[] { "On-ear" }, "Tai nghe chụp tai nhỏ gọn (on-ear).", 9),
     };
 
     foreach (var (p, variants) in TaiNgheVN.Infrastructure.Data.ExtendedCatalogSeed.Catalog)

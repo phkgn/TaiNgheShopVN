@@ -3,7 +3,7 @@ using TaiNgheVN.Core.Entities;
 namespace TaiNgheVN.Infrastructure.Data;
 
 /// <summary>
-/// Mở rộng catalog: ~30 sản phẩm đa dạng (Over-ear, TWS, IEM có dây, Gaming, Sport).
+/// Mở rộng catalog: ~100 sản phẩm đa dạng (Over-ear, TWS, IEM có dây, Gaming, Sport, DAC/AMP, DAP, Phụ kiện).
 /// Chạy idempotent lúc startup (kiểm tra theo Name), không cần migration mới.
 /// Giá tham khảo thị trường VN 2025-2026 (Sony XM6 ~9.99M, Chu 2 ~550k, Aria 2 ~2.29M...).
 /// </summary>
@@ -423,6 +423,402 @@ public static class ExtendedCatalogSeed
                 TechSpecsJson = """{"Chất liệu":"Hợp kim nhôm","Chiều cao":"28cm","Tải trọng":"1kg","Type":"Giá treo"}"""
             },
             Variants = new() { new SeedVariant("Đen", "Mặc định", null, 40, "NWB-STAND-BLK"), new SeedVariant("Bạc", "Mặc định", null, 25, "NWB-STAND-SLV") }
+        },
+
+        // ---------- BỔ SUNG 2026 (50 sản phẩm, giá tham khảo TGDD / Xuân Vũ Audio) ----------
+        new SeedItem { Product = new Product {
+                Name = "Sennheiser Momentum 5 Wireless", Brand = "Sennheiser", Price = 12_490_000, SalePrice = 9_290_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 18, CategoryId = 1,
+                Description = "Flagship over-ear mới nhất của Sennheiser: driver 42mm, Hybrid ANC, Dolby Atmos kèm Head Tracking, Hi-Res Audio Wireless, Bluetooth 5.4/LE Audio, pin 57 giờ.",
+                TechSpecsJson = """{"Driver":"Dynamic 42mm","ANC":"Hybrid ANC","Battery":"57 giờ","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 5.4 / LE Audio / USB-C","Sound":"Dolby Atmos, Head Tracking, Hi-Res Audio Wireless, Snapdragon Sound","App":"Sennheiser Smart Control","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "SEN-M5-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "SEN-M5-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sennheiser Accentum Wireless", Brand = "Sennheiser", Price = 4_900_000, SalePrice = 2_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 24, CategoryId = 1,
+                Description = "Over-ear chống ồn tầm trung của Sennheiser: driver 37mm, ANC, pin 50 giờ, sạc Type-C, app Smart Control, âm cân bằng đặc trưng.",
+                TechSpecsJson = """{"Driver":"Dynamic 37mm","ANC":"Có","Battery":"50 giờ","Charge":"Type-C (khoảng 3 giờ)","Connection":"Bluetooth","App":"Sennheiser Smart Control","Weight":"Khoảng 222g","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 14, "SEN-ACC-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "SEN-ACC-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sennheiser HDB 630", Brand = "Sennheiser", Price = 14_900_000, SalePrice = 13_900_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 8, CategoryId = 1,
+                Description = "Over-ear Hi-Fi không dây cao cấp của Sennheiser: driver 42mm, Hybrid ANC, Hi-Res Audio, pin 60 giờ khi bật ANC, Bluetooth 5.2.",
+                TechSpecsJson = """{"Driver":"Dynamic 42mm","ANC":"Hybrid ANC","Battery":"60 giờ (bật ANC)","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 5.2","Sound":"Hi-Res Audio","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "SEN-HDB630-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "JBL Live 780NC", Brand = "JBL", Price = 4_390_000, SalePrice = 3_990_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 22, CategoryId = 1,
+                Description = "Over-ear ANC thế hệ mới của JBL: True Adaptive Noise Cancelling 2.0, Dynamic EQ Bass, Hi-Res Audio Wireless, pin khủng 80 giờ.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","ANC":"True Adaptive Noise Cancelling 2.0","Battery":"80 giờ","Charge":"Type-C (khoảng 2 giờ)","Sound":"Hi-Res Audio Wireless, JBL Signature Sound, Dynamic EQ Bass","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "JBL-780NC-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "JBL-780NC-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Marshall Major V", Brand = "Marshall", Price = 4_220_000, SalePrice = 3_110_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 26, CategoryId = 9,
+                Description = "Over-ear phong cách rock cổ điển: driver 40mm, âm Marshall đặc trưng, pin 100 giờ, thiết kế gập gọn, Bluetooth 5.3.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","Battery":"100 giờ","Charge":"Type-C (khoảng 3 giờ)","Connection":"Bluetooth 5.3 / 3.5mm","Sound":"Marshall Signature Sound","Weight":"186g","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 16, "MAR-MAJ5-BLK"), new SeedVariant("Xanh bóng đêm", "Mặc định", null, 10, "MAR-MAJ5-GRN") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Soundcore Space 2", Brand = "Anker", Price = 2_990_000, SalePrice = 2_590_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 30, CategoryId = 1,
+                Description = "Over-ear ANC của Anker Soundcore: driver 40mm, chống ồn chủ động, LDAC Hi-Res, pin 50 giờ (bật ANC) / 70 giờ (tắt ANC), sạc nhanh Type-C.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","ANC":"Có","Battery":"50 giờ (bật ANC) / 70 giờ (tắt ANC)","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth / LDAC","Sound":"Hi-Res Audio","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 16, "ANK-SP2-BLK"), new SeedVariant("Xanh", "Mặc định", null, 14, "ANK-SP2-GRN") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Beats Studio Pro USB-C", Brand = "Beats", Price = 7_890_000, SalePrice = 7_590_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 14, CategoryId = 1,
+                Description = "Over-ear cao cấp của Beats: driver 40mm, ANC, 360 Spatial Sound, kết nối Bluetooth / USB-C / 3.5mm, pin 40 giờ.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","ANC":"Có","Battery":"40 giờ","Connection":"Bluetooth / USB-C / 3.5mm","Sound":"360 Spatial Sound","Weight":"260g","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "BTS-SP-BLK"), new SeedVariant("Xanh navy", "Mặc định", null, 6, "BTS-SP-NVY") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sony WH-CH720N", Brand = "Sony", Price = 2_935_000, SalePrice = 2_190_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 25, CategoryId = 1,
+                Description = "Over-ear chống ồn nhẹ nhất của Sony: chip xử lý V1, driver 30mm, DSEE, 360 Reality Audio, pin 50 giờ, trọng lượng 192g.",
+                TechSpecsJson = """{"Driver":"Dynamic 30mm","ANC":"Có (bộ xử lý V1)","Battery":"50 giờ","Charge":"Type-C (khoảng 3.5 giờ)","Connection":"Bluetooth 5.2 / 3.5mm","Sound":"DSEE, 360 Reality Audio","Weight":"192g","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 15, "SONY-CH720N-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "SONY-CH720N-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Apple AirPods Max 2", Brand = "Apple", Price = 14_990_000, SalePrice = 14_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 10, CategoryId = 1,
+                Description = "Over-ear flagship mới của Apple: chip H2, ANC, Adaptive Audio, Adaptive EQ, âm thanh không gian, cổng USB-C, pin 20 giờ.",
+                TechSpecsJson = """{"Chip":"Apple H2","ANC":"Có (Adaptive Audio, Transparency)","Battery":"20 giờ","Charge":"USB-C","Sound":"Spatial Audio, Adaptive EQ","Driver":"Apple custom dynamic","Type":"Over-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 6, "APP-MAX2-BLK"), new SeedVariant("Xanh", "Mặc định", null, 4, "APP-MAX2-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Apple AirPods 5", Brand = "Apple", Price = 3_790_000, SalePrice = 3_390_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 40, CategoryId = 2,
+                Description = "TWS mới của Apple: chip H2, ANC mạnh hơn 1.5 lần AirPods 4, Âm thanh thích ứng, Spatial Audio, IP57, pin 4 giờ (20 giờ với hộp sạc).",
+                TechSpecsJson = """{"Chip":"Apple H2","ANC":"Có","Battery":"4 giờ / 20 giờ với hộp sạc","Charge":"Type-C","Connection":"Bluetooth 5.3","WaterResistance":"IP57","Sound":"Adaptive Audio, Spatial Audio","Weight":"4.3g mỗi bên","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Trắng", "Mặc định", null, 40, "APP-AP5-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Apple AirPods Pro 3", Brand = "Apple", Price = 6_790_000, SalePrice = 5_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 32, CategoryId = 2,
+                Description = "TWS flagship mới của Apple: chip H2, ANC thế hệ mới, Adaptive Audio, Spatial Audio, cảm biến nhịp tim, pin khoảng 8 giờ (32 giờ với hộp sạc).",
+                TechSpecsJson = """{"Chip":"Apple H2","ANC":"Có","Battery":"Khoảng 8 giờ (bật ANC) / 32 giờ với hộp sạc","Charge":"MagSafe / Type-C","Sound":"Adaptive Audio, Personalized Spatial Audio","Sensor":"Cảm biến nhịp tim","WaterResistance":"IP57","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Trắng", "Mặc định", null, 32, "APP-APP3-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Samsung Galaxy Buds4 Pro", Brand = "Samsung", Price = 6_790_000, SalePrice = 5_660_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 28, CategoryId = 2,
+                Description = "TWS flagship 2026 của Samsung: ANC, âm thanh Hi-Fi, IP57, sạc không dây, Bluetooth 6.1, pin 30 giờ cùng hộp sạc.",
+                TechSpecsJson = """{"ANC":"Có","Sound":"Hi-Fi","Battery":"30 giờ (với hộp sạc)","Charge":"Type-C / sạc không dây","Connection":"Bluetooth 6.1","WaterResistance":"IP57","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 16, "SAM-B4P-BLK"), new SeedVariant("Bạc", "Mặc định", null, 12, "SAM-B4P-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Samsung Galaxy Buds3 FE", Brand = "Samsung", Price = 2_990_000, SalePrice = 2_900_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 35, CategoryId = 2,
+                Description = "TWS phổ thông của Samsung: ANC, pin 8.5 giờ (30 giờ với hộp sạc), sạc nhanh Type-C, âm thanh cân bằng, hợp hệ sinh thái Galaxy.",
+                TechSpecsJson = """{"ANC":"Có","Battery":"8.5 giờ (tắt ANC) / 30 giờ với hộp sạc","Charge":"Type-C (khoảng 1.7 giờ)","Connection":"Bluetooth 5.4","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 20, "SAM-B3FE-BLK"), new SeedVariant("Xám", "Mặc định", null, 15, "SAM-B3FE-GRY") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sony WF-1000XM6", Brand = "Sony", Price = 7_990_000, SalePrice = 6_990_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 24, CategoryId = 2,
+                Description = "TWS chống ồn flagship mới nhất của Sony: ANC thế hệ mới, pin 8 giờ (12 giờ tắt ANC) + 16 giờ hộp sạc, sạc MagSafe/Type-C, âm thanh Hi-Res.",
+                TechSpecsJson = """{"ANC":"Có","Battery":"8 giờ (bật ANC) / 12 giờ (tắt ANC) + 16 giờ hộp sạc","Charge":"MagSafe / Type-C","Connection":"Bluetooth","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 14, "SONY-WF6-BLK"), new SeedVariant("Bạc", "Mặc định", null, 10, "SONY-WF6-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sennheiser Momentum True Wireless 5", Brand = "Sennheiser", Price = 8_290_000, SalePrice = 7_900_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 16, CategoryId = 2,
+                Description = "TWS cao cấp mới của Sennheiser: ANC, pin 6 giờ (12 giờ tắt ANC) + 34 giờ hộp sạc, âm chi tiết, sạc Type-C.",
+                TechSpecsJson = """{"ANC":"Có","Battery":"6 giờ (bật ANC) / 12 giờ (tắt ANC) + 34 giờ hộp sạc","Charge":"Type-C (khoảng 1.5 giờ)","Connection":"Bluetooth","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 9, "SEN-MTW5-BLK"), new SeedVariant("Trắng", "Mặc định", null, 7, "SEN-MTW5-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "JBL Tour Pro 3", Brand = "JBL", Price = 5_880_000, SalePrice = 4_940_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 18, CategoryId = 2,
+                Description = "TWS flagship của JBL: hộp sạc thông minh có màn hình cảm ứng, 360 Spatial Sound, True Adaptive ANC, pin 11 giờ + 44 giờ hộp sạc.",
+                TechSpecsJson = """{"ANC":"True Adaptive ANC","Battery":"11 giờ + 44 giờ hộp sạc","Charge":"Type-C (khoảng 2 giờ)","Sound":"360 Spatial Sound","Case":"Smart Charging Case màn hình cảm ứng","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "JBL-TOUR3-BLK"), new SeedVariant("Bạc", "Mặc định", null, 8, "JBL-TOUR3-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Soundcore Liberty 5 Pro", Brand = "Anker", Price = 4_295_000, SalePrice = 3_295_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 30, CategoryId = 2,
+                Description = "TWS cao cấp của Anker Soundcore: ANC, pin 6.5 giờ (12 giờ tắt ANC) + 28 giờ hộp sạc, sạc nhanh, âm chi tiết.",
+                TechSpecsJson = """{"ANC":"Có","Battery":"6.5 giờ (bật ANC) / 12 giờ (tắt ANC) + 28 giờ hộp sạc (bật ANC)","Charge":"Type-C (khoảng 1 giờ tai nghe / 3 giờ hộp sạc)","Connection":"Bluetooth","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "ANK-L5P-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "ANK-L5P-WHT"), new SeedVariant("Xanh", "Mặc định", null, 8, "ANK-L5P-GRN") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Huawei FreeBuds 7i", Brand = "Huawei", Price = 1_990_000, SalePrice = 1_790_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 40, CategoryId = 2,
+                Description = "TWS tầm trung của Huawei: ANC, driver 11mm, pin 8 giờ + 21 giờ hộp sạc, sạc nhanh Type-C, âm ấm dễ nghe.",
+                TechSpecsJson = """{"Driver":"Dynamic 11mm","ANC":"Có","Battery":"8 giờ + 21 giờ hộp sạc","Charge":"Type-C (khoảng 1 giờ)","Connection":"Bluetooth","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Trắng", "Mặc định", null, 22, "HUA-FB7I-WHT"), new SeedVariant("Đen", "Mặc định", null, 18, "HUA-FB7I-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Xiaomi Redmi Buds 8 Pro", Brand = "Xiaomi", Price = 2_490_000, SalePrice = 1_670_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 42, CategoryId = 2,
+                Description = "TWS ngon-bổ-rẻ của Redmi: ANC, pin 8 giờ + 33 giờ hộp sạc, sạc nhanh Type-C, âm sống động, kết nối ổn định.",
+                TechSpecsJson = """{"ANC":"Có","Battery":"8 giờ + 33 giờ hộp sạc","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth","Type":"In-ear (TWS)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 24, "XIA-RB8P-BLK"), new SeedVariant("Trắng", "Mặc định", null, 18, "XIA-RB8P-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "ASUS ROG Pelta", Brand = "ASUS", Price = 3_290_000, SalePrice = 2_990_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 3,
+                Description = "Tai nghe gaming không dây của ASUS ROG: driver 50mm, pin 70 giờ, kết nối 2.4GHz/BT, mic AI khử ồn, hợp PC/PS5/Switch.",
+                TechSpecsJson = """{"Driver":"Dynamic 50mm","Battery":"70 giờ","Charge":"Type-C (khoảng 2 giờ)","Connection":"2.4GHz / Bluetooth","Compatibility":"PC / PS4 / PS5 / Switch / Mobile","Mic":"AI Noise-Cancelling","Type":"Over-ear Gaming"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "ASUS-ROG-PELTA-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "ASUS-ROG-PELTA-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "HyperX Cloud Flight 2", Brand = "HyperX", Price = 3_490_000, SalePrice = 3_090_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 22, CategoryId = 3,
+                Description = "Tai nghe gaming không dây của HyperX: driver 50mm, pin 100 giờ (tắt LED), kết nối 2.4GHz + Bluetooth 5.3, hợp PC/PS5/Switch/mobile.",
+                TechSpecsJson = """{"Driver":"Dynamic 50mm","Battery":"100 giờ (tắt LED) / 20 giờ (bật LED)","Charge":"Type-C (khoảng 3.5 giờ)","Connection":"2.4GHz / Bluetooth 5.3","Compatibility":"PC / PS4 / PS5 / Switch / Mobile","Type":"Over-ear Gaming"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 14, "HYP-CF2-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "HYP-CF2-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Razer Barracuda X Chroma", Brand = "Razer", Price = 3_990_000, SalePrice = 3_130_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 18, CategoryId = 3,
+                Description = "Tai nghe gaming đa nền tảng của Razer: driver TriForce 40mm, Chroma RGB, pin 70 giờ (tắt LED), SmartSwitch 2.4GHz/BT.",
+                TechSpecsJson = """{"Driver":"TriForce 40mm","Battery":"70 giờ (tắt LED) / 35 giờ (bật LED)","Charge":"Type-C (khoảng 4 giờ)","Connection":"2.4GHz / Bluetooth","Lighting":"Razer Chroma RGB","Compatibility":"PC / PS / Switch / Mobile","Type":"Over-ear Gaming"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "RAZ-BCXR-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "RAZ-BCXR-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Logitech G522 Lightspeed", Brand = "Logitech", Price = 3_995_000, SalePrice = 2_915_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 3,
+                Description = "Tai nghe gaming Lightspeed mới của Logitech: driver 40mm, DTS Headphone:X, LIGHTSYNC RGB, pin 40 giờ (LED bật) / 90 giờ (tắt LED), Bluetooth 5.3.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","Battery":"40 giờ (LED bật) / 90 giờ (tắt LED)","Charge":"Type-C (khoảng 4 giờ 50 phút)","Connection":"Lightspeed 2.4GHz / Bluetooth 5.3","Sound":"DTS Headphone:X","Lighting":"LIGHTSYNC RGB","Type":"Over-ear Gaming"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "LOG-G522-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "LOG-G522-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Corsair VOID MAX V2", Brand = "Corsair", Price = 3_890_000, SalePrice = 3_310_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 16, CategoryId = 3,
+                Description = "Tai nghe gaming cao cấp của Corsair: Dolby Atmos, pin 70 giờ, đèn RGB, sạc nhanh Type-C, âm vòm rộng hợp game AAA.",
+                TechSpecsJson = """{"Battery":"70 giờ","Charge":"Type-C (khoảng 1.5 giờ)","Sound":"Dolby Atmos","Lighting":"RGB","Connection":"Wireless 2.4GHz / Bluetooth","Compatibility":"PC / Mac / PS / Mobile","Type":"Over-ear Gaming"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 16, "COR-VOIDMAX2-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Shokz OpenSwim Pro", Brand = "Shokz", Price = 6_490_000, SalePrice = 5_190_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 18, CategoryId = 4,
+                Description = "Tai nghe truyền âm qua xương chuyên bơi lội: IP68, bộ nhớ MP3 32GB, Bluetooth 5.4, pin 9 giờ, nghe nhạc dưới nước không cần điện thoại.",
+                TechSpecsJson = """{"Driver":"Bone conduction","Battery":"9 giờ","Charge":"Cảm ứng từ (khoảng 1.5 giờ)","Connection":"Bluetooth 5.4 / MP3 32GB","WaterResistance":"IP68","Type":"Open-ear Sport"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "SHO-OSWP-BLK"), new SeedVariant("Xanh", "Mặc định", null, 8, "SHO-OSWP-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Shokz OpenFit 2+", Brand = "Shokz", Price = 5_590_000, SalePrice = 4_750_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 22, CategoryId = 4,
+                Description = "Tai nghe open-ear thể thao của Shokz: không bịt tai, DualBoost, Dolby Audio, pin 11 giờ + 48 giờ hộp sạc.",
+                TechSpecsJson = """{"Driver":"DualBoost","Battery":"11 giờ + 48 giờ hộp sạc","Charge":"Type-C (khoảng 1 giờ tai nghe / 1.6 giờ hộp sạc)","Sound":"Dolby Audio","Connection":"Bluetooth","Type":"Open-ear Sport"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "SHO-OF2P-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "SHO-OF2P-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Beats Powerbeats Pro 2", Brand = "Beats", Price = 6_390_000, SalePrice = 5_790_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 4,
+                Description = "TWS thể thao flagship của Beats: chip Apple H2, ANC, Spatial Audio, cảm biến nhịp tim, móc tai chắc chắn, pin 10 giờ + 45 giờ hộp sạc.",
+                TechSpecsJson = """{"Chip":"Apple H2","ANC":"Có","Battery":"10 giờ + 45 giờ hộp sạc","Charge":"Type-C","Sound":"Spatial Audio, Adaptive EQ","Sensor":"Cảm biến nhịp tim","Type":"In-ear Sport"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "BTS-PBP2-BLK"), new SeedVariant("Cam", "Mặc định", null, 8, "BTS-PBP2-ORG") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "JBL Endurance Pace", Brand = "JBL", Price = 1_990_000, Stock = 34, CategoryId = 4,
+                Description = "Tai nghe thể thao open-ear của JBL: driver 18x11mm, JBL OpenSound, IP68, Bluetooth 5.4, pin 10 giờ, nghe nhạc vẫn nghe môi trường.",
+                TechSpecsJson = """{"Driver":"18 x 11mm","Battery":"10 giờ","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 5.4","WaterResistance":"IP68","Sound":"JBL OpenSound","Type":"Open-ear Sport"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 20, "JBL-ENDPACE-BLK"), new SeedVariant("Xanh", "Mặc định", null, 14, "JBL-ENDPACE-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sennheiser IE 200", Brand = "Sennheiser", Price = 4_120_000, SalePrice = 3_950_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 5,
+                Description = "IEM Hi-Fi của Sennheiser: driver TrueResponse 7mm, âm chi tiết cân bằng, dây MMCX thay được jack 3.5mm, đeo nhỏ gọn thoải mái.",
+                TechSpecsJson = """{"Driver":"Dynamic 7mm TrueResponse","Impedance":"18 Ohm","Sensitivity":"119dB","Frequency":"6Hz - 20kHz","Connection":"MMCX / 3.5mm","Cable":"1.2m","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 20, "SEN-IE200-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Moondrop Chu III", Brand = "Moondrop", Price = 750_000, SalePrice = 650_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 70, CategoryId = 5,
+                Description = "IEM mới của Moondrop: driver dynamic 10mm màng nhôm-magiê, vỏ hợp kim kẽm, âm cân bằng vượt tầm giá, dây 2-pin 0.78mm.",
+                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"16 Ohm","Sensitivity":"118dB","Frequency":"12Hz - 50kHz","Connection":"2-pin 0.78mm / 3.5mm","THD":"≤0.1%","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Bạc", "Mặc định", null, 70, "MOO-CHU3-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Moondrop Starfield III", Brand = "Moondrop", Price = 4_050_000, SalePrice = 3_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 24, CategoryId = 5,
+                Description = "IEM lai 2 dynamic driver của Moondrop: màng gỗ 10mm + màng DLC 7.8mm, âm chi tiết giàu nhạc tính, dây OCC 2-pin, có bản 4.4mm.",
+                TechSpecsJson = """{"Driver":"10mm màng gỗ + 7.8mm DLC","Impedance":"7.7 Ohm","Sensitivity":"119dB","Frequency":"12Hz - 44kHz","Connection":"2-pin 0.78mm / 3.5mm / 4.4mm / USB-C","Cable":"Đồng OCC","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 24, "MOO-SF3-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Truthear Pure", Brand = "Truthear", Price = 2_390_000, SalePrice = 1_790_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 30, CategoryId = 5,
+                Description = "IEM lai 1DD + 3BA của Truthear: âm chi tiết, nền tối sạch, treble mượt, trở kháng thấp dễ kéo bằng điện thoại hoặc DAC nhỏ.",
+                TechSpecsJson = """{"Driver":"1DD + 3BA","Impedance":"13.8 Ohm","Sensitivity":"124dB","Frequency":"7Hz - 40kHz","Micro":"Không","Connection":"2-pin 0.78mm / 3.5mm","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 18, "TRU-PURE-BLK"), new SeedVariant("Xanh", "Mặc định", null, 12, "TRU-PURE-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "7Hz x Crinacle Zero: 3", Brand = "7Hz", Price = 890_000, SalePrice = 790_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 60, CategoryId = 5,
+                Description = "IEM collab 7Hz và Crinacle: âm neutral chuẩn studio, driver dynamic, có mic, dây 2-pin 0.78mm, lựa chọn tối ưu dưới 1 triệu.",
+                TechSpecsJson = """{"Driver":"Dynamic","Impedance":"30 Ohm","Sensitivity":"105dB","Frequency":"10Hz - 20kHz","Micro":"Có","Connection":"2-pin 0.78mm / 3.5mm","Weight":"9g mỗi bên","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Xanh", "Mặc định", null, 36, "7HZ-Z3-BLU"), new SeedVariant("Đen", "Mặc định", null, 24, "7HZ-Z3-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Kefine Klean SV", Brand = "Kefine", Price = 1_450_000, SalePrice = 1_350_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 32, CategoryId = 5,
+                Description = "IEM dynamic 10mm của Kefine: âm tự nhiên, ống dẫn âm thay đổi chất âm (đen/vàng/bạc), dây 2-pin 0.78mm, phụ kiện phong phú.",
+                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"32 Ohm","Sensitivity":"107dB","Frequency":"20Hz - 20kHz","Connection":"2-pin 0.78mm / 3.5mm","Weight":"10g mỗi bên","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Bạc", "Mặc định", null, 20, "KEF-KLEAN-SLV"), new SeedVariant("Đen", "Mặc định", null, 12, "KEF-KLEAN-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "KZ ZS10 Pro 2", Brand = "KZ", Price = 1_350_000, SalePrice = 990_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 55, CategoryId = 5,
+                Description = "IEM 1DD + 4BA của KZ: âm V-shape sôi động, có mic, dây mạ bạc 2-pin 0.78mm, cấu hình driver mạnh trong tầm giá.",
+                TechSpecsJson = """{"Driver":"1DD + 4BA","Impedance":"25-28 Ohm","Sensitivity":"108dB","Frequency":"20Hz - 40kHz","Micro":"Có","Connection":"2-pin 0.78mm / 3.5mm","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Có Mic", null, 30, "KZ-ZS10P2-MIC"), new SeedVariant("Xanh", "Có Mic", null, 25, "KZ-ZS10P2-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Kiwi Ears Orchestra II", Brand = "Kiwi Ears", Price = 9_490_000, SalePrice = 8_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 10, CategoryId = 5,
+                Description = "IEM flagship 10 Balanced Armature của Kiwi Ears: crossover 4-way, âm chi tiết giàu lực, dây đồng mạ bạc 2-pin, jack module 3.5/4.4mm.",
+                TechSpecsJson = """{"Driver":"10 Balanced Armature","Crossover":"4-way","Impedance":"150 Ohm","Sensitivity":"110dB","Frequency":"20Hz - 20kHz","Connection":"2-pin 0.78mm / 3.5mm / 4.4mm","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Xanh", "Mặc định", null, 10, "KIWI-ORCH2-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "ZiiGaat Doscinco", Brand = "ZiiGaat", Price = 7_250_000, SalePrice = 6_590_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 12, CategoryId = 5,
+                Description = "IEM lai 2DD + 3BA của ZiiGaat: bass sâu kiểm soát, mid dày, treble thoáng, âm trường rộng, dây 2-pin, có bản 3.5/4.4mm.",
+                TechSpecsJson = """{"Driver":"2DD 10mm + 2BA Sonion + 1BA Knowles","Impedance":"11 Ohm","Sensitivity":"104dB","Connection":"2-pin 0.78mm / 3.5mm / 4.4mm","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 7, "ZII-DOSC-BLK"), new SeedVariant("Xanh", "Mặc định", null, 5, "ZII-DOSC-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "ThieAudio Hype 4 MKII", Brand = "ThieAudio", Price = 10_790_000, Stock = 10, CategoryId = 5,
+                Description = "IEM flagship của ThieAudio: 2 dynamic 8mm + 4 Balanced Armature Knowles, crossover 4-way, âm chi tiết uy lực, jack module 3.5/4.4mm.",
+                TechSpecsJson = """{"Driver":"2DD 8mm + 4BA Knowles","Impedance":"18 Ohm","Sensitivity":"101dB","Frequency":"5Hz - 22kHz","Crossover":"4-way","Connection":"2-pin 0.78mm / 3.5mm / 4.4mm","Type":"IEM có dây"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 6, "THI-HYPE4M2-BLK"), new SeedVariant("Vàng", "Mặc định", null, 4, "THI-HYPE4M2-GLD") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Topping DX3 Pro+", Brand = "Topping", Price = 5_450_000, SalePrice = 4_250_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 16, CategoryId = 6,
+                Description = "DAC/AMP để bàn quốc dân của Topping: chip ES9038Q2M, Bluetooth 5.0 LDAC, công suất 1500mW@32Ω, âm trung thực, nguồn mạnh.",
+                TechSpecsJson = """{"DAC":"ES9038Q2M","Bluetooth":"5.0 (QCC5125, LDAC/aptX HD)","Output":"1500mW @ 32 Ohm / 160mW @ 300 Ohm","Inputs":"USB / Optical / Coaxial / Bluetooth","Outputs":"6.35mm / RCA","PCM":"32bit/768kHz","DSD":"DSD512","Type":"DAC/AMP để bàn"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "TOP-DX3P-BLK"), new SeedVariant("Bạc", "Mặc định", null, 6, "TOP-DX3P-SLV") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio K11 R2R", Brand = "Fiio", Price = 4_700_000, Stock = 14, CategoryId = 6,
+                Description = "DAC/AMP để bàn R2R của Fiio: DAC R2R tự phát triển, âm analog tự nhiên, công suất mạnh, màn hình, ngõ 4.4/6.35/RCA.",
+                TechSpecsJson = """{"DAC":"R2R FiiO","AMP":"SGM8262 x2","Inputs":"USB-C / Optical / Coaxial","Outputs":"4.4mm balanced / 6.35mm / RCA","PCM":"32bit/384kHz","DSD":"DSD256","Gain":"Low / Medium / High","Weight":"Khoảng 420g","Type":"DAC/AMP để bàn"}"""
+            },
+            Variants = new() { new SeedVariant("Bạc", "Mặc định", null, 8, "FIO-K11R2R-SLV"), new SeedVariant("Đen", "Mặc định", null, 6, "FIO-K11R2R-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "iFi ZEN Air DAC 2", Brand = "iFi Audio", Price = 3_800_000, Stock = 12, CategoryId = 6,
+                Description = "DAC/AMP để bàn của iFi Audio: công suất 484mW@64Ω (4.4mm), dải động 118dBA, PCM 384kHz/DSD256, ngõ 4.4/6.3/RCA, âm ấm tự nhiên.",
+                TechSpecsJson = """{"Output":"≥484mW @ 64 Ohm (4.4mm) / 286mW @ 32 Ohm (6.3mm)","Dynamic Range":"118dBA","SNR":"118dBA","PCM":"32bit/384kHz","DSD":"DSD256","Outputs":"4.4mm / 6.3mm / RCA","Power":"USB-C 5V","Weight":"315g","Type":"DAC/AMP để bàn"}"""
+            },
+            Variants = new() { new SeedVariant("Xám", "Mặc định", null, 8, "IFI-ZENAIR2-GRY"), new SeedVariant("Đen", "Mặc định", null, 4, "IFI-ZENAIR2-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Moondrop Dawn Pro 2", Brand = "Moondrop", Price = 1_650_000, SalePrice = 1_490_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 40, CategoryId = 6,
+                Description = "Dongle DAC/AMP mới của Moondrop: ngõ 3.5mm + 4.4mm balanced, 124+124mW@16Ω, dải động 132dB, THD+N 0.00014%, ngõ 3.5 hỗ trợ mic.",
+                TechSpecsJson = """{"Outputs":"3.5mm single-ended / 4.4mm balanced","Power":"124+124mW @ 16 Ohm","Dynamic Range":"132dB","THD+N":"0.00014%","Inputs":"USB-C","Mic":"Hỗ trợ trên ngõ 3.5mm","Type":"Dongle DAC"}"""
+            },
+            Variants = new() { new SeedVariant("Bạc", "Mặc định", null, 24, "MOO-DAWNPRO2-SLV"), new SeedVariant("Đen", "Mặc định", null, 16, "MOO-DAWNPRO2-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Qudelix-5K", Brand = "Qudelix", Price = 2_950_000, SalePrice = 2_790_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 22, CategoryId = 6,
+                Description = "Bluetooth DAC/AMP kẹp áo huyền thoại: 2x ES9219C, QCC5124, LDAC/aptX Adaptive, 10-band PEQ, 3.5mm + 2.5mm balanced, pin 6-20 giờ.",
+                TechSpecsJson = """{"DAC":"Dual ES9219C","Bluetooth":"QCC5124 5.0 (LDAC/aptX Adaptive/AAC)","Output":"80mW/kênh @ 3.5mm / 240mW/kênh @ 2.5mm","Outputs":"3.5mm / 2.5mm balanced","Battery":"6 - 20 giờ","EQ":"10-band PEQ/GEQ","USB DAC":"96kHz/24-bit","Type":"Bluetooth DAC/AMP"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "QDL-5K-BLK"), new SeedVariant("Xám", "Mặc định", null, 10, "QDL-5K-GRY") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "HiBy R4", Brand = "HiBy", Price = 6_950_000, SalePrice = 5_750_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 14, CategoryId = 7,
+                Description = "DAP Android của HiBy: 4x ES9018C2M, Snapdragon 665, Android 12, màn hình lớn, microSD 2TB, ngõ 3.5/4.4mm, PCM 768kHz/DSD256.",
+                TechSpecsJson = """{"DAC":"4x ES9018C2M","SoC":"Snapdragon 665","OS":"Android 12","RAM":"3GB / 32GB + microSD 2TB","Outputs":"3.5mm / 4.4mm balanced","PCM":"32bit/768kHz","DSD":"DSD256","WiFi":"2.4GHz / 5GHz","Weight":"231g","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 6, "HIBY-R4-BLK"), new SeedVariant("Bạc", "Mặc định", null, 4, "HIBY-R4-SLV"), new SeedVariant("Cam", "Mặc định", null, 4, "HIBY-R4-ORG") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Shanling M0 Pura", Brand = "Shanling", Price = 3_490_000, SalePrice = 2_650_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 18, CategoryId = 7,
+                Description = "DAP siêu nhỏ gọn của Shanling: 2x CS43131, màn cảm ứng 1.54 inch, Bluetooth 2 chiều LDAC, PCM 384kHz/DSD128, ngõ 3.5mm kiêm balanced 250mW, nặng 35.8g.",
+                TechSpecsJson = """{"DAC":"Dual CS43131","PCM":"32bit/384kHz","DSD":"DSD128","Outputs":"3.5mm (balanced với adapter, 250mW @ 32 Ohm)","Bluetooth":"2 chiều LDAC/aptX/AAC","Screen":"1.54 inch cảm ứng","Weight":"35.8g","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "SHA-M0P-BLK"), new SeedVariant("Cam", "Mặc định", null, 8, "SHA-M0P-ORG") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Fiio Snowsky Disc", Brand = "Fiio", Price = 2_700_000, Stock = 16, CategoryId = 7,
+                Description = "DAP nhỏ gọn phong cách đĩa than của Fiio Snowsky: 2x CS43131, màn LCD 1.8 inch, microSD 2TB, ngõ 3.5mm + 4.4mm balanced, Wi-Fi/AirPlay.",
+                TechSpecsJson = """{"DAC":"2x CS43131","SoC":"Ingenic X2000","Screen":"LCD 1.8 inch 360x360","Storage":"microSD 2TB","Outputs":"3.5mm / 4.4mm balanced","WiFi":"2.4GHz / AirPlay","Weight":"Khoảng 77.2g","Type":"Máy nghe nhạc (DAP)"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "FIO-SDISC-BLK"), new SeedVariant("Xanh", "Mặc định", null, 5, "FIO-SDISC-BLU"), new SeedVariant("Hồng", "Mặc định", null, 3, "FIO-SDISC-PNK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "SpinFit CP145 Eartips", Brand = "SpinFit", Price = 170_000, SalePrice = 125_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 100, CategoryId = 8,
+                Description = "Eartip xoay 360 độ của SpinFit cho ống tai 4.5-5.5mm: tăng cách âm, giữ bass, silicone y tế êm tai, đủ size S/M/L.",
+                TechSpecsJson = """{"Chất liệu":"Silicone y tế","Size":"S / M / L","Nozzle":"4.5 - 5.5mm","Số lượng":"1 đôi","Type":"Eartip silicone"}"""
+            },
+            Variants = new() { new SeedVariant("Trong suốt", "Size S", null, 30, "SPF-CP145-S"), new SeedVariant("Trong suốt", "Size M", null, 40, "SPF-CP145-M"), new SeedVariant("Trong suốt", "Size L", null, 30, "SPF-CP145-L") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Azla SednaEarfit Origin Eartips", Brand = "Azla", Price = 350_000, SalePrice = 299_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 60, CategoryId = 8,
+                Description = "Eartip silicone y tế Hàn Quốc của Azla: 6 size SS/S/MS/M/ML/L, kèm adapter, âm cân bằng chi tiết, bám tai tốt.",
+                TechSpecsJson = """{"Chất liệu":"Silicone y tế","Size":"SS / S / MS / M / ML / L","Xuất xứ":"Hàn Quốc","Phụ kiện":"Kèm adapter","Type":"Eartip silicone"}"""
+            },
+            Variants = new() { new SeedVariant("Trong suốt", "Size S", null, 20, "AZL-ORIG-S"), new SeedVariant("Trong suốt", "Size M", null, 20, "AZL-ORIG-M"), new SeedVariant("Trong suốt", "Size L", null, 20, "AZL-ORIG-L") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Đệm Pad Tai Nghe Sony WH-1000XM5", Brand = "TaiNgheVN", Price = 350_000, SalePrice = 299_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 45, CategoryId = 8,
+                Description = "Bộ đệm tai thay thế cho Sony WH-1000XM5: da tổng hợp + memory foam, 1 cặp, màu đen, lắp dễ, êm ái và giữ bass tốt.",
+                TechSpecsJson = """{"Chất liệu":"Da tổng hợp + Memory foam","Tương thích":"Sony WH-1000XM5","Màu sắc":"Đen","Số lượng":"1 cặp","Type":"Pad thay thế"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 45, "TNV-PAD-XM5-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Tangzu Tang Sancai Eartips", Brand = "Tangzu", Price = 120_000, SalePrice = 55_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 120, CategoryId = 8,
+                Description = "Nút tai silicone lỗ hẹp của Tangzu: thiết kế 2 tầng đeo sâu, 3 size S/M/L (vàng/xanh lá/xanh dương), âm chi tiết, êm tai.",
+                TechSpecsJson = """{"Chất liệu":"Silicone y tế","Size":"S (13.4x11mm) / M (14.4x11mm) / L (15.4x11mm)","Màu sắc":"Vàng / Xanh lá / Xanh dương","Type":"Eartip silicone"}"""
+            },
+            Variants = new() { new SeedVariant("Vàng", "Size S", null, 40, "TAN-SANCAI-S"), new SeedVariant("Xanh lá", "Size M", null, 45, "TAN-SANCAI-M"), new SeedVariant("Xanh dương", "Size L", null, 35, "TAN-SANCAI-L") }
+        },
+
+        // ---------- ON-EAR (Cat 9) ----------
+        new SeedItem { Product = new Product {
+                Name = "Sony WH-CH520", Brand = "Sony", Price = 1_265_000, SalePrice = 890_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 25, CategoryId = 9,
+                Description = "On-ear giá tốt của Sony: driver 30mm, pin 50 giờ, sạc nhanh Type-C, Bluetooth 5.2, âm cân bằng dễ nghe, trọng lượng nhẹ 147g.",
+                TechSpecsJson = """{"Driver":"Dynamic 30mm","Battery":"50 giờ","Charge":"Type-C (khoảng 3 giờ)","Connection":"Bluetooth 5.2","Mic":"ENC khử ồn cuộc gọi","Weight":"147g","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 15, "SONY-CH520-BLK"), new SeedVariant("Trắng", "Mặc định", null, 10, "SONY-CH520-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Beats Solo 4", Brand = "Beats", Price = 4_890_000, SalePrice = 3_990_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 14, CategoryId = 9,
+                Description = "On-ear cao cấp của Beats: driver 40mm, pin 50 giờ, Personalized Spatial Audio, kết nối Bluetooth và jack 3.5mm, sạc nhanh Type-C.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","Battery":"50 giờ","Charge":"Type-C (sạc nhanh)","Connection":"Bluetooth / 3.5mm","Sound":"Personalized Spatial Audio","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 8, "BTS-SOLO4-BLK"), new SeedVariant("Xanh", "Mặc định", null, 6, "BTS-SOLO4-BLU") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "JBL Live 680NC", Brand = "JBL", Price = 3_290_000, SalePrice = 2_690_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 20, CategoryId = 9,
+                Description = "On-ear chống ồn thế hệ mới của JBL: True Adaptive ANC 2.0, driver 40mm, Hi-Res Audio Wireless, JBL Spatial Sound, Bluetooth 6.0, pin 80 giờ.",
+                TechSpecsJson = """{"Driver":"Dynamic 40mm","ANC":"True Adaptive Noise Cancelling 2.0","Battery":"80 giờ","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 6.0","Sound":"Hi-Res Audio Wireless, JBL Spatial Sound, Smart Ambient Aware","App":"Personi-Fi 3.0","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 12, "JBL-680NC-BLK"), new SeedVariant("Trắng", "Mặc định", null, 8, "JBL-680NC-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Marshall Milton A.N.C.", Brand = "Marshall", Price = 5_990_000, SalePrice = 4_450_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 10, CategoryId = 9,
+                Description = "On-ear chống ồn mới của Marshall: ANC, chế độ xuyên âm, Spatial Audio, Bluetooth 6.0, pin 80 giờ (50 giờ bật ANC), sạc nhanh Type-C.",
+                TechSpecsJson = """{"ANC":"Active Noise Cancelling","Battery":"80 giờ (tắt ANC) / 50 giờ (bật ANC)","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 6.0","Sound":"ANC, Transparency, Spatial Audio","App":"Marshall Bluetooth","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 10, "MAR-MILTON-BLK") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "Sony MDR-ZX110AP", Brand = "Sony", Price = 530_000, SalePrice = 370_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 50, CategoryId = 9,
+                Description = "On-ear có dây giá mềm của Sony: driver dynamic neodymium 30mm, jack 3.5mm, dây 1.2m tích hợp mic, gập gọn mang theo, hợp học online và nghe nhạc.",
+                TechSpecsJson = """{"Driver":"Dynamic Neodymium 30mm","Connection":"3.5mm","Cable":"1.2m","Micro":"Có (inline mic)","Foldable":"Có","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 30, "SONY-ZX110AP-BLK"), new SeedVariant("Trắng", "Mặc định", null, 20, "SONY-ZX110AP-WHT") }
+        },
+        new SeedItem { Product = new Product {
+                Name = "JBL Tune 520BT", Brand = "JBL", Price = 1_360_000, SalePrice = 820_000, SaleEndDate = new DateTime(2027, 3, 31), Stock = 35, CategoryId = 9,
+                Description = "On-ear không dây quốc dân của JBL: driver 33mm, JBL Pure Bass Sound, pin 57 giờ, sạc nhanh Type-C, Bluetooth 5.3.",
+                TechSpecsJson = """{"Driver":"Dynamic 33mm","Battery":"57 giờ","Charge":"Type-C (khoảng 2 giờ)","Connection":"Bluetooth 5.3","Sound":"JBL Pure Bass Sound","Weight":"Khoảng 157g","Type":"On-ear"}"""
+            },
+            Variants = new() { new SeedVariant("Đen", "Mặc định", null, 20, "JBL-T520BT-BLK"), new SeedVariant("Trắng", "Mặc định", null, 15, "JBL-T520BT-WHT") }
         },
     };
 }
