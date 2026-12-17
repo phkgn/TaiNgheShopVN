@@ -1,10 +1,12 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -14,12 +16,16 @@ public class BannersController : Controller
 {
     private readonly AppDbContext _db;
     private readonly IFileStorageService _fileStorage;
+    private readonly IMemoryCache _cache;
 
-    public BannersController(AppDbContext db, IFileStorageService fileStorage)
+    public BannersController(AppDbContext db, IFileStorageService fileStorage, IMemoryCache cache)
     {
         _db = db;
         _fileStorage = fileStorage;
+        _cache = cache;
     }
+
+    private void InvalidateHomeCache() => HomeCache.Invalidate(_cache);
 
     public async Task<IActionResult> Index()
     {
@@ -65,6 +71,7 @@ public class BannersController : Controller
 
         _db.Banners.Add(banner);
         await _db.SaveChangesAsync();
+        InvalidateHomeCache();
         TempData["Success"] = "Thêm banner thành công!";
         return RedirectToAction(nameof(Index));
     }
@@ -107,6 +114,7 @@ public class BannersController : Controller
         }
 
         await _db.SaveChangesAsync();
+        InvalidateHomeCache();
         TempData["Success"] = "Cập nhật banner thành công!";
         return RedirectToAction(nameof(Index));
     }
@@ -122,6 +130,7 @@ public class BannersController : Controller
 
         _db.Banners.Remove(banner);
         await _db.SaveChangesAsync();
+        InvalidateHomeCache();
         TempData["Success"] = "Xóa banner thành công!";
         return RedirectToAction(nameof(Index));
     }
@@ -134,6 +143,7 @@ public class BannersController : Controller
 
         banner.IsActive = !banner.IsActive;
         await _db.SaveChangesAsync();
+        InvalidateHomeCache();
         return RedirectToAction(nameof(Index));
     }
 }
