@@ -27,21 +27,21 @@ public class ProductRepository : Repository<Product>, IProductRepository
         => q.Where(p =>
             (p.Variants.Any()
                 ? p.Variants.Min(v => v.PriceType == "base"
-                    ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
+                    ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
                     : v.PriceType == "extra"
-                        ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
+                        ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
                         : v.Price)
-                : (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)) >= min);
+                : (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)) >= min);
 
     private static IQueryable<Product> WhereDisplayPriceAtMost(IQueryable<Product> q, long max, DateTime now)
         => q.Where(p =>
             (p.Variants.Any()
                 ? p.Variants.Min(v => v.PriceType == "base"
-                    ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
+                    ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
                     : v.PriceType == "extra"
-                        ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
+                        ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
                         : v.Price)
-                : (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)) <= max);
+                : (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)) <= max);
 
     private static IOrderedQueryable<Product> OrderByDisplayPrice(IQueryable<Product> q, DateTime now, bool descending)
     {
@@ -49,19 +49,19 @@ public class ProductRepository : Repository<Product>, IProductRepository
             return q.OrderByDescending(p =>
                 p.Variants.Any()
                     ? p.Variants.Min(v => v.PriceType == "base"
-                        ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
+                        ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
                         : v.PriceType == "extra"
-                            ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
+                            ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
                             : v.Price)
-                    : (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price));
+                    : (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price));
         return q.OrderBy(p =>
             p.Variants.Any()
                 ? p.Variants.Min(v => v.PriceType == "base"
-                    ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
+                    ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price)
                     : v.PriceType == "extra"
-                        ? (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
+                        ? (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price) + v.ExtraPrice
                         : v.Price)
-                : (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price));
+                : (p.SalePrice.HasValue && p.SalePrice > 0 && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price));
     }
 
     // Sale thực sự áp dụng: dùng chung predicate với Product.IsSaleApplicable

@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
@@ -243,6 +244,23 @@ public class AuditFix_ISSUE_CATALOG_001_Tests
         Assert.Contains(valid.Id, storefrontIds);
     }
 
+    [Fact]
+    public async Task InvalidLegacySalePrice_FallsBackToPriceInRepositoryPriceFilterAndSort()
+    {
+        using var env = CreateDisposableEnv();
+        var legacy = new Product { Name = "AF-001 legacy price filter", Price = 1_000_000, SalePrice = -100, Stock = 5 };
+        env.Db.Products.Add(legacy);
+        await env.Db.SaveChangesAsync();
+
+        var repo = new ProductRepository(env.Db);
+        var filtered = (await repo.SearchAsync(null, null, 500_000, 1_500_000, null, "price_asc", 1, 20)).ToList();
+        var count = await repo.CountAsync(null, null, 500_000, 1_500_000, null);
+
+        Assert.Contains(filtered, p => p.Id == legacy.Id);
+        Assert.Equal(1, count);
+        Assert.Equal(1_000_000, filtered.Single(p => p.Id == legacy.Id).DisplayPrice);
+    }
+
     // =========================================================================
     // ProductsController.Create
     // =========================================================================
@@ -449,6 +467,41 @@ public class AuditFix_ISSUE_CATALOG_001_Tests
         Assert.False(controller.ModelState.IsValid);
         var reloaded = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == existing.Id);
         Assert.Null(reloaded.SaleEndDate);
+    }
+
+    [Fact]
+    public async Task Create_ValidPermanentSale_WithoutSaleEndDate_Succeeds()
+    {
+        using var env = CreateDisposableEnv();
+        var controller = CreateProductsController(env);
+        var product = new Product
+        {
+            Name = "AF-001 Create Permanent Sale",
+            Price = 1_000_000,
+            SalePrice = 900_000,
+            SaleEndDate = null,
+            Stock = 1
+        };
+
+        var result = await controller.Create(product, null, null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var stored = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Name == product.Name);
+        Assert.Null(stored.SaleEndDate);
+        Assert.Equal(900_000, stored.CurrentPrice);
+        Assert.True(stored.IsSaleApplicable);
+    }
+
+    [Fact]
+    public void StoreLocalDateTime_RoundTripsThroughUtc_AndFormatsForDateTimeLocal()
+    {
+        var localInput = new DateTime(2030, 1, 31, 23, 59, 0, DateTimeKind.Unspecified);
+
+        var utc = localInput.StoreLocalToUtc();
+
+        Assert.Equal(new DateTime(2030, 1, 31, 16, 59, 0, DateTimeKind.Utc), utc);
+        Assert.Equal("2030-01-31T23:59", utc.FormatStoreLocalInput());
+        Assert.Null(((DateTime?)null).FormatStoreLocalInput());
     }
 
     [Fact]

@@ -91,15 +91,18 @@
         <div class="col-md-6">
             <label asp-for="SalePrice" class="form-label" for="salePriceInput">Giá khuyến mãi</label>
             <div class="input-group">
-                <input asp-for="SalePrice" class="form-control" type="number" step="1000" placeholder="Để trống nếu không khuyến mãi" id="salePriceInput" />
+                <input asp-for="SalePrice" class="form-control" type="number" step="1000" min="1" placeholder="Để trống nếu không khuyến mãi" id="salePriceInput" />
                 <span class="input-group-text">₫</span>
             </div>
+            <span asp-validation-for="SalePrice" class="text-danger small"></span>
             <small class="text-muted" id="salePriceHint">Nhập trực tiếp hoặc dùng nút % ở trên</small>
         </div>
         <div class="col-md-6">
             <label asp-for="SaleEndDate" class="form-label">Khuyến mãi kết thúc lúc</label>
-            <input asp-for="SaleEndDate" type="datetime-local" class="form-control" />
-            <div class="form-text">Để trống nếu khuyến mãi không giới hạn.</div>
+            <input id="SaleEndDate" name="SaleEndDate" type="datetime-local" class="form-control"
+                   value="@(Model?.SaleEndDate.FormatStoreLocalInput())" />
+            <span asp-validation-for="SaleEndDate" class="text-danger small"></span>
+            <div class="form-text">Để trống nếu khuyến mãi không giới hạn. Giờ theo múi giờ Việt Nam (UTC+7).</div>
         </div>
 
         <partial name="_TechSpecsEditor" model="Model" />

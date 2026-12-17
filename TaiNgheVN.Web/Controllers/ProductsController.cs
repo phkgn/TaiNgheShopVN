@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Web.Services;
@@ -204,6 +205,7 @@ public class ProductsController : Controller
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Create(Product product, IFormFile? imageFile, List<IFormFile>? galleryFiles)
     {
+        NormalizeAndValidateSale(product);
         if (!ModelState.IsValid)
         {
             ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
@@ -273,6 +275,7 @@ public class ProductsController : Controller
     {
         if (id != product.Id) return BadRequest();
         ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+        NormalizeAndValidateSale(product);
 
         // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
         // Validate tường minh ở server (không đọc raw Request.Form) để chặn dữ liệu xấu và
@@ -459,6 +462,43 @@ public class ProductsController : Controller
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
+    }
+
+    /// <summary>
+    /// Chuẩn hóa SaleEndDate từ input datetime-local (giờ cửa hàng UTC+7, Kind=Unspecified)
+    /// sang UTC và validate SalePrice/SaleEndDate trước khi ghi DB.
+    /// </summary>
+    private void NormalizeAndValidateSale(Product product)
+    {
+        if (product.SaleEndDate.HasValue)
+        {
+            try
+            {
+                product.SaleEndDate = product.SaleEndDate.Value.StoreLocalToUtc();
+            }
+            catch (ArgumentException)
+            {
+                AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi không hợp lệ.");
+            }
+        }
+
+        foreach (var result in product.ValidateSale(DateTime.UtcNow))
+        {
+            var message = string.IsNullOrWhiteSpace(result.ErrorMessage)
+                ? "Giá trị khuyến mãi không hợp lệ."
+                : result.ErrorMessage!;
+            var members = result.MemberNames.Any() ? result.MemberNames : new[] { nameof(Product.SalePrice) };
+            foreach (var member in members)
+                AddModelErrorOnce(member, message);
+        }
+    }
+
+    private void AddModelErrorOnce(string key, string message)
+    {
+        if (ModelState.TryGetValue(key, out var entry)
+            && entry.Errors.Any(e => e.ErrorMessage == message))
+            return;
+        ModelState.AddModelError(key, message);
     }
 
     /// <summary>
