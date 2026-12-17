@@ -163,18 +163,51 @@ public class StockService
         }
     }
 
-    /// <summary>Nhập kho từ PurchaseOrder đã duyệt. Tự ghi StockLog Type=Import.</summary>
+    /// <summary>
+    /// Nhập kho từ PurchaseOrder đã duyệt. Tự ghi StockLog Type=Import.
+    /// Sản phẩm có biến thể bắt buộc nhập theo variant cụ thể; dòng "kho chung" (VariantId = 0)
+    /// chỉ hợp lệ cho sản phẩm không có biến thể. Toàn bộ dòng được validate trước khi mutate
+    /// để lỗi giữa chừng không để lại thay đổi dở dang.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Dòng phiếu nhập trỏ tới sản phẩm/biến thể không hợp lệ.</exception>
     public async Task ImportFromPOAsync(PurchaseOrder po, string performedBy, string? userId)
     {
-        foreach (var item in po.Items)
+        var activeItems = po.Items.Where(i => i.Quantity > 0).ToList();
+        if (activeItems.Count == 0) return;
+
+        var productIds = activeItems.Select(i => i.ProductId).Distinct().ToList();
+        var products = await _db.Products
+            .Include(x => x.Variants)
+            .Where(x => productIds.Contains(x.Id))
+            .ToListAsync();
+        var productById = products.ToDictionary(p => p.Id);
+
+        foreach (var item in activeItems)
         {
-            if (item.Quantity <= 0) continue;
-            var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == item.ProductId);
-            if (p is null) continue;
+            if (!productById.TryGetValue(item.ProductId, out var p))
+                throw new InvalidOperationException($"Không tìm thấy sản phẩm #{item.ProductId} của phiếu nhập #{po.Id}.");
+
             if (item.VariantId > 0)
             {
-                var v = p.Variants.FirstOrDefault(x => x.Id == item.VariantId);
-                if (v is null) continue;
+                if (!p.Variants.Any(x => x.Id == item.VariantId))
+                    throw new InvalidOperationException($"Biến thể #{item.VariantId} không thuộc sản phẩm \"{p.Name}\".");
+            }
+            else if (p.Variants.Count > 0)
+            {
+                throw new InvalidOperationException($"Sản phẩm \"{p.Name}\" có biến thể — vui lòng chọn biến thể cụ thể, không nhập kho chung.");
+            }
+            else if (item.VariantId < 0)
+            {
+                throw new InvalidOperationException($"Biến thể #{item.VariantId} không hợp lệ cho sản phẩm \"{p.Name}\".");
+            }
+        }
+
+        foreach (var item in activeItems)
+        {
+            var p = productById[item.ProductId];
+            if (item.VariantId > 0)
+            {
+                var v = p.Variants.First(x => x.Id == item.VariantId);
                 var oldV = v.Stock; v.Stock += item.Quantity;
                 AddLog(p.Id, v.Id, item.Quantity, oldV, v.Stock, StockChangeType.Import, $"PO#{po.Id}", performedBy, userId, $"Nhập NCC {po.SupplierName}");
                 var oldP = p.Stock;

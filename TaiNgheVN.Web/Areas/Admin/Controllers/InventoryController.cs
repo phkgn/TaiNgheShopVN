@@ -58,9 +58,24 @@ public class InventoryController : Controller
 
     // POST: /Admin/Inventory/CreatePO — tạo phiếu Draft (Manager được tạo, chỉ Admin được duyệt)
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> CreatePO(string supplierName, string? note, List<int> productIds, List<int> variantIds, List<int> quantities, List<long> costPrices)
+    public async Task<IActionResult> CreatePO(string supplierName, string? note, List<int>? productIds, List<int>? variantIds, List<int>? quantities, List<long>? costPrices)
     {
         if (string.IsNullOrWhiteSpace(supplierName)) { TempData["Error"] = "Tên NCC là bắt buộc."; return RedirectToAction(nameof(CreatePO)); }
+        productIds ??= new List<int>();
+        variantIds ??= new List<int>();
+        quantities ??= new List<int>();
+        costPrices ??= new List<long>();
+
+        var requestedProductIds = productIds
+            .Select((id, i) => (Id: id, Qty: i < quantities.Count ? quantities[i] : 0))
+            .Where(x => x.Id > 0 && x.Qty > 0)
+            .Select(x => x.Id)
+            .Distinct()
+            .ToList();
+        var productsById = await _db.Products.Include(p => p.Variants)
+            .Where(p => requestedProductIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
         var po = new PurchaseOrder
         {
             SupplierName = supplierName.Trim(), Note = note,
@@ -70,10 +85,35 @@ public class InventoryController : Controller
         {
             var qty = i < quantities.Count ? quantities[i] : 0;
             if (productIds[i] <= 0 || qty <= 0) continue;
+            var productId = productIds[i];
+            if (!productsById.TryGetValue(productId, out var product))
+            {
+                TempData["Error"] = $"Sản phẩm #{productId} không tồn tại.";
+                return RedirectToAction(nameof(CreatePO));
+            }
+            var variantId = i < variantIds.Count ? variantIds[i] : 0;
+            if (product.Variants.Count > 0)
+            {
+                if (variantId <= 0)
+                {
+                    TempData["Error"] = $"Sản phẩm \"{product.Name}\" có biến thể — vui lòng chọn biến thể cụ thể.";
+                    return RedirectToAction(nameof(CreatePO));
+                }
+                if (!product.Variants.Any(v => v.Id == variantId))
+                {
+                    TempData["Error"] = $"Biến thể #{variantId} không thuộc sản phẩm \"{product.Name}\".";
+                    return RedirectToAction(nameof(CreatePO));
+                }
+            }
+            else if (variantId != 0)
+            {
+                TempData["Error"] = $"Sản phẩm \"{product.Name}\" không có biến thể #{variantId}.";
+                return RedirectToAction(nameof(CreatePO));
+            }
             po.Items.Add(new PurchaseOrderItem
             {
-                ProductId = productIds[i],
-                VariantId = i < variantIds.Count ? variantIds[i] : 0,
+                ProductId = productId,
+                VariantId = variantId,
                 Quantity = qty,
                 CostPrice = i < costPrices.Count ? Math.Max(0, costPrices[i]) : 0
             });
@@ -101,15 +141,29 @@ public class InventoryController : Controller
         try
         {
             await _stock.ImportFromPOAsync(po, CurrentUserName(), CurrentUserId());
+        }
+        catch (InvalidOperationException ex)
+        {
+            await tx.RollbackAsync();
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(PurchaseOrders));
+        }
+        try
+        {
             po.Status = PurchaseOrderStatus.Completed;
             po.CompletedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
-            await _audit.LogAsync("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
-                new { Status = "Completed", po.TotalQty }, CurrentUserId(), CurrentUserName());
-            TempData["Success"] = $"Đã nhập kho phiếu #{id} (+{po.TotalQty} sp).";
         }
-        catch { await tx.RollbackAsync(); TempData["Error"] = "Lỗi nhập kho."; }
+        catch
+        {
+            await tx.RollbackAsync();
+            TempData["Error"] = "Lỗi nhập kho.";
+            return RedirectToAction(nameof(PurchaseOrders));
+        }
+        await _audit.LogAsync("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
+            new { Status = "Completed", po.TotalQty }, CurrentUserId(), CurrentUserName());
+        TempData["Success"] = $"Đã nhập kho phiếu #{id} (+{po.TotalQty} sp).";
         return RedirectToAction(nameof(PurchaseOrders));
     }
 

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Controllers;
+using TaiNgheVN.Web.Areas.Admin.Models;
 using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
@@ -108,6 +109,64 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         db.PurchaseOrders.Add(po);
         await db.SaveChangesAsync();
         return po;
+    }
+
+    // =========================================================================
+    // CreatePO option generation (view model)
+    // =========================================================================
+
+    [Fact]
+    public void PurchaseOrderLineOptions_VariantProduct_ExposesOnlyConcreteVariants()
+    {
+        var variantProduct = new Product
+        {
+            Id = 10,
+            Name = "Sony WH-1000XM5",
+            Stock = 15,
+            Variants = new List<ProductVariant>
+            {
+                new() { Id = 101, Color = "Đen", OptionName = "Mặc định", Stock = 5 },
+                new() { Id = 102, Color = "Bạc", OptionName = "Mặc định", Stock = 10 }
+            }
+        };
+
+        var options = PurchaseOrderLineOption.Build(new[] { variantProduct });
+
+        Assert.Equal(new[] { 101, 102 }, options.Select(o => o.VariantId).ToArray());
+        Assert.All(options, o =>
+        {
+            Assert.Equal(10, o.ProductId);
+            Assert.Contains("Sony WH-1000XM5", o.Label);
+        });
+        Assert.Contains(options, o => o.Label.Contains("Đen") && o.Label.Contains("kho 5"));
+        Assert.Contains(options, o => o.Label.Contains("Bạc") && o.Label.Contains("kho 10"));
+        Assert.DoesNotContain(options, o => o.VariantId == 0);
+        Assert.DoesNotContain(options, o => o.Label.Contains("kho chung"));
+    }
+
+    [Fact]
+    public void PurchaseOrderLineOptions_PlainProduct_UsesProductLevelOption()
+    {
+        var plainProduct = new Product { Id = 20, Name = "Hộp đựng tai nghe", Stock = 8 };
+        var variantProduct = new Product
+        {
+            Id = 30,
+            Name = "Sony WH-1000XM5",
+            Stock = 5,
+            Variants = new List<ProductVariant> { new() { Id = 301, Color = "Đen", OptionName = "Mặc định", Stock = 5 } }
+        };
+
+        var options = PurchaseOrderLineOption.Build(new[] { plainProduct, variantProduct });
+
+        var plainOption = Assert.Single(options, o => o.ProductId == 20);
+        Assert.Equal(0, plainOption.VariantId);
+        Assert.Contains("Hộp đựng tai nghe", plainOption.Label);
+        Assert.Contains("kho chung", plainOption.Label);
+
+        var variantOptions = options.Where(o => o.ProductId == 30).ToList();
+        Assert.Single(variantOptions);
+        Assert.Equal(301, variantOptions[0].VariantId);
+        Assert.DoesNotContain(variantOptions, o => o.VariantId == 0);
     }
 
     // =========================================================================
@@ -240,10 +299,10 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         var po = await db.PurchaseOrders.Include(p => p.Items).AsNoTracking().SingleAsync();
         Assert.Equal(7, po.TotalQty);
         Assert.Equal(3 * 100_000L + 4 * 200_000L, po.TotalCost);
-        var variantItem = Assert.Single(po.Items.Where(i => i.ProductId == variantProduct.Id));
+        var variantItem = Assert.Single(po.Items, i => i.ProductId == variantProduct.Id);
         Assert.Equal(variant.Id, variantItem.VariantId);
         Assert.Equal(3, variantItem.Quantity);
-        var plainItem = Assert.Single(po.Items.Where(i => i.ProductId == plainProduct.Id));
+        var plainItem = Assert.Single(po.Items, i => i.ProductId == plainProduct.Id);
         Assert.Equal(0, plainItem.VariantId);
         Assert.Equal(4, plainItem.Quantity);
     }
@@ -439,14 +498,14 @@ public class AuditFix_ISSUE_STOCK_002_Tests
 
         var logs = await db.StockLogs.AsNoTracking().OrderBy(l => l.Id).ToListAsync();
         Assert.Equal(2, logs.Count);
-        var variantLog = Assert.Single(logs.Where(l => l.VariantId == targetVariant.Id));
+        var variantLog = Assert.Single(logs, l => l.VariantId == targetVariant.Id);
         Assert.Equal(product.Id, variantLog.ProductId);
         Assert.Equal(6, variantLog.ChangeQty);
         Assert.Equal(10, variantLog.OldStock);
         Assert.Equal(16, variantLog.NewStock);
         Assert.Equal(StockChangeType.Import, variantLog.Type);
         Assert.Equal($"PO#{po.Id}", variantLog.ReferenceId);
-        var syncLog = Assert.Single(logs.Where(l => l.VariantId == null));
+        var syncLog = Assert.Single(logs, l => l.VariantId == null);
         Assert.Equal(product.Id, syncLog.ProductId);
         Assert.Equal(6, syncLog.ChangeQty);
         Assert.Equal(15, syncLog.OldStock);
