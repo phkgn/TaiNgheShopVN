@@ -52,7 +52,7 @@ public class ProductionHardeningTests
         services.AddHttpContextAccessor();
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         return (connection, sp, db);
     }
 

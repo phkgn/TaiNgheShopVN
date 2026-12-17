@@ -78,7 +78,7 @@ public class AuditFix_RMA003_Tests
         var scope = root.CreateScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<AppDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
 
         return new TestEnv
         {

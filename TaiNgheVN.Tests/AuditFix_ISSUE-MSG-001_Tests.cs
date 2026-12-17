@@ -95,7 +95,7 @@ public class AuditFix_ISSUE_MSG_001_Tests
             .UseSqlite(connection)
             .Options;
         var db = new AppDbContext(options);
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
 
         var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId) };
         claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
