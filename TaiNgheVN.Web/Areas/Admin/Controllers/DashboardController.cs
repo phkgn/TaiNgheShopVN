@@ -43,63 +43,92 @@ public class DashboardController : Controller
     {
         var now = DateTime.UtcNow;
         var localToday = now.ToLocalFromUtc().Date;
+        var todayStartUtc = LocalDateStartUtc(localToday);
+        var tomorrowStartUtc = LocalDateStartUtc(localToday.AddDays(1));
 
-        // Load all orders for status breakdown / recent list; revenue KPIs/chart use the revenue cohort.
-        var allOrders = await _db.Orders
-            .Include(o => o.OrderItems)
-            .ThenInclude(oi => oi.Product)
-            .ToListAsync();
-
-        var validOrders = allOrders
-            .Where(o => IsRevenueStatus(o.Status))
-            .ToList();
+        var revenueOrders = _db.Orders
+            .AsNoTracking()
+            .Where(o => CompletedStatuses.Contains(o.Status));
 
         // ---- Quick Stats (revenue cohort only: exclude Pending & Cancelled) ----
-        var totalRevenue = validOrders.Sum(o => o.DiscountedTotal);
-        var totalOrders = validOrders.Count;
-        var todayValidOrders = validOrders
-            .Where(o => o.OrderDate.ToLocalFromUtc().Date == localToday)
-            .ToList();
-        var todayOrders = todayValidOrders.Count;
-        var todayRevenue = todayValidOrders.Sum(o => o.DiscountedTotal);
+        var totalOrders = await revenueOrders.CountAsync();
+        var totalRevenue = await revenueOrders.SumAsync(o => (long?)o.DiscountedTotal) ?? 0;
+
+        var todayQuery = revenueOrders.Where(o => o.OrderDate >= todayStartUtc && o.OrderDate < tomorrowStartUtc);
+        var todayOrders = await todayQuery.CountAsync();
+        var todayRevenue = await todayQuery.SumAsync(o => (long?)o.DiscountedTotal) ?? 0;
+
         var totalProducts = await _db.Products.CountAsync();
-        var totalCustomers = _userManager.Users.Count();
+        var totalCustomers = await _userManager.Users.CountAsync();
 
-        // ---- Order Status Breakdown ----
-        var pendingOrders = allOrders.Count(o => o.Status == OrderStatus.Pending);
-        var confirmedOrders = allOrders.Count(o => o.Status == OrderStatus.Confirmed);
-        var processingOrders = allOrders.Count(o => o.Status == OrderStatus.Processing);
-        var shippedOrders = allOrders.Count(o => o.Status == OrderStatus.Shipped);
-        var deliveredOrders = allOrders.Count(o => o.Status == OrderStatus.Delivered);
-        var cancelledOrders = allOrders.Count(o => o.Status == OrderStatus.Cancelled);
+        // ---- Order Status Breakdown (aggregated in SQL) ----
+        var statusCounts = (await _db.Orders
+                .AsNoTracking()
+                .GroupBy(o => o.Status)
+                .Select(g => new { Status = g.Key, Count = g.Count() })
+                .ToListAsync())
+            .ToDictionary(x => x.Status, x => x.Count);
+        int CountStatus(OrderStatus status) => statusCounts.TryGetValue(status, out var count) ? count : 0;
 
-        // ---- Revenue Chart: last 30 days (local date) ----
-        var revenueChartData = BuildRevenueSeries(validOrders, localToday, "30d");
+        var pendingOrders = CountStatus(OrderStatus.Pending);
+        var confirmedOrders = CountStatus(OrderStatus.Confirmed);
+        var processingOrders = CountStatus(OrderStatus.Processing);
+        var shippedOrders = CountStatus(OrderStatus.Shipped);
+        var deliveredOrders = CountStatus(OrderStatus.Delivered);
+        var cancelledOrders = CountStatus(OrderStatus.Cancelled);
 
-        // ---- Top 5 Best Sellers (by quantity sold) ----
-        var bestSellers = validOrders
-            .SelectMany(o => o.OrderItems)
-            .GroupBy(oi => oi.ProductId)
-            .Select(g => new BestSellerItem
-            {
-                ProductId = g.Key,
-                ProductName = g.First().Product?.Name ?? "N/A",
-                ImageUrl = g.First().Product?.ImageUrl,
-                TotalQuantity = g.Sum(oi => oi.Quantity),
-                TotalRevenue = g.Sum(oi => oi.UnitPrice * oi.Quantity)
-            })
+        // ---- Revenue Chart: last 30 days (local date, filtered in SQL) ----
+        var revenueChartData = await LoadRevenueSeriesAsync(localToday, "30d");
+
+        // ---- Top 5 Best Sellers (aggregated by product in SQL over the revenue cohort) ----
+        var bestSellerRows = await (
+                from oi in _db.OrderItems.AsNoTracking()
+                join o in _db.Orders.AsNoTracking() on oi.OrderId equals o.Id
+                where CompletedStatuses.Contains(o.Status)
+                group oi by oi.ProductId into g
+                select new
+                {
+                    ProductId = g.Key,
+                    TotalQuantity = g.Sum(oi => oi.Quantity),
+                    TotalRevenue = g.Sum(oi => (long)oi.UnitPrice * oi.Quantity)
+                })
             .OrderByDescending(b => b.TotalQuantity)
             .Take(5)
+            .ToListAsync();
+
+        var bestSellerIds = bestSellerRows.Select(b => b.ProductId).ToList();
+        var bestSellerProducts = await _db.Products
+            .AsNoTracking()
+            .Where(p => bestSellerIds.Contains(p.Id))
+            .Select(p => new { p.Id, p.Name, p.ImageUrl })
+            .ToDictionaryAsync(p => p.Id);
+
+        var bestSellers = bestSellerRows
+            .Select(b =>
+            {
+                bestSellerProducts.TryGetValue(b.ProductId, out var product);
+                return new BestSellerItem
+                {
+                    ProductId = b.ProductId,
+                    ProductName = product?.Name ?? "N/A",
+                    ImageUrl = product?.ImageUrl,
+                    TotalQuantity = b.TotalQuantity,
+                    TotalRevenue = b.TotalRevenue
+                };
+            })
             .ToList();
 
         // ---- Low Stock Products (dùng ngưỡng tập trung từ StockService) ----
         var lowStockProducts = await _stock.GetLowStockAsync();
 
         // ---- Recent Orders (last 10) ----
-        var recentOrders = allOrders
+        var recentOrders = await _db.Orders
+            .AsNoTracking()
+            .Include(o => o.OrderItems)
+            .ThenInclude(oi => oi.Product)
             .OrderByDescending(o => o.OrderDate)
             .Take(10)
-            .ToList();
+            .ToListAsync();
 
         // ---- Funnel + marketing ----
         var totalCoupons = await _db.Coupons.CountAsync();
@@ -152,12 +181,7 @@ public class DashboardController : Controller
         var normalized = NormalizeRange(range);
         var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
 
-        var validOrders = await _db.Orders
-            .AsNoTracking()
-            .Where(o => CompletedStatuses.Contains(o.Status))
-            .ToListAsync();
-
-        var points = BuildRevenueSeries(validOrders, localToday, normalized);
+        var points = await LoadRevenueSeriesAsync(localToday, normalized);
         var total = points.Sum(p => p.Amount);
         var title = normalized switch
         {
@@ -174,6 +198,56 @@ public class DashboardController : Controller
             totalFormatted = $"{total:N0} ₫",
             points
         });
+    }
+
+    /// <summary>
+    /// Converts the start of a local calendar date (server local timezone, matching
+    /// <see cref="DateTimeExtensions.ToLocalFromUtc"/>) to the UTC instant stored in DB.
+    /// </summary>
+    private static DateTime LocalDateStartUtc(DateTime localDate)
+    {
+        var local = DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified);
+        if (TimeZoneInfo.Local.IsInvalidTime(local))
+            local = local.AddHours(1); // first valid instant of the day during a DST gap
+        return TimeZoneInfo.ConvertTimeToUtc(local, TimeZoneInfo.Local);
+    }
+
+    private static (DateTime StartUtc, DateTime EndUtcExclusive) GetRevenueWindowUtc(DateTime localToday, string normalized)
+    {
+        var today = localToday.Date;
+        if (normalized == "12m")
+        {
+            var currentMonth = new DateTime(today.Year, today.Month, 1);
+            var startMonth = currentMonth.AddMonths(-11);
+            return (LocalDateStartUtc(startMonth), LocalDateStartUtc(currentMonth.AddMonths(1)));
+        }
+
+        var days = normalized == "90d" ? 90 : 30;
+        var startDate = today.AddDays(-(days - 1));
+        return (LocalDateStartUtc(startDate), LocalDateStartUtc(today.AddDays(1)));
+    }
+
+    /// <summary>
+    /// Loads only the orders inside the requested local-date window, projected to the
+    /// columns needed by <see cref="BuildRevenueSeries"/>, then buckets them in memory.
+    /// </summary>
+    private async Task<List<RevenueDataPoint>> LoadRevenueSeriesAsync(DateTime localToday, string normalized)
+    {
+        var (startUtc, endUtcExclusive) = GetRevenueWindowUtc(localToday, normalized);
+        var orders = await _db.Orders
+            .AsNoTracking()
+            .Where(o => CompletedStatuses.Contains(o.Status)
+                && o.OrderDate >= startUtc
+                && o.OrderDate < endUtcExclusive)
+            .Select(o => new Order
+            {
+                OrderDate = o.OrderDate,
+                DiscountedTotal = o.DiscountedTotal,
+                Status = o.Status
+            })
+            .ToListAsync();
+
+        return BuildRevenueSeries(orders, localToday, normalized);
     }
 
     public static string NormalizeRange(string? range)
