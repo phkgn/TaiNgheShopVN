@@ -2,7 +2,9 @@
 id: ISSUE-RMA-001
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: c0e1378
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
   - TaiNgheVN.Web/Services/StockService.cs
@@ -62,3 +64,13 @@ tags:
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-002_create-race-over-request]], [[ISSUE-RMA-006_points-clawback-silent-cap]], [[ISSUE-RMA-007_return-not-synced-order-reports]]
+
+## Fix Verification
+- **Status:** fixed (wave 1) · **fix commit:** `c0e1378` · **red commit:** `ba716e7` · **branch:** `fix/rma-approve`
+- **Files changed (summary):** `TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs` (transaction + conditional `ExecuteUpdate WHERE Status` cho Approve/Reject/Complete, cap lũy kế qty/refund/points, `PointsRevoked` snapshot), `TaiNgheVN.Web/Services/StockService.cs` (idempotent `ReturnItemsAsync` theo `ReferenceId`), `TaiNgheVN.Core/Entities/ReturnRequest.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, migration `20261217112148_AddReturnRequestPointsRevoked` (+ Designer, snapshot), `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-001_Tests.cs` (mới).
+- **Commands + raw result:**
+  - `dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --filter "FullyQualifiedName~AuditFix_RMA001_Tests" --logger "console;verbosity=normal"` → Total 7, Passed 7, Failed 0, Skipped 0.
+  - `dotnet test TaiNgheVN.sln --logger "console;verbosity=minimal"` (pre-integration) → Failed 0, Passed 234, Skipped 0, Total 234.
+  - Integrator wave 1 (seq 117, HEAD `6254b84`): build 0 warn / 0 err, `Failed: 0, Passed: 263, Skipped: 0, Total: 263`; 12 migrations trong DB mới (gồm `20261217112148_AddReturnRequestPointsRevoked`) coherent, pending model diff chỉ là seed drift có sẵn.
+- **Gate confirmations:** prover-rma PASS (seq 110) · critic-1 PASS (seq 113) · integrator-test wave 1 PASS (seq 117).
+- **Aliases resolved:** [[ISSUE-DB-004_return-approve-not-idempotent]].

@@ -2,7 +2,9 @@
 id: ISSUE-DB-004
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: c0e1378
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
   - TaiNgheVN.Web/Services/StockService.cs
@@ -15,6 +17,8 @@ tags:
 ---
 
 # ISSUE-DB-004 — Duyệt RMA không idempotent: double hoàn kho/hoàn tiền/thu điểm khi 2 admin duyệt đồng thời
+
+> **Resolved by [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]]** (fix commit `c0e1378`, wave 1; xem "Fix Verification" ở canonical issue). Alias file giữ lại để tra cứu dedupe.
 
 ## Summary
 `Admin/ReturnsController.Approve` kiểm tra `Status == Pending` trước khi mở transaction, sau đó gán `Approved` và SaveChanges mà không có conditional UPDATE hay concurrency token trên `ReturnRequest`. Hai request duyệt đồng thời (double-click hoặc 2 admin) đều thấy Pending và đều thực thi hoàn kho/hoàn tiền/thu điểm.
@@ -52,3 +56,4 @@ Edge cases/data integrity (race, transaction, idempotency).
 ## Links
 - Source rule: [[BR-DB-04_transactional-atomicity-multi-write]]
 - Liên quan: [[ISSUE-DB-005_return-create-quantity-race]]
+- Resolved by: [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] (fix `c0e1378`, prover-rma seq 110 · critic-1 seq 113 · integrator wave 1 seq 117)

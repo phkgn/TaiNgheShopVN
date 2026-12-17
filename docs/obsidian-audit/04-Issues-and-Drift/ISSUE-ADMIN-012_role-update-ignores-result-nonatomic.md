@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-012
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: c003196
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/UsersController.cs
   - TaiNgheVN.Web/Areas/Admin/Models/UserViewModel.cs
@@ -69,3 +71,13 @@ Authorization/security role validation + cross-layer contract (hidden form field
 - Source rule: [[BR-ADMIN-06_user-role-guardrails]]
 - Related: [[ISSUE-ADMIN-014_audit-coverage-gaps]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 1) · **fix commit:** `c003196` · **red commit:** `0ce933d` · **branch:** `fix/admin-role`
+- **Files changed (summary):** `TaiNgheVN.Web/Areas/Admin/Controllers/UsersController.cs` (whitelist/canonicalize role từ DB, kiểm tra mọi `IdentityResult`, transaction/compensate, guard last-admin trong mutation gate + serializable transaction), `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-012_Tests.cs` (mới).
+- **Commands + raw result:**
+  - `dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --filter "FullyQualifiedName~AuditFix_ISSUE_ADMIN_012_Tests"` → Total 11, Passed 11, Failed 0, Skipped 0.
+  - `dotnet test TaiNgheVN.sln --logger "console;verbosity=minimal"` (pre-integration) → Failed 0, Passed 238, Skipped 0, Total 238.
+  - Integrator wave 1 (seq 117, HEAD `6254b84`): build 0 warn / 0 err, `Failed: 0, Passed: 263, Skipped: 0, Total: 263`.
+- **Gate confirmations:** prover-admin PASS (seq 108) · critic-2 PASS (seq 112) · integrator-test wave 1 PASS (seq 117).
+- **Aliases resolved:** none.

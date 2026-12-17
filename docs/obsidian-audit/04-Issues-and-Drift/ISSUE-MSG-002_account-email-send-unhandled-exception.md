@@ -2,7 +2,9 @@
 id: ISSUE-MSG-002
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: dea6b0d
 source_files:
   - TaiNgheVN.Web/Controllers/AccountController.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -59,3 +61,13 @@ Edge cases/data integrity (non-atomic side effects + lỗi dependency) + cross-l
 - Source rule: [[BR-MSG-04_email-delivery-and-fallback]]
 - Related: [[ISSUE-MSG-003_production-local-email-fallback-token-pii]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 1) · **fix commit:** `dea6b0d` · **red commit:** `74fe124` · **branch:** `fix/account-email`
+- **Files changed (summary):** `TaiNgheVN.Web/Controllers/AccountController.cs` (bọc gửi mail qua `TrySendEmailAsync`, log an toàn không lộ email/token, thêm luồng gửi lại xác thực), `PasswordViewModels.cs`, `Views/Account/Login.cshtml`, `Views/Account/ResendEmailConfirmation.cshtml` (mới), `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-002_Tests.cs` (mới), `TaiNgheVN.Tests/ProductionHardeningTests.cs` (cập nhật constructor).
+- **Commands + raw result:**
+  - `dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --filter "FullyQualifiedName~AuditFix_ISSUE_MSG_002_Tests" --no-restore --logger "console;verbosity=normal"` → Total 6, Passed 6, Failed 0, Skipped 0.
+  - `dotnet test TaiNgheVN.sln --no-restore` (pre-integration) → Failed 0, Passed 233, Skipped 0, Total 233.
+  - Integrator wave 1 (seq 117, HEAD `6254b84`): build 0 warn / 0 err, `Failed: 0, Passed: 263, Skipped: 0, Total: 263`.
+- **Gate confirmations:** prover-email PASS (seq 99) · critic-1 PASS (seq 102) · integrator-test wave 1 PASS (seq 117).
+- **Aliases resolved:** none.

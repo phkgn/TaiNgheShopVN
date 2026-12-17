@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-002
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 77babc8
 source_files:
   - TaiNgheVN.Web/Program.cs
   - TaiNgheVN.Infrastructure/Data/ExtendedCatalogSeed.cs
@@ -59,3 +61,13 @@ Business logic consistency + cross-layer drift (Admin filter vs Storefront repos
 ## Links
 - Source rules: [[BR-CATALOG-01_display-price-sale]], [[BR-CATALOG-03_catalog-search-filter-pagination]], [[BR-CATALOG-07_product-detail-variant-display]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 1) · **fix commit:** `77babc8` · **red commit:** `e80740a` · **branch:** `fix/catalog-fixed-sale`
+- **Files changed (summary):** `TaiNgheVN.Core/Entities/Product.cs` (`IsSaleApplicable` + `IsSaleApplicableAt`), `TaiNgheVN.Infrastructure/Data/ExtendedCatalogSeed.cs` (variant không giá → `base`, có giá → `fixed`, heal seed legacy), `TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs` (dùng chung predicate sale), `TaiNgheVN.Web/Areas/Admin/Controllers/ProductsController.cs` (filter sale dùng cùng predicate), `TaiNgheVN.Web/Program.cs` (seed variant theo SSOT), `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG-002_Tests.cs` (mới).
+- **Commands + raw result:**
+  - `dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --filter "FullyQualifiedName~AuditFix_ISSUE_CATALOG_002_Tests"` → Total 6, Passed 6, Failed 0, Skipped 0.
+  - `dotnet test TaiNgheVN.sln` (pre-integration) → Failed 0, Passed 233, Skipped 0, Total 233.
+  - Integrator wave 1 (seq 117, HEAD `6254b84`): build 0 warn / 0 err, `Failed: 0, Passed: 263, Skipped: 0, Total: 263`.
+- **Gate confirmations:** prover-catalog PASS (seq 97) · critic-2 PASS (seq 104) · integrator-test wave 1 PASS (seq 117).
+- **Aliases resolved:** none.

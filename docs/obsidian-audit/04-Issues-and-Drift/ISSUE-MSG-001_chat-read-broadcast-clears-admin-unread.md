@@ -2,7 +2,9 @@
 id: ISSUE-MSG-001
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 5455913
 source_files:
   - TaiNgheVN.Web/Hubs/ChatHub.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml
@@ -57,3 +59,13 @@ State sync (SignalR event contract) + business logic consistency (unread semanti
 - Source rule: [[BR-MSG-02_chat-unread-read-state]], [[BR-MSG-01_chat-room-ownership-and-xss]]
 - Related: [[ISSUE-MSG-004_customer-chat-unread-not-initialized]], [[ISSUE-MSG-008_admin-chat-markread-signalr-only]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 1) · **fix commit:** `5455913` · **red commit:** `733147e` · **branch:** `fix/chat-read`
+- **Files changed (summary):** `TaiNgheVN.Web/Hubs/ChatHub.cs` (scope `MarkRead` broadcast: chỉ staff + `updated > 0`, payload `{ roomId, unread, byStaff }`), `TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml` (chỉ apply `byStaff === true` với unread server), `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-001_Tests.cs` (mới).
+- **Commands + raw result:**
+  - `dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --filter "FullyQualifiedName~AuditFix_ISSUE_MSG_001_Tests" --no-restore --logger "console;verbosity=normal"` → Passed 6, Failed 0, Skipped 0, Total 6.
+  - `dotnet test TaiNgheVN.sln --no-restore` (pre-integration) → Failed 0, Passed 233, Skipped 0, Total 233.
+  - Integrator wave 1 (seq 117, HEAD `6254b84`): build 0 warn / 0 err, `Failed: 0, Passed: 263, Skipped: 0, Total: 263`.
+- **Gate confirmations:** prover-chat PASS (seq 89) · critic-1 PASS (seq 92) · integrator-test wave 1 PASS (seq 117).
+- **Aliases resolved:** none.

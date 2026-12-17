@@ -530,3 +530,33 @@ tags:
 - Đây là **static code audit + quan sát SQLite hiện có**, không phải pen-test, không phải full runtime/E2E test; chưa chạy exploit thực tế trên staging.
 - Một số finding phụ thuộc cấu hình deploy (PaymentSimulator bật/tắt theo môi trường, ForwardedHeaders/reverse proxy, OAuth credentials, MoMo sandbox/IPN, email sender Production) — cần verify lại trên staging trước khi đóng.
 - Severity/dedupe phản ánh file audit hiện tại; việc sửa code chưa được thực hiện trong scope dashboard.
+
+## 8. Fix progress (remediation waves)
+
+> Cập nhật sau **wave 1** (integrator-test PASS seq 117, HEAD `6254b84`). Chỉ tính các issue đã được coordinator xác nhận đủ 3 gate: prover PASS + critic PASS + integrator-test PASS. Không suy diễn fixed cho issue chưa có xác nhận.
+
+**Wave 1 integrator (seq 117):** `dotnet build TaiNgheVN.sln -c Debug` → Build succeeded, 0 Warning(s), 0 Error(s); `dotnet test TaiNgheVN.sln -c Debug --no-build` → **263/263 passed**, 0 failed, 0 skipped (baseline 227 → +36 tests); fresh DB apply 12 migrations (gồm `20261217112148_AddReturnRequestPointsRevoked`) coherent; pending model diff chỉ còn seed drift có sẵn.
+
+### Counts theo unique canonical root (113)
+
+| Severity | Tổng canonical | Fixed | Pending |
+| :--- | ---: | ---: | ---: |
+| Critical | 0 | 0 | 0 |
+| High | 22 | 5 | 17 |
+| Medium | 54 | 0 | 54 |
+| Low | 37 | 0 | 37 |
+| **Tổng** | **113** | **5** | **108** |
+
+*Ghi chú đếm:* raw issue files 145 — **6 file** đã chuyển `status: fixed` (5 canonical + 1 alias [[ISSUE-DB-004_return-approve-not-idempotent]]); 139 raw file còn lại chưa fixed. Counts unique canonical giữ theo dedupe ở §5.
+
+### Wave 1 — 5 canonical roots fixed (toàn bộ High)
+
+| Canonical issue | Sev | Fix commit | Red commit | Prover | Critic | Integrator | Alias resolved |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]] | High | `5455913` | `733147e` | prover-chat PASS seq 89 | critic-1 PASS seq 92 | wave 1 PASS seq 117 (targeted 6/6; integrated 263/263) | — |
+| [[ISSUE-MSG-002_account-email-send-unhandled-exception]] | High | `dea6b0d` | `74fe124` | prover-email PASS seq 99 | critic-1 PASS seq 102 | wave 1 PASS seq 117 (targeted 6/6; integrated 263/263) | — |
+| [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]] | High | `77babc8` | `e80740a` | prover-catalog PASS seq 97 | critic-2 PASS seq 104 | wave 1 PASS seq 117 (targeted 6/6; integrated 263/263) | — |
+| [[ISSUE-ADMIN-012_role-update-ignores-result-nonatomic]] | High | `c003196` | `0ce933d` | prover-admin PASS seq 108 | critic-2 PASS seq 112 | wave 1 PASS seq 117 (targeted 11/11; integrated 263/263) | — |
+| [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]] | High | `c0e1378` | `ba716e7` | prover-rma PASS seq 110 | critic-1 PASS seq 113 | wave 1 PASS seq 117 (targeted 7/7; integrated 263/263; migration coherent) | [[ISSUE-DB-004_return-approve-not-idempotent]] |
+
+**Chi tiết xác minh:** xem section `## Fix Verification` trong từng issue file ở bảng trên. **17 High còn lại** và toàn bộ Medium/Low vẫn **pending** cho tới khi có wave được duyệt.
