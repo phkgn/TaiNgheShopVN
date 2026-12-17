@@ -34,6 +34,9 @@ ENV DataProtection__KeysPath=/app/keys
 ENV Email__Smtp__Host=smtp.gmail.com
 ENV Email__Smtp__Port=587
 ENV Email__Smtp__EnableSsl=true
+# Container expose Kestrel trực tiếp: không tin X-Forwarded-For (ForwardedHeaders mặc định tắt).
+# Khi đặt sau reverse proxy, truyền -e ForwardedHeaders__Enabled=true và KnownProxies/KnownNetworks tin cậy.
+ENV ForwardedHeaders__Enabled=false
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD curl -fsS http://localhost:8080/health || exit 1
 ENTRYPOINT ["dotnet", "TaiNgheVN.Web.dll"]

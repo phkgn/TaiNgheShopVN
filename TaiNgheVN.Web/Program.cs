@@ -1,7 +1,5 @@
 using System.Globalization;
-using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.DataProtection;
-using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.AspNetCore.RateLimiting;
@@ -47,66 +45,20 @@ if (!string.IsNullOrWhiteSpace(dpKeysPath))
         .SetApplicationName("TaiNgheVN");
 }
 
-// ----- Reverse Proxy Forwarded Headers (Nginx / Cloudflare / ALB) -----
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-    options.KnownNetworks.Clear();
-    options.KnownProxies.Clear();
-});
+// ----- Reverse Proxy Forwarded Headers (opt-in; Nginx / Cloudflare / ALB) -----
+// Mặc định tắt (an toàn cho Kestrel trực tiếp/docker-compose): X-Forwarded-For bị bỏ qua.
+// Khi bật phải khai báo KnownProxies/KnownNetworks tin cậy; thiếu/sai sẽ fail-fast (fail-closed).
+var forwardedHeadersEnabled = TaiNgheVN.Web.Services.ClientIpSecurity.ConfigureForwardedHeaders(
+    builder.Services, builder.Configuration);
 
 // ----- Health Checks -----
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database");
 
 // ----- Rate Limiting (chống brute-force login, spam đăng ký, spam checkout) -----
-var rateLimitingEnabled = builder.Configuration.GetValue("RateLimiting:Enabled", true);
+// Partition key dùng client IP đã resolve qua ForwardedHeaders (chỉ tin proxy được cấu hình), không đọc raw XFF.
 builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.OnRejected = async (ctx, ct) =>
-    {
-        ctx.HttpContext.Response.ContentType = "application/json; charset=utf-8";
-        await ctx.HttpContext.Response.WriteAsync(
-            """{"success":false,"message":"Bạn thao tác quá nhanh. Vui lòng thử lại sau ít phút."}""", ct);
-    };
-
-    static string ClientIp(HttpContext http) =>
-        http.Connection.RemoteIpAddress?.ToString() ?? "unknown";
-
-    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
-    {
-        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
-        return RateLimitPartition.GetFixedWindowLimiter(ClientIp(http), _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 200,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        });
-    });
-
-    options.AddPolicy("auth", http =>
-    {
-        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
-        return RateLimitPartition.GetFixedWindowLimiter($"auth:{ClientIp(http)}", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        });
-    });
-
-    options.AddPolicy("checkout", http =>
-    {
-        if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
-        return RateLimitPartition.GetFixedWindowLimiter($"checkout:{ClientIp(http)}", _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 15,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        });
-    });
-});
+    TaiNgheVN.Web.Services.ClientIpSecurity.ConfigureRateLimiter(options, builder.Configuration));
 
 // ----- ASP.NET Core Identity -----
 builder.Services.AddIdentity<AppUser, IdentityRole>(options =>
@@ -409,7 +361,10 @@ else
     app.UseSwaggerUI();
 }
 
-app.UseForwardedHeaders();
+if (forwardedHeadersEnabled)
+{
+    app.UseForwardedHeaders();
+}
 app.UseHttpsRedirection();
 // Block public access to dev email dumps.
 // Chuẩn hóa path (giải mã %xx, đổi '\' → '/', gộp '//', bỏ dấu '.'/' ' cuối segment

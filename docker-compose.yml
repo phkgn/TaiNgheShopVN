@@ -1,6 +1,11 @@
 services:
   web:
     build: .
+    # Kestrel phơi trực tiếp ra host (không có reverse proxy trong compose này):
+    # giữ ForwardedHeaders tắt để X-Forwarded-For từ client bị bỏ qua (không bypass rate limit).
+    # Nếu đặt sau nginx/traefik/cloudflared, bật ForwardedHeaders__Enabled=true và khai báo
+    # ForwardedHeaders__KnownProxies__0=<ip-proxy> hoặc ForwardedHeaders__KnownNetworks__0=<cidr>
+    # (ví dụ 172.18.0.0/16); thiếu proxy tin cậy app sẽ fail-fast khi khởi động.
     ports:
       - "5037:8080"
     environment:
@@ -8,6 +13,7 @@ services:
       - DatabaseProvider=Sqlite
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/TaiNgheVN.db
       - DataProtection__KeysPath=/app/keys
+      - ForwardedHeaders__Enabled=false
     volumes:
       - sqlite-data:/app/data
       - dataprotection-keys:/app/keys
