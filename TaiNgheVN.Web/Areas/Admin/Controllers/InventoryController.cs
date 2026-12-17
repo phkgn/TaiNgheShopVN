@@ -130,46 +130,84 @@ public class InventoryController : Controller
     }
 
     // POST: /Admin/Inventory/CompletePO/5 — chỉ Admin (nhập kho thật + StockLog Import)
+    // Transaction + conditional UPDATE (Draft -> Completed) bảo đảm chỉ một request thắng;
+    // mọi dòng PO được validate trước khi mutate, lỗi sẽ rollback toàn bộ (không nhập một phần).
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CompletePO(int id)
     {
-        var po = await _db.PurchaseOrders.Include(p => p.Items).FirstOrDefaultAsync(p => p.Id == id);
+        var po = await _db.PurchaseOrders.AsNoTracking()
+            .Include(p => p.Items)
+            .FirstOrDefaultAsync(p => p.Id == id);
         if (po is null) return NotFound();
-        if (po.Status != PurchaseOrderStatus.Draft) { TempData["Error"] = "Phiếu đã xử lý rồi."; return RedirectToAction(nameof(PurchaseOrders)); }
-        await using var tx = await _db.Database.BeginTransactionAsync();
+        if (po.Status != PurchaseOrderStatus.Draft)
+        {
+            TempData["Error"] = "Phiếu đã xử lý rồi.";
+            return RedirectToAction(nameof(PurchaseOrders));
+        }
+
+        var importedQty = po.Items.Sum(i => i.Quantity);
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
         try
         {
+            var completedAt = DateTime.UtcNow;
+
+            if (relational)
+            {
+                var claimed = await _db.PurchaseOrders
+                    .Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Draft)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(p => p.Status, PurchaseOrderStatus.Completed)
+                        .SetProperty(p => p.CompletedAt, completedAt)
+                        .SetProperty(p => p.TotalQty, importedQty));
+                if (claimed == 0)
+                {
+                    await tx!.RollbackAsync();
+                    _db.ChangeTracker.Clear();
+                    TempData["Error"] = "Phiếu đã xử lý rồi.";
+                    return RedirectToAction(nameof(PurchaseOrders));
+                }
+            }
+            else
+            {
+                var tracked = await _db.PurchaseOrders
+                    .Include(p => p.Items)
+                    .FirstOrDefaultAsync(p => p.Id == id);
+                if (tracked is null || tracked.Status != PurchaseOrderStatus.Draft)
+                {
+                    TempData["Error"] = "Phiếu đã xử lý rồi.";
+                    return RedirectToAction(nameof(PurchaseOrders));
+                }
+                tracked.Status = PurchaseOrderStatus.Completed;
+                tracked.CompletedAt = completedAt;
+                tracked.TotalQty = importedQty;
+            }
+
             await _stock.ImportFromPOAsync(po, CurrentUserName(), CurrentUserId());
+            await _db.SaveChangesAsync();
+            await _audit.LogAsync("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
+                new { Status = "Completed", TotalQty = importedQty }, CurrentUserId(), CurrentUserName());
+            if (tx is not null) await tx.CommitAsync();
         }
         catch (InvalidOperationException ex)
         {
-            await tx.RollbackAsync();
+            if (tx is not null) await tx.RollbackAsync();
+            _db.ChangeTracker.Clear();
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(PurchaseOrders));
         }
         catch
         {
-            await tx.RollbackAsync();
+            if (tx is not null) await tx.RollbackAsync();
+            _db.ChangeTracker.Clear();
             TempData["Error"] = "Lỗi nhập kho.";
             return RedirectToAction(nameof(PurchaseOrders));
         }
-        try
-        {
-            po.Status = PurchaseOrderStatus.Completed;
-            po.CompletedAt = DateTime.UtcNow;
-            await _db.SaveChangesAsync();
-            await tx.CommitAsync();
-        }
-        catch
-        {
-            await tx.RollbackAsync();
-            TempData["Error"] = "Lỗi nhập kho.";
-            return RedirectToAction(nameof(PurchaseOrders));
-        }
-        await _audit.LogAsync("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
-            new { Status = "Completed", po.TotalQty }, CurrentUserId(), CurrentUserName());
-        TempData["Success"] = $"Đã nhập kho phiếu #{id} (+{po.TotalQty} sp).";
+
+        TempData["Success"] = $"Đã nhập kho phiếu #{id} (+{importedQty} sp).";
         return RedirectToAction(nameof(PurchaseOrders));
     }
 
@@ -177,11 +215,39 @@ public class InventoryController : Controller
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CancelPO(int id)
     {
-        var po = await _db.PurchaseOrders.FindAsync(id);
+        var po = await _db.PurchaseOrders.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
         if (po is null) return NotFound();
-        if (po.Status != PurchaseOrderStatus.Draft) { TempData["Error"] = "Chỉ hủy phiếu nháp."; return RedirectToAction(nameof(PurchaseOrders)); }
-        po.Status = PurchaseOrderStatus.Cancelled;
-        await _db.SaveChangesAsync();
+        if (po.Status != PurchaseOrderStatus.Draft)
+        {
+            TempData["Error"] = "Chỉ hủy phiếu nháp.";
+            return RedirectToAction(nameof(PurchaseOrders));
+        }
+
+        if (_db.Database.IsRelational())
+        {
+            var updated = await _db.PurchaseOrders
+                .Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Draft)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PurchaseOrderStatus.Cancelled));
+            if (updated == 0)
+            {
+                _db.ChangeTracker.Clear();
+                TempData["Error"] = "Phiếu đã xử lý rồi.";
+                return RedirectToAction(nameof(PurchaseOrders));
+            }
+        }
+        else
+        {
+            var tracked = await _db.PurchaseOrders.FirstOrDefaultAsync(p => p.Id == id);
+            if (tracked is null) return NotFound();
+            if (tracked.Status != PurchaseOrderStatus.Draft)
+            {
+                TempData["Error"] = "Chỉ hủy phiếu nháp.";
+                return RedirectToAction(nameof(PurchaseOrders));
+            }
+            tracked.Status = PurchaseOrderStatus.Cancelled;
+            await _db.SaveChangesAsync();
+        }
+
         await _audit.LogStatusChangeAsync("PurchaseOrder", id.ToString(), "Draft", "Cancelled", CurrentUserId(), CurrentUserName());
         TempData["Success"] = $"Đã hủy phiếu #{id}.";
         return RedirectToAction(nameof(PurchaseOrders));
