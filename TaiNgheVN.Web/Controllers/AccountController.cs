@@ -45,6 +45,23 @@ public class AccountController : Controller
         _logger = logger;
     }
 
+    /// <summary>
+    /// ISSUE-AUTH-004: rotate the Identity SecurityStamp so already-issued JWT Bearer tokens
+    /// (and other cookie sessions) are revoked. Callers keeping the current interactive
+    /// session must call RefreshSignInAsync afterwards to re-issue a cookie with the new stamp.
+    /// </summary>
+    private async Task<bool> RotateSecurityStampAsync(AppUser user)
+    {
+        var result = await _userManager.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+        {
+            _logger.LogWarning("Could not rotate security stamp for user {UserId}: {Errors}",
+                user.Id, string.Join(", ", result.Errors.Select(e => e.Description)));
+            return false;
+        }
+        return true;
+    }
+
     private async Task LoadExternalProvidersAsync()
     {
         var schemes = await _signInManager.GetExternalAuthenticationSchemesAsync();
@@ -389,8 +406,14 @@ public class AccountController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Logout()
     {
+        // Thu hồi token mobile/API (JWT) cùng lúc với việc đăng xuất cookie hiện tại.
+        var user = await _userManager.GetUserAsync(User);
+        var stampRevoked = user is null || await RotateSecurityStampAsync(user);
         await _signInManager.SignOutAsync();
-        TempData["Success"] = "Đã đăng xuất thành công.";
+        if (stampRevoked)
+            TempData["Success"] = "Đã đăng xuất thành công.";
+        else
+            TempData["Error"] = "Đã đăng xuất nhưng không thể thu hồi token/phiên cũ. Vui lòng đăng xuất lại hoặc đổi mật khẩu.";
         return RedirectToAction("Index", "Products");
     }
 
@@ -688,9 +711,13 @@ public class AccountController : Controller
         }
         await _userManager.SetTwoFactorEnabledAsync(user, true);
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
+        var stampRevoked = await RotateSecurityStampAsync(user);
         await _signInManager.RefreshSignInAsync(user);
         TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
-        TempData["Success"] = "Đã bật xác thực 2 bước!";
+        if (stampRevoked)
+            TempData["Success"] = "Đã bật xác thực 2 bước!";
+        else
+            TempData["Error"] = "Đã bật xác thực 2 bước nhưng không thể thu hồi token cũ. Vui lòng đăng xuất mọi thiết bị.";
         return RedirectToAction(nameof(ShowRecoveryCodes));
     }
 
@@ -717,9 +744,13 @@ public class AccountController : Controller
 
         await _userManager.SetTwoFactorEnabledAsync(user, false);
         await _userManager.ResetAuthenticatorKeyAsync(user);
+        var stampRevoked = await RotateSecurityStampAsync(user);
         await _signInManager.RefreshSignInAsync(user);
 
-        TempData["Success"] = "Đã tắt xác thực 2 bước.";
+        if (stampRevoked)
+            TempData["Success"] = "Đã tắt xác thực 2 bước.";
+        else
+            TempData["Error"] = "Đã tắt xác thực 2 bước nhưng không thể thu hồi token cũ. Vui lòng đăng xuất mọi thiết bị.";
         return RedirectToAction(nameof(TwoFactor));
     }
 
@@ -729,10 +760,13 @@ public class AccountController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return RedirectToAction(nameof(Login));
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
-        // Security stamp changed, so refresh the auth cookie before redirecting;
+        var stampRevoked = await RotateSecurityStampAsync(user);
+        // Security stamp rotated, so refresh the auth cookie before redirecting;
         // otherwise the user is signed out and never sees the new codes.
         await _signInManager.RefreshSignInAsync(user);
         TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
+        if (!stampRevoked)
+            TempData["Error"] = "Đã tạo mã khôi phục mới nhưng không thể thu hồi token cũ. Vui lòng đăng xuất mọi thiết bị.";
         return RedirectToAction(nameof(ShowRecoveryCodes));
     }
 

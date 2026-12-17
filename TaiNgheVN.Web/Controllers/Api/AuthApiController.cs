@@ -21,8 +21,8 @@ public class AuthApiController : ControllerBase
     }
 
     public record TokenRequest(
-        [property: Required, EmailAddress, StringLength(256)] string Email,
-        [property: Required, StringLength(128, MinimumLength = 1)] string Password);
+        [Required, EmailAddress, StringLength(256)] string Email,
+        [Required, StringLength(128, MinimumLength = 1)] string Password);
 
     /// <summary>Đăng nhập lấy JWT cho mobile.</summary>
     [HttpPost("token")]
@@ -40,7 +40,7 @@ public class AuthApiController : ControllerBase
         var roles = await _users.GetRolesAsync(user);
         return Ok(new
         {
-            token = _jwt.CreateToken(user.Id, user.Email!, roles),
+            token = _jwt.CreateToken(user.Id, user.Email!, roles, user.SecurityStamp),
             expiresInMinutes = _jwt.ExpireMinutes,
             user = new { user.Email, user.FullName, roles }
         });

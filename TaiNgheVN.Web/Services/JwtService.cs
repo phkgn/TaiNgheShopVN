@@ -18,6 +18,12 @@ public class JwtService
     }
 
     public const int DefaultExpireMinutes = 1440;
+    /// <summary>
+    /// Claim carrying the Identity SecurityStamp at token-issue time. Every Bearer request
+    /// compares it against the current store value so logout / lockout / role / password /
+    /// 2FA changes revoke already-issued tokens (ISSUE-AUTH-004).
+    /// </summary>
+    public const string SecurityStampClaim = "sst";
 
     public bool IsEnabled => _enabled;
     public string Key => _config["Jwt:Key"] ?? "";
@@ -34,7 +40,7 @@ public class JwtService
 
     public SymmetricSecurityKey SecurityKey => new(Encoding.UTF8.GetBytes(Key));
 
-    public string CreateToken(string userId, string email, IList<string> roles)
+    public string CreateToken(string userId, string email, IList<string> roles, string? securityStamp = null)
     {
         if (!_enabled)
             throw new InvalidOperationException("JWT is not configured (Jwt:Key must be at least 32 characters).");
@@ -44,6 +50,8 @@ public class JwtService
             new(JwtRegisteredClaimNames.Email, email),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+        if (!string.IsNullOrEmpty(securityStamp))
+            claims.Add(new Claim(SecurityStampClaim, securityStamp));
         claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)));
         var creds = new SigningCredentials(SecurityKey, SecurityAlgorithms.HmacSha256);
         var token = new JwtSecurityToken(Issuer, Audience, claims,
