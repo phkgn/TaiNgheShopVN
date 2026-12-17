@@ -29,14 +29,23 @@ public class ChatController : Controller
             .Where(m => m.RoomId == user.Id)
             .OrderByDescending(m => m.Id).Take(200).ToListAsync();
         list.Reverse();
-        return Json(list.Select(m => new
+        // Đếm từ DB toàn bộ tin admin chưa đọc của phòng (kể cả tin nằm ngoài cửa sổ 200 tin),
+        // để widget khởi tạo badge đúng khi tải lại trang.
+        var unreadCount = await _db.ChatMessages
+            .CountAsync(m => m.RoomId == user.Id && m.IsFromAdmin && !m.IsRead);
+        return Json(new
         {
-            m.Id,
-            m.SenderName,
-            m.IsFromAdmin,
-            isMine = m.SenderId == user!.Id && !m.IsFromAdmin,
-            m.Message,
-            time = m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
-        }));
+            unreadCount,
+            messages = list.Select(m => new
+            {
+                m.Id,
+                m.SenderName,
+                m.IsFromAdmin,
+                m.IsRead,
+                isMine = m.SenderId == user!.Id && !m.IsFromAdmin,
+                m.Message,
+                time = m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
+            })
+        });
     }
 }
