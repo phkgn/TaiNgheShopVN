@@ -520,7 +520,9 @@ public class AccountController : Controller
         return View(order);
     }
 
-    // POST: Account/CancelOrder — user tự hủy khi Pending
+    // POST: Account/CancelOrder — user tự hủy khi Pending và thanh toán COD.
+    // Đơn Pending thanh toán trực tuyến (MoMo/BankTransfer) có thể đang có giao dịch chờ xử lý;
+    // không hủy tự động để tránh hoàn kho/coupon trong khi tiền có thể đã bị trừ.
     [Authorize, HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelOrder(int id)
     {
@@ -530,15 +532,22 @@ public class AccountController : Controller
         await using var tx = await _db.Database.BeginTransactionAsync();
 
         var updated = await _db.Orders
-            .Where(o => o.Id == id && o.UserId == user.Id && o.Status == OrderStatus.Pending)
+            .Where(o => o.Id == id && o.UserId == user.Id && o.Status == OrderStatus.Pending
+                && o.PaymentMethod == PaymentMethod.COD)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatus.Cancelled));
 
         if (updated == 0)
         {
             await tx.RollbackAsync();
-            var exists = await _db.Orders.AnyAsync(o => o.Id == id && o.UserId == user.Id);
-            if (!exists) return NotFound();
-            TempData["Error"] = "Chỉ hủy được đơn đang chờ xác nhận.";
+            var existing = await _db.Orders
+                .AsNoTracking()
+                .Where(o => o.Id == id && o.UserId == user.Id)
+                .Select(o => new { o.Status, o.PaymentMethod })
+                .FirstOrDefaultAsync();
+            if (existing is null) return NotFound();
+            TempData["Error"] = OrderCancellationPolicy.IsPendingOnlinePayment(existing.Status, existing.PaymentMethod)
+                ? "Đơn thanh toán trực tuyến đang chờ xác nhận thanh toán nên chưa thể tự hủy. Vui lòng liên hệ bộ phận hỗ trợ để được đối soát/hoàn tiền."
+                : "Chỉ hủy được đơn đang chờ xác nhận.";
             return RedirectToAction(nameof(OrderDetails), new { id });
         }
 

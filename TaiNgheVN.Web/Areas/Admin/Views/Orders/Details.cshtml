@@ -8,7 +8,8 @@
     {
         case TaiNgheVN.Core.Entities.OrderStatus.Pending:
             nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Confirmed);
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
+            if (!TaiNgheVN.Core.Entities.OrderCancellationPolicy.IsPendingOnlinePayment(Model))
+                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
             break;
         case TaiNgheVN.Core.Entities.OrderStatus.Confirmed:
             nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Processing);
@@ -103,6 +104,14 @@
                                 <span class="timeline-label">@OrdersController.GetStatusName(steps[i])</span>
                             </div>
                         }
+                    </div>
+                }
+
+                @if (TaiNgheVN.Core.Entities.OrderCancellationPolicy.IsPendingOnlinePayment(Model))
+                {
+                    <div class="alert alert-warning small mt-3 mb-0" role="alert">
+                        <i class="bi bi-shield-exclamation"></i>
+                        Đơn thanh toán trực tuyến đang chờ thanh toán — không thể hủy khi giao dịch có thể đang xử lý. Vui lòng đối soát thanh toán trước.
                     </div>
                 }
 
