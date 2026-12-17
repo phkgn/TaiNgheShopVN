@@ -198,7 +198,18 @@ builder.Services.AddHttpClient<IMoMoPaymentService, MoMoPaymentService>(client =
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 
-// ----- Email Sender (SMTP thật nếu đã cấu hình Email:Smtp, tự fallback về local file ở dev) -----
+// ----- Email Sender (SMTP thật; LocalFileEmailSender chỉ là fallback Development/Testing) -----
+// Production/Staging thiếu Email:Smtp fail-fast ngay khi khởi động — không ghi token/PII ra wwwroot/sent-emails.
+var smtpEmailOptions = new TaiNgheVN.Infrastructure.Services.SmtpEmailOptions();
+builder.Configuration.GetSection(TaiNgheVN.Infrastructure.Services.SmtpEmailOptions.SectionName).Bind(smtpEmailOptions);
+if (!TaiNgheVN.Infrastructure.Services.LocalFileEmailSender.IsFileFallbackAllowed(builder.Environment)
+    && !smtpEmailOptions.IsConfigured)
+{
+    throw new InvalidOperationException(
+        $"Email:Smtp chưa được cấu hình cho môi trường {builder.Environment.EnvironmentName}. " +
+        "Bắt buộc đặt Email__Smtp__Username và Email__Smtp__Password (và tùy chọn Host/Port/FromEmail) qua biến môi trường hoặc user-secrets — " +
+        "không cho phép fallback ghi file email/token.");
+}
 builder.Services.Configure<TaiNgheVN.Infrastructure.Services.SmtpEmailOptions>(
     builder.Configuration.GetSection(TaiNgheVN.Infrastructure.Services.SmtpEmailOptions.SectionName));
 builder.Services.AddScoped<TaiNgheVN.Infrastructure.Services.LocalFileEmailSender>();

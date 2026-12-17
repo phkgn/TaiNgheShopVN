@@ -9,8 +9,10 @@ namespace TaiNgheVN.Infrastructure.Services;
 
 /// <summary>
 /// Gửi email thật qua SMTP (Gmail / Outlook / Resend SMTP / Brevo...).
-/// Nếu chưa cấu hình Email:Smtp (Username/Password trống), tự động fallback sang LocalFileEmailSender
-/// để môi trường dev/test không bị lỗi.
+/// Nếu chưa cấu hình Email:Smtp (Username/Password trống):
+/// - Development/Testing: fallback sang LocalFileEmailSender để dev/test không bị lỗi.
+/// - Môi trường khác (Production/Staging): fail-closed bằng InvalidOperationException,
+///   không ghi email/token/PII ra file.
 /// </summary>
 public sealed class SmtpEmailSender : IEmailSender
 {
@@ -35,7 +37,15 @@ public sealed class SmtpEmailSender : IEmailSender
 
         if (!_options.IsConfigured)
         {
-            _logger.LogInformation("SMTP chưa cấu hình — dùng LocalFileEmailSender cho email tới {To}", toEmail);
+            if (!_fallback.IsFileFallbackEnabled)
+            {
+                _logger.LogError("SMTP (Email:Smtp) chưa được cấu hình — đã từ chối fallback ghi file email ngoài Development/Testing.");
+                throw new InvalidOperationException(
+                    "SMTP (Email:Smtp) chưa được cấu hình. Vui lòng cấu hình Email__Smtp__Username và Email__Smtp__Password " +
+                    "(hoặc user-secrets) — môi trường này không cho phép ghi email/token ra file.");
+            }
+
+            _logger.LogWarning("SMTP chưa cấu hình — dùng LocalFileEmailSender (chỉ Development/Testing).");
             await _fallback.SendEmailAsync(toEmail, subject, htmlBody);
             return;
         }
@@ -61,6 +71,6 @@ public sealed class SmtpEmailSender : IEmailSender
         };
 
         await client.SendMailAsync(message);
-        _logger.LogInformation("Đã gửi email SMTP ({Host}:{Port}) tới {To}: {Subject}", _options.Host, _options.Port, toEmail, subject);
+        _logger.LogInformation("Đã gửi email SMTP ({Host}:{Port}) thành công.", _options.Host, _options.Port);
     }
 }

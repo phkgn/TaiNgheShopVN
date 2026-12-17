@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TaiNgheVN.Core.Interfaces;
 
@@ -6,21 +7,46 @@ namespace TaiNgheVN.Infrastructure.Services;
 
 /// <summary>
 /// Offline-first email sender that saves HTML emails as files
-/// to wwwroot/sent-emails/ for local development & testing.
+/// to wwwroot/sent-emails/ for local Development/Testing only.
+/// Production/Staging fail closed instead of writing tokens/PII to disk.
 /// </summary>
 public class LocalFileEmailSender : IEmailSender
 {
+    public const string TestingEnvironmentName = "Testing";
+
+    private readonly IWebHostEnvironment _env;
     private readonly string _outputDir;
     private readonly ILogger<LocalFileEmailSender> _logger;
 
     public LocalFileEmailSender(IWebHostEnvironment env, ILogger<LocalFileEmailSender> logger)
     {
+        _env = env;
         _outputDir = Path.Combine(env.WebRootPath, "sent-emails");
         _logger = logger;
     }
 
+    /// <summary>
+    /// Local file fallback is allowed only in Development/Testing. Every other environment
+    /// must configure real SMTP and fails closed rather than persisting email tokens/PII.
+    /// </summary>
+    public static bool IsFileFallbackAllowed(IWebHostEnvironment env)
+    {
+        ArgumentNullException.ThrowIfNull(env);
+        return env.IsDevelopment()
+            || string.Equals(env.EnvironmentName, TestingEnvironmentName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    public bool IsFileFallbackEnabled => IsFileFallbackAllowed(_env);
+
     public async Task SendEmailAsync(string toEmail, string subject, string htmlBody)
     {
+        if (!IsFileFallbackEnabled)
+        {
+            throw new InvalidOperationException(
+                "LocalFileEmailSender chỉ được phép ở môi trường Development/Testing. " +
+                "Môi trường hiện tại bắt buộc cấu hình SMTP (Email:Smtp) và không cho phép ghi email/token ra file.");
+        }
+
         Directory.CreateDirectory(_outputDir);
 
         var timestamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
