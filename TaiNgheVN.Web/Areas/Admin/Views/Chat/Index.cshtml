@@ -64,6 +64,7 @@
             var box = document.getElementById('adminChatBox');
             if (!box) return;
             var room = box.dataset.room;
+            var sendBtn = document.getElementById('adminChatSend');
             var lastId = @(msgs.LastOrDefault()?.Id ?? 0);
 
             function scroll() { box.scrollTop = box.scrollHeight; }
@@ -133,15 +134,36 @@
                 if (conn.onreconnected) conn.onreconnected(joinRoom);
             }
 
+            var sendingAdmin = false;
             function send() {
+                if (sendingAdmin) return;
                 var inp = document.getElementById('adminChatInput');
                 var v = inp.value.trim();
                 if (!v) return;
-                if (!conn) {
+                if (v.length > 2000) {
+                    if (window.showToast) showToast('Tin nhắn quá dài (tối đa 2000 ký tự).', 'error');
+                    return;
+                }
+                if (!conn || conn.state !== CONNECTED_STATE) {
                     if (window.showToast) showToast('Mất kết nối chat, thử lại sau.', 'error');
                     return;
                 }
-                conn.invoke('SendMessage', room, v).then(function () { inp.value = ''; }).catch(function () {
+                sendingAdmin = true;
+                if (sendBtn) sendBtn.disabled = true;
+                conn.invoke('SendMessage', room, v).then(function (res) {
+                    if (res && res.id !== undefined && res.id !== null) {
+                        inp.value = '';
+                        sendingAdmin = false;
+                        if (sendBtn) sendBtn.disabled = false;
+                        inp.focus();
+                        return;
+                    }
+                    sendingAdmin = false;
+                    if (sendBtn) sendBtn.disabled = false;
+                    if (window.showToast) showToast('Không gửi được tin nhắn, thử lại.', 'error');
+                }, function () {
+                    sendingAdmin = false;
+                    if (sendBtn) sendBtn.disabled = false;
                     if (window.showToast) showToast('Không gửi được tin nhắn, thử lại.', 'error');
                 });
             }

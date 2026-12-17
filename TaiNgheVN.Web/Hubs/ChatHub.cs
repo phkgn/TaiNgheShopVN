@@ -40,11 +40,14 @@ public class ChatHub : Hub
     }
 
     // Khách gọi (room trống = chính mình). Staff gọi với room = UserId khách.
-    public async Task SendMessage(string roomId, string message)
+    public async Task<object> SendMessage(string roomId, string message)
     {
         var senderId = GetRequiredUserId();
         message = (message ?? "").Trim();
-        if (message.Length == 0 || message.Length > 2000) return;
+        if (message.Length == 0)
+            throw new HubException("Tin nhắn không được để trống.");
+        if (message.Length > 2000)
+            throw new HubException("Tin nhắn quá dài (tối đa 2000 ký tự).");
 
         var isAdmin = IsStaff;
         roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
@@ -75,6 +78,7 @@ public class ChatHub : Hub
         };
         await Clients.Group("room:" + roomId).SendAsync("ReceiveMessage", payload);
         await Clients.Group("Staff").SendAsync("ChatNotify", payload);
+        return payload;
     }
 
     /// <summary>Mở hội thoại → join group room:{customerId} để nhận tin realtime + echo tin mình gửi.</summary>
