@@ -62,6 +62,38 @@ public class AuditFix_ISSUE_ADMIN_012_Tests
     }
 
     [Fact]
+    public async Task Create_WithValidRole_CreatesUserAndAssignsCanonicalRole()
+    {
+        await using var host = await IdentityTestHost.CreateInMemoryAsync();
+        using var scope = host.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        var actor = await SeedUserAsync(sp, "actor-admin@test.vn", "Admin");
+        var controller = CreateController(sp, actor.Id);
+
+        var model = new CreateUserViewModel
+        {
+            FullName = "New Customer",
+            Email = "new-customer@test.vn",
+            Password = ValidPassword,
+            ConfirmPassword = ValidPassword,
+            Role = "customer"
+        };
+
+        var result = await controller.Create(model);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(UsersController.Index), redirect.ActionName);
+        Assert.NotNull(controller.TempData["Success"]);
+
+        using var verifyScope = host.Services.CreateScope();
+        var verifyUm = verifyScope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var created = await verifyUm.FindByEmailAsync("new-customer@test.vn");
+        Assert.NotNull(created);
+        Assert.Equal(new[] { "Customer" }, await verifyUm.GetRolesAsync(created!));
+    }
+
+    [Fact]
     public async Task Create_WhenAddToRoleReturnsFailed_RollsBackUser_AndReturnsErrorView()
     {
         await using var host = await IdentityTestHost.CreateInMemoryAsync();
@@ -203,6 +235,42 @@ public class AuditFix_ISSUE_ADMIN_012_Tests
         var verifyUm = verifyScope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
         var reloaded = await verifyUm.FindByIdAsync(target.Id);
         Assert.Equal(new[] { "Manager" }, await verifyUm.GetRolesAsync(reloaded!));
+    }
+
+    [Fact]
+    public async Task EditRole_WithValidRoleChange_UpdatesRolesAndSecurityStamp()
+    {
+        await using var host = await IdentityTestHost.CreateInMemoryAsync();
+        using var scope = host.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+
+        var actor = await SeedUserAsync(sp, "actor-admin@test.vn", "Admin");
+        var target = await SeedUserAsync(sp, "manager@test.vn", "Manager");
+        var stampBefore = target.SecurityStamp;
+
+        var controller = CreateController(sp, actor.Id);
+        var model = new EditRoleViewModel
+        {
+            UserId = target.Id,
+            Roles = new List<RoleCheckboxItem>
+            {
+                new() { RoleName = "Manager", IsSelected = false },
+                new() { RoleName = "Customer", IsSelected = true }
+            }
+        };
+
+        var result = await controller.EditRole(model);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(UsersController.Index), redirect.ActionName);
+        Assert.NotNull(controller.TempData["Success"]);
+
+        using var verifyScope = host.Services.CreateScope();
+        var verifyUm = verifyScope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var reloaded = await verifyUm.FindByIdAsync(target.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(new[] { "Customer" }, await verifyUm.GetRolesAsync(reloaded!));
+        Assert.NotEqual(stampBefore, reloaded!.SecurityStamp);
     }
 
     [Fact]
