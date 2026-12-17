@@ -33,6 +33,7 @@
     var isWishlist = currentController == "Wishlist";
     var isSecurity = currentController == "Account"
         && (currentAction == "TwoFactor" || currentAction == "EnableAuthenticator" || currentAction == "ShowRecoveryCodes");
+    var returnEligibility = ViewData["ReturnEligibility"] as TaiNgheVN.Core.Entities.ReturnEligibilityResult;
 }
 
 <div class="account-page">
@@ -269,11 +270,14 @@
                         Đơn thanh toán trực tuyến đang chờ xác nhận — vui lòng liên hệ bộ phận hỗ trợ nếu muốn hủy.
                     </div>
                 }
-                @if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered && (DateTime.UtcNow - Model.OrderDate).TotalDays <= 7)
+                @if (returnEligibility != null && returnEligibility.IsEligible)
                 {
                     <a asp-controller="Returns" asp-action="Create" asp-route-orderId="@Model.Id" class="btn btn-primary btn-icon">
                         <i class="bi bi-arrow-return-left" aria-hidden="true"></i> Yêu cầu đổi trả
                     </a>
+                    <span class="text-muted small align-self-center">
+                        Hạn đổi trả: <span class="mono tnum">@returnEligibility.DeadlineUtc.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                    </span>
                 }
             </div>
         </div>
