@@ -669,7 +669,7 @@ static async Task SeedSampleAdminLogsAsync(AppDbContext db)
     var adminId = admin?.Id;
 
     async Task<TaiNgheVN.Core.Entities.Product?> FindProduct(string name)
-        => await db.Products.FirstOrDefaultAsync(p => p.Name == name);
+        => await db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Name == name);
 
     var k11 = await FindProduct("Fiio K11 DAC/AMP Để Bàn");
     var spinfit = await FindProduct("SpinFit CP100 Eartips");
@@ -687,13 +687,16 @@ static async Task SeedSampleAdminLogsAsync(AppDbContext db)
             CreatedBy = adminName, CreatedById = adminId,
             CreatedAt = now.AddDays(-5), CompletedAt = now.AddDays(-5).AddHours(3),
         };
-        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = k11.Id, Quantity = 10, CostPrice = 2_400_000 });
-        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = spinfit.Id, Quantity = 50, CostPrice = 180_000 });
+        var k11Variant = k11.Variants.OrderBy(v => v.Id).FirstOrDefault();
+        var spinfitVariant = spinfit.Variants.OrderBy(v => v.Id).FirstOrDefault();
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = k11.Id, VariantId = k11Variant?.Id ?? 0, Quantity = 10, CostPrice = 2_400_000 });
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = spinfit.Id, VariantId = spinfitVariant?.Id ?? 0, Quantity = 50, CostPrice = 180_000 });
         db.PurchaseOrders.Add(po);
         await db.SaveChangesAsync();
         db.StockLogs.Add(new TaiNgheVN.Core.Entities.StockLog
         {
-            ProductId = k11.Id, ChangeQty = 10, OldStock = k11.Stock, NewStock = k11.Stock + 10,
+            ProductId = k11.Id, VariantId = k11Variant?.Id,
+            ChangeQty = 10, OldStock = k11Variant?.Stock ?? k11.Stock, NewStock = (k11Variant?.Stock ?? k11.Stock) + 10,
             Type = TaiNgheVN.Core.Entities.StockChangeType.Import, ReferenceId = $"PO#{po.Id}",
             PerformedBy = adminName, UserId = adminId, Note = "Nhập NCC Fiio Việt Nam", CreatedAt = po.CompletedAt!.Value
         });
@@ -713,7 +716,8 @@ static async Task SeedSampleAdminLogsAsync(AppDbContext db)
                 TotalQty = 40, TotalCost = 40 * 380_000L,
                 CreatedBy = adminName, CreatedById = adminId, CreatedAt = now.AddDays(-1),
             };
-            draft.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = chu2.Id, Quantity = 40, CostPrice = 380_000 });
+            var chu2Variant = chu2.Variants.OrderBy(v => v.Id).FirstOrDefault();
+            draft.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = chu2.Id, VariantId = chu2Variant?.Id ?? 0, Quantity = 40, CostPrice = 380_000 });
             db.PurchaseOrders.Add(draft);
         }
         await db.SaveChangesAsync();

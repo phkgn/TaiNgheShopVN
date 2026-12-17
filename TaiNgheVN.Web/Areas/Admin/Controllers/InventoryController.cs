@@ -148,6 +148,12 @@ public class InventoryController : Controller
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(PurchaseOrders));
         }
+        catch
+        {
+            await tx.RollbackAsync();
+            TempData["Error"] = "Lỗi nhập kho.";
+            return RedirectToAction(nameof(PurchaseOrders));
+        }
         try
         {
             po.Status = PurchaseOrderStatus.Completed;
