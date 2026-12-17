@@ -4,9 +4,11 @@ namespace TaiNgheVN.Web.Areas.Admin.Models;
 
 public class DashboardViewModel
 {
-    // ---- Quick Stats Cards ----
+    // ---- Quick Stats (revenue cohort: Confirmed/Processing/Shipped/Delivered only) ----
     public long TotalRevenue { get; set; }
+    /// <summary>Number of orders in the revenue cohort (matches TotalRevenue and the sum of RevenueChartData.OrderCount).</summary>
     public int TotalOrders { get; set; }
+    /// <summary>Revenue-cohort orders placed on the local today date (matches the last RevenueChartData point).</summary>
     public int TodayOrders { get; set; }
     public long TodayRevenue { get; set; }
     public int TotalProducts { get; set; }
