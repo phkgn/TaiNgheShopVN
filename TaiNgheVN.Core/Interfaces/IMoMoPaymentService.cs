@@ -18,6 +18,21 @@ public interface IMoMoPaymentService
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Creates a MoMo payment using a caller-supplied, persisted providerOrderId/requestId so the
+    /// transaction record can be reserved before calling the gateway and remains the stable
+    /// reference for callbacks/queries. Implementations that only support the legacy overload
+    /// fall back to it (keeping test doubles/legacy providers compatible).
+    /// </summary>
+    async Task<MoMoCreatePaymentResult> CreatePaymentAsync(
+        Order order,
+        string redirectUrl,
+        string ipnUrl,
+        string providerOrderId,
+        string requestId,
+        CancellationToken cancellationToken = default)
+        => await CreatePaymentAsync(order, redirectUrl, ipnUrl, cancellationToken);
+
+    /// <summary>
     /// Queries MoMo v2 transaction status directly from server (/v2/gateway/api/query).
     /// Useful when IPN cannot reach localhost or user closed MoMo tab before redirect.
     /// </summary>

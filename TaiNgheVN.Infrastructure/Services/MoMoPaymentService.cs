@@ -39,11 +39,42 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         _logger = logger;
     }
 
-    public async Task<MoMoCreatePaymentResult> CreatePaymentAsync(
+    public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
         Order order,
         string redirectUrl,
         string ipnUrl,
         CancellationToken cancellationToken = default)
+    {
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var momoOrderId = $"{OrderIdPrefix}{order?.Id ?? 0}_{timestamp}";
+        var requestId = $"{momoOrderId}_{Guid.NewGuid().ToString("N")[..8]}";
+        return CreatePaymentCoreAsync(order, redirectUrl, ipnUrl, momoOrderId, requestId, cancellationToken);
+    }
+
+    public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
+        Order order,
+        string redirectUrl,
+        string ipnUrl,
+        string providerOrderId,
+        string requestId,
+        CancellationToken cancellationToken = default)
+    {
+        var momoOrderId = string.IsNullOrWhiteSpace(providerOrderId)
+            ? $"{OrderIdPrefix}{order?.Id ?? 0}_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"
+            : providerOrderId.Trim();
+        var reqId = string.IsNullOrWhiteSpace(requestId)
+            ? $"{momoOrderId}_{Guid.NewGuid().ToString("N")[..8]}"
+            : requestId.Trim();
+        return CreatePaymentCoreAsync(order, redirectUrl, ipnUrl, momoOrderId, reqId, cancellationToken);
+    }
+
+    private async Task<MoMoCreatePaymentResult> CreatePaymentCoreAsync(
+        Order? order,
+        string redirectUrl,
+        string ipnUrl,
+        string momoOrderId,
+        string requestId,
+        CancellationToken cancellationToken)
     {
         if (order is null)
             return MoMoCreatePaymentResult.Failure("Đơn hàng không hợp lệ.");
@@ -61,9 +92,6 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
                 $"Số tiền thanh toán MoMo phải từ {_options.MinAmount:N0} ₫ đến {_options.MaxAmount:N0} ₫.");
         }
 
-        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
-        var momoOrderId = $"{OrderIdPrefix}{order.Id}_{timestamp}";
-        var requestId = $"{momoOrderId}_{Guid.NewGuid().ToString("N")[..8]}";
         var orderInfo = $"Thanh toan don hang #{order.Id} - TaiNgheVN";
         var extraData = string.Empty;
         var requestType = string.IsNullOrWhiteSpace(_options.RequestType) ? "payWithMethod" : _options.RequestType.Trim();
