@@ -36,6 +36,8 @@
         <div class="col-md-6">
             <label asp-for="ExpiryDate" class="form-label">Hạn dùng</label>
             <input asp-for="ExpiryDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
+            <div class="form-text">Không được ở quá khứ khi kích hoạt.</div>
+            <span asp-validation-for="ExpiryDate" class="text-danger small"></span>
         </div>
 
         <div class="col-md-4">
@@ -61,12 +63,14 @@
                 <input asp-for="MinOrderAmount" type="number" min="0" step="1" class="form-control" />
                 <span class="input-group-text">₫</span>
             </div>
+            <span asp-validation-for="MinOrderAmount" class="text-danger small"></span>
         </div>
 
         <div class="col-md-6">
             <label asp-for="MaxUsage" class="form-label">Giới hạn lượt dùng</label>
             <input asp-for="MaxUsage" type="number" min="0" class="form-control" />
             <div class="form-text">Nhập 0 nếu không giới hạn.</div>
+            <span asp-validation-for="MaxUsage" class="text-danger small"></span>
         </div>
         <div class="col-md-6 d-flex align-items-end">
             <div class="form-check mb-2">

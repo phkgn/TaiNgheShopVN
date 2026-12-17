@@ -1,6 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
@@ -29,11 +31,16 @@ public class CouponsController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Coupon coupon)
     {
+        // Id/TimesUsed là giá trị do server sở hữu, không nhận từ form.
+        coupon.Id = 0;
+        coupon.TimesUsed = 0;
         coupon.Code = coupon.Code?.Trim().ToUpper() ?? "";
-        if (string.IsNullOrWhiteSpace(coupon.Code)) ModelState.AddModelError(nameof(coupon.Code), "Mã là bắt buộc.");
-        if (coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100) ModelState.AddModelError(nameof(coupon.DiscountPercent), "Giảm 1-100%.");
-        if (coupon.MaxDiscountAmount < 0) ModelState.AddModelError(nameof(coupon.MaxDiscountAmount), "Giảm tối đa không được âm.");
-        if (await _db.Coupons.AnyAsync(c => c.Code == coupon.Code)) ModelState.AddModelError(nameof(coupon.Code), "Mã đã tồn tại.");
+        if (string.IsNullOrWhiteSpace(coupon.Code))
+            AddModelErrorIfMissing(nameof(Coupon.Code), "Mã là bắt buộc.");
+        ValidateCoupon(coupon, existingTimesUsed: 0, isEdit: false);
+        if (!string.IsNullOrWhiteSpace(coupon.Code)
+            && await _db.Coupons.AnyAsync(c => c.Code == coupon.Code))
+            AddModelErrorIfMissing(nameof(Coupon.Code), "Mã đã tồn tại.");
         if (!ModelState.IsValid) return View(coupon);
         _db.Coupons.Add(coupon);
         await _db.SaveChangesAsync();
@@ -60,20 +67,7 @@ public class CouponsController : Controller
         coupon.TimesUsed = existing.TimesUsed;
         ModelState.Remove(nameof(Coupon.Code));
 
-        // DiscountPercent đã có [Range(1,100)] → chỉ thêm lỗi explicit nếu key chưa có lỗi nào
-        // (tránh hiển thị trùng cùng một thông báo trong validation summary).
-        if ((coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100)
-            && (!ModelState.TryGetValue(nameof(Coupon.DiscountPercent), out var discountState) || discountState.Errors.Count == 0))
-            ModelState.AddModelError(nameof(Coupon.DiscountPercent), "Phần trăm giảm phải từ 1 đến 100.");
-        if (coupon.MaxDiscountAmount < 0
-            && (!ModelState.TryGetValue(nameof(Coupon.MaxDiscountAmount), out var maxDiscState) || maxDiscState.Errors.Count == 0))
-            ModelState.AddModelError(nameof(Coupon.MaxDiscountAmount), "Giảm tối đa không được âm.");
-        if (coupon.MinOrderAmount < 0
-            && (!ModelState.TryGetValue(nameof(Coupon.MinOrderAmount), out var minState) || minState.Errors.Count == 0))
-            ModelState.AddModelError(nameof(Coupon.MinOrderAmount), "Đơn tối thiểu không được âm.");
-        if (coupon.MaxUsage < 0
-            && (!ModelState.TryGetValue(nameof(Coupon.MaxUsage), out var maxState) || maxState.Errors.Count == 0))
-            ModelState.AddModelError(nameof(Coupon.MaxUsage), "Giới hạn lượt dùng không được âm.");
+        ValidateCoupon(coupon, existingTimesUsed: existing.TimesUsed, isEdit: true);
         if (!ModelState.IsValid) return View(coupon);
 
         existing.DiscountPercent = coupon.DiscountPercent;
@@ -92,6 +86,11 @@ public class CouponsController : Controller
     {
         var c = await _db.Coupons.FindAsync(id);
         if (c is null) return NotFound();
+        if (!c.IsActive && IsExpiryInPast(c.ExpiryDate))
+        {
+            TempData["Error"] = "Không thể kích hoạt mã đã hết hạn. Vui lòng cập nhật hạn dùng.";
+            return RedirectToAction(nameof(Index));
+        }
         c.IsActive = !c.IsActive;
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
@@ -122,5 +121,36 @@ public class CouponsController : Controller
             + string.Join("\n", list.Select(c => $"{CsvFormat.Escape(c.Code)},{c.DiscountPercent},{c.MaxDiscountAmount},{c.MinOrderAmount},{c.MaxUsage},{c.TimesUsed},{c.ExpiryDate:yyyy-MM-dd},{c.IsActive}"));
         var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
         return File(bytes, "text/csv", "coupons.csv");
+    }
+
+    /// <summary>
+    /// Validation dùng chung cho Create/Edit, khớp quy tắc Coupon (BR-PRICING-03 / BR-ADMIN-04).
+    /// </summary>
+    private void ValidateCoupon(Coupon coupon, int existingTimesUsed, bool isEdit)
+    {
+        if (coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100)
+            AddModelErrorIfMissing(nameof(Coupon.DiscountPercent), "Phần trăm giảm phải từ 1 đến 100.");
+        if (coupon.MaxDiscountAmount < 0)
+            AddModelErrorIfMissing(nameof(Coupon.MaxDiscountAmount), "Giảm tối đa không được âm.");
+        if (coupon.MinOrderAmount < 0)
+            AddModelErrorIfMissing(nameof(Coupon.MinOrderAmount), "Đơn tối thiểu không được âm.");
+        if (coupon.MaxUsage < 0)
+            AddModelErrorIfMissing(nameof(Coupon.MaxUsage), "Giới hạn lượt dùng không được âm.");
+        if (isEdit && coupon.MaxUsage > 0 && coupon.MaxUsage < existingTimesUsed)
+            AddModelErrorIfMissing(nameof(Coupon.MaxUsage),
+                $"Giới hạn lượt dùng không được nhỏ hơn số lượt đã dùng ({existingTimesUsed}).");
+        if (coupon.IsActive && IsExpiryInPast(coupon.ExpiryDate))
+            AddModelErrorIfMissing(nameof(Coupon.ExpiryDate),
+                "Hạn dùng không được ở quá khứ khi mã đang kích hoạt.");
+    }
+
+    private static bool IsExpiryInPast(DateTime? expiryDate)
+        => expiryDate.HasValue
+           && expiryDate.Value.Date < DateTime.UtcNow.UtcToStoreLocal().Date;
+
+    private void AddModelErrorIfMissing(string key, string message)
+    {
+        if (!ModelState.TryGetValue(key, out var state) || state.Errors.Count == 0)
+            ModelState.AddModelError(key, message);
     }
 }
