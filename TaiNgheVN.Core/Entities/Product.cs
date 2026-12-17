@@ -134,38 +134,28 @@ public class Product : IValidatableObject
     }
 
     /// <summary>
-    /// Ràng buộc sale dùng chung cho mọi đường ghi sản phẩm (Admin Create/Edit + test):
-    /// SalePrice (nếu có) phải nằm trong (0, Price); SaleEndDate chỉ đi kèm SalePrice
-    /// và phải ở tương lai (so sánh UTC).
+    /// Ràng buộc SalePrice không phụ thuộc ngữ cảnh (0 &lt; SalePrice &lt; Price), dùng chung
+    /// cho mọi đường ghi sản phẩm. Ràng buộc cửa sổ SaleEndDate cần biết giá trị đã lưu
+    /// nên được kiểm tra ở controller (Create luôn kiểm tra; Edit chỉ kiểm tra khi đổi mới).
     /// </summary>
-    public IEnumerable<ValidationResult> ValidateSale(DateTime nowUtc)
-        => ValidateSaleCore(nowUtc, includePositiveCheck: true);
+    public IEnumerable<ValidationResult> ValidateSalePrice()
+        => ValidateSalePriceCore(includePositiveCheck: true);
 
     IEnumerable<ValidationResult> IValidatableObject.Validate(ValidationContext validationContext)
-        => ValidateSaleCore(DateTime.UtcNow, includePositiveCheck: false);
+        => ValidateSalePriceCore(includePositiveCheck: false);
 
-    private IEnumerable<ValidationResult> ValidateSaleCore(DateTime nowUtc, bool includePositiveCheck)
+    private IEnumerable<ValidationResult> ValidateSalePriceCore(bool includePositiveCheck)
     {
-        if (SalePrice.HasValue)
-        {
-            if (SalePrice.Value <= 0)
-            {
-                if (includePositiveCheck)
-                    yield return new ValidationResult("Giá khuyến mãi phải lớn hơn 0.", new[] { nameof(SalePrice) });
-            }
-            else if (SalePrice.Value >= Price)
-            {
-                yield return new ValidationResult("Giá khuyến mãi phải nhỏ hơn giá gốc.", new[] { nameof(SalePrice) });
-            }
+        if (!SalePrice.HasValue) yield break;
 
-            if (SaleEndDate.HasValue && SaleEndDate.Value.AsUtc() <= nowUtc)
-            {
-                yield return new ValidationResult("Ngày kết thúc khuyến mãi phải ở trong tương lai.", new[] { nameof(SaleEndDate) });
-            }
-        }
-        else if (SaleEndDate.HasValue)
+        if (SalePrice.Value <= 0)
         {
-            yield return new ValidationResult("Chỉ được đặt ngày kết thúc khuyến mãi khi có giá khuyến mãi.", new[] { nameof(SaleEndDate) });
+            if (includePositiveCheck)
+                yield return new ValidationResult("Giá khuyến mãi phải lớn hơn 0.", new[] { nameof(SalePrice) });
+        }
+        else if (SalePrice.Value >= Price)
+        {
+            yield return new ValidationResult("Giá khuyến mãi phải nhỏ hơn giá gốc.", new[] { nameof(SalePrice) });
         }
     }
 

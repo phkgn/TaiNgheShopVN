@@ -275,7 +275,11 @@ public class ProductsController : Controller
     {
         if (id != product.Id) return BadRequest();
         ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-        NormalizeAndValidateSale(product);
+
+        // Nạp bản đang lưu trước để phân biệt SaleEndDate lịch sử (giữ nguyên) với giá trị mới đổi.
+        var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
+        if (existing is null) return NotFound();
+        NormalizeAndValidateSale(product, existing);
 
         // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
         // Validate tường minh ở server (không đọc raw Request.Form) để chặn dữ liệu xấu và
@@ -337,9 +341,6 @@ public class ProductsController : Controller
             await PopulateEditImagesAsync(product);
             return View(product);
         }
-
-        var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
-        if (existing is null) return NotFound();
 
         _db.Entry(existing).Property(p => p.ConcurrencyStamp).OriginalValue = product.ConcurrencyStamp;
 
@@ -466,9 +467,11 @@ public class ProductsController : Controller
 
     /// <summary>
     /// Chuẩn hóa SaleEndDate từ input datetime-local (giờ cửa hàng UTC+7, Kind=Unspecified)
-    /// sang UTC và validate SalePrice/SaleEndDate trước khi ghi DB.
+    /// sang UTC và validate SalePrice/SaleEndDate trước khi ghi DB. Khi Edit (existing != null),
+    /// cửa sổ sale chỉ được kiểm tra cho giá trị SaleEndDate mới/đổi để không chặn việc sửa
+    /// các trường khác của sản phẩm có sale đã hết hạn từ trước.
     /// </summary>
-    private void NormalizeAndValidateSale(Product product)
+    private void NormalizeAndValidateSale(Product product, Product? existing = null)
     {
         if (product.SaleEndDate.HasValue)
         {
@@ -482,7 +485,7 @@ public class ProductsController : Controller
             }
         }
 
-        foreach (var result in product.ValidateSale(DateTime.UtcNow))
+        foreach (var result in product.ValidateSalePrice())
         {
             var message = string.IsNullOrWhiteSpace(result.ErrorMessage)
                 ? "Giá trị khuyến mãi không hợp lệ."
@@ -490,6 +493,29 @@ public class ProductsController : Controller
             var members = result.MemberNames.Any() ? result.MemberNames : new[] { nameof(Product.SalePrice) };
             foreach (var member in members)
                 AddModelErrorOnce(member, message);
+        }
+
+        var storedEndUtc = existing?.SaleEndDate?.AsUtc();
+        var saleEndDateChanged = existing is null
+            || product.SaleEndDate.HasValue != storedEndUtc.HasValue
+            || (product.SaleEndDate.HasValue
+                && product.SaleEndDate.Value.Ticks != storedEndUtc!.Value.Ticks);
+
+        if (product.SaleEndDate.HasValue && !product.SalePrice.HasValue)
+        {
+            // Cho phép dữ liệu cũ đã có SaleEndDate không kèm SalePrice nếu giữ nguyên khi Edit;
+            // mọi trường hợp tạo mới/đổi SaleEndDate hoặc xóa SalePrice khỏi sale đang có đều bị chặn.
+            var legacyUnchanged = existing is not null
+                && !saleEndDateChanged
+                && existing.SalePrice is null;
+            if (!legacyUnchanged)
+                AddModelErrorOnce(nameof(Product.SaleEndDate), "Chỉ được đặt ngày kết thúc khuyến mãi khi có giá khuyến mãi.");
+        }
+
+        if (product.SaleEndDate.HasValue && product.SalePrice.HasValue
+            && saleEndDateChanged && product.SaleEndDate.Value <= DateTime.UtcNow)
+        {
+            AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi phải ở trong tương lai.");
         }
     }
 

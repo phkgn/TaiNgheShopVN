@@ -164,36 +164,26 @@ public class AuditFix_ISSUE_CATALOG_001_Tests
     }
 
     [Fact]
-    public void Product_Validation_RejectsSaleEndDateWithoutSalePrice()
+    public void ModelValidation_DoesNotEnforceSaleDateWindow_WithoutPersistenceContext()
     {
-        var product = new Product
+        // Cửa sổ SaleEndDate/legacy phụ thuộc giá trị đang lưu nên được kiểm tra ở controller.
+        // IValidatableObject chỉ chặn ràng buộc giá không phụ thuộc ngữ cảnh.
+        var expired = new Product
         {
-            Name = "End Date Without Sale",
+            Name = "Legacy Expired Sale",
+            Price = 1_000_000,
+            SalePrice = 900_000,
+            SaleEndDate = new DateTime(2026, 6, 30, 0, 0, 0, DateTimeKind.Utc)
+        };
+        var endWithoutPrice = new Product
+        {
+            Name = "Legacy End Date Without Sale Price",
             Price = 1_000_000,
             SaleEndDate = DateTime.UtcNow.AddDays(10)
         };
 
-        var valid = TryValidate(product, out var results);
-
-        Assert.False(valid);
-        Assert.Contains(results, r => r.MemberNames.Contains(nameof(Product.SaleEndDate)));
-    }
-
-    [Fact]
-    public void Product_Validation_RejectsPastSaleEndDate()
-    {
-        var product = new Product
-        {
-            Name = "Past Sale End",
-            Price = 1_000_000,
-            SalePrice = 900_000,
-            SaleEndDate = DateTime.UtcNow.AddDays(-1)
-        };
-
-        var valid = TryValidate(product, out var results);
-
-        Assert.False(valid);
-        Assert.Contains(results, r => r.MemberNames.Contains(nameof(Product.SaleEndDate)));
+        Assert.True(TryValidate(expired, out var expiredResults), string.Join("; ", expiredResults.Select(r => r.ErrorMessage)));
+        Assert.True(TryValidate(endWithoutPrice, out var endResults), string.Join("; ", endResults.Select(r => r.ErrorMessage)));
     }
 
     // =========================================================================
@@ -502,6 +492,163 @@ public class AuditFix_ISSUE_CATALOG_001_Tests
         Assert.Equal(new DateTime(2030, 1, 31, 16, 59, 0, DateTimeKind.Utc), utc);
         Assert.Equal("2030-01-31T23:59", utc.FormatStoreLocalInput());
         Assert.Null(((DateTime?)null).FormatStoreLocalInput());
+    }
+
+    [Fact]
+    public async Task Edit_AllowsUnchangedExpiredSaleEndDate_AndUpdatesOtherFields()
+    {
+        using var env = CreateDisposableEnv();
+        var expiredUtc = new DateTime(2026, 6, 30, 0, 0, 0, DateTimeKind.Utc);
+        var existing = new Product
+        {
+            Name = "AF-001 Edit Expired Sale",
+            Price = 7_990_000,
+            SalePrice = 6_990_000,
+            SaleEndDate = expiredUtc,
+            Stock = 1
+        };
+        env.Db.Products.Add(existing);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateProductsController(env);
+        var edited = new Product
+        {
+            Id = existing.Id,
+            Name = "AF-001 Edit Expired Sale Renamed",
+            Price = 7_990_000,
+            SalePrice = 6_990_000,
+            // Giá trị view Edit render lại (UTC -> giờ VN) khi admin chỉ sửa trường khác
+            SaleEndDate = existing.SaleEndDate!.Value.UtcToStoreLocal(),
+            Stock = 4,
+            ConcurrencyStamp = existing.ConcurrencyStamp
+        };
+
+        var result = await controller.Edit(existing.Id, edited, null, null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.True(controller.ModelState.IsValid, string.Join("; ", controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+        var reloaded = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == existing.Id);
+        Assert.Equal("AF-001 Edit Expired Sale Renamed", reloaded.Name);
+        Assert.Equal(4, reloaded.Stock);
+        Assert.Equal(6_990_000, reloaded.SalePrice);
+        Assert.Equal(expiredUtc.Ticks, reloaded.SaleEndDate!.Value.Ticks);
+        Assert.False(reloaded.IsSaleApplicable); // sale đã hết hạn, không tự bật lại
+    }
+
+    [Fact]
+    public async Task Edit_AllowsUnchangedLegacySaleEndDateWithoutSalePrice_AndUpdatesOtherFields()
+    {
+        using var env = CreateDisposableEnv();
+        var legacyEndUtc = new DateTime(2026, 6, 30, 0, 0, 0, DateTimeKind.Utc);
+        var existing = new Product
+        {
+            Name = "AF-001 Edit Legacy End Only",
+            Price = 1_000_000,
+            SalePrice = null,
+            SaleEndDate = legacyEndUtc,
+            Stock = 1
+        };
+        env.Db.Products.Add(existing);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateProductsController(env);
+        var edited = new Product
+        {
+            Id = existing.Id,
+            Name = "AF-001 Edit Legacy End Only Renamed",
+            Price = 1_000_000,
+            SalePrice = null,
+            SaleEndDate = existing.SaleEndDate!.Value.UtcToStoreLocal(),
+            Stock = 2,
+            ConcurrencyStamp = existing.ConcurrencyStamp
+        };
+
+        var result = await controller.Edit(existing.Id, edited, null, null);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.True(controller.ModelState.IsValid, string.Join("; ", controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+        var reloaded = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == existing.Id);
+        Assert.Equal("AF-001 Edit Legacy End Only Renamed", reloaded.Name);
+        Assert.Equal(2, reloaded.Stock);
+        Assert.Null(reloaded.SalePrice);
+        Assert.Equal(legacyEndUtc.Ticks, reloaded.SaleEndDate!.Value.Ticks);
+    }
+
+    [Fact]
+    public async Task Edit_RejectsChangingExpiredSaleEndDateToDifferentPastDate()
+    {
+        using var env = CreateDisposableEnv();
+        var expiredUtc = new DateTime(2026, 6, 30, 0, 0, 0, DateTimeKind.Utc);
+        var existing = new Product
+        {
+            Name = "AF-001 Edit Change Expired Date",
+            Price = 1_000_000,
+            SalePrice = 900_000,
+            SaleEndDate = expiredUtc,
+            Stock = 1
+        };
+        env.Db.Products.Add(existing);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateProductsController(env);
+        var edited = new Product
+        {
+            Id = existing.Id,
+            Name = existing.Name,
+            Price = 1_000_000,
+            SalePrice = 900_000,
+            SaleEndDate = new DateTime(2026, 7, 1, 7, 0, 0, DateTimeKind.Unspecified),
+            Stock = 1,
+            ConcurrencyStamp = existing.ConcurrencyStamp
+        };
+
+        var result = await controller.Edit(existing.Id, edited, null, null);
+
+        Assert.IsType<ViewResult>(result);
+        Assert.False(controller.ModelState.IsValid);
+        Assert.True(controller.ModelState.TryGetValue(nameof(Product.SaleEndDate), out var endState));
+        Assert.NotEmpty(endState!.Errors);
+        var reloaded = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == existing.Id);
+        Assert.Equal(expiredUtc.Ticks, reloaded.SaleEndDate!.Value.Ticks);
+    }
+
+    [Fact]
+    public async Task Edit_RejectsClearingSalePriceWhileKeepingSaleEndDate()
+    {
+        using var env = CreateDisposableEnv();
+        var futureEndUtc = new DateTime(2030, 1, 31, 0, 0, 0, DateTimeKind.Utc);
+        var existing = new Product
+        {
+            Name = "AF-001 Edit Clear SalePrice",
+            Price = 1_000_000,
+            SalePrice = 900_000,
+            SaleEndDate = futureEndUtc,
+            Stock = 1
+        };
+        env.Db.Products.Add(existing);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateProductsController(env);
+        var edited = new Product
+        {
+            Id = existing.Id,
+            Name = existing.Name,
+            Price = 1_000_000,
+            SalePrice = null,
+            SaleEndDate = existing.SaleEndDate!.Value.UtcToStoreLocal(),
+            Stock = 1,
+            ConcurrencyStamp = existing.ConcurrencyStamp
+        };
+
+        var result = await controller.Edit(existing.Id, edited, null, null);
+
+        Assert.IsType<ViewResult>(result);
+        Assert.False(controller.ModelState.IsValid);
+        Assert.True(controller.ModelState.TryGetValue(nameof(Product.SaleEndDate), out var endState));
+        Assert.NotEmpty(endState!.Errors);
+        var reloaded = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == existing.Id);
+        Assert.Equal(900_000, reloaded.SalePrice);
+        Assert.Equal(futureEndUtc.Ticks, reloaded.SaleEndDate!.Value.Ticks);
     }
 
     [Fact]
