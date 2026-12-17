@@ -19,6 +19,10 @@ public static class VietnameseText
         return Regex.Replace(sb.ToString().Normalize(NormalizationForm.FormC), @"[^a-z0-9\s]", " ");
     }
 
+    /// <summary>Chuẩn hóa + gộp khoảng trắng để tạo cache key ổn định (cùng tokens/price range).</summary>
+    public static string CanonicalKey(string? s)
+        => Regex.Replace(Normalize(s), @"\s+", " ").Trim();
+
     public static List<string> Tokens(string? s)
         => Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
 

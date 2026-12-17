@@ -77,12 +77,13 @@ public class ProductsApiController : ControllerBase
     [HttpGet("suggest")]
     public async Task<IActionResult> Suggest([FromQuery] string q, [FromQuery] int limit = 8)
     {
-        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, 12));
+        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, SemanticSuggestService.MaxLimit));
         return Ok(items.Select(x => new
         {
             x.Id, x.Name, x.Brand, x.ImageUrl,
             price = x.Price,
             priceFormatted = x.Price.ToString("N0") + "₫",
+            originalPriceFormatted = x.OriginalPrice.HasValue ? x.OriginalPrice.Value.ToString("N0") + " ₫" : null,
             isOnSale = x.IsOnSale,
             x.Stock,
             x.Score,

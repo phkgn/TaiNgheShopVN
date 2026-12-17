@@ -9,6 +9,12 @@ public record SuggestItem(int Id, string Name, string? Brand, string? ImageUrl, 
 /// <summary>Gợi ý ngữ nghĩa offline: TF-IDF trên Name^3 + Brand^2 + Desc + Specs + lọc giá TV.</summary>
 public class SemanticSuggestService
 {
+    /// <summary>Giới hạn tối đa của semantic suggest (API clamp 1..12).</summary>
+    public const int MaxLimit = 12;
+    // Namespace riêng để không đụng key "suggest:{keyword}:{limit}" của SearchSuggest.
+    private const string CacheKeyPrefix = "semantic-suggest:";
+    private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
+
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
 
@@ -17,9 +23,12 @@ public class SemanticSuggestService
     public async Task<List<SuggestItem>> SuggestAsync(string? q, int limit = 8)
     {
         q = (q ?? "").Trim();
-        if (q.Length < 2) return new();
-        var cacheKey = "suggest:" + VietnameseText.Normalize(q);
-        if (_cache.TryGetValue(cacheKey, out List<SuggestItem>? cached) && cached is not null) return cached;
+        if (q.Length < 2 || limit <= 0) return new();
+        limit = Math.Min(limit, MaxLimit);
+
+        var cacheKey = CacheKeyPrefix + VietnameseText.CanonicalKey(q);
+        if (_cache.TryGetValue(cacheKey, out List<SuggestItem>? cached) && cached is not null)
+            return cached.Take(limit).ToList();
 
         var queryTokens = new HashSet<string>(VietnameseText.Tokens(q));
         queryTokens = VietnameseText.Expand(queryTokens);
@@ -56,8 +65,9 @@ public class SemanticSuggestService
             if (d.P.DisplayIsOnSale) score *= 1.2;
             result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.DisplayIsOnSale, effectiveStock, Math.Round(score, 2), d.P.DisplayOriginalPrice));
         }
-        var top = result.OrderByDescending(x => x.Score).Take(limit).ToList();
-        _cache.Set(cacheKey, top, TimeSpan.FromMinutes(10));
-        return top;
+        // Cache toàn bộ top MaxLimit theo query đã chuẩn hóa; mỗi request tự cắt theo limit.
+        var top = result.OrderByDescending(x => x.Score).Take(MaxLimit).ToList();
+        _cache.Set(cacheKey, top, CacheDuration);
+        return top.Take(limit).ToList();
     }
 }

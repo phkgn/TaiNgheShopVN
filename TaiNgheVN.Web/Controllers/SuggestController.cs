@@ -13,7 +13,7 @@ public class SuggestController : Controller
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string q, [FromQuery] int limit = 8)
     {
-        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, 12));
+        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, SemanticSuggestService.MaxLimit));
         return Json(new
         {
             q,
