@@ -187,9 +187,9 @@ public class AuditFix_ISSUE_ADMIN_009_Tests
             .UseSqlite(connection)
             .Options;
         await using var db = new AppDbContext(options);
-        db.Database.EnsureCreated();
+        await db.Database.MigrateAsync();
 
-        // EnsureCreated applies HasData catalog seed rows; remove them so row counts
+        // Real migrations apply HasData catalog seed rows; remove them so row counts
         // and totals in this test are fully determined by the fixture below.
         db.ProductVariants.RemoveRange(db.ProductVariants);
         db.Products.RemoveRange(db.Products);
