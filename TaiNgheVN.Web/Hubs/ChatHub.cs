@@ -108,7 +108,13 @@ public class ChatHub : Hub
         var q = _db.ChatMessages.Where(m => m.RoomId == roomId && !m.IsRead);
         // Admin đánh dấu tin khách đã đọc; khách đánh dấu tin admin đã đọc
         q = isAdmin ? q.Where(m => !m.IsFromAdmin) : q.Where(m => m.IsFromAdmin);
-        await q.ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
-        await Clients.Group("Staff").SendAsync("ChatRead", new { roomId });
+        var updated = await q.ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
+        // Chỉ staff đọc tin khách mới làm giảm unread của phòng. Khách mở chat /
+        // đọc tin admin không được phát ChatRead tới Staff (sẽ xóa nhầm badge chưa đọc).
+        if (!isAdmin || updated == 0) return;
+
+        var unread = await _db.ChatMessages
+            .CountAsync(m => m.RoomId == roomId && !m.IsRead && !m.IsFromAdmin);
+        await Clients.Group("Staff").SendAsync("ChatRead", new { roomId, unread, byStaff = true });
     }
 }
