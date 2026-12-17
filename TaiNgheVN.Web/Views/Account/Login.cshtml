@@ -58,6 +58,10 @@
             <a asp-action="Register" asp-route-returnUrl="@Model.ReturnUrl">Đăng ký ngay</a>
         </div>
 
+        <div class="auth-card__links">
+            <a asp-action="ResendEmailConfirmation">Chưa nhận được email xác thực? Gửi lại</a>
+        </div>
+
         @if (Env.IsDevelopment())
         {
             <div class="auth-card__note">

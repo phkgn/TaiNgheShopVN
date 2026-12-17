@@ -396,7 +396,8 @@ public class ProductionHardeningTests
             new DbCartService(accessor, env.Db),
             new StockService(env.Db),
             emailSender,
-            config);
+            config,
+            NullLogger<AccountController>.Instance);
         var ctx = new ControllerContext { HttpContext = http };
         controller.ControllerContext = ctx;
         controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());

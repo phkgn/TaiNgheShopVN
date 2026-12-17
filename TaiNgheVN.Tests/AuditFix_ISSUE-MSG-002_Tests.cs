@@ -169,7 +169,8 @@ public class AuditFix_ISSUE_MSG_002_Tests
             new DbCartService(accessor, env.Db),
             new StockService(env.Db),
             emailSender,
-            config);
+            config,
+            logger);
         var ctx = new ControllerContext { HttpContext = http };
         controller.ControllerContext = ctx;
         controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
@@ -309,4 +310,76 @@ public class AuditFix_ISSUE_MSG_002_Tests
         Assert.Null(controller.TempData["Error"]);
         Assert.Null(controller.TempData["Success"]);
     }
-}
+
+    [Fact]
+    public async Task ResendEmailConfirmation_WhenEmailThrows_DoesNotThrow_Logs_AndReturnsGenericInfo()
+    {
+        using var env = CreateEnv();
+        var userManager = env.Services.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser { UserName = "pending@test.vn", Email = "pending@test.vn", FullName = "Pending User", EmailConfirmed = false };
+        Assert.True((await userManager.CreateAsync(user, "Test@123")).Succeeded);
+
+        const string sensitiveDetail = "SMTP auth failed: resend-secret-detail";
+        var sender = new FailingEmailSender(new InvalidOperationException(sensitiveDetail));
+        var logger = new CapturingLogger<AccountController>();
+        var controller = BuildAccountController(env, sender, logger, requireConfirmedEmail: true);
+
+        IActionResult? result = null;
+        var ex = await Record.ExceptionAsync(async () =>
+            result = await controller.ResendEmailConfirmation(new ResendEmailConfirmationViewModel { Email = "pending@test.vn" }));
+        Assert.Null(ex);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal("Login", redirect.ActionName);
+        var info = Assert.IsType<string>(controller.TempData["Info"]);
+        Assert.False(string.IsNullOrWhiteSpace(info));
+        Assert.DoesNotContain(sensitiveDetail, info);
+        Assert.DoesNotContain("code=", info, StringComparison.OrdinalIgnoreCase);
+
+        var attempt = Assert.Single(sender.Attempts);
+        var match = Regex.Match(attempt.Body, @"code=([^""&<]+)");
+        Assert.True(match.Success);
+        var tokenCode = Uri.UnescapeDataString(match.Groups[1].Value);
+        Assert.DoesNotContain(tokenCode, info);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning);
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains("pending@test.vn", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(logger.Entries, e => e.Message.Contains(tokenCode));
+    }
+
+    [Fact]
+    public async Task ResendEmailConfirmation_WorkingSender_SendsOnlyForUnconfirmedUser_NoEnumerationLeak()
+    {
+        using var env = CreateEnv();
+        var userManager = env.Services.GetRequiredService<UserManager<AppUser>>();
+        var pending = new AppUser { UserName = "pending2@test.vn", Email = "pending2@test.vn", FullName = "Pending Two", EmailConfirmed = false };
+        var confirmed = new AppUser { UserName = "confirmed@test.vn", Email = "confirmed@test.vn", FullName = "Confirmed", EmailConfirmed = true };
+        Assert.True((await userManager.CreateAsync(pending, "Test@123")).Succeeded);
+        Assert.True((await userManager.CreateAsync(confirmed, "Test@123")).Succeeded);
+
+        var sender = new CapturingEmailSender();
+        var logger = new CapturingLogger<AccountController>();
+        var controller = BuildAccountController(env, sender, logger, requireConfirmedEmail: true);
+
+        var r1 = Assert.IsType<RedirectToActionResult>(
+            await controller.ResendEmailConfirmation(new ResendEmailConfirmationViewModel { Email = "pending2@test.vn" }));
+        var info1 = Assert.IsType<string>(controller.TempData["Info"]);
+        Assert.Equal("Login", r1.ActionName);
+        var sent = Assert.Single(sender.Sent);
+        Assert.Equal("pending2@test.vn", sent.To);
+        Assert.Contains("code=", sent.Body);
+
+        var r2 = Assert.IsType<RedirectToActionResult>(
+            await controller.ResendEmailConfirmation(new ResendEmailConfirmationViewModel { Email = "confirmed@test.vn" }));
+        var info2 = Assert.IsType<string>(controller.TempData["Info"]);
+        Assert.Equal("Login", r2.ActionName);
+        Assert.Equal(info1, info2);
+        Assert.Single(sender.Sent);
+
+        var r3 = Assert.IsType<RedirectToActionResult>(
+            await controller.ResendEmailConfirmation(new ResendEmailConfirmationViewModel { Email = "unknown@test.vn" }));
+        var info3 = Assert.IsType<string>(controller.TempData["Info"]);
+        Assert.Equal("Login", r3.ActionName);
+        Assert.Equal(info1, info3);
+        Assert.Single(sender.Sent);
+        Assert.DoesNotContain(logger.Entries, e => e.Level >= LogLevel.Warning);
+    }}
