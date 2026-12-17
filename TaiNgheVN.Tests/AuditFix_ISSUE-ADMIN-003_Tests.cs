@@ -38,7 +38,7 @@ public class AuditFix_ISSUE_ADMIN_003_Tests
             .AddInterceptors(interceptor)
             .Options;
         var db = new AppDbContext(options);
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         return (connection, db, interceptor);
     }
 
