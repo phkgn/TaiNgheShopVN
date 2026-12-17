@@ -35,7 +35,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
             .UseSqlite(connection)
             .Options;
         var db = new AppDbContext(options);
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         return (connection, db);
     }
 

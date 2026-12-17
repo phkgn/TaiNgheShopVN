@@ -646,7 +646,7 @@ public class AuditFix_ISSUE_ADMIN_012_Tests
         {
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Database.EnsureCreatedAsync();
+            await db.Database.MigrateAsync();
             var roleManager = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
             foreach (var roleName in SeededRoles)
             {

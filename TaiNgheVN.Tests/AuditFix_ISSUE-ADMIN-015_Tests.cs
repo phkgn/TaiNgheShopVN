@@ -231,7 +231,7 @@ public class AuditFix_ISSUE_ADMIN_015_Tests
             var provider = services.BuildServiceProvider();
             using var scope = provider.CreateScope();
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            await db.Database.EnsureCreatedAsync();
+            await db.Database.MigrateAsync();
             // AppDbContext.OnModelCreating seeds demo banners; remove them so each test controls its own data.
             db.Banners.RemoveRange(db.Banners);
             await db.SaveChangesAsync();

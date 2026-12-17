@@ -129,7 +129,7 @@ public class AuditFix_ISSUE_MSG_002_Tests
         services.AddHttpContextAccessor();
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
         Assert.True(roleManager.CreateAsync(new IdentityRole("Customer")).GetAwaiter().GetResult().Succeeded);
         return new DisposableEnv(connection, sp, db);

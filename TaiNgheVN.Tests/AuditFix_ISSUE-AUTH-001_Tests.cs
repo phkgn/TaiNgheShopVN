@@ -171,7 +171,7 @@ public class AuditFix_ISSUE_AUTH_001_Tests
 
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
         Assert.True(roleManager.CreateAsync(new IdentityRole("Customer")).GetAwaiter().GetResult().Succeeded);
         return new DisposableEnv(connection, sp, db, auth);

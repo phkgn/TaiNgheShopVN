@@ -43,7 +43,7 @@ public class AuditFix_ISSUE_CATALOG_001_Tests
         services.AddHttpContextAccessor();
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
-        db.Database.EnsureCreated();
+        db.Database.Migrate();
         return (connection, sp, db);
     }
 
