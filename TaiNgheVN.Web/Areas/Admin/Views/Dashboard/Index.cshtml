@@ -221,13 +221,13 @@
                             <span class="name">@p.Name</span>
                             <span class="meta">còn lại</span>
                             <span class="value">
-                                @if (p.Stock == 0)
+                                @if (p.EffectiveStock == 0)
                                 {
                                     <span class="badge bg-danger">Hết hàng</span>
                                 }
                                 else
                                 {
-                                    <span class="badge bg-warning">@p.Stock</span>
+                                    <span class="badge bg-warning">@p.EffectiveStock</span>
                                 }
                             </span>
                             <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@p.Id"

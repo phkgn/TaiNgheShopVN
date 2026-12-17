@@ -51,9 +51,10 @@ public class SemanticSuggestService
             var price = d.P.DisplayPrice;
             if (minPrice.HasValue && price < minPrice) continue;
             if (maxPrice.HasValue && price > maxPrice) continue;
-            if (d.P.Stock <= 0) score *= 0.3; // hết hàng tụt hạng
+            var effectiveStock = d.P.EffectiveStock;
+            if (effectiveStock <= 0) score *= 0.3; // hết hàng tụt hạng
             if (d.P.DisplayIsOnSale) score *= 1.2;
-            result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.DisplayIsOnSale, d.P.Stock, Math.Round(score, 2), d.P.DisplayOriginalPrice));
+            result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.DisplayIsOnSale, effectiveStock, Math.Round(score, 2), d.P.DisplayOriginalPrice));
         }
         var top = result.OrderByDescending(x => x.Score).Take(limit).ToList();
         _cache.Set(cacheKey, top, TimeSpan.FromMinutes(10));

@@ -259,8 +259,17 @@ public class InventoryController : Controller
     public async Task<IActionResult> Adjust(int productId, int variantId, int newStock, string? note)
     {
         if (newStock < 0) { TempData["Error"] = "Tồn kho không được âm."; return RedirectToAction(nameof(Index)); }
-        await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);
+            await _db.SaveChangesAsync();
+        }
+        catch (InvalidOperationException ex)
+        {
+            _db.ChangeTracker.Clear();
+            TempData["Error"] = ex.Message;
+            return RedirectToAction(nameof(Index), new { productId });
+        }
         await _audit.LogAsync("Update", "Product", productId.ToString(),
             new { ProductId = productId, VariantId = variantId }, new { NewStock = newStock, Note = note }, CurrentUserId(), CurrentUserName());
         TempData["Success"] = "Đã điều chỉnh tồn kho + ghi log.";

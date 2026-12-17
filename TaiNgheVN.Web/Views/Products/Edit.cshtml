@@ -58,9 +58,9 @@
             <label asp-for="Stock" class="form-label">Tồn kho</label>
             @if (Model.Variants?.Any() == true)
             {
-                <input asp-for="Stock" class="form-control" type="number" readonly value="@Model.TotalVariantStock" />
+                <input asp-for="Stock" class="form-control" type="number" readonly value="@Model.EffectiveStock" />
                 <div class="form-text">
-                    <i class="bi bi-info-circle"></i> Tự động bằng tổng tồn kho biến thể (<span id="variantStockTotal">@Model.TotalVariantStock</span>).
+                    <i class="bi bi-info-circle"></i> Tự động bằng tổng tồn kho biến thể (<span id="variantStockTotal">@Model.EffectiveStock</span>).
                 </div>
             }
             else if (canAdjustStock)

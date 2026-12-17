@@ -11,7 +11,7 @@
     var defaultVariant = hasVariants
         ? (Model.Variants!.FirstOrDefault(v => v.Stock > 0) ?? Model.Variants!.First())
         : null;
-    var cardStock = hasVariants ? Model.TotalVariantStock : Model.Stock;
+    var cardStock = Model.EffectiveStock;
     var wishlistIds = ViewData["WishlistIds"] as List<int>;
     var inWishlist = wishlistIds?.Contains(Model.Id) == true;
 

@@ -32,7 +32,7 @@
         <dt class="col-sm-3 text-muted fw-normal">Giá bán</dt>
         <dd class="col-sm-9 tnum">@Model.Price.ToString("N0")₫</dd>
         <dt class="col-sm-3 text-muted fw-normal">Tồn kho</dt>
-        <dd class="col-sm-9 tnum">@Model.Stock</dd>
+        <dd class="col-sm-9 tnum">@Model.EffectiveStock</dd>
         <dt class="col-sm-3 text-muted fw-normal">Danh mục</dt>
         <dd class="col-sm-9">@(Model.Category?.Name ?? "—")</dd>
     </dl>

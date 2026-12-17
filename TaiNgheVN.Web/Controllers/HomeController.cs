@@ -44,7 +44,7 @@ public class HomeController : Controller
                 p.Reviews = saleReviews.Where(r => r.ProductId == p.Id).ToList();
 
             var categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-            var counts = await _db.Products.Where(p => p.Stock > 0 && p.CategoryId != null)
+            var counts = await _db.Products.Where(Product.InStockExpression).Where(p => p.CategoryId != null)
                 .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
             var brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
             var banners = await _db.Banners

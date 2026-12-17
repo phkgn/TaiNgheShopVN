@@ -45,7 +45,7 @@ public class ProductsApiController : ControllerBase
                 price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
                 displayOriginalPrice = p.DisplayOriginalPrice,
                 isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage,
-                p.Stock
+                Stock = p.EffectiveStock
             })
         });
     }
@@ -65,7 +65,8 @@ public class ProductsApiController : ControllerBase
             p.Id, p.Name, p.Brand, p.Description, p.ImageUrl, p.CategoryId,
             price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
             displayOriginalPrice = p.DisplayOriginalPrice,
-            isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage, p.Stock,
+            isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage,
+            Stock = p.EffectiveStock,
             specs = p.TechSpecsJson,
             variants = p.Variants.Select(v => new { v.Id, v.Color, v.OptionName, v.PriceType, v.Price, v.ExtraPrice, v.Stock, v.SKU, effectivePrice = v.EffectivePrice }),
             images = p.Images.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl)

@@ -13,7 +13,7 @@
     var defaultVariant = variants.Where(v => v.Stock > 0).OrderBy(v => v.EffectivePrice).FirstOrDefault()
         ?? variants.FirstOrDefault();
     var defaultPrice = defaultVariant != null ? defaultVariant.EffectivePrice : product.CurrentPrice;
-    var defaultStock = defaultVariant != null ? defaultVariant.Stock : product.Stock;
+    var defaultStock = defaultVariant != null ? defaultVariant.Stock : product.EffectiveStock;
 
     var specLabels = new Dictionary<string, string>
     {
@@ -46,7 +46,7 @@
         }
     }
     var mainImage = galleryUrls.FirstOrDefault();
-    var displayStock = variants.Any() ? product.TotalVariantStock : product.Stock;
+    var displayStock = product.EffectiveStock;
     var breakdown = ViewBag.RatingBreakdown as Dictionary<int, int> ?? new Dictionary<int, int>();
     // Short descriptions leave a large empty column next to the spec table; stack them instead.
     var descriptionLength = Regex.Replace(safeDescription, "<[^>]+>", "").Trim().Length;
@@ -293,7 +293,7 @@
                         </button>
                     </form>
                 }
-                else if (product.Stock > 0)
+                else if (product.EffectiveStock > 0)
                 {
                     <form asp-controller="Cart" asp-action="Add" method="post">
                         @Html.AntiForgeryToken()

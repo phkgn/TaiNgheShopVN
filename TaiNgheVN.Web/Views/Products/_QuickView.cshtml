@@ -4,7 +4,7 @@
     var avg = (double)(ViewBag.AvgRating ?? 0);
     var count = (int)(ViewBag.ReviewCount ?? 0);
     var hasVariants = Model.Variants?.Any() == true;
-    var stock = hasVariants ? Model.TotalVariantStock : Model.Stock;
+    var stock = Model.EffectiveStock;
 }
 
 <div class="row g-0">
