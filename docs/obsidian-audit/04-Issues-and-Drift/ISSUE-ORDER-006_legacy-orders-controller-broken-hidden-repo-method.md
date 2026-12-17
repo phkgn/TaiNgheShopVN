@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-006
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 1fc2771
 source_files:
   - TaiNgheVN.Web/Controllers/OrdersController.cs
   - TaiNgheVN.Web/Views/Orders/Index.cshtml
@@ -72,3 +74,6 @@ Low: UI chính đã dùng `asp-area="Admin"` (`_AdminLayout.cshtml:59`, `Dashboa
 - [[FLOW-ORDER-01_checkout-order-finalization]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-DB-009_orderrepository-getallasync-hiding]]
+
+> **Resolved by [[ISSUE-DB-009_orderrepository-getallasync-hiding]]** — cùng fix `1fc2771` (wave 7D): `OrderRepository.GetAllAsync` override virtual base + Include/sort tie-break, legacy `OrdersController.Details` redirect staff về Admin area, legacy Index dùng `DiscountedTotal`, xoá dead view; xem `## Fix Verification` trong canonical.

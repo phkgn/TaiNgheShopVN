@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-001
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: a7717b1
 source_files:
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
   - TaiNgheVN.Web/Controllers/Api/ProductsApiController.cs
@@ -71,3 +73,6 @@ Cross-layer contract/validation drift (API/BE đọc `p.Stock` vs UI/BE checkout
 - [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]]
 - [[ISSUE-STOCK-006_deleted-variant-restock-loses-invariant]]
 - [[01-System-Design-Map]]
+- Resolved by: [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]
+
+> **Resolved by [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]** — cùng fix `a7717b1` (wave 7D): `EffectiveStock` expression CASE/EXISTS (`Variants.Any() ? Sum : Stock`) + `SyncStockFromVariants` cho mọi write path + migration `20261217165028_ReconcileStockSsot` + deleted-variant return giữ invariant; xem `## Fix Verification` trong canonical.

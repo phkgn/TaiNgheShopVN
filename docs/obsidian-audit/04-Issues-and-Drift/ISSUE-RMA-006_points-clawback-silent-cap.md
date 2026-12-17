@@ -2,7 +2,9 @@
 id: ISSUE-RMA-006
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: f0aa85d
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
   - TaiNgheVN.Core/Pricing/OrderMath.cs
@@ -58,3 +60,16 @@ Khi Approve, điểm hoàn trả bị trừ bằng `buyer.MembershipPoints = Mat
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]], [[ISSUE-RMA-007_return-not-synced-order-reports]]
+
+## Fix Verification
+- **Status:** fixed (wave 7D) · **fix_commit:** `f0aa85d` · **red_commit:** `ad26948` · **baseline:** `422ea41` (branch `fix/rma-points`, worktree `fix-rma-points`) · **merge HEAD:** `e6d3e97`.
+- **Root cause:** Approve dùng `buyer.MembershipPoints = Math.Max(0, buyer.MembershipPoints - revoke)` nên âm thầm bỏ phần clawback không thu được; không có `PointsDebt`/ledger; `RevokePoints` dùng double cast truncation thay vì làm tròn decimal; path Delivered earn không settle debt/ledger.
+- **Fix tóm tắt:** thêm `AppUser.PointsDebt` + entity `PointTransaction` (ledger, unique `Reference`, Type string, FK User cascade, OrderId/ReturnRequestId SetNull, indexes); `OrderMath` đổi sang decimal + `MidpointRounding.AwayFromZero` + `SplitEarnedPoints`/`SplitRevokedPoints`; `MembershipPointsService` dùng chung cho Return Approve (thu `min(balance, revoke)`, phần thiếu vào `PointsDebt`, ghi ledger `Return#id:Revoked` trong transaction RMA-001) và Admin Orders Delivered earn (settle `PointsDebt` trước, credit phần còn lại, ghi ledger `Order#id:Earned` trong transaction `UpdateStatus`); idempotent theo `Reference`; migration `20261217165201_AddPointLedgerAndDebt` thêm cột/bảng/index + backfill `Opening:{userId}` cho user có số dư khác 0; Admin Returns Details hiển thị `PointsCollected/PointsDebtAdded`, Profile cảnh báo debt (không mass-bind), Checkout Success note debt; giữ RMA-001 atomic claim/restock idempotency + RMA-002.
+- **Files changed (18):** `TaiNgheVN.Core/Entities/AppUser.cs`, `TaiNgheVN.Core/Entities/PointTransaction.cs` (mới), `TaiNgheVN.Core/Pricing/OrderMath.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, `TaiNgheVN.Infrastructure/Migrations/20261217165201_AddPointLedgerAndDebt.cs` + `.Designer.cs` (mới), `TaiNgheVN.Infrastructure/Migrations/AppDbContextModelSnapshot.cs`, `TaiNgheVN.Web/Services/MembershipPointsService.cs` (mới), `TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs`, `TaiNgheVN.Web/Areas/Admin/Models/ReturnDetailsViewModel.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Returns/Details.cshtml`, `TaiNgheVN.Web/Controllers/AccountController.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Models/ProfileViewModel.cs`, `TaiNgheVN.Web/Views/Account/Profile.cshtml`, `TaiNgheVN.Web/Views/Checkout/Success.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `ad26948` (chỉ thêm test file) — targeted `AuditFix_RMA006_Tests` → Total 4, **Failed 4** (RevokePoints 16 vs 17; thiếu cột `PointsDebt`; thiếu bảng `PointTransactions`; thiếu hiển thị debt profile/details).
+  - Targeted `AuditFix_RMA006` (worktree) → Total 4, Passed 4, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 536, Failed 0, Skipped 0, Total 536; `has-pending-model-changes` EXIT 0; fresh temp DB `MigrateAsync` 2 lần ổn định; test migrate từ `AddPaymentTransactions` với legacy user 123 điểm → Opening row đúng, chạy lại no-op.
+  - Integrator wave 7D (seq 400, HEAD `e6d3e97`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 566, Failed: 0, Skipped: 0, Total: 566` (+34 từ wave 7C); 17 migrations coherent (mới `20261217165201_AddPointLedgerAndDebt`); `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 391) · critic-7 PASS (seq 393) · integrator-4 wave 7D PASS (seq 400) · coordinator duyệt (seq 401).
+- **Residual (non-blocking):** seed/demo accounts tạo sau migration có `MembershipPoints` khác 0 nhưng không có Opening ledger row (Program/DemoDataSeeder ngoài scope; ledger sum không reconcile cho seed, mutation row vẫn ghi); rounding đổi từ truncation sang `AwayFromZero` (tăng nhẹ clawback phân số; test RMA-001/004 pass); legacy Approved return trước ledger chỉ có `PointsRevoked` không có breakdown collected/debt; chưa có endpoint/listing Admin điều chỉnh `PointsDebt` (chỉ settle khi Delivered earn sau); không guard int overflow cực đoan; prior `PointsRevoked=0` legacy tính lại theo rounding mới (conservative nhẹ); Approve unique-ledger collision vẫn trả lỗi chung "Lỗi khi duyệt" (rollback an toàn); `ISSUE-DB-017` concurrent points lost-update vẫn out of scope; Profile view artifact indent nhỏ trên `@if`; deploy cần apply 6 pending migrations cho Web DB.

@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-008
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: df01be4
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Dashboard/Index.cshtml
@@ -57,3 +59,16 @@ Business logic consistency (metric cohort) + SSOT (định nghĩa đơn hợp l�
 - Source rule: [[BR-ADMIN-02_customer-conversion-metric]]
 - Related: [[ISSUE-ADMIN-001_dashboard-order-count-status-mismatch]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7D) · **fix_commit:** `df01be4` · **red_commit:** `b354ff3` · **baseline:** `422ea41` (branch `fix/admin-convrate`, worktree `fix-admin-convrate`) · **merge HEAD:** `e6d3e97`.
+- **Root cause:** `DashboardController.Index` tính `TotalCustomers = _userManager.Users.CountAsync()` (mọi Identity account gồm Admin/Manager + locked) và `BuyingCustomers` = distinct non-null `Order.UserId` không lọc status (tính cả Pending/Cancelled, đơn staff, không check role Customer) → conversion đo cohort khác revenue.
+- **Fix tóm tắt:** thêm `LoadCustomerConversionAsync`: denominator = active `Customer` role accounts (`AspNetUserRoles`→`AspNetRoles` name `Customer`, loại user có thêm Admin/Manager, loại `LockoutEnd > UtcNow`); numerator = distinct `Orders.UserId` với `Status` thuộc `CompletedStatuses` (`Confirmed/Processing/Shipped/Delivered`, cùng cohort `IsRevenueStatus` của ADMIN-001/003) giao với active customer set; guest/staff/locked/cancelled-only bị loại khỏi conversion nhưng guest/staff orders vẫn tính vào `TotalOrders`/`TotalRevenue`; zero customers → 0 không chia 0; view đổi nhãn/tooltip ("khách đăng ký đã mua", card "Khách hàng đăng ký") + XML docs; giữ auth và các query aggregate bounded của ADMIN-003.
+- **Files changed (4):** `TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs`, `TaiNgheVN.Web/Areas/Admin/Models/DashboardViewModel.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Dashboard/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `b354ff3` (chỉ thêm test file) — targeted `AuditFix_ISSUE_ADMIN_008` → Total 5, **Failed 5**, Passed 0 (RED: TotalCustomers expected 3 actual 5; 5 vs 7; expected 1 actual 2; expected 0 actual 2; view thiếu "khách đăng ký").
+  - Targeted (worktree) → Total 5, Passed 5, Failed 0, Skipped 0; related (`ADMIN-008 + ADMIN-001 + ADMIN-003 + ADMIN-004 + DashboardRevenueTests + DB-011 guard`) → 28/28 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 537, Failed 0, Skipped 0, Total 537; `has-pending-model-changes` EXIT 0; không migration/model change; DB-011 guard pass (harness dùng `Migrate()`).
+  - Integrator wave 7D (seq 400, HEAD `e6d3e97`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 566, Failed: 0, Skipped: 0, Total: 566` (+34 từ wave 7C); 17 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 381) · critic-7 PASS (seq 384) · integrator-4 wave 7D PASS (seq 400) · coordinator duyệt (seq 401).
+- **Residual (non-blocking):** loại locked chỉ check `LockoutEnd > UtcNow` không check flag `LockoutEnabled` (Identity chỉ set LockoutEnd khi enabled; theoretical stray LockoutEnd); load staff ids + Customer role rows + distinct buyer ids vào memory rồi intersect (O(accounts)/O(buyers), không O(orders) — có thể đẩy sang SQL join/count sau); view test chỉ assert static label/tooltip; staff-with-Customer-role và past-LockoutEnd/no-role cases được xử lý trong code nhưng chưa test riêng; "active" vẫn gồm Customer chưa confirm email (definition choice, ghi trong tooltip); conversion vẫn all-time cohort (không date-ranged, giữ semantics cũ).

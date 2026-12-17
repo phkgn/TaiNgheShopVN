@@ -2,7 +2,9 @@
 id: ISSUE-MSG-004
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: b2c28ec
 source_files:
   - TaiNgheVN.Web/Controllers/ChatController.cs
   - TaiNgheVN.Web/wwwroot/js/chat.js
@@ -56,3 +58,16 @@ Cross-layer contract/validation drift (History JSON thiếu trạng thái đọc
 - Source rule: [[BR-MSG-02_chat-unread-read-state]]
 - Related: [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]], [[ISSUE-MSG-008_admin-chat-markread-signalr-only]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7D) · **fix_commit:** `b2c28ec` · **red_commit:** `b532f45` · **baseline:** `422ea41` (branch `fix/msg-chat-init`, worktree `fix-msg-chat-init`) · **merge HEAD:** `e6d3e97`.
+- **Root cause:** `ChatController.History` chỉ trả bare array message, không có `IsRead`/`unreadCount`; `chat.js` fetch history chỉ render item mà không khởi tạo unread/`setBadge` → badge bắt đầu 0/ẩn và chỉ tăng khi có `ReceiveMessage` realtime; `markRead()` bị drop nếu gọi trước khi SignalR connect; polling fallback giả định response array.
+- **Fix tóm tắt:** `History` trả `{ unreadCount, messages[] }` với `unreadCount = COUNT(RoomId==user.Id && IsFromAdmin && !IsRead)` (tính ngoài cửa sổ `Take(200)`, authoritative), mỗi message có `IsRead`; giữ `[Authorize]`, ownership `RoomId==user.Id`, ordering ascending sau Reverse, `isMine`; `chat.js` xử lý cả object mới và legacy array, khởi tạo unread/`setBadge` từ `unreadCount` (fallback đếm `isFromAdmin && !isRead`), polling fallback dùng cùng `historyMessages`, `pendingRead` retry `markRead` khi `conn.start()`/`onreconnected`, toggle open reset unread/`markRead`, `ReceiveMessage` giữ nguyên; giữ semantics [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]] (ChatHub không đổi, customer `MarkRead` chỉ mark admin messages trong room mình, không broadcast `ChatRead`), XSS `textContent`.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/ChatController.cs`, `TaiNgheVN.Web/wwwroot/js/chat.js`, `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-004_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `b532f45` (chỉ thêm test file) — targeted `AuditFix_ISSUE_MSG_004` → Total 5, **Failed 4**, Passed 1 (History JSON là Array không phải Object/thiếu `unreadCount`/`isRead`; `chat.js` thiếu `unreadCount`/`historyUnread`/`pendingRead`; 1 test Unauthorized pass baseline); red rerun độc lập seq 386 → 4 failed / 1 passed.
+  - Targeted (worktree) → Total 5, Passed 5, Failed 0, Skipped 0; `node --check chat.js` EXIT 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 537, Failed 0, Skipped 0, Total 537; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 7D (seq 400, HEAD `e6d3e97`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 566, Failed: 0, Skipped: 0, Total: 566` (+34 từ wave 7C); 17 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 6 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 379) · critic-8 PASS (seq 386) · integrator-4 wave 7D PASS (seq 400) · coordinator duyệt (seq 401).
+- **Residual (non-blocking):** JS test là static substring/block check + `node --check`, không chạy DOM/runtime; nếu SignalR không khả dụng hoàn toàn, polling vẫn fetch message nhưng không có HTTP `MarkRead` endpoint → mở panel ẩn badge local còn DB `IsRead` vẫn false (badge quay lại sau reload; gap customer-side polling persistence rộng hơn, ngoài MSG-004; MSG-008 track admin-side SignalR-only read); gap fetch-then-connect: admin message lưu giữa lúc query unreadCount và SignalR connect không được đếm ban đầu (pre-existing, không do fix); polling 6s có thể overlap initial fetch (pre-existing, low likelihood); History response shape đổi array → object (chỉ consumer `chat.js` đã update; JS vẫn handle cả hai); `unreadCount` hiển thị cap "9+" client-side; không đổi pagination 200-window.

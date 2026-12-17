@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-003
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: a7717b1
 source_files:
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
   - TaiNgheVN.Web/Controllers/Api/ProductsApiController.cs
@@ -60,3 +62,5 @@ Data integrity / invariant drift + API vs UI contract drift.
 - Source rules: [[BR-CATALOG-02_stock-availability]], [[BR-CATALOG-04_semantic-suggest-live-search]], [[BR-CATALOG-06_wishlist-compare-ownership]]
 - Canonical duplicate cluster: [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] (QA dedupe)
 - [[00-Audit-Dashboard]]
+
+> **Resolved by [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]** — cùng fix `a7717b1` (wave 7D): read paths (API/Home/Products/Catalog filters/SemanticSuggest) dùng `EffectiveStock` expression CASE/EXISTS + reconciliation migration `20261217165028_ReconcileStockSsot`; xem `## Fix Verification` trong canonical.
