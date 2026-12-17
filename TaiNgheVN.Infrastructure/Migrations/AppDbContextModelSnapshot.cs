@@ -201,6 +201,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("PointsDebt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
@@ -758,6 +763,72 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("OrderId", "Status");
 
                     b.ToTable("PaymentTransactions");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PointTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BalanceAfter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("DebtAfter")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("DebtDelta")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("OrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PerformedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PointsDelta")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RequestedPoints")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ReturnRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("Reference")
+                        .IsUnique();
+
+                    b.HasIndex("ReturnRequestId");
+
+                    b.HasIndex("UserId", "CreatedAt");
+
+                    b.ToTable("PointTransactions");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Product", b =>
@@ -1597,6 +1668,31 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Order");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.PointTransaction", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.Order", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TaiNgheVN.Core.Entities.ReturnRequest", "ReturnRequest")
+                        .WithMany()
+                        .HasForeignKey("ReturnRequestId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("TaiNgheVN.Core.Entities.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("ReturnRequest");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Product", b =>

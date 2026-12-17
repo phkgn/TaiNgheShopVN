@@ -79,6 +79,14 @@
                                 </div>
                             </div>
                         </div>
+                        @if (Model.PointsDebt > 0)
+                        {
+                            <div class="alert alert-warning small mt-3 mb-0" role="status">
+                                <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+                                Đang nợ <strong>@Model.PointsDebt.ToString("N0") điểm</strong> do thu hồi đổi trả vượt quá điểm hiện có.
+                                Điểm tích luỹ từ các đơn giao thành công tiếp theo sẽ được dùng để trừ nợ trước.
+                            </div>
+                        }
                     </div>
                 </div>
                 <div class="col-lg-5 d-flex flex-column gap-3">

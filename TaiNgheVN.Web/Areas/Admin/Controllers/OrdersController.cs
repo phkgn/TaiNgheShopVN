@@ -239,7 +239,11 @@ public class OrdersController : Controller
         {
             var buyer = await _db.Users.FindAsync(order.UserId);
             if (buyer is not null)
-                buyer.MembershipPoints += order.PointsEarned;
+            {
+                // Trấn công nợ điểm trước rồi mới cộng ví; ghi ledger trong cùng transaction.
+                await new TaiNgheVN.Web.Services.MembershipPointsService(_db)
+                    .EarnForDeliveredOrderAsync(buyer, order, performedBy);
+            }
         }
 
         // Create log entry

@@ -30,6 +30,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -41,6 +42,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(u => u.FullName).IsRequired().HasMaxLength(100);
             e.Property(u => u.Address).HasMaxLength(300);
             e.Property(u => u.MembershipPoints).HasDefaultValue(0);
+            e.Property(u => u.PointsDebt).HasDefaultValue(0);
             e.Ignore(u => u.MembershipLevel);
             e.Ignore(u => u.DiscountPercent);
         });
@@ -349,6 +351,24 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
             e.HasOne(r => r.Order).WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ---------- PointTransaction (membership points ledger) ----------
+        modelBuilder.Entity<PointTransaction>(e =>
+        {
+            e.HasKey(t => t.Id);
+            e.Property(t => t.Type).HasConversion<string>().HasMaxLength(20);
+            e.Property(t => t.Reference).IsRequired().HasMaxLength(100);
+            e.HasIndex(t => t.Reference).IsUnique();
+            e.HasIndex(t => new { t.UserId, t.CreatedAt });
+            e.HasIndex(t => t.OrderId);
+            e.HasIndex(t => t.ReturnRequestId);
+            e.Property(t => t.Note).HasMaxLength(500);
+            e.Property(t => t.PerformedBy).HasMaxLength(100);
+
+            e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(t => t.Order).WithMany().HasForeignKey(t => t.OrderId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(t => t.ReturnRequest).WithMany().HasForeignKey(t => t.ReturnRequestId).OnDelete(DeleteBehavior.SetNull);
         });
 
         // ---------- ChatMessage ----------

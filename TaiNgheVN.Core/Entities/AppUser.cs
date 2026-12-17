@@ -15,6 +15,12 @@ public class AppUser : IdentityUser
     /// <summary>Membership points accumulated from orders (1 point per 10,000 VND spent).</summary>
     public int MembershipPoints { get; set; }
 
+    /// <summary>
+    /// Uncollected points owed by the member after a return clawback exceeded the
+    /// available balance. Future earned points settle this debt before accruing.
+    /// </summary>
+    public int PointsDebt { get; set; }
+
     /// <summary>Computed from MembershipPoints via MembershipHelper.</summary>
     public MembershipLevel MembershipLevel => MembershipHelper.GetLevel(MembershipPoints);
 

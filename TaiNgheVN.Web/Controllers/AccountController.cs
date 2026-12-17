@@ -416,6 +416,7 @@ public class AccountController : Controller
             Address = user.Address,
             PhoneNumber = user.PhoneNumber,
             MembershipPoints = user.MembershipPoints,
+            PointsDebt = user.PointsDebt,
             MembershipLevelName = MembershipHelper.GetDisplayName(user.MembershipLevel),
             MembershipBadgeClass = MembershipHelper.GetBadgeClass(user.MembershipLevel),
             DiscountPercent = user.DiscountPercent,
@@ -435,6 +436,7 @@ public class AccountController : Controller
         // Remove read-only fields from validation
         ModelState.Remove(nameof(model.Email));
         ModelState.Remove(nameof(model.MembershipPoints));
+        ModelState.Remove(nameof(model.PointsDebt));
         ModelState.Remove(nameof(model.MembershipLevelName));
         ModelState.Remove(nameof(model.MembershipBadgeClass));
         ModelState.Remove(nameof(model.DiscountPercent));
@@ -451,6 +453,7 @@ public class AccountController : Controller
             {
                 model.Email = currentUser.Email ?? string.Empty;
                 model.MembershipPoints = currentUser.MembershipPoints;
+                model.PointsDebt = currentUser.PointsDebt;
                 model.MembershipLevelName = MembershipHelper.GetDisplayName(currentUser.MembershipLevel);
                 model.MembershipBadgeClass = MembershipHelper.GetBadgeClass(currentUser.MembershipLevel);
                 model.DiscountPercent = currentUser.DiscountPercent;
