@@ -720,4 +720,30 @@ public class AuditFix_ISSUE_DB_002_Tests
             DeleteDb(dbPath);
         }
     }
+
+    [Fact]
+    public void EffectiveStockExpressions_TranslateWithConditionalVariantExistence()
+    {
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite("Data Source=:memory:")
+            .Options;
+        using var db = new AppDbContext(options);
+
+        var queries = new[]
+        {
+            db.Products.Where(Product.InStockExpression).ToQueryString(),
+            db.Products.Where(Product.OutOfStockExpression).ToQueryString(),
+            db.Products.Where(Product.StockLessThan(5)).ToQueryString(),
+            db.Products.Where(Product.StockAtMost(5)).ToQueryString(),
+            db.Products.Where(Product.StockAtLeast(1)).ToQueryString(),
+            db.Products.OrderBy(Product.EffectiveStockExpression).ToQueryString()
+        };
+
+        foreach (var sql in queries)
+        {
+            Assert.True(sql.Contains("EXISTS", StringComparison.OrdinalIgnoreCase), sql);
+            Assert.True(sql.Contains("CASE", StringComparison.OrdinalIgnoreCase), sql);
+            Assert.True(sql.Contains("ELSE", StringComparison.OrdinalIgnoreCase), sql);
+        }
+    }
 }

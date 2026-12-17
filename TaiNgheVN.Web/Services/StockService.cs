@@ -71,6 +71,15 @@ public class StockService
         if (qty <= 0)
             return (false, "Số lượng sản phẩm không hợp lệ.");
 
+        if (variantId <= 0)
+        {
+            // Nhánh product-level chỉ hợp lệ khi sản phẩm không có biến thể nào.
+            var hasVariants = product.Variants.Count > 0
+                || await _db.ProductVariants.AnyAsync(x => x.ProductId == product.Id);
+            if (hasVariants)
+                return (false, $"\"{product.Name}\" có biến thể — vui lòng chọn biến thể.");
+        }
+
         if (_db.Database.IsRelational())
         {
             if (variantId > 0)
@@ -167,16 +176,35 @@ public class StockService
                 }
                 else
                 {
-                    // Variant đã bị xóa: vẫn hoàn số lượng vào p.Stock để không mất tồn kho
-                    var oldP = p.Stock;
-                    p.Stock += oi.Quantity;
-                    AddLog(p.Id, null, oi.Quantity, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa)");
+                    if (p.Variants.Count == 0)
+                    {
+                        // Variant đã bị xóa và sản phẩm không còn variant nào: Product.Stock là SSOT,
+                        // hoàn số lượng vào đây để không mất tồn kho.
+                        var oldP = p.Stock;
+                        p.Stock += oi.Quantity;
+                        AddLog(p.Id, null, oi.Quantity, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa)");
+                    }
+                    else
+                    {
+                        // SP còn variant khác: không được cộng Product.Stock vì sẽ phá invariant
+                        // Product.Stock == SUM(ProductVariant.Stock). Ghi log không thay đổi tồn để audit rõ.
+                        AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
+                            $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa — không hoàn kho vì sản phẩm còn biến thể khác)");
+                    }
                 }
             }
             else
             {
-                var old = p.Stock; p.Stock += oi.Quantity;
-                AddLog(p.Id, null, oi.Quantity, old, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
+                if (p.Variants.Count == 0)
+                {
+                    var old = p.Stock; p.Stock += oi.Quantity;
+                    AddLog(p.Id, null, oi.Quantity, old, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
+                }
+                else
+                {
+                    AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
+                        $"Hủy đơn #{order.Id} (không có VariantId — không hoàn kho vì sản phẩm còn biến thể khác)");
+                }
             }
             p.ConcurrencyStamp = NewConcurrencyStamp();
         }
@@ -313,15 +341,33 @@ public class StockService
             }
             else
             {
-                var oldP = p.Stock;
-                p.Stock += qty;
-                AddLog(p.Id, null, qty, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, $"{note} (variant #{variantId} đã xóa)");
+                if (p.Variants.Count == 0)
+                {
+                    // Variant đã bị xóa và sản phẩm không còn variant nào: Product.Stock là SSOT.
+                    var oldP = p.Stock;
+                    p.Stock += qty;
+                    AddLog(p.Id, null, qty, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, $"{note} (variant #{variantId} đã xóa)");
+                }
+                else
+                {
+                    // SP còn variant khác: giữ invariant Product.Stock == SUM(variants), ghi log không đổi tồn.
+                    AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId,
+                        $"{note} (variant #{variantId} đã xóa — không hoàn kho vì sản phẩm còn biến thể khác)");
+                }
             }
         }
         else
         {
-            var old = p.Stock; p.Stock += qty;
-            AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
+            if (p.Variants.Count == 0)
+            {
+                var old = p.Stock; p.Stock += qty;
+                AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
+            }
+            else
+            {
+                AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId,
+                    $"{note} (không có VariantId — không hoàn kho vì sản phẩm còn biến thể khác)");
+            }
         }
         p.ConcurrencyStamp = NewConcurrencyStamp();
     }

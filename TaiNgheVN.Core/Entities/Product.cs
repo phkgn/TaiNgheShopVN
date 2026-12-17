@@ -97,22 +97,22 @@ public class Product : IValidatableObject
     /// SUM(variant.Stock) (NULL khi không có variant) → fallback Products.Stock.
     /// </summary>
     public static Expression<Func<Product, int>> EffectiveStockExpression => p =>
-        p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock;
+        p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock;
 
     public static Expression<Func<Product, bool>> InStockExpression => p =>
-        (p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock) > 0;
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) > 0;
 
     public static Expression<Func<Product, bool>> OutOfStockExpression => p =>
-        (p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock) <= 0;
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) <= 0;
 
     public static Expression<Func<Product, bool>> StockLessThan(int threshold) => p =>
-        (p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock) < threshold;
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) < threshold;
 
     public static Expression<Func<Product, bool>> StockAtMost(int max) => p =>
-        (p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock) <= max;
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) <= max;
 
     public static Expression<Func<Product, bool>> StockAtLeast(int min) => p =>
-        (p.Variants.Select(v => (int?)v.Stock).Sum() ?? p.Stock) >= min;
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) >= min;
 
     /// <summary>
     /// Đồng bộ aggregate Product.Stock = SUM(variant.Stock) cho sản phẩm có biến thể.
