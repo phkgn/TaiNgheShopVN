@@ -2,7 +2,9 @@
 id: ISSUE-RMA-004
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: eeb25c5
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Views/Returns/Details.cshtml
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
@@ -53,3 +55,16 @@ Trang Admin Return Details tính "Tổng hoàn dự tính" bằng `oi.UnitPrice 
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]]
+
+## Fix Verification
+- **Status:** fixed (wave 7B) · **fix_commit:** `eeb25c5` · **red_commit:** `405d783` · **baseline:** `b3b2261` (branch `fix/rma-preview`, worktree `fix-rma-preview`) · **merge HEAD:** `a1c3bd6`.
+- **Root cause:** Admin Returns Details preview tính gộp `oi.UnitPrice * l.Quantity` ad hoc trong Razor trong khi Approve persist `OrderMath.RefundAmount(unitPrice, qty, order.Total, GoodsPaidTotal)` (loại ship, phân bổ giảm giá theo tỷ lệ, cap lũy kế RMA-001, merge duplicate lines); controller truyền raw `ReturnRequest` nên view không có SSOT chung.
+- **Fix tóm tắt:** thêm `ReturnRefundCalculator` (Core/Pricing) dùng chung cho cả preview và Approve (cùng prior Approved/Completed, cùng phân bổ giảm giá loại ship, merge duplicate lines, cap lũy kế `max(0, GoodsPaidTotal - prior refunded)`, cờ `QuantityExceeded` → preview 0 & Approve rollback); thêm `ReturnDetailsViewModel`; Admin `ReturnsController.Details` trả VM có preview/`TotalRefund`/`Lines`, Approve refactor dùng cùng helper và giữ atomic claim `Pending→Approved` + idempotent restock/points/audit; `Details.cshtml` render "Giá trị hàng" vs "Thực hoàn dự kiến" + note không gồm phí ship; các output đều Razor-encoded.
+- **Files changed (5):** `TaiNgheVN.Core/Pricing/ReturnRefundCalculator.cs` (mới), `TaiNgheVN.Web/Areas/Admin/Models/ReturnDetailsViewModel.cs` (mới), `TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Returns/Details.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-004_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `405d783` — targeted `AuditFix_RMA004_Tests` → Total 6, **Failed 6**, Passed 0 (5× `Preview` property missing; view test `Assert.DoesNotContain` còn `oi.UnitPrice * l.Quantity`); red rerun độc lập (export `405d783`) → 6/6 fail.
+  - Targeted (worktree) → Total 6, Passed 6, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 464, Failed 0, Skipped 0, Total 464 (+6 từ 458); `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 7B (seq 312, HEAD `a1c3bd6`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 505, Failed: 0, Skipped: 0, Total: 505`; 15 migrations coherent; `has-pending-model-changes` EXIT 0.
+- **Gate confirmations:** prover-med-a PASS (seq 305) · critic-8 PASS (seq 307) · integrator-4 wave 7B PASS (seq 312) · coordinator duyệt (seq 313).
+- **Residual (non-blocking):** request đã Approved/Completed dùng `RefundAmount` đã lưu ở footer nhưng cột per-line "Thực hoàn dự kiến" tính lại theo prior hiện tại (có thể lệch cosmetic nếu request sau đã duyệt); request Rejected có thể hiện per-line khác footer 0₫ (cosmetic); `DemoDataSeeder` vẫn seed `RefundAmount` gộp ([[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]] / DB-013 tách riêng, chưa sửa); `OrderMath` decimal overflow với dữ liệu cực đoan; view không được render test (controller/VM + source-text + build-time Razor compile).

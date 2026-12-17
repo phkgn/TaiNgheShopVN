@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-003
 type: issue
 severity: High
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 61d66bd
 source_files:
   - TaiNgheVN.Infrastructure/Services/MoMoPaymentService.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -63,3 +65,18 @@ Architecture/state sync (single-slot session/static thay vì payment record) + e
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]]
 - Liên quan: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]], [[ISSUE-PAYMENT-009_static-session-momo-state]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7B) · **fix_commit:** `61d66bd` · **red_commit:** `5a82f42` · **baseline:** `855e149` (branch `fix/momo-tx`, worktree `fix-pay3`) · **merge HEAD:** `a1c3bd6`.
+- **Root cause:** checkout MoMo chỉ giữ 1 slot `Session MoMoPay_{orderId}` + static `LatestMoMoOrderIds`; mỗi lần PlaceOrder/PlaceWithMoMo/CreatePayment gọi `CreatePaymentAsync` với `TNV_{id}_{timestamp}` mới và ghi đè reference cũ; `ConfirmMoMoOrderIfPendingAsync` trả false khi đơn đã Paid/Cancelled (IPN vẫn 204) nên giao dịch QR cũ bị mất/không được lưu vết.
+- **Fix tóm tắt:** thêm entity `PaymentTransaction` (OrderId, Provider, unique `ProviderOrderId`, RequestId, Amount, Status `Pending/Paid/Superseded/Failed/Duplicate`, TransId, PayUrl/QrCodeUrl/DeepLink, ResultCode, Note, CreatedAt/CompletedAt) + DbSet/config/index + migration `20261217154042_AddPaymentTransactions` (backfill legacy Paid MoMo từ `ProviderTransactionId` + legacy Pending từ `ProviderOrderId`, `Down` drop table); `IMoMoPaymentService` thêm overload deterministic providerOrderId/requestId; `EnsureMoMoPaymentAsync` chạy trong transaction Serializable: tái sử dụng Pending tx còn hạn (không gọi gateway), quá 15 phút → `Superseded` (giữ ref/PayUrl), in-flight <2 phút → retryable lỗi; callback IPN/Return/Query resolve theo persisted `ProviderOrderId`, verify chữ ký/ownership/PaymentMethod/amount với cả order và tx; replay cùng `transId` idempotent, giao dịch thứ 2 trên đơn đã Paid → lưu row `Duplicate` + `OrderLog` cảnh báo đối soát + `LogWarning`, không ghi đè payment fields của Order; đơn Cancelled → tx Paid + orphan log (giữ hành vi [[ISSUE-ORDER-001_momo-cancel-pending-order-paid-orphan]]); query đọc persisted tx thay Session/static; xóa `LatestMoMoOrderIds`/`LastMoMoQueryAt`/`StoreMoMoSession` khỏi quyết định.
+- **Files changed (9):** `TaiNgheVN.Core/Entities/PaymentTransaction.cs` (mới), `TaiNgheVN.Core/Interfaces/IMoMoPaymentService.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, `TaiNgheVN.Infrastructure/Migrations/20261217154042_AddPaymentTransactions.cs` + `.Designer.cs` (mới), `TaiNgheVN.Infrastructure/Migrations/AppDbContextModelSnapshot.cs`, `TaiNgheVN.Infrastructure/Services/MoMoPaymentService.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-003_Tests.cs` (mới, chỉ ở red commit).
+- **Commands + raw result:**
+  - Red `5a82f42` — targeted `AuditFix_ISSUE_PAYMENT_003` → Total 13, **Failed 13** (raw: `SQLite Error 1: 'no such table: PaymentTransactions'`; migration assert table exists False).
+  - Targeted (worktree) → Total 13, Passed 13, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 471, Failed 0, Skipped 0, Total 471 (+13 từ 458); regression subset `AuditFix_ISSUE_PAYMENT_002|ORDER_001|PAYMENT_001` → Passed 56, Failed 0.
+  - `dotnet ef migrations has-pending-model-changes --no-build` → "No changes have been made to the model since the last migration." EXIT 0.
+  - Fresh temp SQLite migrate → 15 migrations applied incl `20261217154042_AddPaymentTransactions`, EXIT 0; chạy lại → "No migrations were applied. The database is already up to date." EXIT 0; test cover unique `IX_PaymentTransactions_ProviderOrderId`, backfill, `Down` giữ `Orders`, re-`Up`.
+  - Integrator wave 7B (seq 312, HEAD `a1c3bd6`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 505, Failed: 0, Skipped: 0, Total: 505` (+47 từ wave 7A); 15 migrations coherent; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB hiện 11 applied + **4 pending** deploy migrations (`AddReturnRequestPointsRevoked`, `AddReturnRequestIdempotencyKey`, `AddOrderPaymentState`, `AddPaymentTransactions`).
+- **Gate confirmations:** prover-pay3 PASS (seq 308) · critic-7 PASS (seq 310) · integrator-4 wave 7B PASS (seq 312) · coordinator duyệt (seq 313).
+- **Residual (non-blocking):** concurrent IPN/Return cùng tx hoặc 2 Paid tx cùng đơn vẫn dùng tracked `SaveChanges` không conditional update/concurrency token → có thể duplicate `OrderLog`/last-writer-wins ([[ISSUE-ORDER-002_momo-confirm-nonatomic-overwrite-cancelled]], [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]] vẫn open); đã bỏ throttle 2s `LastMoMoQueryAt` nên polling `PaymentStatus` (3s) + Success load gọi `QueryPaymentAsync` không throttle (rủi ro rate/cost gateway); query chỉ chọn tx Pending mới nhất nên QR cũ đã Superseded bị trả tiền chỉ phát hiện qua IPN/Return, không qua poll; reservation commit trước khi gọi gateway — crash để lại Pending tới timeout 2 phút mới Failed; callback paid đến nhanh lúc `Ensure` chưa xong có thể bị ghi đè Pending (hẹp, cùng nhóm race trên); legacy Confirmed-unpaid MoMo vẫn dùng `ConfirmLegacyOnlinePayment` (7A); đơn Paid bị Admin hủy khi replay MoMoReturn gốc vẫn flash Success (manual refund residual); duplicate reconciliation chỉ có tx `Duplicate` + OrderLog + warning, chưa có workflow/UI hoàn tiền riêng; `Success.cshtml` không được render test (model/DB assertions); deploy cần apply 4 pending migrations cho Web DB.

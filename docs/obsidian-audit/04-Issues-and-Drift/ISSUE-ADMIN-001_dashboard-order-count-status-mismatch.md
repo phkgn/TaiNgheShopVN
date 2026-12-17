@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-001
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: cc984b1
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Dashboard/Index.cshtml
@@ -56,3 +58,16 @@ Business logic consistency (metric definition) + cross-layer (Controller KPI vs 
 - Source rule: [[BR-ADMIN-01_revenue-order-metric-definition]]
 - Related: [[ISSUE-ADMIN-003_dashboard-unbounded-orders-load]], [[ISSUE-ADMIN-008_conversion-rate-wrong-cohorts]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 7B) · **fix_commit:** `cc984b1` · **red_commit:** `48d9681` · **baseline:** `b3b2261` (branch `fix/admin-dash`, worktree `fix-admin-dash`) · **merge HEAD:** `a1c3bd6`.
+- **Root cause:** `DashboardController.Index` tính `TotalOrders`/`TodayOrders` trên `allOrders.Count` (gồm Pending/Cancelled) trong khi `TotalRevenue`/`TodayRevenue`/`BuildRevenueSeries` chỉ tính `CompletedStatuses` (`Confirmed/Processing/Shipped/Delivered`), tạo hai định nghĩa "đơn" trên cùng màn hình.
+- **Fix tóm tắt:** thêm helper `IsRevenueStatus` dùng chung; `Index` lọc `validOrders`/`todayValidOrders` một lần và derive `TotalRevenue/TotalOrders/TodayOrders/TodayRevenue/BestSellers/RevenueChartData` từ cùng cohort; `BuildRevenueSeries` tự lọc `IsRevenueStatus` để chart không lệch; `DashboardViewModel` ghi rõ semantics; view đổi nhãn card ("Tổng đơn tính doanh thu", "Đơn hợp lệ hôm nay" + meta loại Pending/Cancelled) và status breakdown ghi rõ "mọi trạng thái".
+- **Files changed (5):** `TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs`, `TaiNgheVN.Web/Areas/Admin/Models/DashboardViewModel.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Dashboard/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-001_Tests.cs` (mới), `TaiNgheVN.Tests/DashboardRevenueTests.cs` (chỉ set fixture `Status=Delivered`; assertions/values giữ nguyên).
+- **Commands + raw result:**
+  - Red `48d9681` (chỉ thêm test file) — targeted `AuditFix_ISSUE_ADMIN_001_Tests` → Total 4, Passed 1, **Failed 3** (`Index_OrderCountKpis` expected 6 actual 9; `Index_TodayOnlyPendingAndCancelled` expected 0 actual 2; `BuildRevenueSeries_MixedStatuses` expected 1000000 actual 2700000).
+  - Targeted (worktree) → `AuditFix_ISSUE_ADMIN_001_Tests` 4/4 passed; combined với `DashboardRevenueTests` → Total 9, Passed 9, Failed 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 462, Failed 0, Skipped 0, Total 462 (+4 từ 458).
+  - Integrator wave 7B (seq 312, HEAD `a1c3bd6`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 505, Failed: 0, Skipped: 0, Total: 505` (+47 từ wave 7A); 15 migrations coherent; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB 11 applied + 4 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 291) · critic-7 PASS (seq 296) · integrator-4 wave 7B PASS (seq 312) · coordinator duyệt (seq 313).
+- **Residual (non-blocking):** `buyingCustomers`/`ConversionRate` vẫn đếm mọi đơn gồm Pending/Cancelled ([[ISSUE-ADMIN-008_conversion-rate-wrong-cohorts]] tách riêng, vẫn open); `RevenueData` lọc EF + `BuildRevenueSeries` lọc lại (defensive, dư nhẹ); XML comment `DashboardViewModel.TotalOrders` nói khớp tổng `RevenueChartData.OrderCount` không đúng cho đơn cũ >30 ngày (comment-only drift); nhãn view là copy thủ công, không có Razor render test; test lấy `localToday` trước khi gọi controller (rủi ro midnight boundary không đáng kể).

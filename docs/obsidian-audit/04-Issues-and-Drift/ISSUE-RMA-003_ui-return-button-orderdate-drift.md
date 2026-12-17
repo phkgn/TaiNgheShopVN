@@ -2,7 +2,9 @@
 id: ISSUE-RMA-003
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-17
+fixed_commit: 30f46aa
 source_files:
   - TaiNgheVN.Web/Views/Account/OrderDetails.cshtml
   - TaiNgheVN.Web/Controllers/ReturnsController.cs
@@ -53,3 +55,16 @@ FE chỉ hiện nút đổi trả khi `(UtcNow - OrderDate) <= 7 ngày`, trong k
 ## Links
 - Source flow: [[FLOW-RMA-01_return-request-creation]]
 - Related: [[FLOW-RMA-02_admin-return-processing]]
+
+## Fix Verification
+- **Status:** fixed (wave 7B) · **fix_commit:** `30f46aa` · **red_commit:** `a93ddcd` · **baseline:** `b3b2261` (branch `fix/rma-return-ui`, worktree `fix-rma-return-ui`) · **merge HEAD:** `a1c3bd6`.
+- **Root cause:** `OrderDetails.cshtml` tính eligibility từ `(UtcNow - Model.OrderDate).TotalDays <= 7` trong khi `ReturnsController` dùng timestamp `OrderLog` Delivered mới nhất (fallback `OrderDate.AsUtc()`); UI/BE có hai nguồn ngày khác nhau nên đơn đặt >7 ngày nhưng giao ≤7 ngày bị ẩn nút dù BE cho phép.
+- **Fix tóm tắt:** thêm `ReturnEligibility` (Core) làm SSOT cho cửa sổ 7 ngày UTC + fallback Delivered-log (`ineligible iff now > deliveredAt+7d`, giữ biên đúng 7 ngày eligible); thêm `ReturnEligibilityService` (Web) query Delivered log mới nhất và normalize `AsUtc`; `AccountController.OrderDetails` set `ViewData["ReturnEligibility"]`; `ReturnsController` GET/POST Create dùng cùng service, xóa `GetDeliveredAtAsync`/`CheckEligible` trùng; `OrderDetails.cshtml` gate theo `returnEligibility.IsEligible` (null-safe fail-closed) và hiển thị deadline local; không đổi auth/ownership/antiforgery.
+- **Files changed (6):** `TaiNgheVN.Core/Entities/ReturnEligibility.cs` (mới), `TaiNgheVN.Web/Services/ReturnEligibilityService.cs` (mới), `TaiNgheVN.Web/Controllers/AccountController.cs` (+1 dòng `OrderDetails`), `TaiNgheVN.Web/Controllers/ReturnsController.cs`, `TaiNgheVN.Web/Views/Account/OrderDetails.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-003_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `a93ddcd` (chỉ thêm 5 red tests) — targeted `AuditFix_RMA003_Tests` → Total 5, Passed 0, **Failed 5** (`ViewData ReturnEligibility` Assert.NotNull null; view `Assert.DoesNotContain` còn `(DateTime.UtcNow - Model.OrderDate).TotalDays`); red rerun độc lập (export `a93ddcd`) → 5 failed / 0 passed.
+  - Targeted (worktree) → Total 9, Passed 9, Failed 0, Skipped 0 (fix commit append thêm 4 helper unit tests; 5 red tests giữ nguyên byte-identical).
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 467, Failed 0, Skipped 0, Total 467 (+9 từ 458); `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 7B (seq 312, HEAD `a1c3bd6`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 505, Failed: 0, Skipped: 0, Total: 505`; 15 migrations coherent; `has-pending-model-changes` EXIT 0.
+- **Gate confirmations:** prover-med-c PASS (seq 299) · critic-8 PASS (seq 304) · integrator-4 wave 7B PASS (seq 312) · coordinator duyệt (seq 313).
+- **Residual (non-blocking):** chưa ẩn nút theo remaining-qty ([[ISSUE-RMA-008_form-prior-qty-silent-clamp]] vẫn open); `EvaluateAsync` query `OrderLogs` cả với đơn chưa Delivered (thêm query nhỏ, semantics không đổi); POST `Returns/Create` eligibility được verify tĩnh là gọi cùng service (test mới gọi trực tiếp GET + helper), assertion view là source-text không render Razor HTTP; deadline hiển thị server-local qua `ToLocalFromUtc` theo convention hiện hữu.
