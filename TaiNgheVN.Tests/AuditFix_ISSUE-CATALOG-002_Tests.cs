@@ -185,4 +185,67 @@ public class AuditFix_ISSUE_CATALOG_002_Tests
         Assert.Equal(3, variant.Stock);
         Assert.Equal(1, variant.ProductId);
     }
+
+    [Fact]
+    public void LegacyFixedSeedVariants_AreDetectedOnlyForExactSeedFingerprint()
+    {
+        var legacyProduct = new Product { Price = 10_390_000, SalePrice = 9_990_000 };
+        var legacyVariants = new[]
+        {
+            new ProductVariant { PriceType = "fixed", Price = 10_390_000 },
+            new ProductVariant { PriceType = "fixed", Price = 10_390_000 }
+        };
+        Assert.True(ExtendedCatalogSeed.HasLegacyFixedSaleVariants(legacyProduct, legacyVariants));
+
+        // Admin đã tùy chỉnh giá riêng khác giá gốc → không đụng tới.
+        var customizedPrice = new[]
+        {
+            new ProductVariant { PriceType = "fixed", Price = 10_390_000 },
+            new ProductVariant { PriceType = "fixed", Price = 10_490_000 }
+        };
+        Assert.False(ExtendedCatalogSeed.HasLegacyFixedSaleVariants(legacyProduct, customizedPrice));
+
+        // Đã có variant base/extra → không phải dữ liệu seed cũ.
+        var hasBase = new[]
+        {
+            new ProductVariant { PriceType = "fixed", Price = 10_390_000 },
+            new ProductVariant { PriceType = "base", Price = 10_390_000 }
+        };
+        Assert.False(ExtendedCatalogSeed.HasLegacyFixedSaleVariants(legacyProduct, hasBase));
+
+        // Không có nhu cầu sale / không có variant.
+        var noSale = new Product { Price = 10_390_000, SalePrice = 10_390_000 };
+        Assert.False(ExtendedCatalogSeed.HasLegacyFixedSaleVariants(noSale, legacyVariants));
+        Assert.False(ExtendedCatalogSeed.HasLegacyFixedSaleVariants(new Product { Price = 10_390_000, SalePrice = 9_990_000 }, Array.Empty<ProductVariant>()));
+    }
+
+    [Fact]
+    public void Product_IsSaleApplicable_MatchesDisplayIsOnSale()
+    {
+        var cases = new[]
+        {
+            new Product { Price = 1_000_000, SalePrice = 900_000 },
+            new Product
+            {
+                Price = 1_000_000, SalePrice = 900_000,
+                Variants = new List<ProductVariant> { new() { PriceType = "fixed", Price = 1_000_000 } }
+            },
+            new Product
+            {
+                Price = 1_000_000, SalePrice = 900_000,
+                Variants = new List<ProductVariant> { new() { PriceType = "base" } }
+            },
+            new Product
+            {
+                Price = 1_000_000, SalePrice = 900_000,
+                Variants = new List<ProductVariant> { new() { PriceType = "extra", ExtraPrice = 100_000 } }
+            }
+        };
+
+        Assert.All(cases, p => Assert.Equal(p.IsSaleApplicable, p.DisplayIsOnSale));
+        Assert.All(cases.Take(1), p => Assert.True(p.IsSaleApplicable));
+        Assert.False(cases[1].IsSaleApplicable);
+        Assert.True(cases[2].IsSaleApplicable);
+        Assert.True(cases[3].IsSaleApplicable);
+    }
 }

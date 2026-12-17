@@ -39,6 +39,8 @@ public static class ExtendedCatalogSeed
     }
 
     // Dựng entity variant từ dữ liệu seed để startup seeding và test dùng chung một logic.
+    // Variant không có giá riêng phải là "base" để theo giá sale của Product; chỉ variant
+    // có giá riêng tường minh mới là "fixed" (không hưởng sale).
     public static ProductVariant CreateVariant(Product product, SeedVariant variant, string sku)
     {
         return new ProductVariant
@@ -46,12 +48,24 @@ public static class ExtendedCatalogSeed
             ProductId = product.Id,
             Color = variant.Color,
             OptionName = variant.Option,
-            PriceType = "fixed",
+            PriceType = variant.Price.HasValue ? "fixed" : "base",
             Price = variant.Price ?? product.Price,
             ExtraPrice = 0,
             Stock = variant.Stock,
             SKU = sku
         };
+    }
+
+    // Phát hiện dữ liệu seed cũ đã tạo variant "fixed" bằng đúng giá gốc cho sản phẩm có SalePrice
+    // (fingerprint: toàn bộ variant fixed và Price == Product.Price). Dùng để nâng cấp idempotent
+    // các DB đã seed trước bản sửa mà không đụng tới variant admin đã tùy chỉnh.
+    public static bool HasLegacyFixedSaleVariants(Product product, IEnumerable<ProductVariant> variants)
+    {
+        if (!product.SalePrice.HasValue || product.SalePrice.Value >= product.Price)
+            return false;
+        var list = variants as IReadOnlyCollection<ProductVariant> ?? variants.ToList();
+        return list.Count > 0
+            && list.All(v => v.PriceType == "fixed" && v.Price == product.Price);
     }
 
     // (Name, Brand, Price, SalePrice, SaleEnd, CategoryId, Stock, Specs, Desc)

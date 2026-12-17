@@ -64,12 +64,10 @@ public class ProductRepository : Repository<Product>, IProductRepository
                 : (p.SalePrice.HasValue && p.SalePrice < p.Price && (!p.SaleEndDate.HasValue || p.SaleEndDate > now) ? p.SalePrice.Value : p.Price));
     }
 
-    // Sale thực sự áp dụng: sản phẩm không có variant, hoặc có ít nhất 1 variant base/extra
-    // (variant fixed không theo sale — khớp với Product.DisplayIsOnSale).
+    // Sale thực sự áp dụng: dùng chung predicate với Product.IsSaleApplicable
+    // (variant fixed không theo sale; admin filter và storefront luôn khớp nhau).
     private static IQueryable<Product> WhereSaleApplicable(IQueryable<Product> q, DateTime now)
-        => q.Where(p => p.SalePrice != null && p.SalePrice < p.Price
-            && (!p.SaleEndDate.HasValue || p.SaleEndDate > now)
-            && (!p.Variants.Any() || p.Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra")));
+        => q.Where(Product.IsSaleApplicableAt(now));
 
     private static IQueryable<Product> ApplyCommonFilters(IQueryable<Product> query, string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, DateTime now)
     {
@@ -136,11 +134,8 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> GetOnSaleAsync(int count = 8)
     {
         var now = DateTime.UtcNow;
-        var candidates = await _dbSet
-            .Where(p => p.SalePrice != null && p.SalePrice < p.Price
-                && (!p.SaleEndDate.HasValue || p.SaleEndDate > now)
-                && (!p.Variants.Any() || p.Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"))
-                && p.Stock > 0)
+        var candidates = await WhereSaleApplicable(_dbSet, now)
+            .Where(p => p.Stock > 0)
             .Include(p => p.Variants)
             .Include(p => p.Category)
             .ToListAsync();

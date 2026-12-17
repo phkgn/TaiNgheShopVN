@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Linq.Expressions;
 
 namespace TaiNgheVN.Core.Entities;
 
@@ -89,11 +90,25 @@ public class Product
     public long DisplayPrice => MinVariantPrice ?? CurrentPrice;
 
     /// <summary>
-    /// Sale có thực sự ảnh hưởng tới giá người mua trả hay không.
+    /// Sale có thực sự áp dụng cho giá người mua trả hay không (SSOT cho mọi lớp):
+    /// sản phẩm không có variant, hoặc có ít nhất một variant base/extra.
     /// Variant "fixed" không theo sale sản phẩm, nên sản phẩm chỉ có variant fixed
-    /// không được quảng cáo "-x%" (tránh giá ảo).
+    /// không được coi là đang sale (tránh giá ảo và lệch bộ lọc Admin/storefront).
     /// </summary>
-    public bool DisplayIsOnSale => IsOnSale && (!HasVariants || Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"));
+    public bool IsSaleApplicable => IsOnSale
+        && (!HasVariants || Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"));
+
+    /// <summary>
+    /// Bản mirror EF-translatable của <see cref="IsSaleApplicable"/> dùng cho query LINQ.
+    /// Truyền now = DateTime.UtcNow để có cùng mốc thời gian với <see cref="IsOnSale"/>.
+    /// </summary>
+    public static Expression<Func<Product, bool>> IsSaleApplicableAt(DateTime now) => p =>
+        p.SalePrice.HasValue && p.SalePrice < p.Price
+        && (!p.SaleEndDate.HasValue || p.SaleEndDate > now)
+        && (!p.Variants.Any() || p.Variants.Any(v => v.PriceType == "base" || v.PriceType == "extra"));
+
+    /// <summary>Giá hiển thị có sale thực hay không (alias của <see cref="IsSaleApplicable"/>).</summary>
+    public bool DisplayIsOnSale => IsSaleApplicable;
 
     /// <summary>Phần trăm giảm thực tế theo giá hiển thị (0 nếu sale không áp dụng).</summary>
     public int DisplayDiscountPercentage => DisplayIsOnSale ? DiscountPercentage : 0;
