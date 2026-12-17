@@ -447,4 +447,277 @@ public class AuditFix_ISSUE_DB_002_Tests
             DeleteDb(dbPath);
         }
     }
+
+    [Fact]
+    public async Task NonVariantProducts_UseAuthoritativeProductStock_AcrossAllReadPaths()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int plain10Id;
+            int plain0Id;
+            int plain3Id;
+            int plainSaleId;
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+                var plain10 = new Product { Name = "DB002 Plain 10", Price = 1_000_000, Stock = 10, CategoryId = 4 };
+                var plain0 = new Product { Name = "DB002 Plain 0", Price = 1_000_000, Stock = 0, CategoryId = 4 };
+                var plain3 = new Product { Name = "DB002 Plain 3", Price = 1_000_000, Stock = 3, CategoryId = 3 };
+                var plainSale = new Product
+                {
+                    Name = "DB002 Plain Sale", Price = 1_000_000, SalePrice = 900_000,
+                    SaleEndDate = DateTime.UtcNow.AddDays(30), Stock = 10, CategoryId = 3
+                };
+                db.Products.AddRange(plain10, plain0, plain3, plainSale);
+                await db.SaveChangesAsync();
+                plain10Id = plain10.Id;
+                plain0Id = plain0.Id;
+                plain3Id = plain3.Id;
+                plainSaleId = plainSale.Id;
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var loaded = await db.Products.AsNoTracking()
+                    .Where(p => new[] { plain10Id, plain0Id, plain3Id, plainSaleId }.Contains(p.Id))
+                    .ToDictionaryAsync(p => p.Id);
+                Assert.Equal(10, loaded[plain10Id].EffectiveStock);
+                Assert.Equal(0, loaded[plain0Id].EffectiveStock);
+                Assert.Equal(3, loaded[plain3Id].EffectiveStock);
+                Assert.Equal(10, loaded[plainSaleId].EffectiveStock);
+
+                var stock = new StockService(db);
+                var low = await stock.GetLowStockAsync();
+                Assert.Contains(low, p => p.Id == plain0Id); // 0 < threshold (legacy low-stock semantics)
+                Assert.Contains(low, p => p.Id == plain3Id);
+                Assert.DoesNotContain(low, p => p.Id == plain10Id);
+                Assert.DoesNotContain(low, p => p.Id == plainSaleId);
+
+                Assert.True(await stock.CanSellAsync(plain10Id, 0, 1));
+                Assert.True(await stock.CanSellAsync(plain10Id, 0, 10));
+                Assert.False(await stock.CanSellAsync(plain10Id, 0, 11));
+                Assert.False(await stock.CanSellAsync(plain0Id, 0, 1));
+                Assert.True(await stock.CanSellAsync(plain3Id, 0, 3));
+                // Variant cases stay variant-authoritative
+                Assert.True(await stock.CanSellAsync(1, 1, 25));
+                Assert.False(await stock.CanSellAsync(1, 1, 26));
+                Assert.True(await stock.CanSellAsync(1, 2, 10));
+
+                var repo = new ProductRepository(db);
+                var inStock = (await repo.GetInStockAsync()).ToList();
+                Assert.Contains(inStock, p => p.Id == plain10Id);
+                Assert.Contains(inStock, p => p.Id == plain3Id);
+                Assert.Contains(inStock, p => p.Id == plainSaleId);
+                Assert.DoesNotContain(inStock, p => p.Id == plain0Id);
+
+                var related = (await repo.GetRelatedAsync(-1, 4, 20)).ToList();
+                Assert.Contains(related, p => p.Id == plain10Id);
+                Assert.DoesNotContain(related, p => p.Id == plain0Id);
+                Assert.Contains(related, p => p.Id == 5); // variant product in same category
+
+                var onSale = (await repo.GetOnSaleAsync(10)).ToList();
+                Assert.Contains(onSale, p => p.Id == plainSaleId);
+
+                var admin = new AdminProductsController(db);
+                var lowResult = Assert.IsType<ViewResult>(await admin.Index(q: null, categoryId: null, filter: "low", page: 1));
+                var lowIds = Assert.IsAssignableFrom<IEnumerable<Product>>(lowResult.Model).Select(p => p.Id).ToList();
+                Assert.Contains(plain3Id, lowIds);
+                Assert.DoesNotContain(plain0Id, lowIds);
+                Assert.DoesNotContain(plain10Id, lowIds);
+                Assert.DoesNotContain(plainSaleId, lowIds);
+
+                var outResult = Assert.IsType<ViewResult>(await admin.Index(q: null, categoryId: null, filter: "out", page: 1));
+                var outIds = Assert.IsAssignableFrom<IEnumerable<Product>>(outResult.Model).Select(p => p.Id).ToList();
+                Assert.Contains(plain0Id, outIds);
+                Assert.DoesNotContain(plain10Id, outIds);
+                Assert.DoesNotContain(plain3Id, outIds);
+                Assert.DoesNotContain(plainSaleId, outIds);
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var home = new HomeController(
+                    new ProductRepository(db),
+                    db,
+                    new MemoryCache(new MemoryCacheOptions()),
+                    new ConfigurationBuilder().Build());
+                home.ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() };
+                var homeResult = await home.Index();
+                Assert.IsType<ViewResult>(homeResult);
+                var counts = Assert.IsType<Dictionary<int, int>>(home.ViewData["CategoryCounts"]);
+                // Category 4: seed Product 5 (variant sum 50) + Plain 10 (Stock=10); Plain 0 excluded.
+                Assert.True(counts.TryGetValue(4, out var cat4) && cat4 == 2,
+                    "Category 4 count must include non-variant Plain 10 and exclude Plain 0; got " + cat4);
+                // Category 3: seed Product 4 (variant sum 15) + Plain 3 + Plain Sale; all in stock.
+                Assert.True(counts.TryGetValue(3, out var cat3) && cat3 == 3,
+                    "Category 3 count must include in-stock non-variant products; got " + cat3);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task DeletedVariantReturn_WithRemainingVariants_PreservesInvariantAndLogsNotApplied()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int productId;
+            int remainingVariantId;
+            int deletedVariantId;
+            int zeroVariantProductId;
+            int deletedOnlyVariantId;
+            int orderId;
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+
+                var product = new Product { Name = "DB002 Deleted Variant Multi", Price = 1_000_000, Stock = 15 };
+                var a = new ProductVariant
+                {
+                    Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 1_000_000,
+                    Stock = 5, SKU = "DB002-DEL-A"
+                };
+                var b = new ProductVariant
+                {
+                    Color = "Bạc", OptionName = "Mặc định", PriceType = "fixed", Price = 1_000_000,
+                    Stock = 10, SKU = "DB002-DEL-B"
+                };
+                product.Variants.Add(a);
+                product.Variants.Add(b);
+                db.Products.Add(product);
+
+                var zeroProduct = new Product { Name = "DB002 Deleted Only Variant", Price = 1_000_000, Stock = 5 };
+                var only = new ProductVariant
+                {
+                    Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 1_000_000,
+                    Stock = 5, SKU = "DB002-DEL-ONLY"
+                };
+                zeroProduct.Variants.Add(only);
+                db.Products.Add(zeroProduct);
+                await db.SaveChangesAsync();
+
+                productId = product.Id;
+                remainingVariantId = b.Id;
+                deletedVariantId = a.Id;
+                zeroVariantProductId = zeroProduct.Id;
+                deletedOnlyVariantId = only.Id;
+
+                // Admin deletes variant A (remaining product variants = B); Product.Stock syncs to B=10.
+                db.ProductVariants.Remove(a);
+                product.Stock = 10;
+                // Admin deletes the only variant of zeroProduct; no remaining variants on that product.
+                db.ProductVariants.Remove(only);
+
+                var order = new Order
+                {
+                    ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
+                    OrderItems = new List<OrderItem>
+                    {
+                        new() { ProductId = productId, VariantId = deletedVariantId, Quantity = 2, UnitPrice = 1_000_000 }
+                    }
+                };
+                db.Orders.Add(order);
+                await db.SaveChangesAsync();
+                orderId = order.Id;
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var service = new StockService(db);
+
+                var order = await db.Orders.Include(o => o.OrderItems).SingleAsync(o => o.Id == orderId);
+                await service.ReturnOnCancelAsync(order, "tester", "u1");
+                await db.SaveChangesAsync();
+            }
+
+            await using (var verify = new AppDbContext(Options(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == productId);
+                Assert.Equal(10, product.Stock);
+                Assert.Equal(10, product.TotalVariantStock);
+                Assert.Equal(10, product.EffectiveStock);
+                Assert.Equal(10, product.Variants.Single(v => v.Id == remainingVariantId).Stock);
+
+                var log = await verify.StockLogs.AsNoTracking()
+                    .Where(l => l.ProductId == productId && l.ReferenceId == $"Order#{orderId}")
+                    .SingleAsync();
+                Assert.Equal(0, log.ChangeQty);
+                Assert.Equal(10, log.OldStock);
+                Assert.Equal(10, log.NewStock);
+                Assert.Equal(StockChangeType.CancelReturn, log.Type);
+                Assert.Contains($"variant #{deletedVariantId} đã xóa", log.Note);
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var service = new StockService(db);
+                await service.ReturnItemsAsync(productId, deletedVariantId, 2, "Return#9002", "return", "tester", "u1");
+                await db.SaveChangesAsync();
+                // Idempotent replay of same reference must not add another log.
+                await service.ReturnItemsAsync(productId, deletedVariantId, 2, "Return#9002", "return", "tester", "u1");
+                await db.SaveChangesAsync();
+
+                // Product with no remaining variants: Product.Stock is authoritative and gets restocked.
+                await service.ReturnItemsAsync(zeroVariantProductId, deletedOnlyVariantId, 2, "Return#9003", "return", "tester", "u1");
+                await db.SaveChangesAsync();
+            }
+
+            await using (var verify = new AppDbContext(Options(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == productId);
+                Assert.Equal(10, product.Stock);
+                Assert.Equal(10, product.TotalVariantStock);
+                Assert.Equal(10, product.EffectiveStock);
+
+                var logs = await verify.StockLogs.AsNoTracking()
+                    .Where(l => l.ProductId == productId && l.ReferenceId == "Return#9002")
+                    .ToListAsync();
+                var log = Assert.Single(logs);
+                Assert.Equal(0, log.ChangeQty);
+                Assert.Equal(10, log.OldStock);
+                Assert.Equal(10, log.NewStock);
+                Assert.Contains($"variant #{deletedVariantId} đã xóa", log.Note);
+
+                var zeroProduct = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == zeroVariantProductId);
+                Assert.Empty(zeroProduct.Variants);
+                Assert.Equal(7, zeroProduct.Stock);
+                Assert.Equal(7, zeroProduct.EffectiveStock);
+            }
+
+            // DeductForSaleAsync must not take the product-level branch for a variant product.
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var product = await db.Products.Include(p => p.Variants).SingleAsync(p => p.Id == productId);
+                var (ok, error) = await new StockService(db).DeductForSaleAsync(product, 0, 1, "Order#9004", "tester", "u1");
+                Assert.False(ok);
+                Assert.NotNull(error);
+            }
+
+            await using (var verify = new AppDbContext(Options(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == productId);
+                Assert.Equal(10, product.Stock);
+                Assert.Equal(10, product.TotalVariantStock);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
 }
