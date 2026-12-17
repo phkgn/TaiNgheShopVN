@@ -55,6 +55,21 @@ public class Order
     // ---- Payment ----
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.COD;
 
+    /// <summary>Payment state SSOT, independent from fulfillment <see cref="Status"/>.</summary>
+    public PaymentStatus PaymentStatus { get; set; } = TaiNgheVN.Core.Entities.PaymentStatus.Unpaid;
+
+    /// <summary>UTC timestamp when payment was confirmed received (bank reconciliation or gateway).</summary>
+    public DateTime? PaidAtUtc { get; set; }
+
+    /// <summary>Amount actually collected for this order (VND). Null while not paid.</summary>
+    public long? PaidAmount { get; set; }
+
+    /// <summary>Gateway/bank transaction reference code (MoMo transId or bank transaction code). Unique when present.</summary>
+    public string? ProviderTransactionId { get; set; }
+
+    /// <summary>Provider-side order id (e.g. MoMo orderId TNV_{id}_{timestamp}). Unique when present.</summary>
+    public string? ProviderOrderId { get; set; }
+
     // User FK (nullable for guest/legacy orders)
     public string? UserId { get; set; }
     public AppUser? User { get; set; }

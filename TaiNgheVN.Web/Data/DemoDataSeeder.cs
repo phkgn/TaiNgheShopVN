@@ -372,6 +372,32 @@ public static class DemoDataSeeder
             order.CouponDiscountPercent = couponPct;
             order.PointsEarned = (int)(grandTotal / 10_000);
 
+            // Payment state SSOT for demo orders (consistent with fulfillment status).
+            if (order.PaymentMethod == PaymentMethod.COD)
+            {
+                if (order.Status == OrderStatus.Delivered)
+                {
+                    order.PaymentStatus = PaymentStatus.Paid;
+                    order.PaidAtUtc = orderDate;
+                    order.PaidAmount = grandTotal;
+                }
+                else
+                {
+                    order.PaymentStatus = PaymentStatus.Unpaid;
+                }
+            }
+            else if (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled)
+            {
+                order.PaymentStatus = PaymentStatus.Pending;
+            }
+            else
+            {
+                order.PaymentStatus = PaymentStatus.Paid;
+                order.PaidAtUtc = orderDate;
+                order.PaidAmount = grandTotal;
+                order.ProviderTransactionId = $"DEMO-BANK-{i + 1:D4}";
+            }
+
             if (coupon is not null)
                 couponUse[coupon.Id] = couponUse.GetValueOrDefault(coupon.Id) + 1;
 

@@ -87,6 +87,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(o => o.PaymentMethod)
              .HasConversion<string>()
              .HasMaxLength(20);
+            e.Property(o => o.PaymentStatus)
+             .HasConversion<string>()
+             .HasMaxLength(24)
+             .HasDefaultValue(PaymentStatus.Unpaid);
+            e.Property(o => o.ProviderTransactionId).HasMaxLength(100);
+            e.Property(o => o.ProviderOrderId).HasMaxLength(100);
+            e.HasIndex(o => o.ProviderTransactionId).IsUnique();
+            e.HasIndex(o => o.ProviderOrderId).IsUnique();
 
             e.Property(o => o.ShippingName).HasMaxLength(100);
             e.Property(o => o.ShippingAddress).HasMaxLength(300);

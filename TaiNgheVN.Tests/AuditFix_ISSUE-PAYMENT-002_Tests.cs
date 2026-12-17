@@ -666,6 +666,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         Assert.IsType<RedirectToActionResult>(rejected);
         Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
         Assert.NotEqual("Paid", (await ReadPaymentAsync(env, order.Id)).PaymentStatus);
+        controller.TempData.Remove("Error");
 
         // Valid code persists payment proof without changing fulfillment status.
         var accepted = await (Task<IActionResult>)method.Invoke(controller, new object?[] { order.Id, "ACB-261217-9988" })!;
@@ -835,7 +836,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         {
             ControllerContext = new ControllerContext { HttpContext = apiHttp }
         };
-        var mine = Assert.IsType<JsonResult>(await api.Mine());
+        var mine = Assert.IsType<OkObjectResult>(await api.Mine());
         var mineJson = JsonSerializer.Serialize(mine.Value);
         Assert.Contains("\"paymentStatus\":\"PendingConfirmation\"", mineJson);
         Assert.Contains("\"paymentStatus\":\"Paid\"", mineJson);
@@ -844,7 +845,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         Assert.Contains("\"paidAtUtc\":", mineJson);
         Assert.Contains("\"paidAmount\":", mineJson);
 
-        var details = Assert.IsType<JsonResult>(await api.Details(momoOrder.Id));
+        var details = Assert.IsType<OkObjectResult>(await api.Details(momoOrder.Id));
         var detailsJson = JsonSerializer.Serialize(details.Value);
         Assert.Contains("\"paymentStatus\":\"Paid\"", detailsJson);
         Assert.Contains("\"providerTransactionId\":\"123321\"", detailsJson);

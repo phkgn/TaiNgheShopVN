@@ -86,7 +86,7 @@ public class OrdersController : Controller
 
     // POST: /Admin/Orders/UpdateStatus
     [HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> UpdateStatus(int orderId, OrderStatus newStatus)
+    public async Task<IActionResult> UpdateStatus(int orderId, OrderStatus newStatus, string? providerTransactionId = null)
     {
         var order = await _db.Orders
             .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
@@ -113,6 +113,67 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
+        // ---- Payment state gate: online orders must have payment proof before confirmation/fulfillment ----
+        var normalizedRef = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId.Trim();
+        if (normalizedRef is not null && normalizedRef.Length > 100)
+        {
+            TempData["Error"] = "Mã giao dịch ngân hàng tối đa 100 ký tự.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var isFulfillmentTransition = newStatus is OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered;
+        PaymentStatus? newPaymentStatus = null;
+        DateTime? newPaidAtUtc = null;
+        long? newPaidAmount = null;
+        string? newProviderTransactionId = null;
+        string? paymentLogNote = null;
+
+        if (isFulfillmentTransition)
+        {
+            if (order.PaymentMethod == PaymentMethod.COD)
+            {
+                // COD thu tiền khi giao hàng: chỉ đánh dấu Paid khi Delivered.
+                if (newStatus == OrderStatus.Delivered && order.PaymentStatus != PaymentStatus.Paid)
+                {
+                    newPaymentStatus = PaymentStatus.Paid;
+                    newPaidAtUtc = DateTime.UtcNow;
+                    newPaidAmount = order.DiscountedTotal;
+                    paymentLogNote = "Đã thu tiền COD khi giao hàng.";
+                }
+            }
+            else if (order.PaymentStatus != PaymentStatus.Paid)
+            {
+                if (order.PaymentMethod == PaymentMethod.BankTransfer && newStatus == OrderStatus.Confirmed)
+                {
+                    if (normalizedRef is null)
+                    {
+                        TempData["Error"] = "Vui lòng nhập mã giao dịch ngân hàng để xác nhận đã nhận tiền chuyển khoản.";
+                        return RedirectToAction(nameof(Details), new { id = orderId });
+                    }
+
+                    var duplicateRef = await _db.Orders.AnyAsync(o => o.Id != orderId && o.ProviderTransactionId == normalizedRef);
+                    if (duplicateRef)
+                    {
+                        TempData["Error"] = "Mã giao dịch ngân hàng này đã được ghi nhận cho đơn hàng khác.";
+                        return RedirectToAction(nameof(Details), new { id = orderId });
+                    }
+
+                    newPaymentStatus = PaymentStatus.Paid;
+                    newPaidAtUtc = DateTime.UtcNow;
+                    newPaidAmount = order.DiscountedTotal;
+                    newProviderTransactionId = normalizedRef;
+                    paymentLogNote = $"Xác nhận thanh toán chuyển khoản (Mã GD: {normalizedRef}).";
+                }
+                else
+                {
+                    TempData["Error"] = order.PaymentMethod == PaymentMethod.MoMo
+                        ? "Đơn MoMo chưa được xác nhận thanh toán thành công. Không thể xác nhận/giao hàng khi chưa có bằng chứng thanh toán."
+                        : "Đơn thanh toán trực tuyến chưa được xác nhận thanh toán. Vui lòng đối soát thanh toán trước khi xác nhận/giao hàng.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+            }
+        }
+
         // Get current user info for logging
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
         var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
@@ -134,13 +195,21 @@ public class OrdersController : Controller
                 TempData["Error"] = "Trạng thái đơn hàng vừa được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại.";
                 return RedirectToAction(nameof(Details), new { id = orderId });
             }
-            order.Status = newStatus;
-            _db.Entry(order).Property(o => o.Status).IsModified = false;
+            await _db.Entry(order).ReloadAsync();
         }
         else
         {
             order.Status = newStatus;
         }
+
+        if (newPaymentStatus.HasValue)
+        {
+            order.PaymentStatus = newPaymentStatus.Value;
+            order.PaidAtUtc = newPaidAtUtc;
+            order.PaidAmount = newPaidAmount;
+        }
+        if (newProviderTransactionId is not null)
+            order.ProviderTransactionId = newProviderTransactionId;
 
         // Hủy đơn (chỉ từ Pending/Confirmed/Processing — chưa từng cộng điểm) → hoàn kho & trả lượt coupon
         if (newStatus == OrderStatus.Cancelled && oldStatus != OrderStatus.Cancelled)
@@ -181,15 +250,134 @@ public class OrdersController : Controller
             NewStatus = newStatus,
             PerformedBy = performedBy,
             UserId = currentUser?.Id,
-            Timestamp = DateTime.UtcNow
+            Timestamp = DateTime.UtcNow,
+            Note = paymentLogNote
         };
         _db.OrderLogs.Add(log);
 
-        await _db.SaveChangesAsync();
-        if (tx is not null) await tx.CommitAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            TempData["Error"] = "Không thể lưu thay đổi (mã giao dịch có thể đã được sử dụng). Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
         await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
 
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
+        return RedirectToAction(nameof(Details), new { id = orderId });
+    }
+
+    // POST: /Admin/Orders/ConfirmBankTransferPayment — ghi nhận đã nhận tiền CK cho đơn BankTransfer
+    // (dùng để đối soát đơn legacy đã Confirmed/Processing/Shipped nhưng chưa có chứng từ thanh toán).
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmBankTransferPayment(int orderId, string? providerTransactionId)
+    {
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return NotFound();
+
+        if (order.PaymentMethod != PaymentMethod.BankTransfer)
+        {
+            TempData["Error"] = "Chỉ áp dụng xác nhận thanh toán ngân hàng cho đơn chuyển khoản.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+        if (order.Status == OrderStatus.Cancelled)
+        {
+            TempData["Error"] = "Đơn đã hủy, không thể xác nhận thanh toán.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+        if (order.PaymentStatus == PaymentStatus.Paid)
+        {
+            TempData["Info"] = "Đơn hàng đã được xác nhận thanh toán.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var code = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId.Trim();
+        if (string.IsNullOrEmpty(code))
+        {
+            TempData["Error"] = "Vui lòng nhập mã giao dịch ngân hàng để xác nhận đã nhận tiền.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+        if (code.Length > 100)
+        {
+            TempData["Error"] = "Mã giao dịch ngân hàng tối đa 100 ký tự.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var duplicate = await _db.Orders.AnyAsync(o => o.Id != orderId && o.ProviderTransactionId == code);
+        if (duplicate)
+        {
+            TempData["Error"] = "Mã giao dịch ngân hàng này đã được ghi nhận cho đơn hàng khác.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
+        var oldPaymentStatus = order.PaymentStatus.ToString();
+        var paidAt = DateTime.UtcNow;
+
+        await using var tx = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        try
+        {
+            if (_db.Database.IsRelational())
+            {
+                var updated = await _db.Orders
+                    .Where(o => o.Id == orderId
+                        && o.PaymentMethod == PaymentMethod.BankTransfer
+                        && o.Status != OrderStatus.Cancelled
+                        && o.PaymentStatus != PaymentStatus.Paid)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.PaymentStatus, PaymentStatus.Paid)
+                        .SetProperty(o => o.PaidAtUtc, paidAt)
+                        .SetProperty(o => o.PaidAmount, order.DiscountedTotal)
+                        .SetProperty(o => o.ProviderTransactionId, code));
+                if (updated == 0)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    TempData["Error"] = "Trạng thái thanh toán vừa được cập nhật bởi thao tác khác. Vui lòng kiểm tra lại.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+                await _db.Entry(order).ReloadAsync();
+            }
+            else
+            {
+                order.PaymentStatus = PaymentStatus.Paid;
+                order.PaidAtUtc = paidAt;
+                order.PaidAmount = order.DiscountedTotal;
+                order.ProviderTransactionId = code;
+            }
+
+            _db.OrderLogs.Add(new OrderLog
+            {
+                OrderId = orderId,
+                PerformedBy = performedBy,
+                UserId = currentUser?.Id,
+                OldStatus = order.Status,
+                NewStatus = order.Status,
+                Note = $"Admin xác nhận đã nhận chuyển khoản ngân hàng (Mã GD: {code}).",
+                Timestamp = paidAt
+            });
+
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            TempData["Error"] = "Mã giao dịch ngân hàng đã tồn tại hoặc không thể lưu. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldPaymentStatus, PaymentStatus.Paid.ToString(), currentUser?.Id, performedBy);
+        TempData["Success"] = $"Đã xác nhận thanh toán chuyển khoản cho đơn #{orderId}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
     }
 

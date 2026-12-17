@@ -39,6 +39,11 @@ public class OrdersApiController : ControllerBase
             membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
+            paymentStatus = o.PaymentStatus.ToString(),
+            paidAtUtc = o.PaidAtUtc,
+            paidAmount = o.PaidAmount,
+            providerTransactionId = o.ProviderTransactionId,
+            providerOrderId = o.ProviderOrderId,
             items = o.OrderItems.Select(i => new
             {
                 i.ProductId, name = i.Product?.Name, i.VariantInfo, i.Quantity, i.UnitPrice
@@ -60,6 +65,11 @@ public class OrdersApiController : ControllerBase
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             o.PointsEarned,
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
+            paymentStatus = o.PaymentStatus.ToString(),
+            paidAtUtc = o.PaidAtUtc,
+            paidAmount = o.PaidAmount,
+            providerTransactionId = o.ProviderTransactionId,
+            providerOrderId = o.ProviderOrderId,
             o.ShippingName, o.ShippingAddress, o.ShippingPhone,
             items = o.OrderItems.Select(i => new
             {

@@ -7,17 +7,18 @@
     var totalPoints = (int)(ViewBag.TotalPoints ?? 0);
     var memberDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(Model);
     var couponDiscount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(Model);
-    var isPendingMoMo = Model.PaymentMethod == PaymentMethod.MoMo && Model.Status == OrderStatus.Pending;
+    var isPaid = Model.PaymentStatus == PaymentStatus.Paid;
+    var isPendingMoMo = Model.PaymentMethod == PaymentMethod.MoMo && Model.Status == OrderStatus.Pending && !isPaid;
     var momoPayUrl = ViewBag.MoMoPayUrl as string;
     var momoQrDataUri = ViewBag.MoMoQrDataUri as string;
     var vietQrImageUrl = ViewBag.VietQrImageUrl as string;
-    var isPendingVietQr = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !string.IsNullOrEmpty(vietQrImageUrl);
-    var isPendingBankTransferUnconfigured = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && string.IsNullOrEmpty(vietQrImageUrl);
+    var isPendingVietQr = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !isPaid && !string.IsNullOrEmpty(vietQrImageUrl);
+    var isPendingBankTransferUnconfigured = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !isPaid && string.IsNullOrEmpty(vietQrImageUrl);
     var vietQrTransferContent = ViewBag.VietQrTransferContent as string ?? $"TAINGHEVN {Model.Id}";
     var vietQrBankName = ViewBag.VietQrBankName as string ?? "MBBank";
     var vietQrAccountNo = ViewBag.VietQrAccountNo as string ?? "";
     var vietQrAccountName = ViewBag.VietQrAccountName as string ?? "";
-    var bankTransferNotified = ViewBag.BankTransferNotified is true;
+    var bankTransferNotified = Model.PaymentStatus == PaymentStatus.PendingConfirmation;
     var isPendingOnline = isPendingMoMo || isPendingVietQr;
 }
 
@@ -191,6 +192,14 @@
                         <td>@PaymentMethodHelper.GetDisplayName(Model.PaymentMethod)</td>
                     </tr>
                     <tr>
+                        <th scope="row">Trạng thái thanh toán</th>
+                        <td>
+                            <span class="badge @PaymentStatusHelper.GetBadgeClass(Model.PaymentStatus)">
+                                @PaymentStatusHelper.GetDisplayName(Model.PaymentStatus)
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
                         <th scope="row">Trạng thái</th>
                         <td id="orderStatusText">@TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status)</td>
                     </tr>
@@ -339,7 +348,7 @@
             const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
             if (!res.ok) return;
             const data = await res.json();
-            if (data && data.success && data.status && data.status !== 'Pending') {
+            if (data && data.success && data.paymentStatus === 'Paid') {
                 markPaid(data.status);
             }
         } catch (_) { }

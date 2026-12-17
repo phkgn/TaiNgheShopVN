@@ -273,6 +273,7 @@ public class CheckoutController : Controller
             ShippingAddress = shippingAddress,
             ShippingPhone = shippingPhone,
             PaymentMethod = payMethod,
+            PaymentStatus = PaymentStatusHelper.InitialStatus(payMethod),
             OrderItems = orderItems
         };
 
@@ -552,6 +553,7 @@ public class CheckoutController : Controller
             if (momoResult.IsSuccess && !string.IsNullOrWhiteSpace(momoResult.PayUrl))
             {
                 StoreMoMoSession(order.Id, momoResult);
+                await PersistMoMoProviderOrderIdAsync(order, momoResult.MoMoOrderId, HttpContext.RequestAborted);
                 return RedirectToAction(nameof(Success), new { orderId = order.Id });
             }
 
@@ -590,6 +592,37 @@ public class CheckoutController : Controller
         HttpContext.Session.SetString($"MoMoPay_{orderId}", JsonSerializer.Serialize(payload));
         if (!string.IsNullOrWhiteSpace(result.MoMoOrderId))
             LatestMoMoOrderIds[orderId] = result.MoMoOrderId;
+    }
+
+    /// <summary>
+    /// Lưu ProviderOrderId (mã đơn phía MoMo) vào DB để đối soát không phụ thuộc Session/static.
+    /// </summary>
+    private async Task PersistMoMoProviderOrderIdAsync(Order order, string? momoOrderId, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(momoOrderId) || order.Id <= 0) return;
+        var normalized = momoOrderId.Trim();
+        if (normalized.Length > 100) normalized = normalized[..100];
+
+        var conflict = await _db.Orders.AnyAsync(o => o.Id != order.Id && o.ProviderOrderId == normalized, cancellationToken);
+        if (conflict)
+        {
+            _logger.LogWarning("MoMo orderId {MoMoOrderId} already persisted for another order; skipping for order #{OrderId}",
+                normalized, order.Id);
+            return;
+        }
+
+        var previous = order.ProviderOrderId;
+        order.ProviderOrderId = normalized;
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist MoMo provider orderId for order #{OrderId}", order.Id);
+            order.ProviderOrderId = previous;
+            _db.Entry(order).Property(o => o.ProviderOrderId).IsModified = false;
+        }
     }
 
     private string? ResolveMoMoOrderId(int orderId)
@@ -646,10 +679,15 @@ public class CheckoutController : Controller
         var tracked = await _db.Orders.FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
         if (tracked is null) return false;
 
-        var confirmed = await ConfirmMoMoOrderIfPendingAsync(tracked, query.TransId, "MoMo Query", cancellationToken);
+        var confirmed = await ConfirmMoMoOrderIfPendingAsync(tracked, query.TransId, momoOrderId, "MoMo Query", cancellationToken);
         if (confirmed)
         {
             order.Status = tracked.Status;
+            order.PaymentStatus = tracked.PaymentStatus;
+            order.PaidAtUtc = tracked.PaidAtUtc;
+            order.PaidAmount = tracked.PaidAmount;
+            order.ProviderTransactionId = tracked.ProviderTransactionId;
+            order.ProviderOrderId = tracked.ProviderOrderId;
             HttpContext.Session.Remove($"MoMoPay_{order.Id}");
             LatestMoMoOrderIds.TryRemove(order.Id, out _);
             LastMoMoQueryAt.TryRemove(order.Id, out _);
@@ -694,10 +732,26 @@ public class CheckoutController : Controller
         return (redirectUrl, ipnUrl);
     }
 
-    private async Task<bool> ConfirmMoMoOrderIfPendingAsync(Order order, long transId, string source, CancellationToken cancellationToken = default)
+    private async Task<bool> ConfirmMoMoOrderIfPendingAsync(
+        Order order,
+        long transId,
+        string? providerOrderId,
+        string source,
+        CancellationToken cancellationToken = default)
     {
         if (order.PaymentMethod != PaymentMethod.MoMo)
             return false;
+
+        var transIdText = transId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var normalizedProviderOrderId = string.IsNullOrWhiteSpace(providerOrderId) ? null : providerOrderId.Trim();
+        if (normalizedProviderOrderId is not null && normalizedProviderOrderId.Length > 100)
+            normalizedProviderOrderId = normalizedProviderOrderId[..100];
+
+        // Idempotent replay: same order already paid/confirmed with this transaction.
+        if (order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Paid
+            && order.ProviderTransactionId == transIdText
+            && order.Status == OrderStatus.Confirmed)
+            return true;
 
         if (order.Status != OrderStatus.Pending)
         {
@@ -708,9 +762,32 @@ public class CheckoutController : Controller
             return false;
         }
 
+        // Dedup key (transId) must be unique across orders; DB unique index is the final backstop.
+        var duplicate = await _db.Orders.AnyAsync(
+            o => o.Id != order.Id && o.ProviderTransactionId == transIdText, cancellationToken);
+        if (duplicate)
+        {
+            _logger.LogWarning("MoMo transId {TransId} already recorded for another order; ignoring for order #{OrderId}",
+                transIdText, order.Id);
+            return false;
+        }
+
         var oldStatus = order.Status;
+        var previousPaymentStatus = order.PaymentStatus;
+        var previousPaidAt = order.PaidAtUtc;
+        var previousPaidAmount = order.PaidAmount;
+        var previousProviderTransactionId = order.ProviderTransactionId;
+        var previousProviderOrderId = order.ProviderOrderId;
+
         order.Status = OrderStatus.Confirmed;
-        _db.OrderLogs.Add(new OrderLog
+        order.PaymentStatus = TaiNgheVN.Core.Entities.PaymentStatus.Paid;
+        order.PaidAtUtc = DateTime.UtcNow;
+        order.PaidAmount = order.DiscountedTotal;
+        order.ProviderTransactionId = transIdText;
+        if (normalizedProviderOrderId is not null)
+            order.ProviderOrderId = normalizedProviderOrderId;
+
+        var log = new OrderLog
         {
             OrderId = order.Id,
             PerformedBy = source,
@@ -718,10 +795,27 @@ public class CheckoutController : Controller
             NewStatus = OrderStatus.Confirmed,
             Note = $"Thanh toán MoMo thành công (Mã GD: {transId})",
             Timestamp = DateTime.UtcNow
-        });
+        };
+        _db.OrderLogs.Add(log);
 
-        await _db.SaveChangesAsync(cancellationToken);
-        return true;
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+            return true;
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist MoMo payment for order #{OrderId} transId={TransId}", order.Id, transIdText);
+            order.Status = oldStatus;
+            order.PaymentStatus = previousPaymentStatus;
+            order.PaidAtUtc = previousPaidAt;
+            order.PaidAmount = previousPaidAmount;
+            order.ProviderTransactionId = previousProviderTransactionId;
+            order.ProviderOrderId = previousProviderOrderId;
+            _db.Entry(order).State = EntityState.Unchanged;
+            _db.Entry(log).State = EntityState.Detached;
+            return false;
+        }
     }
 
     /// <summary>
@@ -784,6 +878,7 @@ public class CheckoutController : Controller
         if (momoResult.IsSuccess && !string.IsNullOrWhiteSpace(momoResult.PayUrl))
         {
             StoreMoMoSession(order.Id, momoResult);
+            await PersistMoMoProviderOrderIdAsync(order, momoResult.MoMoOrderId, HttpContext.RequestAborted);
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
@@ -824,7 +919,7 @@ public class CheckoutController : Controller
 
         if (payload.ResultCode == 0)
         {
-            var confirmed = await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, "MoMo Return", HttpContext.RequestAborted);
+            var confirmed = await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, payload.OrderId, "MoMo Return", HttpContext.RequestAborted);
             HttpContext.Session.Remove($"MoMoPay_{orderId}");
             if (order.Status == OrderStatus.Cancelled)
             {
@@ -878,7 +973,7 @@ public class CheckoutController : Controller
 
         if (payload.ResultCode == 0)
         {
-            await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, "MoMo IPN", HttpContext.RequestAborted);
+            await ConfirmMoMoOrderIfPendingAsync(order, payload.TransId, payload.OrderId, "MoMo IPN", HttpContext.RequestAborted);
         }
         else
         {
@@ -1050,6 +1145,7 @@ public class CheckoutController : Controller
             var (redirectUrl, ipnUrl) = BuildMoMoCallbackUrls();
             var momoResult = await _momoPayment.CreatePaymentAsync(order, redirectUrl, ipnUrl, HttpContext.RequestAborted);
             if (!momoResult.IsSuccess) return Json(new { success = false, message = momoResult.Message });
+            await PersistMoMoProviderOrderIdAsync(order, momoResult.MoMoOrderId, HttpContext.RequestAborted);
             return Json(new { success = true, txnId = momoResult.RequestId, message = momoResult.Message, paymentUrl = momoResult.PayUrl, qrCodeUrl = momoResult.QrCodeUrl });
         }
 
@@ -1081,7 +1177,19 @@ public class CheckoutController : Controller
             await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
         }
 
-        return Json(new { success = true, orderId, status = order.Status.ToString(), total = order.DiscountedTotal });
+        return Json(new
+        {
+            success = true,
+            orderId,
+            status = order.Status.ToString(),
+            paymentStatus = order.PaymentStatus.ToString(),
+            paymentMethod = order.PaymentMethod.ToString(),
+            paidAtUtc = order.PaidAtUtc,
+            paidAmount = order.PaidAmount,
+            providerTransactionId = order.ProviderTransactionId,
+            providerOrderId = order.ProviderOrderId,
+            total = order.DiscountedTotal
+        });
     }
 
     // POST: api/payment/webhook — webhook có chữ ký đơn giản (mock shared secret)
@@ -1262,6 +1370,7 @@ public class CheckoutController : Controller
             if (momoResult.IsSuccess && !string.IsNullOrWhiteSpace(momoResult.PayUrl))
             {
                 StoreMoMoSession(order.Id, momoResult);
+                await PersistMoMoProviderOrderIdAsync(order, momoResult.MoMoOrderId, HttpContext.RequestAborted);
                 momoPayUrl = momoResult.PayUrl;
                 momoQrCodeUrl = momoResult.QrCodeUrl;
             }
@@ -1324,7 +1433,7 @@ public class CheckoutController : Controller
             ViewBag.VietQrBankName = _vietQrOptions.BankName;
             ViewBag.VietQrAccountNo = _vietQrOptions.AccountNo;
             ViewBag.VietQrAccountName = _vietQrOptions.AccountName.Trim().ToUpperInvariant();
-            ViewBag.BankTransferNotified = await _db.OrderLogs.AnyAsync(l => l.OrderId == order.Id && l.PerformedBy == "Customer VietQR");
+            ViewBag.BankTransferNotified = order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation;
         }
 
         return View(order);
@@ -1345,8 +1454,34 @@ public class CheckoutController : Controller
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
-        var alreadyNotified = await _db.OrderLogs.AnyAsync(l => l.OrderId == order.Id && l.PerformedBy == "Customer VietQR");
-        if (!alreadyNotified)
+        if (order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Paid)
+        {
+            return RedirectToAction(nameof(Success), new { orderId });
+        }
+
+        // Ghi nhận báo chuyển khoản vào payment state (SSOT) thay vì chỉ dựa vào OrderLog string.
+        // Transition nguyên tử Pending/Unpaid → PendingConfirmation để 2 POST đồng thời không sinh log trùng.
+        var notifiedNow = false;
+        if (_db.Database.IsRelational())
+        {
+            var updated = await _db.Orders
+                .Where(o => o.Id == orderId
+                    && o.PaymentMethod == PaymentMethod.BankTransfer
+                    && o.Status == OrderStatus.Pending
+                    && (o.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Unpaid || o.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Pending))
+                .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation));
+
+            if (updated > 0)
+                notifiedNow = true;
+            await _db.Entry(order).ReloadAsync();
+        }
+        else if (order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Unpaid || order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Pending)
+        {
+            order.PaymentStatus = TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation;
+            notifiedNow = true;
+        }
+
+        if (notifiedNow)
         {
             var transferContent = _vietQrOptions.BuildTransferContent(order.Id);
             _db.OrderLogs.Add(new OrderLog
