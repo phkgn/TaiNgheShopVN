@@ -13,8 +13,13 @@ public static class OrderCancellationPolicy
     public static bool IsPendingOnlinePayment(OrderStatus status, PaymentMethod method) =>
         status == OrderStatus.Pending && method != PaymentMethod.COD;
 
-    public static bool CanCancelPending(Order order) => !IsPendingOnlinePayment(order);
+    /// <summary>
+    /// Chỉ đơn Pending thanh toán COD mới được hủy. Mọi trạng thái khác (kể cả Confirmed/Shipped/
+    /// Delivered/Cancelled) đều không được phép hủy từ phía khách.
+    /// </summary>
+    public static bool CanCancelPending(Order order) =>
+        CanCancelPending(order.Status, order.PaymentMethod);
 
     public static bool CanCancelPending(OrderStatus status, PaymentMethod method) =>
-        !IsPendingOnlinePayment(status, method);
+        status == OrderStatus.Pending && method == PaymentMethod.COD;
 }

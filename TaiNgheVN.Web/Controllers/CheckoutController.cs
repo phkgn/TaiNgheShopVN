@@ -601,18 +601,30 @@ public class CheckoutController : Controller
     }
 
     /// <summary>
-    /// Chủ động truy vấn MoMo v2 (/api/query) khi đơn vẫn đang Pending.
-    /// Giúp xác nhận thanh toán ngay lập tức trên localhost (khi IPN không gọi được vào localhost)
-    /// hoặc khi khách đóng tab MoMo trước khi redirect về.
+    /// Chủ động truy vấn MoMo v2 (/api/query) khi đơn đang Pending (xác nhận thanh toán ngay lập tức
+    /// trên localhost hoặc khi khách đóng tab MoMo trước khi redirect về), và đối soát thanh toán muộn
+    /// cho đơn đã Cancelled (ghi orphan OrderLog + cảnh báo, không resurrect đơn).
     /// </summary>
     private async Task<bool> TrySyncMoMoOrderStatusAsync(Order order, CancellationToken cancellationToken = default)
     {
-        if (order.PaymentMethod != PaymentMethod.MoMo || order.Status != OrderStatus.Pending)
+        var isPending = order.Status == OrderStatus.Pending;
+        var isCancelled = order.Status == OrderStatus.Cancelled;
+        if (order.PaymentMethod != PaymentMethod.MoMo || (!isPending && !isCancelled))
             return false;
 
         var momoOrderId = ResolveMoMoOrderId(order.Id);
         if (string.IsNullOrWhiteSpace(momoOrderId))
             return false;
+
+        if (isCancelled)
+        {
+            // Đơn đã hủy và đã có bản ghi orphan → không gọi MoMo query lặp lại.
+            var alreadyRecorded = await _db.OrderLogs.AnyAsync(
+                l => l.OrderId == order.Id && l.PerformedBy.Contains("(orphan)"),
+                cancellationToken);
+            if (alreadyRecorded)
+                return false;
+        }
 
         var now = DateTimeOffset.UtcNow;
         if (LastMoMoQueryAt.TryGetValue(order.Id, out var lastAt) && (now - lastAt).TotalSeconds < 2)
@@ -1063,7 +1075,8 @@ public class CheckoutController : Controller
         if (user is null || order.UserId != user.Id)
             return StatusCode(403, new { success = false, message = "Không có quyền." });
 
-        if (order.PaymentMethod == PaymentMethod.MoMo && order.Status == OrderStatus.Pending)
+        if (order.PaymentMethod == PaymentMethod.MoMo
+            && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))
         {
             await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
         }
@@ -1286,7 +1299,8 @@ public class CheckoutController : Controller
         ViewBag.NewMembershipLevel = MembershipHelper.GetDisplayName(user.MembershipLevel);
         ViewBag.TotalPoints = user.MembershipPoints;
 
-        if (order.PaymentMethod == PaymentMethod.MoMo && order.Status == OrderStatus.Pending)
+        if (order.PaymentMethod == PaymentMethod.MoMo
+            && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))
         {
             await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
         }
