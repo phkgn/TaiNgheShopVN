@@ -1,4 +1,5 @@
 @using System.Text.Json
+@using TaiNgheVN.Web.Services
 @model List<Product>
 
 @{
@@ -227,17 +228,17 @@
                         {
                             var pStock = stockVals[colIdx];
                             <td data-col="@colIdx">
-                                @if (pStock > 10)
+                                @if (StockService.IsOutOfStock(pStock))
                                 {
-                                    <span class="badge badge--success">Còn @pStock</span>
+                                    <span class="badge badge--neutral">Hết hàng</span>
                                 }
-                                else if (pStock > 0)
+                                else if (StockService.IsLowStock(pStock))
                                 {
                                     <span class="badge badge--warning">Còn @pStock</span>
                                 }
                                 else
                                 {
-                                    <span class="badge badge--neutral">Hết hàng</span>
+                                    <span class="badge badge--success">Còn @pStock</span>
                                 }
                             </td>
                         }

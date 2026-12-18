@@ -1,4 +1,5 @@
 @using TaiNgheVN.Core.Entities
+@using TaiNgheVN.Web.Services
 @model Product
 @{
     var avg = (double)(ViewBag.AvgRating ?? 0);
@@ -61,17 +62,17 @@
         </div>
 
         <div class="mb-3">
-            @if (stock > 10)
+            @if (StockService.IsOutOfStock(stock))
             {
-                <span class="badge badge--success">Còn hàng (@stock)</span>
+                <span class="badge badge--neutral">Hết hàng</span>
             }
-            else if (stock > 0)
+            else if (StockService.IsLowStock(stock))
             {
                 <span class="badge badge--warning">Chỉ còn @stock</span>
             }
             else
             {
-                <span class="badge badge--neutral">Hết hàng</span>
+                <span class="badge badge--success">Còn hàng (@stock)</span>
             }
         </div>
 

@@ -1,10 +1,15 @@
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Services;
 
-/// <summary>Ngưỡng + nghiệp vụ kho tập trung (đơn vị dùng chung cho Dashboard/Checkout/Inventory).</summary>
+/// <summary>
+/// Ngưỡng + nghiệp vụ kho tập trung (SSOT cho Dashboard/Products/Inventory/Reports/UI).
+/// Một đơn vị tồn là variant khi sản phẩm có biến thể, ngược lại là Product.Stock;
+/// sắp hết hàng nghĩa là stock &lt; <see cref="LowStockThreshold"/> (khớp DB-002 EffectiveStock).
+/// </summary>
 public class StockService
 {
     public const int LowStockThreshold = 5;
@@ -14,6 +19,23 @@ public class StockService
     public StockService(AppDbContext db) => _db = db;
 
     public static bool IsLowStock(int stock) => stock < LowStockThreshold;
+
+    public static bool IsOutOfStock(int stock) => stock <= 0;
+
+    /// <summary>Có ít nhất một đơn vị tồn dưới ngưỡng cảnh báo (variant nếu có variant).</summary>
+    public static bool HasLowStockAlert(Product product, int? threshold = null)
+        => product.HasLowStockUnit(threshold ?? LowStockThreshold);
+
+    /// <summary>Expression cảnh báo dùng chung cho Dashboard/Inventory/query (EF-translatable).</summary>
+    public static Expression<Func<Product, bool>> LowStockAlertExpression(int? threshold = null)
+        => Product.LowStockAlertExpression(threshold ?? LowStockThreshold);
+
+    /// <summary>
+    /// Expression filter "Sắp hết hàng" dùng chung cho Admin Products: còn tồn khả dụng
+    /// nhưng có ít nhất một đơn vị tồn dưới ngưỡng.
+    /// </summary>
+    public static Expression<Func<Product, bool>> LowStockFilterExpression(int? threshold = null)
+        => Product.LowStockFilterExpression(threshold ?? LowStockThreshold);
 
     /// <summary>
     /// Sinh ConcurrencyStamp mới cho Product mỗi khi tồn kho thay đổi (kể cả qua variant),
@@ -26,7 +48,7 @@ public class StockService
         var t = threshold ?? LowStockThreshold;
         return await _db.Products
             .Include(p => p.Variants)
-            .Where(Product.StockLessThan(t))
+            .Where(Product.LowStockAlertExpression(t))
             .OrderBy(Product.EffectiveStockExpression)
             .ToListAsync();
     }

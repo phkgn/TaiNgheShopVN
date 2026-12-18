@@ -1,5 +1,6 @@
 @model List<TaiNgheVN.Core.Entities.StockLog>
 @using TaiNgheVN.Core.Entities
+@using TaiNgheVN.Web.Services
 @{
     ViewData["Title"] = "Kho hàng";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
@@ -109,9 +110,19 @@
         <ul class="mb-0 ps-3">
             @foreach (var p in lowStock)
             {
+                var lowVariants = p.HasVariants
+                    ? p.Variants.Where(v => StockService.IsLowStock(v.Stock)).ToList()
+                    : new List<ProductVariant>();
                 <li>
                     <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@p.Id">@p.Name</a>
-                    <span class="text-muted">— còn @p.EffectiveStock</span>
+                    @if (p.HasVariants)
+                    {
+                        <span class="text-muted">— @string.Join(", ", lowVariants.Select(v => $"{v.Color}/{v.OptionName}: còn {v.Stock}"))</span>
+                    }
+                    else
+                    {
+                        <span class="text-muted">— còn @p.EffectiveStock</span>
+                    }
                 </li>
             }
         </ul>

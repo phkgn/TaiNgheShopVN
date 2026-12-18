@@ -1,4 +1,5 @@
 @model List<TaiNgheVN.Core.Entities.Product>
+@using TaiNgheVN.Web.Services
 @{
     ViewData["Title"] = "Quản lý sản phẩm";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
@@ -52,7 +53,7 @@
     <select name="filter" class="form-select form-select-sm w-auto" aria-label="Lọc trạng thái">
         <option value="" selected="@(string.IsNullOrEmpty(filter))">Tất cả trạng thái</option>
         <option value="sale" selected="@(filter == "sale")">Đang giảm giá</option>
-        <option value="low" selected="@(filter == "low")">Sắp hết hàng (≤ 5)</option>
+        <option value="low" selected="@(filter == "low")">Sắp hết hàng (dưới @StockService.LowStockThreshold)</option>
         <option value="out" selected="@(filter == "out")">Hết hàng</option>
     </select>
     <button type="submit" class="btn btn-secondary btn-sm">
@@ -83,6 +84,9 @@
                 @foreach (var p in Model)
                 {
                     var stockDisplay = p.EffectiveStock;
+                    var lowVariants = p.HasVariants
+                        ? p.Variants.Where(v => StockService.IsLowStock(v.Stock)).ToList()
+                        : new List<TaiNgheVN.Core.Entities.ProductVariant>();
                     <tr>
                         <td>
                             <div class="d-flex align-items-center gap-3">
@@ -121,13 +125,19 @@
                             }
                         </td>
                         <td class="text-center tnum">
-                            @if (stockDisplay <= 0)
+                            @if (StockService.IsOutOfStock(stockDisplay))
                             {
                                 <span class="badge bg-danger">Hết hàng</span>
                             }
-                            else if (stockDisplay <= 5)
+                            else if (StockService.HasLowStockAlert(p))
                             {
                                 <span class="badge bg-warning text-dark">@stockDisplay (Sắp hết)</span>
+                                @if (lowVariants.Count > 0)
+                                {
+                                    <div class="small text-muted">
+                                        @string.Join(", ", lowVariants.Select(v => $"{v.Color}/{v.OptionName}: {v.Stock}"))
+                                    </div>
+                                }
                             }
                             else
                             {

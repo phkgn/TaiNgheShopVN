@@ -41,7 +41,7 @@ public class ReportsController : Controller
                 foreach (var v in p.Variants)
                     inv.Add(new InventoryRow($"{p.Name} ({v.Color}/{v.OptionName})", v.SKU, v.Stock, v.EffectivePrice, (long)v.Stock * v.EffectivePrice, StockService.IsLowStock(v.Stock)));
             else
-                inv.Add(new InventoryRow(p.Name, null, p.Stock, p.CurrentPrice, (long)p.Stock * p.CurrentPrice, StockService.IsLowStock(p.Stock)));
+                inv.Add(new InventoryRow(p.Name, null, p.EffectiveStock, p.CurrentPrice, (long)p.EffectiveStock * p.CurrentPrice, StockService.IsLowStock(p.EffectiveStock)));
         }
 
         var now = DateTime.UtcNow;

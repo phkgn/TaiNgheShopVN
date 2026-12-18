@@ -149,6 +149,37 @@ public class Product : IValidatableObject
         (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) >= min;
 
     /// <summary>
+    /// Đơn vị tồn dùng cho cảnh báo sắp hết: từng variant khi sản phẩm có biến thể,
+    /// ngược lại là Product.Stock. Một đơn vị được coi là sắp hết khi stock &lt; threshold
+    /// (gồm cả 0 theo ngữ nghĩa low-stock hiện hữu; UI phân biệt hết hàng riêng).
+    /// </summary>
+    public bool HasLowStockUnit(int threshold)
+        => HasVariants ? Variants.Any(v => v.Stock < threshold) : Stock < threshold;
+
+    /// <summary>Các variant đang dưới ngưỡng cảnh báo (rỗng nếu sản phẩm không có variant).</summary>
+    public IEnumerable<ProductVariant> LowStockVariants(int threshold)
+        => Variants.Where(v => v.Stock < threshold);
+
+    /// <summary>
+    /// Bản mirror EF-translatable của <see cref="HasLowStockUnit"/>: variant-level khi có
+    /// biến thể, product-level khi không có. Dùng cho cảnh báo Dashboard/Inventory.
+    /// </summary>
+    public static Expression<Func<Product, bool>> LowStockAlertExpression(int threshold) => p =>
+        p.Variants.Any()
+            ? p.Variants.Any(v => v.Stock < threshold)
+            : p.Stock < threshold;
+
+    /// <summary>
+    /// Filter "Sắp hết hàng": sản phẩm còn tồn khả dụng (EffectiveStock &gt; 0) nhưng có ít
+    /// nhất một đơn vị tồn dưới ngưỡng. Sản phẩm đã hết hoàn toàn thuộc filter "Hết hàng".
+    /// </summary>
+    public static Expression<Func<Product, bool>> LowStockFilterExpression(int threshold) => p =>
+        (p.Variants.Any() ? p.Variants.Sum(v => v.Stock) : p.Stock) > 0
+        && (p.Variants.Any()
+            ? p.Variants.Any(v => v.Stock < threshold)
+            : p.Stock < threshold);
+
+    /// <summary>
     /// Đồng bộ aggregate Product.Stock = SUM(variant.Stock) cho sản phẩm có biến thể.
     /// Mọi write path kho phải gọi helper này sau khi thay đổi variant.Stock.
     /// </summary>
