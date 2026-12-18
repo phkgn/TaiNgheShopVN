@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Reflection;
 using System.Security.Claims;
+using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -22,6 +23,7 @@ using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Controllers;
+using TaiNgheVN.Web.Controllers.Api;
 using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
@@ -985,5 +987,70 @@ public class AuditFix_ISSUE_DB_007_Tests
         Assert.Equal("buyer@example.com", email.To);
         Assert.Contains(product.Name, email.Body);
         Assert.DoesNotContain("<td>SP</td>", email.Body);
+    }
+
+    [Fact]
+    public async Task OrdersApiDetails_SerializesVariantIdZeroSentinel_ForBaseProductLine_AndRealIdForVariantLine()
+    {
+        using var env = CreateEnv();
+        var user = await CreateUserAsync(env, "db007-api@test.vn");
+
+        var plainProduct = new Product { Name = "DB007 API Plain", Price = 1_000_000, Stock = 5 };
+        env.Db.Products.Add(plainProduct);
+
+        var variantProduct = new Product { Name = "DB007 API Variant", Price = 2_000_000, Stock = 3 };
+        var variant = new ProductVariant
+        {
+            Product = variantProduct, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed",
+            Price = 2_000_000, Stock = 3, SKU = "DB007-API-VAR"
+        };
+        variantProduct.Variants.Add(variant);
+        env.Db.Products.Add(variantProduct);
+        await env.Db.SaveChangesAsync();
+
+        var order = new Order
+        {
+            UserId = user.Id,
+            ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
+            OrderItems = new List<OrderItem>
+            {
+                new() { ProductId = plainProduct.Id, VariantId = null, VariantInfo = null, Quantity = 1, UnitPrice = 1_000_000 },
+                new() { ProductId = variantProduct.Id, VariantId = variant.Id, VariantInfo = "Đen - Mặc định", Quantity = 1, UnitPrice = 2_000_000 }
+            }
+        };
+        env.Db.Orders.Add(order);
+        await env.Db.SaveChangesAsync();
+
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Name, user.UserName ?? user.Email ?? "user"),
+                new Claim("sub", user.Id)
+            }, "TestAuth"))
+        };
+        var api = new OrdersApiController(new OrderRepository(env.Db), env.Db)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http }
+        };
+
+        var result = await api.Details(order.Id);
+        var ok = Assert.IsType<OkObjectResult>(result);
+
+        var json = JsonSerializer.Serialize(ok.Value, new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        });
+        using var doc = JsonDocument.Parse(json);
+        var items = doc.RootElement.GetProperty("items").EnumerateArray().ToList();
+
+        var plainItem = items.Single(i => i.GetProperty("productId").GetInt32() == plainProduct.Id);
+        Assert.Equal(JsonValueKind.Number, plainItem.GetProperty("variantId").ValueKind);
+        Assert.Equal(0, plainItem.GetProperty("variantId").GetInt32());
+
+        var variantItem = items.Single(i => i.GetProperty("productId").GetInt32() == variantProduct.Id);
+        Assert.Equal(JsonValueKind.Number, variantItem.GetProperty("variantId").ValueKind);
+        Assert.Equal(variant.Id, variantItem.GetProperty("variantId").GetInt32());
     }
 }
