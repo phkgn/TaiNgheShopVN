@@ -1,4 +1,5 @@
 @model ProductListViewModel
+@using TaiNgheVN.Core.Models
 
 @{
     ViewData["Title"] = "Sản phẩm";
@@ -10,7 +11,7 @@
     var activeCategory = Model.CategoryId.HasValue
         ? Model.Categories.FirstOrDefault(c => c.Id == Model.CategoryId.Value)
         : null;
-    var isSaleTab = string.Equals(Model.Sort, "sale", StringComparison.OrdinalIgnoreCase);
+    var isSaleTab = ProductSort.IsSale(Model.Sort);
     var pageHeading = activeCategory?.Name ?? (isSaleTab ? "Ưu đãi đang giảm giá" : "Tất cả sản phẩm");
     var hasActiveFilters = !string.IsNullOrWhiteSpace(Model.Keyword)
         || Model.CategoryId.HasValue

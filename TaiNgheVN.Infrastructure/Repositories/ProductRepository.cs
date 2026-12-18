@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Infrastructure.Repositories;
@@ -103,13 +104,13 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var now = DateTime.UtcNow;
         query = ApplyCommonFilters(query, keyword, categoryId, minPrice, maxPrice, brand, now);
 
-        query = sort switch
+        query = ProductSort.Normalize(sort) switch
         {
-            "price_asc" => OrderByDisplayPrice(query, now, descending: false),
-            "price_desc" => OrderByDisplayPrice(query, now, descending: true),
-            "name" => query.OrderBy(p => p.Name),
-            "newest" => query.OrderByDescending(p => p.CreatedDate),
-            "sale" => WhereSaleApplicable(query, now).OrderByDescending(p => p.SaleEndDate),
+            ProductSort.PriceAsc => OrderByDisplayPrice(query, now, descending: false),
+            ProductSort.PriceDesc => OrderByDisplayPrice(query, now, descending: true),
+            ProductSort.Name => query.OrderBy(p => p.Name),
+            ProductSort.Newest => query.OrderByDescending(p => p.CreatedDate),
+            ProductSort.Sale => WhereSaleApplicable(query, now).OrderByDescending(p => p.SaleEndDate),
             _ => query.OrderByDescending(p => p.Id)
         };
 
@@ -118,9 +119,10 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task<int> CountAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort = null)
     {
-        var query = ApplyCommonFilters(_dbSet.AsQueryable(), keyword, categoryId, minPrice, maxPrice, brand, DateTime.UtcNow);
-        if (string.Equals(sort, "sale", StringComparison.OrdinalIgnoreCase))
-            query = WhereSaleApplicable(query, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var query = ApplyCommonFilters(_dbSet.AsQueryable(), keyword, categoryId, minPrice, maxPrice, brand, now);
+        if (ProductSort.Normalize(sort) == ProductSort.Sale)
+            query = WhereSaleApplicable(query, now);
         return await query.CountAsync();
     }
 

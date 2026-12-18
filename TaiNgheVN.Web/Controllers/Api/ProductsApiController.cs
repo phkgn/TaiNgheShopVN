@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
 
@@ -27,6 +28,8 @@ public class ProductsApiController : ControllerBase
     {
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 50);
+        // Chuẩn hóa sort một lần (SSOT) cho cả CountAsync và SearchAsync.
+        sort = ProductSort.Normalize(sort);
         var total = await _repo.CountAsync(keyword, category, minPrice, maxPrice, brand, sort);
         var totalPages = (int)Math.Ceiling(total / (double)pageSize);
         if (totalPages > 0 && page > totalPages) page = totalPages;
