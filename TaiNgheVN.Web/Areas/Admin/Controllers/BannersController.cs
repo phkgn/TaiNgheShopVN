@@ -60,26 +60,12 @@ public class BannersController : Controller
     /// StartDate = 00:00 VN ngày bắt đầu; EndDate = hết ngày 23:59:59.999 VN (inclusive).
     /// Giá trị đã có Kind Utc/Local được giữ nghĩa UTC instant (Local đổi sang UTC).
     /// </summary>
-    private static DateTime? NormalizeBannerStartDate(DateTime? value) => value switch
-    {
-        null => null,
-        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateStartUtc(),
-        { } d => d.AsUtc()
-    };
-
-    private static DateTime? NormalizeBannerEndDate(DateTime? value) => value switch
-    {
-        null => null,
-        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateEndUtc(),
-        { } d => d.AsUtc()
-    };
-
     private void NormalizeAndValidateSchedule(Banner banner)
     {
         try
         {
-            banner.StartDate = NormalizeBannerStartDate(banner.StartDate);
-            banner.EndDate = NormalizeBannerEndDate(banner.EndDate);
+            banner.StartDate = banner.StartDate.StoreDateInputToStartUtc();
+            banner.EndDate = banner.EndDate.StoreDateInputToEndUtc();
         }
         catch (ArgumentException)
         {

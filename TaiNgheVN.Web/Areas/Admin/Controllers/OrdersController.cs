@@ -501,7 +501,7 @@ public class OrdersController : Controller
         var csv = "Id,Date,Customer,Phone,Status,Total,Discounted,Coupon,Items\n"
             + string.Join("\n", list.Select(o => string.Join(",",
                 o.Id,
-                o.OrderDate.ToString("yyyy-MM-dd HH:mm"),
+                o.OrderDate.UtcToStoreLocal().ToString("yyyy-MM-dd HH:mm"),
                 CsvFormat.Escape(o.ShippingName),
                 CsvFormat.Escape(o.ShippingPhone),
                 o.Status,
@@ -510,7 +510,7 @@ public class OrdersController : Controller
                 CsvFormat.Escape(o.CouponCode ?? string.Empty),
                 o.OrderItems.Sum(i => i.Quantity))));
         var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
-        return File(bytes, "text/csv", $"orders-{DateTime.Now:yyyyMMdd}.csv");
+        return File(bytes, "text/csv", $"orders-{DateTime.UtcNow.UtcToStoreLocal():yyyyMMdd}.csv");
     }
 
     // --- Helpers ---

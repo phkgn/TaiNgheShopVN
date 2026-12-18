@@ -59,6 +59,7 @@ public class CouponsController : Controller
         coupon.Code = coupon.Code?.Trim().ToUpper() ?? "";
         if (string.IsNullOrWhiteSpace(coupon.Code))
             AddModelErrorIfMissing(nameof(Coupon.Code), "Mã là bắt buộc.");
+        NormalizeExpiryDate(coupon);
         ValidateCoupon(coupon, existingTimesUsed: 0, isEdit: false);
         if (!string.IsNullOrWhiteSpace(coupon.Code)
             && await _db.Coupons.AnyAsync(c => c.Code == coupon.Code))
@@ -95,6 +96,7 @@ public class CouponsController : Controller
         coupon.TimesUsed = existing.TimesUsed;
         ModelState.Remove(nameof(Coupon.Code));
 
+        NormalizeExpiryDate(coupon);
         ValidateCoupon(coupon, existingTimesUsed: existing.TimesUsed, isEdit: true);
         if (!ModelState.IsValid) return View(coupon);
 
@@ -157,9 +159,29 @@ public class CouponsController : Controller
     {
         var list = await _db.Coupons.OrderBy(c => c.Id).ToListAsync();
         var csv = "Code,DiscountPercent,MaxDiscountAmount,MinOrder,MaxUsage,TimesUsed,Expiry,IsActive\n"
-            + string.Join("\n", list.Select(c => $"{CsvFormat.Escape(c.Code)},{c.DiscountPercent},{c.MaxDiscountAmount},{c.MinOrderAmount},{c.MaxUsage},{c.TimesUsed},{c.ExpiryDate:yyyy-MM-dd},{c.IsActive}"));
+            + string.Join("\n", list.Select(c =>
+            {
+                var expiry = c.ExpiryDate.FormatStoreDateInput() ?? string.Empty;
+                return $"{CsvFormat.Escape(c.Code)},{c.DiscountPercent},{c.MaxDiscountAmount},{c.MinOrderAmount},{c.MaxUsage},{c.TimesUsed},{expiry},{c.IsActive}";
+            }));
         var bytes = System.Text.Encoding.UTF8.GetPreamble().Concat(System.Text.Encoding.UTF8.GetBytes(csv)).ToArray();
         return File(bytes, "text/csv", "coupons.csv");
+    }
+
+    /// <summary>
+    /// Hạn dùng coupon là date-only theo ngày nghiệp vụ Việt Nam (UTC+7):
+    /// lưu UTC cuối ngày (bao gồm trọn ngày) để so sánh trực tiếp với UTC.
+    /// </summary>
+    private void NormalizeExpiryDate(Coupon coupon)
+    {
+        try
+        {
+            coupon.ExpiryDate = coupon.ExpiryDate.StoreDateInputToEndUtc();
+        }
+        catch (ArgumentException)
+        {
+            AddModelErrorIfMissing(nameof(Coupon.ExpiryDate), "Hạn dùng không hợp lệ.");
+        }
     }
 
     /// <summary>
@@ -184,8 +206,15 @@ public class CouponsController : Controller
     }
 
     private static bool IsExpiryInPast(DateTime? expiryDate)
-        => expiryDate.HasValue
-           && expiryDate.Value.Date < DateTime.UtcNow.UtcToStoreLocal().Date;
+    {
+        if (!expiryDate.HasValue) return false;
+        var expiryUtc = expiryDate.Value.AsUtc();
+        // Dữ liệu cũ trước khi chuẩn hóa lưu date-only dạng nửa đêm (00:00 ticks);
+        // vẫn hiểu là hết ngày nghiệp vụ VN để không khóa oan coupon còn hạn hôm nay.
+        if (expiryUtc.TimeOfDay == TimeSpan.Zero && expiryUtc.Ticks % TimeSpan.TicksPerSecond == 0)
+            expiryUtc = expiryUtc.UtcToStoreLocal().Date.StoreDateEndUtc();
+        return expiryUtc <= DateTime.UtcNow;
+    }
 
     private void AddModelErrorIfMissing(string key, string message)
     {

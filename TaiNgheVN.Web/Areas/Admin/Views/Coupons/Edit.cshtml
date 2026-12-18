@@ -35,8 +35,9 @@
         </div>
         <div class="col-md-6">
             <label asp-for="ExpiryDate" class="form-label">Hạn dùng</label>
-            <input asp-for="ExpiryDate" asp-format="{0:yyyy-MM-dd}" type="date" class="form-control" />
-            <div class="form-text">Không được ở quá khứ khi kích hoạt.</div>
+            <input id="ExpiryDate" name="ExpiryDate" type="date" class="form-control"
+                   value="@(Model?.ExpiryDate.FormatStoreDateInput())" />
+            <div class="form-text">Bao gồm hết ngày theo múi giờ Việt Nam (UTC+7). Không được ở quá khứ khi kích hoạt.</div>
             <span asp-validation-for="ExpiryDate" class="text-danger small"></span>
         </div>
 

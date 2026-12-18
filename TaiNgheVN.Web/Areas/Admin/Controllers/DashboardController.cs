@@ -200,7 +200,7 @@ public class DashboardController : Controller
 
         // ---- Funnel + marketing ----
         var totalCoupons = await _db.Coupons.CountAsync();
-        var activeCoupons = await _db.Coupons.CountAsync(c => c.IsActive && (!c.ExpiryDate.HasValue || c.ExpiryDate > now) && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage));
+        var activeCoupons = await _db.Coupons.CountAsync(Coupon.IsUsableAt(now));
         var totalSubs = await _db.Subscribers.CountAsync(s => s.IsActive);
 
         var vm = new DashboardViewModel

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -35,14 +36,14 @@ public class OrdersApiController : ControllerBase
             .ToListAsync();
         return Ok(list.Select(o => new
         {
-            o.Id, o.OrderDate, o.Total, o.ShippingFee, o.DiscountedTotal, o.CouponCode,
+            o.Id, orderDate = o.OrderDate.AsUtc(), o.Total, o.ShippingFee, o.DiscountedTotal, o.CouponCode,
             membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             o.RefundedAmount,
             netRevenue = TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             paymentStatus = o.PaymentStatus.ToString(),
-            paidAtUtc = o.PaidAtUtc,
+            paidAtUtc = o.PaidAtUtc?.AsUtc(),
             paidAmount = o.PaidAmount,
             providerTransactionId = o.ProviderTransactionId,
             providerOrderId = o.ProviderOrderId,
@@ -61,7 +62,7 @@ public class OrdersApiController : ControllerBase
         if (o is null || o.UserId != UserId()) return NotFound(new { message = "Không tìm thấy đơn." });
         return Ok(new
         {
-            o.Id, o.OrderDate, o.Total, o.ShippingFee, o.DiscountedTotal, o.DiscountPercent,
+            o.Id, orderDate = o.OrderDate.AsUtc(), o.Total, o.ShippingFee, o.DiscountedTotal, o.DiscountPercent,
             membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
             o.CouponCode, o.CouponDiscountPercent,
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
@@ -70,7 +71,7 @@ public class OrdersApiController : ControllerBase
             netRevenue = TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             paymentStatus = o.PaymentStatus.ToString(),
-            paidAtUtc = o.PaidAtUtc,
+            paidAtUtc = o.PaidAtUtc?.AsUtc(),
             paidAmount = o.PaidAmount,
             providerTransactionId = o.ProviderTransactionId,
             providerOrderId = o.ProviderOrderId,

@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
@@ -298,7 +299,8 @@ public class CheckoutController : Controller
         var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code);
         if (coupon is null) return (null, "Mã giảm giá không tồn tại.");
         if (!coupon.IsActive) return (null, "Mã giảm giá đã bị vô hiệu hóa.");
-        if (coupon.ExpiryDate.HasValue && coupon.ExpiryDate <= DateTime.UtcNow) return (null, "Mã giảm giá đã hết hạn.");
+        var nowUtc = DateTime.UtcNow;
+        if (coupon.IsExpiredAt(nowUtc)) return (null, "Mã giảm giá đã hết hạn.");
         if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage) return (null, "Mã giảm giá đã hết lượt sử dụng.");
         if (subtotal < coupon.MinOrderAmount) return (null, $"Đơn tối thiểu {coupon.MinOrderAmount:N0} ₫ để dùng mã này.");
         return (coupon, null);
@@ -408,10 +410,8 @@ public class CheckoutController : Controller
                 if (_db.Database.IsRelational())
                 {
                     var couponUpdated = await _db.Coupons
-                        .Where(c => c.Id == coupon.Id
-                            && c.IsActive
-                            && (c.ExpiryDate == null || c.ExpiryDate > nowUtc)
-                            && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage))
+                        .Where(c => c.Id == coupon.Id)
+                        .Where(Coupon.IsUsableAt(nowUtc))
                         .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed + 1));
                     if (couponUpdated == 0)
                     {
@@ -422,9 +422,7 @@ public class CheckoutController : Controller
                 else
                 {
                     await _db.Entry(coupon).ReloadAsync();
-                    if (!coupon.IsActive
-                        || (coupon.ExpiryDate.HasValue && coupon.ExpiryDate <= nowUtc)
-                        || (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage))
+                    if (!coupon.IsValidAt(nowUtc))
                     {
                         await transaction.RollbackAsync();
                         return (null, "Mã giảm giá không còn hiệu lực.", false);
@@ -1872,7 +1870,7 @@ public class CheckoutController : Controller
                 totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
                 itemCount = order.OrderItems.Count,
                 paymentMethod = order.PaymentMethod.ToString(),
-                time = DateTime.Now.ToString("HH:mm dd/MM")
+                time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
             };
 
             await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", notification);
@@ -2392,7 +2390,7 @@ public class CheckoutController : Controller
                     totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
                     itemCount = 0,
                     paymentMethod = "VietQR",
-                    time = DateTime.Now.ToString("HH:mm dd/MM")
+                    time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
                 });
             }
             catch (Exception ex)
