@@ -2,7 +2,9 @@
 id: ISSUE-DB-008
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: fc40654
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs
@@ -51,3 +53,6 @@ Cross-layer contract/validation drift (UI cho xóa vs DB Restrict) + Edge cases/
 ## Links
 - Source rule: [[BR-DB-03_referential-integrity-and-cascade]]
 - Liên quan: [[ISSUE-DB-007_variantid-no-fk-orphan-refs]]
+- Resolved by: [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]]
+
+> **Resolved by [[ISSUE-CATALOG-010_delete-product-purchaseorder-fk-unhandled]]** — cùng fix `fc40654` (batch wave 17): `HasReferencesAsync` guard toàn bộ FK `Restrict` (OrderItems.ProductId/VariantId, PurchaseOrderItems.ProductId/VariantId) trước khi xóa sản phẩm + bắt race `DbUpdateException` FK SQLite với thông báo thân thiện; xem `## Fix Verification` trong canonical.

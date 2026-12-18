@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-005
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: cc4508e
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Core/Entities/Order.cs
@@ -66,3 +68,15 @@ tags:
 ## Links
 - Source rule: [[BR-PRICING-01_order-totals-and-discount-stacking]], [[BR-PRICING-05_currency-rounding-tax-and-reporting-interface]]
 - Related: [[FLOW-ORDER-01_checkout-order-finalization]], [[FLOW-ORDER-03_order-views-and-api]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `cc4508e` · **red_commit:** `4319b67` · **baseline:** `28b20c1` (branch `fix/email-discounts`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** email xác nhận đơn (`SendOrderConfirmationEmailAsync`) chỉ hiển thị Tạm tính → Phí ship → Tổng thanh toán, thiếu dòng giảm giá thành viên/coupon dù `DiscountedTotal` đã trừ → khách không hiểu tổng tiền, breakdown không khớp snapshot giảm giá.
+- **Fix tóm tắt:** trong `SendOrderConfirmationEmailAsync` tính `memberDiscount = OrderMath.EffectiveMembershipDiscount(order)`, `couponDiscount = OrderMath.EffectiveCouponDiscount(order)`; render dòng "Giảm giá thành viên ({DiscountPercent}%)" `-N0 ₫` nếu `DiscountPercent>0 || memberDiscount>0`; dòng "Mã giảm giá {E(CouponCode)} ({CouponDiscountPercent}%)" `-N0 ₫` nếu `CouponDiscountPercent>0 || CouponCode non-whitespace || couponDiscount>0`; đặt giữa Tạm tính và Phí vận chuyển/Tổng thanh toán; HTML encode code/percent; legacy snapshot=0 fallback `Effective*`; shipping "Miễn phí" giữ nguyên; formula Tạm tính − member − coupon + ship = Tổng thanh toán khớp cho cả đơn mới/legacy.
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_PRICING-005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `4319b67` (chỉ thêm test file) — red proof bởi code inspection: baseline email thiếu dòng giảm giá; HEAD → 6/6 pass.
+  - Targeted `AuditFix_ISSUE_PRICING_005` (worktree) → Total 6, Passed 6, Failed 0, Skipped 0; related 65/65 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 970, Failed 0, Skipped 0, Total 970.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations; không migration/model change.
+- **Gate confirmations:** prover-med-a PASS (seq 730) · critic-7 PASS (seq 733) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** `OrderMath.Effective*` là snapshot nếu có, fallback tính lại từ field order (legacy); không có test email cho đơn COD-only zero discount ngoài nhánh ẩn dòng; format tiền `-N0 ₫` cố định vi-VN; email test bằng captor HTML string (không render email client); không đổi logic tính giảm giá ở checkout.

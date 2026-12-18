@@ -2,7 +2,9 @@
 id: ISSUE-CART-002
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 31df0c1
 source_files:
   - TaiNgheVN.Web/Controllers/AccountController.cs
   - TaiNgheVN.Web/Controllers/CartController.cs
@@ -62,3 +64,15 @@ Medium: rò rỉ state gắn tài khoản giữa các user trên cùng trình du
 - [[BR-CART-03_login-cart-merge-and-session-lifecycle]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `31df0c1` · **red_commit:** `a47bd5c` · **baseline:** `8a68459` (branch `fix/logout-session`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** `Logout` không xóa session (`ShoppingCart`, `CouponCode/CouponDiscount/CouponMaxDiscount`, `Idem_*`, `MoMoPay_*`, `SessionUserId`) → sau logout, guest dùng chung máy vẫn thấy session cart/coupon cũ; đăng nhập user khác có thể kế thừa state session của user trước (cart/coupon/idempotency/MoMo) gây lẫn dữ liệu.
+- **Fix tóm tắt:** `Logout` sau rotate SecurityStamp + `SignOutAsync` gọi `Session.Clear()` (xóa toàn bộ ISession: cart tạm, coupon, idem, MoMoPay, 2FA stepup, SessionUserId) nhưng KHÔNG gọi `_cartService.ClearCart()` → DB `UserCart` của user được giữ nguyên; thêm `SessionUserIdKey` + `PrepareSessionForSignedInUser` bind marker trên cả 6 login success paths (password, external linked, external new, register…) → nếu user khác user trước thì clear state cũ (cart session/coupon/idempotency/MoMoPay) trước khi dùng, còn first-login guest cart/coupon được merge/giữ như cũ; giữ CSRF/antiforgery, HttpPost Logout, security stamp rotation AUTH-004.
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/AccountController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CART-002_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `a47bd5c` (chỉ thêm test file) — red rerun độc lập seq 753 → **8 failed / 2 passed** (logout clear + 6 cross-user login + after-logout fail; 2 pass = CSRF reflection + guest-first-login preservation); HEAD → 10/10 pass.
+  - Targeted `AuditFix_ISSUE_CART_002` (worktree, real SQLite `MigrateAsync`) → Total 10, Passed 10, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 1025, Failed 0, Skipped 0, Total 1025; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 750) · critic-8 PASS (seq 753) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** `Session.Clear()` xóa cả 2FA step-up marker và message tạm trong session (đúng ý an toàn); marker `SessionUserId` lưu trong session (nếu session cookie bị copy trước logout, logout clear session server-side bằng `Session.Clear()` có gọi cookie/session store? — Session.Clear() trên ISession xóa dữ liệu session server-side nhưng không destroy session ID; cookie session cũ trỏ tới session rỗng nên an toàn; rotate stamp revoke cookie JWT); cross-user cleanup chỉ chạy trên 6 login success paths (nếu path mới thêm phải gọi `PrepareSessionForSignedInUser`); test login paths dùng controller trực tiếp + real Identity; guest cart merge hành vi giữ nguyên (CART-001 invalid).

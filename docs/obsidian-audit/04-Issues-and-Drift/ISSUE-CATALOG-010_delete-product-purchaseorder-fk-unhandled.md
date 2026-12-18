@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-010
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: fc40654
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs
@@ -56,3 +58,15 @@ Data integrity (DB restrict vs application guard) + transaction/side-effect orde
 - Related: [[ISSUE-CATALOG-011_file-storage-side-effects-before-db-commit]], [[ISSUE-STOCK-002_po-product-level-import-for-variant-product]]
 - Canonical duplicate cluster: [[ISSUE-DB-008_product-delete-po-guard-missing]] (QA dedupe)
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `fc40654` · **red_commit:** `88c9ec5` · **baseline:** `00cfc9e` (branch `fix/product-delete-fk`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** `ProductsController.DeleteConfirmed` chỉ guard `HasOrdersAsync` (OrderItems.ProductId); các FK `Restrict` khác (`PurchaseOrderItems.ProductId/VariantId`, `OrderItems.VariantId` trỏ variant thuộc product) không được kiểm tra → xóa sản phẩm có PO/Restrict ref ném `DbUpdateException` 500 không bắt.
+- **Fix tóm tắt:** `IProductRepository`/`ProductRepository` thêm `HasReferencesAsync(productId)` kiểm tra `OrderItems.ProductId`, `PurchaseOrderItems.ProductId`, và `VariantId` (cả `OrderItems`/`PurchaseOrderItems` với variant thuộc product, cover legacy mismatch); `DeleteConfirmed` guard trước khi xóa → hiển thị `TempData` lỗi thân thiện; bắt race `DbUpdateException` FK SQLite (`IsForeignKeyConstraintViolation`) → thông báo lỗi thay vì 500; file deletion sau commit + cache invalidation + cascade (ProductImages/Reviews/Wishlist/Cart/StockLog SetNull) giữ nguyên như CATALOG-011/CATALOG-016; `CompareControllerTests` fake stub +1 method (fixture only).
+- **Files changed (5):** `TaiNgheVN.Core/Interfaces/IProductRepository.cs`, `TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Tests/CompareControllerTests.cs` (stub fixture), `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG-010_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `88c9ec5` (chỉ thêm test file) — red rerun độc lập seq 765 → **3 failed / 4 passed** trên baseline (PO ref unhandled 500, FK race); HEAD → 7/7 pass.
+  - Targeted `AuditFix_ISSUE_CATALOG_010` (worktree, real SQLite `MigrateAsync`) → Total 7, Passed 7, Failed 0, Skipped 0; related 111/111 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1038, Failed 0, Skipped 0, Total 1038.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 759) · critic-8 PASS (seq 765) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** `HasReferencesAsync` dùng nhiều EXISTS query trước delete (bounded, sản phẩm ít); race vẫn có thể xảy ra giữa guard và SaveChanges → được bắt `DbUpdateException` FK SQLite (message bắt theo SQLite text "FOREIGN KEY constraint failed"); FK `Restrict` mới từ DB-007 làm hành vi xóa thay đổi (không cho xóa khi còn ref, trước đây DB-007 chưa có FK); stub interface new method cần fake khác cập nhật nếu thêm; file deletion vẫn best-effort sau commit (CATALOG-011).

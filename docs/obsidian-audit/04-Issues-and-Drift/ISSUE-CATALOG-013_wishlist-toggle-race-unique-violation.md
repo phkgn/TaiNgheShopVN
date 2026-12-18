@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-013
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 694fe9b
 source_files:
   - TaiNgheVN.Web/Controllers/WishlistController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -51,3 +53,15 @@ Edge cases/data integrity (race) + error handling.
 ## Links
 - Source rules: [[BR-CATALOG-06_wishlist-compare-ownership]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `694fe9b` · **red_commit:** `1a8dc28` · **baseline:** `8a68459` (branch `fix/wishlist-race`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** `WishlistController.Toggle`/`ToggleJson`/`Remove` check-then-insert/delete không bắt race unique constraint `(UserId, ProductId)` → 2 request đồng thời có thể ném `DbUpdateException` 500 thay vì hội tụ idempotent.
+- **Fix tóm tắt:** helper dùng chung `ToggleWishlistItemAsync`: có row → Remove + SaveChanges, catch `DbUpdateConcurrencyException` (concurrent delete) → clear tracker + trả `Any` (false) idempotent; chưa có → Add + SaveChanges, chỉ catch `DbUpdateException` khi `IsWishlistUniqueViolation` (walk inner chain: `SqliteException` error 19 + "UNIQUE constraint failed" + "WishlistItems") → clear tracker + đọc lại `Any` (true nếu row đã tồn tại, cả 2 concurrent add trả success=true/add=true với 1 row); non-unique errors propagate; `Toggle`/`ToggleJson`/`Remove` dùng chung; giữ ownership `UserId == current`, unique index hiện có, auth/antiforgery.
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/WishlistController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_CATALOG_013_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `1a8dc28` (chỉ thêm test file) — red proof bởi code inspection: baseline unique violation ném 500; HEAD → 8/8 pass (concurrent real file/barriers).
+  - Targeted `AuditFix_ISSUE_CATALOG_013` (worktree) → Total 8, Passed 8, Failed 0, Skipped 0; related 97/97 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1023, Failed 0, Skipped 0, Total 1023; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 741) · critic-7 PASS (seq 745) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** `IsWishlistUniqueViolation` phụ thuộc message SQLite ("UNIQUE constraint failed" + table) — provider khác cần adapter; concurrent toggle Add+Remove vẫn có thể trả trạng thái theo thời điểm đọc lại (eventual convergence, không linearizable); unique index không đổi; test concurrency dùng file SQLite + barrier (real); không đổi UI/JS wishlist.

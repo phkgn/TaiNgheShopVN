@@ -2,7 +2,9 @@
 id: ISSUE-MSG-010
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 9333385
 source_files:
   - TaiNgheVN.Web/Controllers/HomeController.cs
   - TaiNgheVN.Core/Entities/Subscriber.cs
@@ -55,3 +57,15 @@ Cross-layer contract/validation drift (BE validation 254 vs Entity/DB 200) + edg
 - Source rule: [[BR-MSG-05_newsletter-subscribers]]
 - Related: [[ISSUE-MSG-006_newsletter-endpoint-orphan-ui-tempdata]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `9333385` · **red_commit:** `b7c72d7` · **baseline:** `28b20c1` (branch `fix/subscriber-email`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** `HomeController.Subscribe` hardcode max length 254 trong khi `Subscriber` entity `[StringLength(200)]`, EF `HasMaxLength(200)` và migration/snapshot 200; input storefront `maxlength=254`; không có SSOT constant → chuỗi 201–254 lọt vào DB SQLite (provider khác có thể throw) và message/limit lệch nhau.
+- **Fix tóm tắt:** thêm `Subscriber.EmailMaxLength=200` SSOT dùng cho entity `[StringLength(EmailMaxLength, ErrorMessage="Email không hợp lệ.")]`, EF `HasMaxLength(Subscriber.EmailMaxLength)`, controller check `normalized.Length > Subscriber.EmailMaxLength`, view `maxlength="@Subscriber.EmailMaxLength"`; giữ normalize Trim+lowercase, MailAddress validation, dedupe case-insensitive + unique index, antiforgery; không cần migration mới (schema đã 200).
+- **Files changed (5):** `TaiNgheVN.Core/Entities/Subscriber.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, `TaiNgheVN.Web/Controllers/HomeController.cs`, `TaiNgheVN.Web/Views/Home/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-010_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `b7c72d7` (chỉ thêm test file) — red proof bởi code inspection: baseline limit 254/entity 200 lệch; HEAD → 6/6 pass (Theory 200/201/254/255 + entity validation + all-layers).
+  - Targeted `AuditFix_ISSUE_MSG_010` (worktree, real SQLite `MigrateAsync`) → Total 6, Passed 6, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 970, Failed 0, Skipped 0, Total 970; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62 từ batch trước); 22 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 22/22 2 lần ổn định; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 728) · critic-8 PASS (seq 732) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** không thêm CHECK/DB constraint (SQLite không enforce length); message lỗi entity/controller dùng chung "Email không hợp lệ."; view test source/controller; subscriber cũ >200 (nếu có từ DB khác) không bị cleanup migration; `Subscriber` max length vẫn phải khớp snapshot (test all-layers bảo vệ).

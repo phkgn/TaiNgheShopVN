@@ -2,7 +2,9 @@
 id: ISSUE-AUTH-006
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 54b2b6b
 source_files:
   - TaiNgheVN.Web/Program.cs
   - TaiNgheVN.Web/Views/Shared/_Layout.cshtml
@@ -67,3 +69,16 @@ Architecture/hardening + cross-layer (CSP policy vs thực tế inline code tron
 ## Links
 - [[BR-AUTH-09_security-headers-csp-xss]]
 - Liên quan: [[BR-AUTH-03_external-oauth-account-linking]] (form-action/OAuth origins trong CSP)
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `54b2b6b` (rework; prior `13167e6`) · **red_commit:** `d051618` + rework `b3e4f26` · **baseline:** `92e854a` (branch `fix/csp-nonce`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** CSP cho phép `script-src 'unsafe-inline'`/`style-src 'unsafe-inline'` (và inline handlers/styles, CDN script) → XSS mitigation yếu; thay thế bằng nonce per request và externalize inline script/style/handler.
+- **Fix tóm tắt:** thêm `CspPolicy` (Web/Services): nonce 128-bit base64url mới mỗi request + `BuildHeader`; middleware `Program.cs` phát header CSP không còn `unsafe-inline`, script/style/connect/img/font/frame… siết đúng nguồn; `_ViewImports` root/Admin import `Services`, `_Layout`/`_AdminLayout` gắn `nonce` cho inline script, self-host SignalR; Dashboard self-host Chart.js + nonce; BankGateway nonce style/script + `data-bank-result` listeners; toàn bộ Razor inline script/style có `nonce`; inline `on*` handlers thay bằng `data-confirm`/`data-auto-submit`/`data-fill-email`/`data-bank-result` + delegated listeners (`site.js`, `_AdminLayout`, Products Details/Edit/Create, Login, Inventory CreatePO); inline style attr thay CSS class (`components/storefront/admin.css`); self-host `chart.umd.min.js` (Chart.js 4.4.7) + SignalR; `img-src 'self' data: https://img.vietqr.io` exact origin (cho QR VietQR); giữ form-action/OAuth origins.
+- **Files changed (54):** `TaiNgheVN.Web/Services/CspPolicy.cs` (mới), `Program.cs`, `_ViewImports.cshtml` (root + Admin), `_Layout.cshtml`, `_AdminLayout.cshtml`, `Dashboard/Index.cshtml`, `BankGateway`, các view/JS/CSS liên quan (Products/Details, Edit, Create, Login, Inventory/CreatePO, site.js, storefront.css, admin.css), `chart.umd.min.js` + signalr self-host, `TaiNgheVN.Tests/AuditFix_ISSUE_AUTH_006_Tests.cs` + `CspPolicyTests` (mới).
+- **Reject → rework (đã đóng):** prover-med-a REJECT seq 746: CSP `img-src 'self' data:` chặn ảnh VietQR `https://img.vietqr.io/...` trên trang BankTransfer pending → QR hỏng ở Production. Rework red `b3e4f26` / fix `54b2b6b`: thêm hằng `VietQrImageOrigin="https://img.vietqr.io"` vào `img-src` (exact origin, không wildcard, không bare https:), test `CspPolicyTests` derive origin từ `VietQrOptions.BuildQrImageUrl` thật + assert header chứa đúng origin, không chứa `*`/bare scheme; prover-med-a final PASS seq 756; critic-7 PASS seq 761.
+- **Commands + raw result:**
+  - Red `d051618` (chỉ thêm test file) — red proof: baseline CSP `unsafe-inline`/inline handler; HEAD rework → targeted 12/12 pass.
+  - Targeted `AuditFix_ISSUE_AUTH_006` (worktree) → Total 12, Passed 12, Failed 0, Skipped 0; related 282/282 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1015, Failed 0, Skipped 0, Total 1015.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS recheck (seq 756; sau reject seq 746 → rework `54b2b6b`) · critic-7 PASS (seq 761) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** CSP `img-src` phụ thuộc exact origin `https://img.vietqr.io` (nếu VietQR đổi domain/self-host phải cập nhật `CspPolicy.VietQrImageOrigin`); nonce trong Razor inline script — script load sau khi DOM (delegated listeners) cần QA browser thật (test CSP header + source/self-host file, không Playwright); self-host Chart.js/SignalR tăng repo size (~206KB chart); CSS class thay inline style có thể thay đổi nhẹ giao diện; `unsafe-eval` vẫn không có (Chart.js/SignalR không cần); form-action/OAuth origins giữ theo BR-AUTH-03; report-only chưa dùng (enforce trực tiếp).

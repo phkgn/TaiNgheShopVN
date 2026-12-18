@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-016
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 04d1e15
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Web/Services/SemanticSuggestService.cs
@@ -54,3 +56,15 @@ Architecture/SSOT state sync (cache vs DB write path).
 - Source rules: [[BR-CATALOG-04_semantic-suggest-live-search]]
 - Related: [[ISSUE-CATALOG-004_semantic-suggest-cache-key-missing-limit]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `04d1e15` · **red_commit:** `dfd36bf` · **baseline:** `b4399a0` (branch `fix/suggest-cache`, merge clean vào mainline được critic verify) · **integrator HEAD:** `33939b9`.
+- **Root cause:** cache suggest (`suggest:{keyword}:{limit}` 2 phút và `semantic-suggest:{canonicalQ}` 10 phút) không được invalidate khi admin/sản phẩm/tồn kho thay đổi → gợi ý/badge/tồn kho stale tới 10 phút sau khi sửa sản phẩm, nhập kho, hủy đơn/RMA.
+- **Fix tóm tắt:** thêm `CatalogSuggestCache` (Web/Services) SSOT version + `CancellationTokenSource` theo `IMemoryCache` (`ConditionalWeakTable`): `Capture` trước DB miss, `SetIfCurrent` chỉ ghi nếu version chưa đổi (chống stale repopulation từ in-flight miss), `Invalidate` tăng version + cancel CTS cũ (evict toàn bộ entry); `SemanticSuggestService`/`ProductsController.SearchSuggest` dùng Capture/SetIfCurrent; giữ key/TTL/scoring (CATALOG-004/005/008); gọi `Invalidate` sau commit tại `ProductsController` Create/Edit/Delete/DeleteGalleryImage, `StockService` (6 mutation success: Deduct/ReturnOnCancel/ImportFromPO/ReturnItems/Adjust relational+non-relational), post-commit hooks `InventoryController` CompletePO/Adjust, `OrdersController` UpdateStatus cancel, `ReturnsController` Approve, `AccountController` CancelOrder, `CheckoutController` CreateOrderAsync.
+- **Files changed (10):** `TaiNgheVN.Web/Services/CatalogSuggestCache.cs` (mới), `SemanticSuggestService.cs`, `ProductsController.cs`, `StockService.cs`, `InventoryController.cs`, `OrdersController.cs` (Admin), `ReturnsController.cs` (Admin), `AccountController.cs`, `CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG_016_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `dfd36bf` (chỉ thêm test file) — red proof bởi code inspection: baseline không có invalidation → cache stale tới TTL; HEAD → 8/8 pass.
+  - Targeted `AuditFix_ISSUE_CATALOG_016` (worktree) → Total 8, Passed 8, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 980, Failed 0, Skipped 0, Total 980.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations; không migration/model change.
+- **Gate confirmations:** prover-med-b PASS (seq 737) · critic-8 PASS (seq 743) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** invalidation chỉ trong process hiện tại (multi-instance cache in-memory mỗi node vẫn có thể stale tới TTL 10 phút — pre-existing kiến trúc IMemoryCache); worker branch base `b4399a0` (trước MSG-010/PRICING-005/DB-020) nhưng merge sạch (critic verified); hook post-commit có thể miss nếu DB commit sau đó crash (invalidation không persist); `CatalogSuggestCache` dùng `ConditionalWeakTable` nên state mất khi cache instance bị GC; test 8 fact controller/service.

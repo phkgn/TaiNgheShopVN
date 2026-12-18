@@ -2,7 +2,9 @@
 id: ISSUE-CART-005
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: f6632d1
 source_files:
   - TaiNgheVN.Web/Services/DbCartService.cs
   - TaiNgheVN.Web/Controllers/CartController.cs
@@ -65,3 +67,15 @@ Medium: không gây tính sai tiền khi tạo đơn (checkout luôn reprice DB 
 - [[BR-CART-07_checkout-entry-preconditions]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 17) · **fix_commit:** `f6632d1` · **red_commit:** `00f28da` · **baseline:** `00cfc9e` (branch `fix/cart-stale`) · **integrator HEAD:** `33939b9`.
+- **Root cause:** `AddItemSession` lưu snapshot `UnitPrice/name/image` và `GetSessionCart` trả nguyên snapshot → giỏ anonymous hiển thị/`GetTotal`/`MiniCartJson`/Cart page/ApplyCoupon/Revalidate dùng giá lúc thêm, còn DB cart/Checkout lại reprice live → tổng tiền lệch giữa giỏ và checkout khi giá sản phẩm/variant đổi.
+- **Fix tóm tắt:** thêm `CartPricing` (Core/Pricing) SSOT: `ResolveUnitPrice` (product `CurrentPrice` cho base/no variant; variant `PriceType base/extra/fixed` qua `Product.GetVariantEffectivePrice`), `Resolve` xử lý missing product/variant, product có variant yêu cầu variant, giá ≤0, trả live `Name/VariantInfo/ImageUrl/UnitPrice/Available`; `DbCartService` session giờ chỉ lưu identifier + quantity (`LoadRawSessionCart` cho mutation/merge), `GetSessionCart` batch `AsNoTracking` Include Variants + resolve live, `GetDbCart` cũng Resolve; `CartController` Add/Update/ChangeVariant dùng helper + shared resolver; `CheckoutController.PriceCartAsync` dùng batch product query + `CartPricing.Resolve`; `AccountController.Reorder` dùng `ResolveUnitPrice`; `CheckoutController`/`AccountController`/`DbCartService`/`CartController` hợp nhất; giữ DB-002/CART-001/002/004.
+- **Files changed (6):** `TaiNgheVN.Core/Pricing/CartPricing.cs` (mới), `TaiNgheVN.Web/Services/DbCartService.cs`, `TaiNgheVN.Web/Controllers/CartController.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Controllers/AccountController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CART-005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `00f28da` (chỉ thêm test file) — red proof bởi code inspection: baseline session snapshot stale; HEAD → 5/5 pass.
+  - Targeted `AuditFix_ISSUE_CART_005` (worktree, real SQLite `MigrateAsync`) → Total 5, Passed 5, Failed 0, Skipped 0; related 166/166 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1036, Failed 0, Skipped 0, Total 1036; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 17 (seq 770, HEAD `33939b9`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1065, Failed: 0, Skipped: 0, Total: 1065` (+62); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 762) · critic-7 PASS (seq 766) · integrator-4 batch wave 17 PASS (seq 770) · coordinator duyệt (seq 771).
+- **Residual (non-blocking):** session cart persist identifier + qty (không snapshot tên/ảnh) nên mỗi lần load phải join DB products/variants (vài query, bounded bởi cart size); nếu sản phẩm bị xóa/giá ≤0 thì `Resolve` trả line unavailable (cần UI hiển thị phù hợp); variant product base line (variantId 0) bị reject như DB-002/Checkout; preview coupon/`RevalidateSessionCouponAsync` giờ dùng live price (có thể thay đổi discount khi giá đổi); DB cart cũng Resolve mỗi lần đọc (trước đây snapshot? — hành vi mong muốn, performance ~product batch); `CartPricing` ở Core dùng `Product` computed props, test 5 fact.
