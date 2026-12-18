@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-001
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: a85387a
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Core/Pricing/ShippingFeeCalculator.cs
@@ -67,3 +69,19 @@ tags:
 ## Links
 - Source rule: [[BR-PRICING-02_shipping-fee-tiers-and-freeship-thresholds]]
 - Related: [[BR-PRICING-06_cart-state-repricing-and-server-authority]], [[FLOW-ORDER-01_checkout-order-finalization]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 22) · **fix_commit:** `a85387a` (rework3 + demo-seed; chain `6f684bd` → `51b7cf5` → `437f3bc` → `a85387a`) · **red_commit:** `f8ff064` + `d9cfed1` + `956c6a7` + `4c98dc3` + `d3e592b` · **baseline:** `740141f` (branch `fix/shipping-zone`) · **integrator HEAD:** `5b9c6b8`.
+- **Root cause:** shipping zone/phí ship tin theo input client (province/district/ward select không validate server-side, không resolve từ địa chỉ thực); đơn không lưu snapshot vùng ship → client gửi zone rẻ/free-ship giả hoặc địa chỉ lệch zone, phí ship/ước tính giao sai; legacy address thiếu component.
+- **Fix tóm tắt:** thêm snapshot 4 cột nullable trên `Order` (`ShippingProvince/District/Zone/EstimatedDays`) qua migration `20261218163346_AddOrderShippingZoneSnapshot`; `VnLocationsService` chuẩn hóa token (diacritics/punctuation/tab/NBSP/multi-space/shorthand `Q1`/`P.1`/hyphen…) + match province/district/ward theo catalog `vn-locations`, `IsAddressConsistent` component-based (không whole-address substring false-positive), `MatchWard` theo district; `ShippingFeeCalculator` dùng `NormalizeTokenized` + prefix allowlist boundary (province/district/ward) trước khi tính zone; `Checkout` form + JSON + SummaryJson + Index + LocationsApi validate/resolve zone server-side, canonicalize ward, recompute consistency sau khi compose địa chỉ form (ward conflict/WardInvalid → ModelState error, không 0₫ ship/không snapshot lệch), tính lại phí ship theo zone resolved; `LegacyAddressMigrator` backfill idempotent; `DemoDataSeeder` dùng bộ triple catalog hợp lệ; hiển thị snapshot ở Admin views/API/print; giữ PRICING-007/PAYMENT-007/CART/DB-012/015/016/018.
+- **Files changed (~25):** `TaiNgheVN.Core/Entities/Order.cs`, `TaiNgheVN.Core/Pricing/ShippingFeeCalculator.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, migration `20261218163346_AddOrderShippingZoneSnapshot.cs` + `.Designer.cs` (mới), `AppDbContextModelSnapshot.cs`, `TaiNgheVN.Web/Services/VnLocationsService.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `LocationsApiController.cs`, `CartController.cs`, `OrdersApiController.cs`, Admin `OrdersController.cs` + views, `Checkout/Index.cshtml`, `Success.cshtml`, `DemoDataSeeder.cs`, `LegacyAddressMigrator` (Program), `TaiNgheVN.Tests/AuditFix_ISSUE_PRICING-001_Tests.cs` (mới) + fixture-only adaptations.
+- **Reject → rework (2 prover + 1 critic, đã đóng):**
+  - prover-med-b REJECT seq 904: `IsAddressConsistent` quét tên province dạng substring toàn địa chỉ → reject nhầm địa chỉ hợp lệ có tên đường/phường trùng tên tỉnh (vd "123 Điện Biên Phủ, Tân Phú, TP.HCM"; "Phường Điện Biên, Ba Đình, Hà Nội"). Rework red `d9cfed1`: bỏ scan toàn địa chỉ, chỉ so khớp component exact; migrator idempotent.
+  - prover-med-b REJECT seq 908: explicit conflict vẫn bypass qua tab/NBSP/multi-space/`Q1`/`Bà Rịa Vũng Tàu` → rework red `956c6a7` / fix `51b7cf5`: `NormalizeTokenized` (mọi non-alnum → space) + prefix allowlist exact token boundary cho cả 3 cấp; prover-med-a recheck PASS seq 912.
+  - critic-7 REJECT seq 915: form `PlaceOrder` blank `ShippingAddress` + `ShippingWard` conflict compose địa chỉ → bypass consistency → free ship 0₫/snapshot lệch. Rework3 red `4c98dc3` / fix `437f3bc` + seed `d3e592b`/`a85387a`: validate `ShippingWard` theo district (MatchWard canonicalize/blank→null/unmatched conflict → ModelState error), recompute consistency sau khi compose địa chỉ form, DemoSeeder catalog triples hợp lệ; critic-7 recheck PASS seq 921; prover-med-a final PASS seq 918.
+- **Commands + raw result:**
+  - Red `f8ff064`; rework red `d9cfed1` (7 test mới), `956c6a7` (normalization), `4c98dc3` (composed-address bypass), `d3e592b` (demo seed sibling); targeted `AuditFix_ISSUE_PRICING_001` (worktree, real SQLite `MigrateAsync` + built assembly probe) → Total 59, Passed 59, Failed 0, Skipped 0; related 400/400 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1357, Failed 0, Skipped 0, Total 1357; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 22 (seq 925, HEAD `5b9c6b8`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1357, Failed: 0, Skipped: 0, Total: 1357` (+59 từ batch 21); 25 migrations coherent incl `20261218163346_AddOrderShippingZoneSnapshot`; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 25/25, migrate2 no-op, down tới `20261218152724_AddOrderPaymentExpiresAtUtc`, re-up clean; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-b reject seq 904/908 → rework; prover-med-a PASS recheck seq 912, final PASS recheck seq 918 (sau critic reject seq 915 → rework3 `437f3bc`/`a85387a`) · critic-7 PASS recheck seq 921 (sau reject seq 915) · integrator-4 batch wave 22 PASS (seq 925) · coordinator duyệt (seq 926).
+- **Alias resolved:** [[ISSUE-CART-007_location-inputs-unvalidated-shipping-fee-trust]] (cùng fix `a85387a`).
+- **Residual (non-blocking):** catalog `vn-locations` là nguồn sự thật (địa chỉ ngoài catalog/đổi tên đơn vị hành chính sẽ reject/WardInvalid — cần cập nhật json); legacy address không resolve được giữ partial/idempotent migrator (không tự đoán); `ShippingAddress` free-text vẫn phải khớp component (khách gõ sai địa chỉ hợp lệ về hành chính nhưng thiếu phường sẽ bị error — UX cải thiện bằng picker); 4 cột snapshot nullable cho đơn cũ (đơn legacy null → views hiển thị fallback); migration SQLite; test built-assembly probe + controller + DB thật; đơn cũ không có snapshot không recalc; nhiều rework cho thấy độ phức tạp token/catalog (test 59 case cover).

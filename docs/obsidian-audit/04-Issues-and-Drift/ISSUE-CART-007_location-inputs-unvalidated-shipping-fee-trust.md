@@ -2,7 +2,9 @@
 id: ISSUE-CART-007
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: a85387a
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Controllers/AddressesController.cs
@@ -69,3 +71,6 @@ Medium: lách phí vận chuyển có giới hạn (chênh tối đa 20.000₫/�
 - [[ISSUE-CART-010_placeorderjson-unused-duplicate-validation-drift]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]]
+
+> **Resolved by [[ISSUE-PRICING-001_shipping-zone-client-controlled-not-persisted]]** — cùng fix `a85387a` (batch wave 22): `VnLocationsService` validate/tokenize province/district/ward theo catalog, `ShippingFeeCalculator` normalize boundary, Checkout form/JSON/Index/SummaryJson/LocationsApi resolve zone server-side + snapshot `Orders.ShippingProvince/District/Zone/EstimatedDays`; xem `## Fix Verification` trong canonical.
