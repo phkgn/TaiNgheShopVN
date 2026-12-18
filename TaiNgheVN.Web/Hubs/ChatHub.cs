@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Hubs;
 
@@ -33,9 +34,9 @@ public class ChatHub : Hub
             Context.Abort();
             return;
         }
-        await Groups.AddToGroupAsync(Context.ConnectionId, "room:" + uid);
+        await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(uid));
         if (IsStaff)
-            await Groups.AddToGroupAsync(Context.ConnectionId, "Staff");
+            await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.StaffGroup);
         await base.OnConnectedAsync();
     }
 
@@ -43,11 +44,8 @@ public class ChatHub : Hub
     public async Task<object> SendMessage(string roomId, string message)
     {
         var senderId = GetRequiredUserId();
-        message = (message ?? "").Trim();
-        if (message.Length == 0)
-            throw new HubException("Tin nhắn không được để trống.");
-        if (message.Length > 2000)
-            throw new HubException("Tin nhắn quá dài (tối đa 2000 ký tự).");
+        if (!ChatMessaging.TryNormalizeMessage(message, out message, out var error))
+            throw new HubException(error);
 
         var isAdmin = IsStaff;
         roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
@@ -67,17 +65,9 @@ public class ChatHub : Hub
         _db.ChatMessages.Add(msg);
         await _db.SaveChangesAsync();
 
-        var payload = new
-        {
-            id = msg.Id,
-            roomId,
-            senderName = msg.SenderName,
-            isFromAdmin = msg.IsFromAdmin,
-            message = msg.Message,
-            time = msg.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
-        };
-        await Clients.Group("room:" + roomId).SendAsync("ReceiveMessage", payload);
-        await Clients.Group("Staff").SendAsync("ChatNotify", payload);
+        var payload = ChatMessaging.BuildPayload(msg);
+        await Clients.Group(ChatMessaging.RoomGroup(roomId)).SendAsync("ReceiveMessage", payload);
+        await Clients.Group(ChatMessaging.StaffGroup).SendAsync("ChatNotify", payload);
         return payload;
     }
 
@@ -90,7 +80,7 @@ public class ChatHub : Hub
             throw new HubException("Room ID is required.");
         if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal))
             throw new HubException("Forbidden: cannot join another user's room.");
-        await Groups.AddToGroupAsync(Context.ConnectionId, "room:" + roomId);
+        await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(roomId));
     }
 
     public async Task LeaveRoom(string roomId)
@@ -99,26 +89,35 @@ public class ChatHub : Hub
         roomId = (roomId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(roomId)) return;
         if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal)) return;
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, "room:" + roomId);
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(roomId));
     }
 
-    public async Task MarkRead(string roomId)
+    public async Task<object> MarkRead(string roomId)
     {
         var senderId = GetRequiredUserId();
         roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
         var isAdmin = IsStaff;
         // Khách chỉ được đánh dấu đã đọc trong room của chính mình (chống IDOR).
-        if (!isAdmin && !string.Equals(roomId, senderId, StringComparison.Ordinal)) return;
-        var q = _db.ChatMessages.Where(m => m.RoomId == roomId && !m.IsRead);
-        // Admin đánh dấu tin khách đã đọc; khách đánh dấu tin admin đã đọc
-        q = isAdmin ? q.Where(m => !m.IsFromAdmin) : q.Where(m => m.IsFromAdmin);
-        var updated = await q.ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
-        // Chỉ staff đọc tin khách mới làm giảm unread của phòng. Khách mở chat /
-        // đọc tin admin không được phát ChatRead tới Staff (sẽ xóa nhầm badge chưa đọc).
-        if (!isAdmin || updated == 0) return;
+        if (!isAdmin && !string.Equals(roomId, senderId, StringComparison.Ordinal))
+            return new { roomId = string.Empty, unread = 0, byStaff = false };
 
-        var unread = await _db.ChatMessages
-            .CountAsync(m => m.RoomId == roomId && !m.IsRead && !m.IsFromAdmin);
-        await Clients.Group("Staff").SendAsync("ChatRead", new { roomId, unread, byStaff = true });
+        // Admin đánh dấu tin khách đã đọc; khách đánh dấu tin admin đã đọc.
+        if (isAdmin)
+        {
+            var (updated, unread) = await ChatMessaging.MarkCustomerMessagesReadAsync(_db, roomId);
+            // Chỉ staff đọc tin khách mới làm giảm unread của phòng. Khách mở chat /
+            // đọc tin admin không được phát ChatRead tới Staff (sẽ xóa nhầm badge chưa đọc).
+            if (updated > 0)
+            {
+                await Clients.Group(ChatMessaging.StaffGroup)
+                    .SendAsync("ChatRead", new { roomId, unread, byStaff = true });
+            }
+            return new { roomId, unread, byStaff = true };
+        }
+
+        await _db.ChatMessages
+            .Where(m => m.RoomId == roomId && !m.IsRead && m.IsFromAdmin)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.IsRead, true));
+        return new { roomId, unread = 0, byStaff = false };
     }
 }

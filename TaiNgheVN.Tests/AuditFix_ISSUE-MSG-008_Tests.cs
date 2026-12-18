@@ -25,7 +25,7 @@ namespace TaiNgheVN.Tests;
 /// </summary>
 public class AuditFix_ISSUE_MSG_008_Tests
 {
-    private sealed class RecordingHubClients : IHubClients
+    private sealed class RecordingHubClients : IHubCallerClients, IHubClients
     {
         public List<(string Target, string Method, object?[] Args)> Sent { get; } = new();
 
@@ -71,6 +71,24 @@ public class AuditFix_ISSUE_MSG_008_Tests
         public RecordingHubClients Recording { get; } = new();
         public IHubClients Clients => Recording;
         public IGroupManager Groups { get; } = new NoopGroupManager();
+    }
+
+    private sealed class FakeHubCallerContext : HubCallerContext
+    {
+        public FakeHubCallerContext(string connectionId, string userId, ClaimsPrincipal user)
+        {
+            ConnectionId = connectionId;
+            UserIdentifier = userId;
+            User = user;
+        }
+
+        public override string ConnectionId { get; }
+        public override string? UserIdentifier { get; }
+        public override ClaimsPrincipal? User { get; }
+        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
+        public override IFeatureCollection Features { get; } = new FeatureCollection();
+        public override CancellationToken ConnectionAborted { get; } = CancellationToken.None;
+        public override void Abort() { }
     }
 
     private sealed class TestEnv : IAsyncDisposable
@@ -386,6 +404,41 @@ public class AuditFix_ISSUE_MSG_008_Tests
     }
 
     [Fact]
+    public async Task Hub_MarkRead_AsStaff_ReturnsServerUnreadAndBroadcastsSameContractAsHttp()
+    {
+        await using var env = await CreateEnvAsync();
+        await SeedMessagesAsync(env);
+        var hubClients = new RecordingHubClients();
+        var hub = new ChatHub(env.Db)
+        {
+            Context = new FakeHubCallerContext("conn-msg008", "admin-1", CreatePrincipal("admin-1", "admin@test.local", "Admin")),
+            Clients = hubClients,
+            Groups = new NoopGroupManager()
+        };
+
+        var result = await hub.MarkRead("cust-1");
+
+        using var doc = JsonDocument.Parse(JsonSerializer.Serialize(result));
+        var root = doc.RootElement;
+        Assert.Equal("cust-1", root.GetProperty("roomId").GetString());
+        Assert.Equal(0, root.GetProperty("unread").GetInt32());
+        Assert.True(root.GetProperty("byStaff").GetBoolean());
+
+        var room1 = await env.Db.ChatMessages.AsNoTracking().Where(m => m.RoomId == "cust-1").ToListAsync();
+        Assert.All(room1.Where(m => !m.IsFromAdmin), m => Assert.True(m.IsRead));
+        Assert.False(room1.Single(m => m.IsFromAdmin).IsRead);
+        Assert.False((await env.Db.ChatMessages.AsNoTracking()
+            .SingleAsync(m => m.RoomId == "cust-2")).IsRead);
+
+        var broadcast = Assert.Single(hubClients.Sent, s => s.Method == "ChatRead");
+        Assert.Equal("Group:Staff", broadcast.Target);
+        var payload = ReadHubPayload(broadcast);
+        Assert.Equal("cust-1", payload.GetProperty("roomId").GetString());
+        Assert.Equal(0, payload.GetProperty("unread").GetInt32());
+        Assert.True(payload.GetProperty("byStaff").GetBoolean());
+    }
+
+    [Fact]
     public void AdminChatView_UsesCsrfProtectedHttpFallbacks_ForMarkReadAndSend_WhenSignalRDegraded()
     {
         var view = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Chat", "Index.cshtml"));
@@ -434,7 +487,7 @@ public class AuditFix_ISSUE_MSG_008_Tests
         var pollStart = view.IndexOf("// Poll dự phòng", StringComparison.Ordinal);
         Assert.True(pollStart >= 0, "Admin chat view must keep polling fallback.");
         var pollBlock = view.Substring(pollStart);
-        Assert.Contains("messages?room=", pollBlock);
+        Assert.Contains("Messages?room=", pollBlock);
         Assert.Contains("markRoomRead", pollBlock);
 
         // Existing contracts preserved: MSG-001 staff-only ChatRead handler and XSS escaping.

@@ -77,6 +77,7 @@
             }
 
             function addMsg(m) {
+                if (m.id && m.id <= lastId) return;
                 var wrap = document.createElement('div');
                 wrap.className = 'admin-chat__msg' + (m.isFromAdmin ? ' mine' : '');
                 wrap.innerHTML = esc(m.message)
@@ -103,13 +104,45 @@
                 setRoomUnread(roomId, cur + 1);
             }
 
+            function csrfToken() {
+                var token = document.querySelector('#adminCsrf input[name="__RequestVerificationToken"]')
+                    || document.querySelector('input[name="__RequestVerificationToken"]');
+                return token ? token.value : '';
+            }
+            function markReadHttp() {
+                return fetch('/Admin/Chat/MarkRead?room=' + encodeURIComponent(room), {
+                    method: 'POST',
+                    headers: {
+                        'RequestVerificationToken': csrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest'
+                    }
+                }).then(function (r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
+                }).then(function (data) {
+                    var unread = (data && typeof data.unread === 'number' && data.unread > 0) ? data.unread : 0;
+                    setRoomUnread(room, unread);
+                    return data;
+                });
+            }
+            function markRoomRead() {
+                if (conn && conn.state === CONNECTED_STATE) {
+                    return conn.invoke('MarkRead', room)
+                        .then(function (res) {
+                            var unread = (res && typeof res.unread === 'number' && res.unread > 0) ? res.unread : 0;
+                            setRoomUnread(room, unread);
+                        })
+                        .catch(function () { return markReadHttp().catch(function () { }); });
+                }
+                return markReadHttp().catch(function () { });
+            }
+
             var CONNECTED_STATE = (typeof signalR !== 'undefined' && signalR.HubConnectionState) ? signalR.HubConnectionState.Connected : 1;
             var conn = null;
             function joinRoom() {
                 if (!conn) return Promise.resolve();
                 return conn.invoke('JoinRoom', room)
-                    .then(function () { return conn.invoke('MarkRead', room); })
-                    .then(function () { setRoomUnread(room, 0); })
+                    .then(function () { return markRoomRead(); })
                     .catch(function () { });
             }
             if (typeof signalR !== 'undefined') {
@@ -117,7 +150,7 @@
                 conn.on('ReceiveMessage', function (m) {
                     if (m.roomId === room) {
                         addMsg(m);
-                        conn.invoke('MarkRead', room).catch(function () { });
+                        markRoomRead();
                     }
                 });
                 // Tin mới từ hội thoại khác → cập nhật badge unread trên danh sách room
@@ -130,9 +163,11 @@
                     var unread = (typeof d.unread === 'number' && d.unread > 0) ? d.unread : 0;
                     setRoomUnread(d.roomId, unread);
                 });
-                conn.start().then(joinRoom).catch(function () { });
+                conn.start().then(joinRoom).catch(function () { markRoomRead(); });
                 if (conn.onreconnected) conn.onreconnected(joinRoom);
             }
+            // Mở hội thoại: ghi nhận đã đọc qua server ngay cả khi SignalR/CDN không khả dụng.
+            markRoomRead();
 
             var sendingAdmin = false;
             function send() {
@@ -144,23 +179,43 @@
                     if (window.showToast) showToast('Tin nhắn quá dài (tối đa 2000 ký tự).', 'error');
                     return;
                 }
-                if (!conn || conn.state !== CONNECTED_STATE) {
-                    if (window.showToast) showToast('Mất kết nối chat, thử lại sau.', 'error');
-                    return;
-                }
                 sendingAdmin = true;
                 if (sendBtn) sendBtn.disabled = true;
-                conn.invoke('SendMessage', room, v).then(function (res) {
+                function succeed(res) {
                     if (res && res.id !== undefined && res.id !== null) {
+                        addMsg(res);
                         inp.value = '';
                         sendingAdmin = false;
                         if (sendBtn) sendBtn.disabled = false;
                         inp.focus();
-                        return;
+                        return true;
                     }
+                    return false;
+                }
+                function fail() {
                     sendingAdmin = false;
                     if (sendBtn) sendBtn.disabled = false;
                     if (window.showToast) showToast('Không gửi được tin nhắn, thử lại.', 'error');
+                }
+                if (!conn || conn.state !== CONNECTED_STATE) {
+                    fetch('/Admin/Chat/Send?room=' + encodeURIComponent(room), {
+                        method: 'POST',
+                        headers: {
+                            'RequestVerificationToken': csrfToken(),
+                            'X-Requested-With': 'XMLHttpRequest',
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8'
+                        },
+                        body: 'message=' + encodeURIComponent(v)
+                    }).then(function (r) {
+                        if (!r.ok) throw new Error('HTTP ' + r.status);
+                        return r.json();
+                    }).then(function (res) {
+                        if (!succeed(res)) fail();
+                    }).catch(function () { fail(); });
+                    return;
+                }
+                conn.invoke('SendMessage', room, v).then(function (res) {
+                    if (!succeed(res)) fail();
                 }, function () {
                     sendingAdmin = false;
                     if (sendBtn) sendBtn.disabled = false;
@@ -180,6 +235,7 @@
                         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
                         .then(function (items) {
                             items.forEach(function (m) { addMsg(m); });
+                            if (items.length > 0) markRoomRead();
                         })
                         .catch(function () { });
                 }
