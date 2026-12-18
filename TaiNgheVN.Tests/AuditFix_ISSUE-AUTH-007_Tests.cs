@@ -199,7 +199,12 @@ public class AuditFix_ISSUE_AUTH_007_ConfiguredKeyTests : IClassFixture<AuditFix
             Assert.Equal(HttpStatusCode.NotFound, resp.StatusCode);
         }
 
-        // Invalid token -> 401.
+        // Missing / invalid token -> 401 while the key is configured.
+        using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/orders"))
+        using (var resp = await _host.Handle.Client.SendAsync(req))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, resp.StatusCode);
+        }
         using (var req = new HttpRequestMessage(HttpMethod.Get, "/api/orders"))
         {
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "not.a.valid.jwt");

@@ -30,7 +30,7 @@ public class AuthApiController : ControllerBase
     public async Task<IActionResult> Token([FromBody] TokenRequest req)
     {
         if (!_jwt.IsEnabled)
-            return StatusCode(503, new { message = "JWT chưa cấu hình (thiếu Jwt:Key ≥ 32 ký tự)." });
+            return StatusCode(503, new { success = false, message = JwtService.NotConfiguredMessage });
         var user = await _users.FindByEmailAsync(req.Email);
         if (user is null) return Unauthorized(new { message = "Email hoặc mật khẩu không đúng." });
         var check = await _signIn.CheckPasswordSignInAsync(user, req.Password, lockoutOnFailure: true);

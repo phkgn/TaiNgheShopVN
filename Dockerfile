@@ -29,6 +29,8 @@ ENV ASPNETCORE_URLS=http://+:8080
 ENV DatabaseProvider=Sqlite
 ENV ConnectionStrings__DefaultConnection="Data Source=/app/data/TaiNgheVN.db"
 ENV DataProtection__KeysPath=/app/keys
+# Mobile JWT API (tùy chọn): truyền -e Jwt__Key=<secret >=32 ký tự> khi cần /api/auth/token + /api/orders.
+# Thiếu/ngắn key: cả hai endpoint trả 503 JSON fail-closed (app vẫn khởi động bình thường, không còn 500 do thiếu scheme Bearer).
 # SMTP bắt buộc ở Production (container mặc định ASPNETCORE_ENVIRONMENT=Production):
 # truyền -e Email__Smtp__Username=... -e Email__Smtp__Password=... khi chạy container.
 # Thiếu credentials app sẽ fail-fast khi khởi động, KHÔNG fallback ghi email/token/PII vào wwwroot/sent-emails.
