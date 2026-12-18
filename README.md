@@ -83,6 +83,9 @@ dotnet user-secrets init --project TaiNgheVN.Web
 dotnet user-secrets set "Email:Smtp:Username" "<gmail>" --project TaiNgheVN.Web
 dotnet user-secrets set "Email:Smtp:Password" "<app-password-16-ky-tu>" --project TaiNgheVN.Web
 
+# JWT mobile API (tùy chọn — thiếu/ngắn hơn 32 ký tự thì /api/auth/token và /api/orders đều trả 503 JSON fail-closed)
+dotnet user-secrets set "Jwt:Key" "<secret-toi-thieu-32-ky-tu>" --project TaiNgheVN.Web
+
 # Google & Facebook OAuth (tùy chọn — thiếu thì nút tương ứng tự ẩn)
 dotnet user-secrets set "Authentication:Google:ClientId" "<client-id>" --project TaiNgheVN.Web
 dotnet user-secrets set "Authentication:Google:ClientSecret" "<client-secret>" --project TaiNgheVN.Web

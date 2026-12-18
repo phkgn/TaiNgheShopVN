@@ -14,6 +14,8 @@ services:
       - ConnectionStrings__DefaultConnection=Data Source=/app/data/TaiNgheVN.db
       - DataProtection__KeysPath=/app/keys
       - ForwardedHeaders__Enabled=false
+      # JWT mobile API: đặt secret >=32 ký tự qua env Jwt__Key (ví dụ `Jwt__Key=${JWT__Key}`).
+      # Thiếu key: /api/auth/token và /api/orders đều trả 503 JSON fail-closed, không trả 500.
     volumes:
       - sqlite-data:/app/data
       - dataprotection-keys:/app/keys

@@ -18,6 +18,7 @@ public class JwtService
     }
 
     public const int DefaultExpireMinutes = 1440;
+    public const string NotConfiguredMessage = "JWT chưa cấu hình (thiếu Jwt:Key ≥ 32 ký tự).";
     /// <summary>
     /// Claim carrying the Identity SecurityStamp at token-issue time. Every Bearer request
     /// compares it against the current store value so logout / lockout / role / password /

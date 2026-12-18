@@ -1,4 +1,5 @@
 using System.Globalization;
+using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
@@ -266,7 +267,12 @@ if (!string.IsNullOrEmpty(jwtKey) && jwtKey.Length >= 32)
 }
 else
 {
-    Console.WriteLine("[WARN] Jwt:Key thiếu/ngắn — /api/auth/token trả 503. Đặt env Jwt__Key khi deploy.");
+    // ISSUE-AUTH-007: vẫn đăng ký scheme "Bearer" (fail-closed) để [Authorize(AuthenticationSchemes="Bearer")]
+    // trả 503 JSON nhất quán với /api/auth/token thay vì ném 500 "No authentication handler for scheme 'Bearer'".
+    builder.Services.AddAuthentication()
+        .AddScheme<AuthenticationSchemeOptions, TaiNgheVN.Web.Services.DisabledJwtBearerAuthenticationHandler>(
+            TaiNgheVN.Web.Services.DisabledJwtBearerAuthenticationHandler.SchemeName, _ => { });
+    Console.WriteLine("[WARN] Jwt:Key thiếu/ngắn — /api/auth/token và /api/orders trả 503. Đặt env Jwt__Key khi deploy.");
 }
 
 // ----- External OAuth (Google & Facebook) — chỉ bật khi có đủ credentials, thiếu thì nút tự ẩn -----
