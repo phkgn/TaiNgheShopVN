@@ -47,7 +47,7 @@ public class ReportsController : Controller
         var now = DateTime.UtcNow;
         var debts = orders.Where(o => o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled)
             .OrderByDescending(o => o.OrderDate)
-            .Select(o => new DebtRow(o.Id, o.OrderDate, o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, Math.Max(0, (now - o.OrderDate).Days - 7)))
+            .Select(o => new DebtRow(o.Id, o.OrderDate.UtcToStoreLocal(), o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, Math.Max(0, (now - o.OrderDate).Days - 7)))
             .ToList();
         return (rev, inv, debts);
     }
