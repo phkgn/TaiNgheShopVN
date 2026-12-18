@@ -91,14 +91,14 @@
                                     @if (User.IsInRole("Admin"))
                                     {
                                         <form asp-action="CompletePO" asp-route-id="@po.Id" method="post" class="d-inline"
-                                              onsubmit="return confirm('Nhập kho phiếu #@po.Id? Tồn kho sẽ tăng ngay.')">
+                                              data-confirm="Nhập kho phiếu #@po.Id? Tồn kho sẽ tăng ngay.">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-primary btn-sm">
                                                 <i class="bi bi-box-arrow-in-down"></i> Nhập kho
                                             </button>
                                         </form>
                                         <form asp-action="CancelPO" asp-route-id="@po.Id" method="post" class="d-inline"
-                                              onsubmit="return confirm('Hủy phiếu nhập #@po.Id?')">
+                                              data-confirm="Hủy phiếu nhập #@po.Id?">
                                             @Html.AntiForgeryToken()
                                             <button type="submit" class="btn btn-ghost btn-sm text-danger">Hủy</button>
                                         </form>

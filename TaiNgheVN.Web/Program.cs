@@ -445,8 +445,9 @@ app.UseRequestLocalization(new RequestLocalizationOptions
     SupportedUICultures = new[] { vietnamese }
 });
 
-// Baseline security headers. CSP allows the CDN assets and inline scripts used by
-// the current Razor views, plus MoMo gateway and OAuth (Google/Facebook) origins for POST -> 302 redirects.
+// Baseline security headers. CSP uses a per-request nonce (see CspPolicy/CspNonce) instead of
+// 'unsafe-inline': inline scripts/styles rendered by Razor carry the nonce, third-party scripts
+// are self-hosted, and form-action keeps MoMo gateway + OAuth origins for POST -> 302 redirects.
 var formActionOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
     "'self'",
@@ -463,15 +464,6 @@ if (Uri.TryCreate(momoEndpointCfg, UriKind.Absolute, out var momoUri)
 {
     formActionOrigins.Add(momoUri.GetLeftPart(UriPartial.Authority));
 }
-var cspHeaderValue =
-    "default-src 'self'; " +
-    "img-src 'self' data: https:; " +
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
-    "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
-    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; " +
-    "connect-src 'self' ws: wss: https://fonts.googleapis.com https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
-    $"frame-ancestors 'none'; base-uri 'self'; form-action {string.Join(' ', formActionOrigins)}";
-
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;
@@ -479,7 +471,7 @@ app.Use(async (context, next) =>
     headers["X-Frame-Options"] = "DENY";
     headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
     headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
-    headers["Content-Security-Policy"] = cspHeaderValue;
+    headers[CspPolicy.HeaderName] = CspPolicy.BuildHeader(context.GetCspNonce(), formActionOrigins);
     await next();
 });
 

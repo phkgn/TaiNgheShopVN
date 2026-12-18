@@ -78,7 +78,7 @@
                                     </button>
                                 </form>
                                 <form asp-action="Delete" asp-route-id="@s.Id" method="post" class="d-inline"
-                                      onsubmit="return confirm('Xóa email @s.Email?')">
+                                      data-confirm="Xóa email @s.Email?">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa email" aria-label="Xóa email @s.Email">
                                         <i class="bi bi-trash"></i>

@@ -28,12 +28,30 @@ function previewGalleryFiles(input) {
         reader.onload = function(e) {
             var img = document.createElement('img');
             img.src = e.target.result;
-            img.style.cssText = 'width:100px;height:100px;object-fit:cover;border-radius:8px;box-shadow:0 2px 8px rgba(0,0,0,.15);';
+            img.className = 'gallery-preview-thumb';
             container.appendChild(img);
         };
         reader.readAsDataURL(file);
     });
 }
+
+// CSP-safe delegated handlers for Razor markup: data-confirm on forms / data-auto-submit on selects.
+document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form || !form.getAttribute) return;
+    var message = form.getAttribute('data-confirm');
+    if (message && !window.confirm(message)) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+    }
+}, true);
+
+document.addEventListener('change', function (e) {
+    var el = e.target;
+    if (el && el.matches && el.matches('[data-auto-submit]') && el.form) {
+        el.form.submit();
+    }
+});
 
 document.addEventListener('DOMContentLoaded', function () {
     // ===== FLOATING GLASS NAVBAR — Scroll behavior =====
@@ -347,7 +365,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     searchDropdown.innerHTML =
                         `<div class="live-search-section-label">Ứng viên phù hợp (${merged.length})</div>` +
                         merged.map((p, i) => `
-                        <a href="${p.url}" class="live-search-item${i === activeIdx ? ' active' : ''}" data-idx="${i}" style="--si:${i}" role="option">
+                        <a href="${p.url}" class="live-search-item${i === activeIdx ? ' active' : ''}" data-idx="${i}" role="option">
                             ${p.imageUrl ? `<img src="${p.imageUrl}" alt="" width="42" height="42" />` : `<span class="live-search-noimg"><i class="bi bi-headphones"></i></span>`}
                             <div class="live-search-info">
                                 <span class="live-search-title">${escapeHtml(p.name)}</span>
@@ -541,11 +559,11 @@ document.addEventListener('DOMContentLoaded', function () {
             }
             container.innerHTML = cart.items.map(it => `
                 <div class="d-flex mb-3 align-items-center" data-pid="${it.productId}" data-vid="${it.variantId}">
-                    ${it.imageUrl ? `<img src="${escapeHtml(it.imageUrl)}" width="60" height="60" class="rounded me-3 border" style="object-fit:cover;" alt="" />` : `<div class="rounded me-3 border d-flex align-items-center justify-content-center" style="width:60px;height:60px;background:#F1F5F9;"><i class="bi bi-headphones"></i></div>`}
+                    ${it.imageUrl ? `<img src="${escapeHtml(it.imageUrl)}" width="60" height="60" class="rounded me-3 border mini-cart-thumb" alt="" />` : `<div class="rounded me-3 border d-flex align-items-center justify-content-center mini-cart-thumb-placeholder"><i class="bi bi-headphones"></i></div>`}
                     <div class="flex-grow-1">
-                        <h6 class="mb-0 fs-6 text-truncate" style="max-width:180px;">${escapeHtml(it.productName)}</h6>
+                        <h6 class="mb-0 fs-6 text-truncate mini-cart-name">${escapeHtml(it.productName)}</h6>
                         ${it.variantInfo ? `<small class="text-muted d-block">${escapeHtml(it.variantInfo)}</small>` : ``}
-                        <div class="fw-bold" style="color:var(--primary);">${escapeHtml(it.unitPriceFormatted)}</div>
+                        <div class="fw-bold mini-cart-price">${escapeHtml(it.unitPriceFormatted)}</div>
                         <div class="d-flex align-items-center gap-1 mt-1">
                             <button class="btn btn-sm btn-outline-secondary mini-qty" data-act="dec" aria-label="Giảm">−</button>
                             <span class="mx-1 small fw-bold">x${it.quantity}</span>

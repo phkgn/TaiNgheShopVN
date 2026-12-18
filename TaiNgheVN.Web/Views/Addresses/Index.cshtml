@@ -85,7 +85,7 @@
                                     <button type="submit" class="btn btn-ghost btn-sm">Đặt mặc định</button>
                                 </form>
                             }
-                            <form asp-action="Delete" asp-route-id="@address.Id" method="post" onsubmit="return confirm('Xóa địa chỉ này?');">
+                            <form asp-action="Delete" asp-route-id="@address.Id" method="post" data-confirm="Xóa địa chỉ này?">
                                 @Html.AntiForgeryToken()
                                 <button type="submit" class="btn btn-outline-danger btn-sm">Xóa</button>
                             </form>

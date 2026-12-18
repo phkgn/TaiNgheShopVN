@@ -38,7 +38,7 @@
 </div>
 
 @* ── JavaScript: load / add / remove / serialize ── *@
-<script>
+<script nonce="@Context.GetCspNonce()">
 (function () {
     var container = document.getElementById('specs-container');
     var hidden    = document.getElementById('techSpecsHidden');

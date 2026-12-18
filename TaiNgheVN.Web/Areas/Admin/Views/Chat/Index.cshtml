@@ -118,7 +118,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var box = document.getElementById('adminChatBox');
             if (!box) return;

@@ -103,7 +103,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var form = document.getElementById('registerForm');
             var btn = document.getElementById('btnRegisterSubmit');

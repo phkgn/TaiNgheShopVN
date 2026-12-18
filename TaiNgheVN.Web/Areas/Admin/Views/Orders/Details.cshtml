@@ -120,7 +120,8 @@
                             var confirmMsg = isCancel
                                 ? "Bạn chắc chắn muốn HUỶ đơn hàng này? Hàng sẽ được hoàn kho."
                                 : $"Chuyển trạng thái sang \"{TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(ns)}\"?";
-                            <form asp-action="UpdateStatus" method="post" class="d-inline-flex align-items-center gap-1">
+                            <form asp-action="UpdateStatus" method="post" class="d-inline-flex align-items-center gap-1"
+                                  data-confirm="@confirmMsg">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="orderId" value="@Model.Id" />
                                 <input type="hidden" name="newStatus" value="@((int)ns)" />
@@ -129,11 +130,10 @@
                                      && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid)
                                 {
                                     <input type="text" name="providerTransactionId" required maxlength="100"
-                                           class="form-control form-control-sm" style="width:190px"
+                                           class="form-control form-control-sm admin-tx-input"
                                            placeholder="Mã GD ngân hàng (bắt buộc)" aria-label="Mã giao dịch ngân hàng" />
                                 }
-                                <button type="submit" class="btn btn-sm @btnClass"
-                                        onclick="return confirm('@confirmMsg')">
+                                <button type="submit" class="btn btn-sm @btnClass">
                                     @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(ns)
                                 </button>
                             </form>

@@ -197,13 +197,13 @@
                     <h2>Duyệt yêu cầu</h2>
                 </div>
                 <div class="admin-card__body">
-                    <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="mb-3">
+                    <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="mb-3"
+                          data-confirm="Duyệt? Kho +đúng SL, trừ điểm tương ứng.">
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="approveNote">Ghi chú duyệt (tuỳ chọn)</label>
                         <input id="approveNote" name="adminNote" class="form-control mb-2"
                                placeholder="Ví dụ: đã kiểm tra hàng" />
-                        <button type="submit" class="btn btn-primary"
-                                onclick="return confirm('Duyệt? Kho +đúng SL, trừ điểm tương ứng.')">
+                        <button type="submit" class="btn btn-primary">
                             Duyệt + hoàn kho
                         </button>
                     </form>

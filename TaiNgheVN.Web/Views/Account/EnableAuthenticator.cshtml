@@ -35,13 +35,11 @@
             {
                 <div class="d-flex justify-content-center mb-3">
                     <img src="@ViewBag.QrDataUri" alt="Mã QR để thêm tài khoản vào ứng dụng xác thực"
-                         width="220" height="220" class="d-block rounded-4 bg-white p-3"
-                         style="border: 1px solid var(--line); box-shadow: var(--shadow-xs);" />
+                         width="220" height="220" class="d-block rounded-4 bg-white p-3 qr-frame" />
                 </div>
 
                 <p class="text-muted small text-center mb-2">Không quét được? Nhập khóa thủ công:</p>
-                <code class="d-block mono text-center text-break rounded-3 px-3 py-2 mb-4"
-                      style="background: var(--sunken); color: var(--ink); border: 1px solid var(--line);">@ViewBag.SharedKey</code>
+                <code class="d-block mono text-center text-break rounded-3 px-3 py-2 mb-4 auth-code">@ViewBag.SharedKey</code>
 
                 <form asp-action="EnableAuthenticator" method="post">
                     @Html.AntiForgeryToken()

@@ -319,7 +319,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         // Price range radio buttons sync with the custom min/max inputs.
         (function () {
             var radios = document.querySelectorAll('.price-range-radio');

@@ -70,7 +70,7 @@
                                     <i class="bi bi-pencil"></i>
                                 </a>
                                 <form asp-action="Delete" asp-route-id="@cat.Id" method="post" class="d-inline"
-                                      onsubmit="return confirm('Xóa danh mục @cat.Name?')">
+                                      data-confirm="Xóa danh mục @cat.Name?">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa danh mục" aria-label="Xóa danh mục @cat.Name">
                                         <i class="bi bi-trash"></i>

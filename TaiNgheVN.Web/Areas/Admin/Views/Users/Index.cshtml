@@ -110,7 +110,8 @@
 
                                 @if (!user.IsSelf)
                                 {
-                                    <form asp-action="ToggleLock" asp-route-userId="@user.Id" method="post" class="d-inline">
+                                    <form asp-action="ToggleLock" asp-route-userId="@user.Id" method="post" class="d-inline"
+                                          data-confirm="@(user.IsLockedOut ? "" : "Bạn chắc chắn muốn khóa tài khoản này?")">
                                         @Html.AntiForgeryToken()
                                         @if (user.IsLockedOut)
                                         {
@@ -120,17 +121,16 @@
                                         }
                                         else
                                         {
-                                            <button type="submit" class="btn btn-ghost btn-sm" title="Khóa tài khoản"
-                                                    onclick="return confirm('Bạn chắc chắn muốn khóa tài khoản này?')">
+                                            <button type="submit" class="btn btn-ghost btn-sm" title="Khóa tài khoản">
                                                 <i class="bi bi-lock"></i>
                                             </button>
                                         }
                                     </form>
 
-                                    <form asp-action="Delete" asp-route-userId="@user.Id" method="post" class="d-inline">
+                                    <form asp-action="Delete" asp-route-userId="@user.Id" method="post" class="d-inline"
+                                          data-confirm="Xóa tài khoản này? Hành động không thể hoàn tác!">
                                         @Html.AntiForgeryToken()
-                                        <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa tài khoản"
-                                                onclick="return confirm('Xóa tài khoản này? Hành động không thể hoàn tác!')">
+                                        <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa tài khoản">
                                             <i class="bi bi-trash"></i>
                                         </button>
                                     </form>

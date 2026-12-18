@@ -120,10 +120,9 @@
                     <a asp-controller="Products" asp-action="Index" class="btn btn-secondary btn-sm">
                         <i class="bi bi-arrow-left" aria-hidden="true"></i> Tiếp tục mua
                     </a>
-                    <form asp-controller="Cart" asp-action="Clear" method="post">
+                    <form asp-controller="Cart" asp-action="Clear" method="post" data-confirm="Xóa toàn bộ giỏ hàng?">
                         @Html.AntiForgeryToken()
-                        <button type="submit" class="btn btn-ghost btn-sm text-danger"
-                                onclick="return confirm('Xóa toàn bộ giỏ hàng?');">
+                        <button type="submit" class="btn btn-ghost btn-sm text-danger">
                             <i class="bi bi-trash3" aria-hidden="true"></i> Xóa giỏ hàng
                         </button>
                     </form>
@@ -217,7 +216,7 @@
 </div>
 
 @section Scripts {
-<script>
+<script nonce="@Context.GetCspNonce()">
 (function() {
   function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
   async function post(url, params) {

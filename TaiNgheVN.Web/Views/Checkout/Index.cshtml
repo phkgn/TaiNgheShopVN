@@ -270,7 +270,7 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/vn-location-picker.js" asp-append-version="true"></script>
-<script>
+<script nonce="@Context.GetCspNonce()">
 // jQuery Unobtrusive adapter cho VnPhoneAttribute (data-val-vnphone)
 (function () {
   if (!window.jQuery || !jQuery.validator) return;

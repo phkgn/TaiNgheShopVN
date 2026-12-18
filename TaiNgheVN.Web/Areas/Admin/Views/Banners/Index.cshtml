@@ -97,7 +97,7 @@
                                     <i class="bi bi-pencil"></i>
                                 </a>
                                 <form asp-action="Delete" asp-route-id="@b.Id" method="post" class="d-inline"
-                                      onsubmit="return confirm('Xóa banner @b.Title?');">
+                                      data-confirm="Xóa banner @b.Title?">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa banner" aria-label="Xóa banner @b.Title">
                                         <i class="bi bi-trash"></i>

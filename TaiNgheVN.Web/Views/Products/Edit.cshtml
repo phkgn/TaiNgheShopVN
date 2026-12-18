@@ -150,7 +150,7 @@
                     <img src="@Model.ImageUrl" alt="Ảnh hiện tại" class="img-thumbnail" width="180" />
                 </div>
             }
-            <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" onchange="previewImage(this)" />
+            <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" />
             <div class="form-text">Để trống nếu không muốn thay đổi ảnh.</div>
             <div id="imagePreview" class="mt-2 d-none">
                 <img id="previewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Xem trước ảnh" class="img-thumbnail" width="180" />
@@ -166,8 +166,7 @@
                         {
                             <div class="position-relative gallery-edit-item" data-image-id="@img.Id">
                                 <img src="@img.ImageUrl" alt="Ảnh bộ sưu tập" class="img-thumbnail" width="96" height="96" />
-                                <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 btn-del-gallery"
-                                        onclick="markDeleteGallery(this, @img.Id)" title="Xóa ảnh">
+                                <button type="button" class="btn btn-danger btn-sm position-absolute top-0 end-0 m-1 btn-del-gallery js-del-gallery" title="Xóa ảnh">
                                     <i class="bi bi-x-lg"></i>
                                 </button>
                             </div>
@@ -177,7 +176,7 @@
                     <div class="form-text">Nhấn <i class="bi bi-x-lg"></i> để đánh dấu xóa. Ảnh sẽ bị xóa khi lưu.</div>
                 </div>
             }
-            <input type="file" name="galleryFiles" id="galleryFiles" class="form-control" accept="image/*" multiple onchange="previewGalleryFiles(this)" />
+            <input type="file" name="galleryFiles" id="galleryFiles" class="form-control" accept="image/*" multiple />
             <div class="form-text">Chọn nhiều ảnh để thêm vào bộ sưu tập.</div>
             <div id="galleryPreview" class="mt-2 d-flex flex-wrap gap-2"></div>
         </div>
@@ -234,7 +233,7 @@
                                 <input type="text" data-field="OptionName" name="Variants[@vIndex].OptionName" value="@v.OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" aria-label="Tùy chọn" required />
                             </td>
                             <td>
-                                <select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá" onchange="onPriceTypeChange(this)">
+                                <select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá">
                                     <option value="base" selected="@isBase">Theo giá gốc</option>
                                     <option value="extra" selected="@isExtra">+ Phụ thu</option>
                                     <option value="fixed" selected="@isFixed">Giá riêng</option>
@@ -285,9 +284,23 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@Context.GetCspNonce()">
     // ===== Gallery Management =====
     var deleteGallerySet = new Set();
+    var editImageInput = document.getElementById('imageFile');
+    if (editImageInput) editImageInput.addEventListener('change', function () { previewImage(this); });
+    var editGalleryInput = document.getElementById('galleryFiles');
+    if (editGalleryInput) editGalleryInput.addEventListener('change', function () { previewGalleryFiles(this); });
+    var existingGallery = document.getElementById('existingGallery');
+    if (existingGallery) {
+        existingGallery.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.js-del-gallery') : null;
+            if (!btn) return;
+            var item = btn.closest('.gallery-edit-item');
+            var imageId = item ? parseInt(item.dataset.imageId, 10) : NaN;
+            if (!isNaN(imageId)) markDeleteGallery(btn, imageId);
+        });
+    }
     function markDeleteGallery(btn, imageId) {
         var item = btn.closest('.gallery-edit-item');
         if (deleteGallerySet.has(imageId)) {
@@ -345,7 +358,7 @@
                 '<input type="text" data-field="Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." aria-label="Màu sắc" required />' +
                 '</td>' +
                 '<td><input type="text" data-field="OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" aria-label="Tùy chọn" required /></td>' +
-                '<td><select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá" onchange="onPriceTypeChange(this)">' +
+                '<td><select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá">' +
                     '<option value="base">Theo giá gốc</option>' +
                     '<option value="extra">+ Phụ thu</option>' +
                     '<option value="fixed" selected>Giá riêng</option>' +
@@ -384,34 +397,32 @@
             if (stockInput) stockInput.value = total;
         }
 
-        function bindStockListeners() {
-            tbody.querySelectorAll('input[data-field="Stock"]').forEach(function(inp) {
-                inp.oninput = updateStockTotal;
-            });
-        }
-
         addBtn.addEventListener('click', function() {
             tbody.appendChild(createRow());
             reindexVariants();
-            bindRemoveButtons();
-            bindStockListeners();
             updateStockTotal();
         });
-
-        function bindRemoveButtons() {
-            tbody.querySelectorAll('.btn-remove-variant').forEach(function(btn) {
-                btn.onclick = function() {
-                    if (confirm('Xóa biến thể này?')) {
-                        btn.closest('tr').remove();
-                        reindexVariants();
-                        updateStockTotal();
-                    }
-                };
-            });
-        }
+        tbody.addEventListener('input', function (e) {
+            if (e.target && e.target.matches && e.target.matches('input[data-field="Stock"]')) {
+                updateStockTotal();
+            }
+        });
+        tbody.addEventListener('click', function (e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.btn-remove-variant') : null;
+            if (!btn) return;
+            if (confirm('Xóa biến thể này?')) {
+                btn.closest('tr').remove();
+                reindexVariants();
+                updateStockTotal();
+            }
+        });
+        tbody.addEventListener('change', function (e) {
+            if (e.target && e.target.classList && e.target.classList.contains('variant-price-type')) {
+                onPriceTypeChange(e.target);
+            }
+        });
         reindexVariants();
-        bindRemoveButtons();
-        bindStockListeners();
+        updateStockTotal();
     })();
 
     // ===== Discount Calculator =====

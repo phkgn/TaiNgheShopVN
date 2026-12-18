@@ -69,11 +69,11 @@
                     <summary>Đăng nhập nhanh (tài khoản demo)</summary>
                     <div class="d-flex gap-2 mt-2">
                         <button type="button" class="btn btn-secondary btn-sm flex-fill"
-                                onclick="fillCredentials('admin@@tainghe.vn', 'Admin@@123')">
+                                data-fill-email="admin@@tainghe.vn" data-fill-password="Admin@@123">
                             Admin
                         </button>
                         <button type="button" class="btn btn-secondary btn-sm flex-fill"
-                                onclick="fillCredentials('khach@@tainghe.vn', 'User@@123')">
+                                data-fill-email="khach@@tainghe.vn" data-fill-password="User@@123">
                             Khách hàng
                         </button>
                     </div>
@@ -85,10 +85,15 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         function fillCredentials(email, password) {
             document.getElementById('Email').value = email;
             document.getElementById('passwordInput').value = password;
         }
+        document.querySelectorAll('[data-fill-email]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                fillCredentials(this.dataset.fillEmail, this.dataset.fillPassword);
+            });
+        });
     </script>
 }

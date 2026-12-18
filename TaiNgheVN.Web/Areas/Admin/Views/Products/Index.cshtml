@@ -92,12 +92,11 @@
                             <div class="d-flex align-items-center gap-3">
                                 @if (!string.IsNullOrEmpty(p.ImageUrl))
                                 {
-                                    <img src="@p.ImageUrl" alt="@p.Name" width="44" height="44"
-                                         style="object-fit:contain;border-radius:8px;background:#f8fafc;border:1px solid var(--line);padding:2px;flex:none;" />
+                                    <img src="@p.ImageUrl" alt="@p.Name" width="44" height="44" class="admin-product-thumb" />
                                 }
                                 else
                                 {
-                                    <div class="d-grid place-items-center" style="width:44px;height:44px;border-radius:8px;background:#f8fafc;border:1px solid var(--line);flex:none;">
+                                    <div class="d-grid place-items-center admin-product-thumb-placeholder">
                                         <i class="bi bi-headphones text-muted"></i>
                                     </div>
                                 }
