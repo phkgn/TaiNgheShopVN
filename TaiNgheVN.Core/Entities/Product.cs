@@ -63,9 +63,12 @@ public class Product : IValidatableObject
     public bool IsOnSale => SalePrice.HasValue && SalePrice > 0 && SalePrice < Price
         && (!SaleEndDate.HasValue || SaleEndDate > DateTime.UtcNow);
 
-    /// <summary>Phần trăm giảm giá (0 nếu không sale)</summary>
+    /// <summary>
+    /// Phần trăm giảm giá (0 nếu không sale). Dùng chung chính sách decimal +
+    /// MidpointRounding.AwayFromZero với OrderMath (ISSUE-PRICING-008), không dùng double/banker's.
+    /// </summary>
     public int DiscountPercentage => IsOnSale && Price > 0
-        ? (int)Math.Round((1.0 - (double)SalePrice!.Value / Price) * 100)
+        ? (int)Math.Round((1m - (decimal)SalePrice!.Value / Price) * 100m, MidpointRounding.AwayFromZero)
         : 0;
 
     public bool HasVariants => Variants is { Count: > 0 };
@@ -110,7 +113,7 @@ public class Product : IValidatableObject
         if (originalPrice is null or <= 0) return 0;
         var effectivePrice = GetVariantEffectivePrice(v);
         if (effectivePrice <= 0 || effectivePrice >= originalPrice.Value) return 0;
-        return (int)Math.Round((1.0 - (double)effectivePrice / originalPrice.Value) * 100);
+        return (int)Math.Round((1m - (decimal)effectivePrice / originalPrice.Value) * 100m, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>

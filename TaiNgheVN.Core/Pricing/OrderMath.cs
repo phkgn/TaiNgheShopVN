@@ -4,14 +4,25 @@ namespace TaiNgheVN.Core.Pricing;
 
 /// <summary>
 /// Các phép tính tiền/điểm dùng chung giữa checkout, hoàn trả và báo cáo.
+/// Chính sách làm tròn (ISSUE-PRICING-008): mọi giá trị tiền/điểm/điểm phần trăm đều
+/// tính bằng <see cref="decimal"/> và làm tròn <see cref="MidpointRounding.AwayFromZero"/>
+/// (half away from zero) về đơn vị nguyên, không cắt xuống và không dùng double/banker's.
+/// Riêng hoàn tiền nhiều dòng: <see cref="RefundAmount"/> làm tròn từng dòng theo chính sách này,
+/// còn tổng tích lũy được cap theo GoodsPaidTotal bởi <see cref="ReturnRefundCalculator"/>
+/// và ReturnsController.Approve để tổng đã hoàn không bao giờ vượt số tiền hàng thực đã trả.
 /// </summary>
 public static class OrderMath
 {
+    private const MidpointRounding RoundingPolicy = MidpointRounding.AwayFromZero;
+
+    private static long RoundToVnd(decimal value)
+        => (long)Math.Round(value, RoundingPolicy);
+
     public static long MembershipDiscountAmount(long total, int discountPercent, long? maxDiscountCap = null)
     {
         if (discountPercent <= 0 || total <= 0) return 0;
         var pct = Math.Clamp(discountPercent, 0, 100);
-        var raw = (long)((decimal)total * pct / 100m);
+        var raw = RoundToVnd((decimal)total * pct / 100m);
         if (maxDiscountCap.HasValue && maxDiscountCap.Value > 0)
             return Math.Min(raw, maxDiscountCap.Value);
         return raw;
@@ -28,7 +39,7 @@ public static class OrderMath
     {
         if (couponPercent <= 0 || total <= 0) return 0;
         var pct = Math.Clamp(couponPercent, 0, 100);
-        var raw = (long)((decimal)total * pct / 100m);
+        var raw = RoundToVnd((decimal)total * pct / 100m);
         if (maxDiscountAmount > 0)
             return Math.Min(raw, maxDiscountAmount);
         return raw;
@@ -159,7 +170,7 @@ public static class OrderMath
         if (unitPrice <= 0 || quantity <= 0 || orderTotal <= 0 || orderGoodsPaidTotal <= 0) return 0;
         var gross = (decimal)unitPrice * quantity;
         var paid = gross * orderGoodsPaidTotal / orderTotal;
-        var rounded = (long)Math.Round(paid, MidpointRounding.AwayFromZero);
+        var rounded = RoundToVnd(paid);
         return Math.Max(0L, rounded);
     }
 
@@ -174,7 +185,7 @@ public static class OrderMath
     {
         if (lineGrossAmount <= 0 || orderTotal <= 0 || orderGoodsPaidTotal <= 0) return 0;
         var paid = (decimal)lineGrossAmount * orderGoodsPaidTotal / orderTotal;
-        var rounded = (long)Math.Round(paid, MidpointRounding.AwayFromZero);
+        var rounded = RoundToVnd(paid);
         return Math.Max(0L, rounded);
     }
 
@@ -186,7 +197,7 @@ public static class OrderMath
     {
         if (pointsEarned <= 0 || refund <= 0 || orderGoodsPaidTotal <= 0) return 0;
         var raw = (decimal)pointsEarned * refund / orderGoodsPaidTotal;
-        var revoke = (int)Math.Round(raw, MidpointRounding.AwayFromZero);
+        var revoke = (int)Math.Round(raw, RoundingPolicy);
         if (revoke < 0) revoke = 0;
         return Math.Min(pointsEarned, revoke);
     }
@@ -221,7 +232,7 @@ public static class OrderMath
         var rate = NormalizeVatRatePercent(vatRatePercent);
         var net = (decimal)vatInclusiveGoodsAmount / (1m + rate / 100m);
         var vat = (decimal)vatInclusiveGoodsAmount - net;
-        return (long)Math.Round(vat, MidpointRounding.AwayFromZero);
+        return RoundToVnd(vat);
     }
 
     /// <summary>
