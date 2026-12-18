@@ -278,7 +278,16 @@ public class CheckoutController : Controller
         string shippingName, string shippingAddress, string shippingPhone, PaymentMethod payMethod,
         string? idempotencyKey)
     {
+        // ISSUE-PRICING-009: phòng thủ nhiều lớp trước khi mở transaction/trừ kho/tiêu coupon.
+        // Giá hiệu lực từng dòng đã được PriceCartAsync kiểm tra > 0; chặn thêm subtotal hoặc
+        // tổng tiền hàng sau giảm giá <= 0 để không bao giờ tạo đơn 0₫/âm kèm trừ kho/points.
+        if (lines.Count == 0 || subtotal <= 0)
+            return (null, "Giá trị đơn hàng không hợp lệ. Vui lòng kiểm tra lại giỏ hàng.", false);
+
         long goodsTotal = OrderMath.GrandTotal(subtotal, membershipDiscount, couponDiscount);
+        if (goodsTotal <= 0)
+            return (null, "Tổng tiền hàng sau giảm giá phải lớn hơn 0₫. Vui lòng kiểm tra lại mã giảm giá.", false);
+
         long finalShippingFee = Math.Max(0L, shippingFee);
         long grandTotal = goodsTotal + finalShippingFee;
 
