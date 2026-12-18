@@ -122,9 +122,10 @@ public class InventoryController : Controller
         po.TotalQty = po.Items.Sum(x => x.Quantity);
         po.TotalCost = po.Items.Sum(x => x.Quantity * x.CostPrice);
         _db.PurchaseOrders.Add(po);
-        await _db.SaveChangesAsync();
-        await _audit.LogAsync("Create", "PurchaseOrder", po.Id.ToString(), null,
+        // Audit được thêm trước SaveChanges để cùng commit/rollback với PurchaseOrder.
+        _audit.AddLog("Create", "PurchaseOrder", po.Id.ToString(), null,
             new { po.SupplierName, po.TotalQty, po.TotalCost }, CurrentUserId(), CurrentUserName());
+        await _db.SaveChangesAsync();
         TempData["Success"] = $"Tạo phiếu nhập #{po.Id} (nháp) thành công!";
         return RedirectToAction(nameof(PurchaseOrders));
     }
@@ -187,9 +188,10 @@ public class InventoryController : Controller
             }
 
             await _stock.ImportFromPOAsync(po, CurrentUserName(), CurrentUserId());
-            await _db.SaveChangesAsync();
-            await _audit.LogAsync("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
+            // Audit nằm trong cùng transaction/SaveChanges với StockLog + Product + PO.
+            _audit.AddLog("Import", "PurchaseOrder", po.Id.ToString(), new { Status = "Draft" },
                 new { Status = "Completed", TotalQty = importedQty }, CurrentUserId(), CurrentUserName());
+            await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
         catch (InvalidOperationException ex)
@@ -223,13 +225,19 @@ public class InventoryController : Controller
             return RedirectToAction(nameof(PurchaseOrders));
         }
 
-        if (_db.Database.IsRelational())
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+
+        if (relational)
         {
             var updated = await _db.PurchaseOrders
                 .Where(p => p.Id == id && p.Status == PurchaseOrderStatus.Draft)
                 .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, PurchaseOrderStatus.Cancelled));
             if (updated == 0)
             {
+                if (tx is not null) await tx.RollbackAsync();
                 _db.ChangeTracker.Clear();
                 TempData["Error"] = "Phiếu đã xử lý rồi.";
                 return RedirectToAction(nameof(PurchaseOrders));
@@ -245,10 +253,13 @@ public class InventoryController : Controller
                 return RedirectToAction(nameof(PurchaseOrders));
             }
             tracked.Status = PurchaseOrderStatus.Cancelled;
-            await _db.SaveChangesAsync();
         }
 
-        await _audit.LogStatusChangeAsync("PurchaseOrder", id.ToString(), "Draft", "Cancelled", CurrentUserId(), CurrentUserName());
+        // Audit nằm trong cùng transaction với ExecuteUpdate/status update.
+        _audit.AddStatusChange("PurchaseOrder", id.ToString(), "Draft", "Cancelled", CurrentUserId(), CurrentUserName());
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
+
         TempData["Success"] = $"Đã hủy phiếu #{id}.";
         return RedirectToAction(nameof(PurchaseOrders));
     }
@@ -262,6 +273,9 @@ public class InventoryController : Controller
         try
         {
             await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);
+            // Audit cùng SaveChanges/transaction với StockLog + tồn kho.
+            _audit.AddLog("Update", "Product", productId.ToString(),
+                new { ProductId = productId, VariantId = variantId }, new { NewStock = newStock, Note = note }, CurrentUserId(), CurrentUserName());
             await _db.SaveChangesAsync();
         }
         catch (InvalidOperationException ex)
@@ -270,8 +284,6 @@ public class InventoryController : Controller
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(Index), new { productId });
         }
-        await _audit.LogAsync("Update", "Product", productId.ToString(),
-            new { ProductId = productId, VariantId = variantId }, new { NewStock = newStock, Note = note }, CurrentUserId(), CurrentUserName());
         TempData["Success"] = "Đã điều chỉnh tồn kho + ghi log.";
         return RedirectToAction(nameof(Index), new { productId });
     }

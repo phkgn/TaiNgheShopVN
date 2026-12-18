@@ -211,7 +211,8 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
             Assert.Equal(EntityState.Added, db.Entry(product).State);
             await using (var before = new AppDbContext(SqliteOptions(dbPath)))
             {
-                Assert.Equal(0, await before.Products.AsNoTracking().CountAsync());
+                Assert.Equal(0, await before.Products.AsNoTracking()
+                    .CountAsync(p => p.Name == "ADMIN013 Pending"));
                 Assert.Equal(0, await before.AuditLogs.AsNoTracking().CountAsync());
             }
 
