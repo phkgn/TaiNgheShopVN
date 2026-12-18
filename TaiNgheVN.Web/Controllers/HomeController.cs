@@ -81,14 +81,15 @@ public class HomeController : Controller
             || !System.Net.Mail.MailAddress.TryCreate(normalized, out var parsed)
             || !string.Equals(parsed.Address, normalized, StringComparison.OrdinalIgnoreCase))
         {
-            TempData["NewsletterError"] = "Email không hợp lệ.";
+            TempData["Error"] = "Email không hợp lệ.";
             return RedirectToAction(nameof(Index));
         }
 
-        var exists = await _db.Subscribers.AnyAsync(s => s.Email == normalized);
+        // So trùng case-normalized để email cũ lưu khác hoa/thường không tạo bản ghi thứ hai.
+        var exists = await _db.Subscribers.AnyAsync(s => s.Email.ToLower() == normalized);
         if (exists)
         {
-            TempData["NewsletterSuccess"] = "Email này đã đăng ký nhận tin!";
+            TempData["Success"] = "Email này đã đăng ký nhận tin!";
             return RedirectToAction(nameof(Index));
         }
 
@@ -96,13 +97,13 @@ public class HomeController : Controller
         {
             _db.Subscribers.Add(new Subscriber { Email = normalized });
             await _db.SaveChangesAsync();
-            TempData["NewsletterSuccess"] = "Đăng ký nhận tin thành công! 🎉";
+            TempData["Success"] = "Đăng ký nhận tin thành công! 🎉";
         }
         catch (DbUpdateException)
         {
             // Request đồng thời có thể chèn trùng — coi như đã đăng ký thay vì 500
             _db.ChangeTracker.Clear();
-            TempData["NewsletterSuccess"] = "Email này đã đăng ký nhận tin!";
+            TempData["Success"] = "Email này đã đăng ký nhận tin!";
         }
         return RedirectToAction(nameof(Index));
     }

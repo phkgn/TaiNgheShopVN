@@ -165,15 +165,15 @@
     <main id="main-content">
         @if (TempData["Info"] is string infoMsg)
         {
-            <div class="container pt-3"><div class="toast-notification toast-info"><i class="bi bi-info-circle"></i> @infoMsg</div></div>
+            <div class="container pt-3"><div class="toast-notification toast-info" role="status" aria-live="polite"><i class="bi bi-info-circle"></i> @infoMsg</div></div>
         }
         @if (TempData["Success"] is string successMsg)
         {
-            <div class="container pt-3"><div class="toast-notification toast-success"><i class="bi bi-check-circle"></i> @successMsg</div></div>
+            <div class="container pt-3"><div class="toast-notification toast-success" role="status" aria-live="polite"><i class="bi bi-check-circle"></i> @successMsg</div></div>
         }
         @if (TempData["Error"] is string errorMsg)
         {
-            <div class="container pt-3"><div class="toast-notification toast-error"><i class="bi bi-exclamation-circle"></i> @errorMsg</div></div>
+            <div class="container pt-3"><div class="toast-notification toast-error" role="alert"><i class="bi bi-exclamation-circle"></i> @errorMsg</div></div>
         }
         @RenderBody()
     </main>
