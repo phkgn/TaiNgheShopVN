@@ -323,6 +323,7 @@ public class ProductsController : Controller
             throw;
         }
 
+        CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = "Thêm sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
@@ -656,6 +657,7 @@ public class ProductsController : Controller
 
         await DeleteFilesBestEffortAsync(filesToDeleteAfterCommit);
 
+        CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = "Cập nhật sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
@@ -782,6 +784,7 @@ public class ProductsController : Controller
 
         _repo.Delete(product);
         await _repo.SaveChangesAsync();
+        CatalogSuggestCache.Invalidate(HttpContext);
         await DeleteFilesBestEffortAsync(filesToDelete);
         TempData["Success"] = "Xóa sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
@@ -803,6 +806,7 @@ public class ProductsController : Controller
         if (cache != null && cache.TryGetValue(cacheKey, out object? raw) && raw is List<object> cached)
             return Json(cached);
 
+        var catalogSnapshot = cache is not null ? CatalogSuggestCache.Capture(cache) : default;
         var products = await _repo.SearchAsync(keyword, null, null, null, null, null, 1, limit);
         var result = products.Select(p => new
         {
@@ -822,7 +826,8 @@ public class ProductsController : Controller
             stock = p.EffectiveStock,
             url = Url.Action(nameof(Details), new { id = p.Id })
         }).ToList<object>();
-        cache?.Set(cacheKey, result, TimeSpan.FromMinutes(2));
+        if (cache is not null)
+            CatalogSuggestCache.SetIfCurrent(cache, catalogSnapshot, cacheKey, result, TimeSpan.FromMinutes(2));
         return Json(result);
     }
 
@@ -923,6 +928,7 @@ public class ProductsController : Controller
         var fileUrl = img.ImageUrl;
         _db.ProductImages.Remove(img);
         await _db.SaveChangesAsync();
+        CatalogSuggestCache.Invalidate(HttpContext);
         if (!string.IsNullOrEmpty(fileUrl))
             await DeleteFilesBestEffortAsync(new[] { fileUrl });
         return Json(new { success = true });

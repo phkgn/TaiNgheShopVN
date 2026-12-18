@@ -665,6 +665,8 @@ public class AccountController : Controller
         await _db.SaveChangesAsync();
         await tx.CommitAsync();
 
+        // ISSUE-CATALOG-016: hoàn kho khi hủy đơn đổi EffectiveStock của suggest.
+        CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = $"Đã hủy đơn #{id}.";
         return RedirectToAction(nameof(MyOrders));
     }

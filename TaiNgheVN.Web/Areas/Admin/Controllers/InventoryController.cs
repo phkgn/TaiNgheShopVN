@@ -220,6 +220,9 @@ public class InventoryController : Controller
             return RedirectToAction(nameof(PurchaseOrders));
         }
 
+        // ISSUE-CATALOG-016: invalidate sau commit để request suggest đang đọc dở không thể
+        // ghi đè kết quả cũ vào cache sau khi phiếu nhập đã commit.
+        CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = $"Đã nhập kho phiếu #{id} (+{importedQty} sp).";
         return RedirectToAction(nameof(PurchaseOrders));
     }
@@ -295,6 +298,8 @@ public class InventoryController : Controller
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(Index), new { productId });
         }
+        // ISSUE-CATALOG-016: invalidate sau commit tồn kho mới.
+        CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = "Đã điều chỉnh tồn kho + ghi log.";
         return RedirectToAction(nameof(Index), new { productId });
     }
