@@ -1,5 +1,3 @@
-using System.Globalization;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TaiNgheVN.Core.Pricing;
@@ -219,9 +217,10 @@ public class VnLocationsService
     }
 
     /// <summary>
-    /// Kiểm tra text địa chỉ giao hàng có mâu thuẫn với tỉnh/quận đã xác thực hay không
-    /// (ví dụ chọn TP.HCM/Quận Tân Phú nhưng địa chỉ ghi Hà Giang hoặc Quận 1).
-    /// Không yêu cầu địa chỉ phải chứa đủ tên hành chính; chỉ chặn khi trỏ sang địa giới khác đã biết.
+    /// Kiểm tra các thành phần địa chỉ (phân tách bởi dấu phẩy/chấm phẩy) có mâu thuẫn với
+    /// tỉnh/quận đã xác thực hay không (ví dụ chọn TP.HCM/Quận Tân Phú nhưng có thành phần
+    /// "Tỉnh Hà Giang" hoặc "Quận 1, TP.HCM"). Tên đường/phường trùng tên tỉnh khác
+    /// (vd "123 Điện Biên Phủ", "Phường Điện Biên") không bị coi là mâu thuẫn.
     /// </summary>
     public bool IsAddressConsistent(VnProvinceDto province, VnDistrictDto district, string? addressText)
     {
@@ -237,18 +236,6 @@ public class VnLocationsService
             if (matchedDistrict is not null && matchedDistrict.Code != district.Code) return false;
         }
 
-        var normalized = NormalizeAddressText(addressText);
-        if (normalized.Length == 0) return true;
-
-        foreach (var candidate in _provinces)
-        {
-            if (candidate.Code == province.Code) continue;
-            var key = ShippingFeeCalculator.NormalizeKey(candidate.Name);
-            if (!string.IsNullOrEmpty(key) && ContainsWholePhrase(normalized, key)) return false;
-        }
-
-        // "TP.HCM"/"HCM" alias ngoài tên chính thức.
-        if (province.Code != 79 && ContainsWholePhrase(normalized, "hcm")) return false;
         return true;
     }
 
@@ -312,38 +299,6 @@ public class VnLocationsService
 
         return new ParsedShippingAddress(detail, ward?.Name, province, district);
     }
-
-    private static string NormalizeAddressText(string? input)
-    {
-        if (string.IsNullOrWhiteSpace(input)) return string.Empty;
-        var decomposed = input.Trim().Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(decomposed.Length);
-        var previousWasSpace = false;
-        foreach (var ch in decomposed)
-        {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
-            var lower = ch switch
-            {
-                'đ' or 'Đ' => 'd',
-                _ => char.ToLowerInvariant(ch)
-            };
-            if (char.IsLetterOrDigit(lower))
-            {
-                sb.Append(lower);
-                previousWasSpace = false;
-            }
-            else if (!previousWasSpace)
-            {
-                sb.Append(' ');
-                previousWasSpace = true;
-            }
-        }
-        return sb.ToString().Trim();
-    }
-
-    private static bool ContainsWholePhrase(string normalizedText, string phrase)
-        => !string.IsNullOrEmpty(phrase)
-           && (" " + normalizedText + " ").Contains(" " + phrase + " ", StringComparison.Ordinal);
 
     /// <summary>
     /// Chuẩn hóa tên tỉnh/thành về tên chính thức nếu khớp; giữ nguyên giá trị cắt khoảng trắng nếu không khớp.

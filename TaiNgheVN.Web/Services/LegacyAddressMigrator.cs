@@ -67,11 +67,28 @@ public static class LegacyAddressMigrator
                 }
                 if (parsed is null) continue;
 
-                address.Province = parsed.ProvinceName;
-                address.District = parsed.DistrictName;
-                if (!string.IsNullOrWhiteSpace(parsed.Ward)) address.Ward = parsed.Ward;
-                if (!string.IsNullOrWhiteSpace(parsed.Detail)) address.Detail = parsed.Detail;
-                changed++;
+                var rowChanged = false;
+                if (address.Province != parsed.ProvinceName)
+                {
+                    address.Province = parsed.ProvinceName;
+                    rowChanged = true;
+                }
+                if (!string.IsNullOrWhiteSpace(parsed.DistrictName) && address.District != parsed.DistrictName)
+                {
+                    address.District = parsed.DistrictName;
+                    rowChanged = true;
+                }
+                if (!string.IsNullOrWhiteSpace(parsed.Ward) && address.Ward != parsed.Ward)
+                {
+                    address.Ward = parsed.Ward;
+                    rowChanged = true;
+                }
+                if (!string.IsNullOrWhiteSpace(parsed.Detail) && address.Detail != parsed.Detail)
+                {
+                    address.Detail = parsed.Detail;
+                    rowChanged = true;
+                }
+                if (rowChanged) changed++;
             }
         }
 
