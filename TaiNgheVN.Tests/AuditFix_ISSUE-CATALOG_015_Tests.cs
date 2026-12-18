@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -698,8 +699,35 @@ public class AuditFix_ISSUE_CATALOG_015_Tests
         {
             Assert.Contains("<select asp-for=\"CategoryId\"", view);
             Assert.Contains("asp-validation-for=\"CategoryId\"", view);
-            Assert.Contains("selected=\"@(Model.CategoryId == c.Id)\"", view);
+            Assert.Matches("selected=\"@\\(Model\\??\\.CategoryId == c\\.Id\\)\"", view);
             Assert.Contains("foreach (var c in categories)", view);
+        }
+    }
+
+    [Fact]
+    public async Task CreateGet_ReturnsCategories_AndCategorySelectionIsNullModelSafe()
+    {
+        await using var env = await CreateEnvAsync();
+        var category = await SeedCategoryAsync(env, "CAT015 Create GET Category");
+        env.Db.ChangeTracker.Clear();
+        var controller = CreateController(env);
+
+        var result = await controller.Create();
+
+        var view = Assert.IsType<ViewResult>(result);
+        Assert.Contains(ViewDataCategories(controller), c => c.Id == category.Id && c.Name == "CAT015 Create GET Category");
+
+        var createView = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Products", "Create.cshtml"));
+        if (view.Model is null)
+        {
+            // GET Create renders with ViewData.Model == null; every Model.CategoryId access must be null-safe.
+            Assert.Matches(@"selected=""@\(Model\?\.CategoryId == c\.Id\)""", createView);
+            Assert.False(Regex.IsMatch(createView, @"\bModel\s*\.\s*CategoryId\b"),
+                "Create.cshtml dereferences Model.CategoryId without null-conditional access while Create() GET passes no model.");
+        }
+        else
+        {
+            Assert.IsType<Product>(view.Model);
         }
     }
 }
