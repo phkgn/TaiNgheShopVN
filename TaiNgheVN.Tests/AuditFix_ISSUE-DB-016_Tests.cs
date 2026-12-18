@@ -1050,4 +1050,225 @@ public class AuditFix_ISSUE_DB_016_Tests
         Assert.Equal(100, saved.SenderName.Length);
         Assert.Equal(new string('a', 100), saved.SenderName);
     }
+
+    // -------------------------------------------------------------------------
+    // Address book: shared constants/view maxlength, server validation,
+    // and antiforgery/HTTP attribute contract on Delete
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void AllLayers_ShareUserAddressLengths_AndViewsDeclareMaxlength()
+    {
+        AssertPublicIntConst(typeof(UserAddress), "ReceiverNameMaxLength", 100);
+        AssertPublicIntConst(typeof(UserAddress), "PhoneMaxLength", 20);
+        AssertPublicIntConst(typeof(UserAddress), "AddressPartMaxLength", 100);
+        AssertPublicIntConst(typeof(UserAddress), "DetailMaxLength", 300);
+
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseSqlite("DataSource=:memory:").Options);
+        var entity = db.Model.FindEntityType(typeof(UserAddress))!;
+        Assert.Equal(100, entity.FindProperty(nameof(UserAddress.ReceiverName))!.GetMaxLength());
+        Assert.Equal(20, entity.FindProperty(nameof(UserAddress.Phone))!.GetMaxLength());
+        Assert.Equal(100, entity.FindProperty(nameof(UserAddress.Province))!.GetMaxLength());
+        Assert.Equal(100, entity.FindProperty(nameof(UserAddress.District))!.GetMaxLength());
+        Assert.Equal(100, entity.FindProperty(nameof(UserAddress.Ward))!.GetMaxLength());
+        Assert.Equal(300, entity.FindProperty(nameof(UserAddress.Detail))!.GetMaxLength());
+
+        var create = ReadRepoFile("TaiNgheVN.Web", "Views", "Addresses", "Create.cshtml");
+        var edit = ReadRepoFile("TaiNgheVN.Web", "Views", "Addresses", "Edit.cshtml");
+        foreach (var html in new[] { create, edit })
+        {
+            Assert.Contains("maxlength=\"@UserAddress.ReceiverNameMaxLength\"", html);
+            Assert.Contains("maxlength=\"@UserAddress.PhoneMaxLength\"", html);
+            Assert.Contains("maxlength=\"@UserAddress.DetailMaxLength\"", html);
+        }
+    }
+
+    [Fact]
+    public void AddressesController_Delete_RetainsHttpPostAndValidateAntiForgeryToken()
+    {
+        const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
+        var delete = typeof(AddressesController).GetMethod(
+            nameof(AddressesController.Delete), publicInstance, null, new[] { typeof(int) }, null);
+        Assert.NotNull(delete);
+        Assert.NotNull(delete!.GetCustomAttribute<HttpPostAttribute>());
+        Assert.NotNull(delete.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+
+        var createPost = typeof(AddressesController).GetMethod(
+            nameof(AddressesController.Create), publicInstance, null, new[] { typeof(UserAddress) }, null);
+        var editPost = typeof(AddressesController).GetMethod(
+            nameof(AddressesController.Edit), publicInstance, null, new[] { typeof(int), typeof(UserAddress) }, null);
+        var setDefaultPost = typeof(AddressesController).GetMethod(
+            nameof(AddressesController.SetDefault), publicInstance, null, new[] { typeof(int) }, null);
+        foreach (var action in new[] { createPost, editPost, setDefaultPost, delete })
+        {
+            Assert.NotNull(action);
+            Assert.NotNull(action!.GetCustomAttribute<HttpPostAttribute>());
+            Assert.NotNull(action.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>());
+        }
+
+        var privateWithAttributes = typeof(AddressesController)
+            .GetMethods(BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttribute<HttpPostAttribute>() != null
+                || m.GetCustomAttribute<ValidateAntiForgeryTokenAttribute>() != null)
+            .ToList();
+        Assert.Empty(privateWithAttributes);
+    }
+
+    private static AddressesController BuildAddressesController(AppDbContext db, DefaultHttpContext http)
+    {
+        var locations = new VnLocationsService(
+            Path.Combine(Path.GetTempPath(), $"missing-vn-db016-{Guid.NewGuid():N}.json"));
+        return new AddressesController(db, CreateUserManager(db), locations)
+        {
+            ControllerContext = new ControllerContext { HttpContext = http },
+            TempData = new TempDataDictionary(http, new DummyTempDataProvider())
+        };
+    }
+
+    [Theory]
+    [InlineData("ReceiverName", 101, "100")]
+    [InlineData("Phone", 21, "20")]
+    [InlineData("Province", 101, "100")]
+    [InlineData("District", 101, "100")]
+    [InlineData("Ward", 101, "100")]
+    [InlineData("Detail", 301, "300")]
+    public async Task AddressCreate_RejectsOverlongFields_WithoutPersisting(
+        string field, int length, string expectedMaxText)
+    {
+        await using var env = await DbEnv.CreateAsync();
+        var user = await AddUserAsync(env.Db, NewId("buyer"), "Người Mua");
+        var http = BuildHttp(user.Id, user.Email!, "Customer");
+        var controller = BuildAddressesController(env.Db, http);
+        var addr = new UserAddress
+        {
+            ReceiverName = "Người nhận",
+            Phone = "0901234567",
+            Detail = "123 Đường Test"
+        };
+        var overlong = new string('x', length);
+        switch (field)
+        {
+            case "ReceiverName": addr.ReceiverName = overlong; break;
+            case "Phone": addr.Phone = overlong; break;
+            case "Province": addr.Province = overlong; break;
+            case "District": addr.District = overlong; break;
+            case "Ward": addr.Ward = overlong; break;
+            case "Detail": addr.Detail = overlong; break;
+            default: throw new ArgumentOutOfRangeException(nameof(field));
+        }
+
+        var result = await controller.Create(addr);
+
+        Assert.IsType<ViewResult>(result);
+        Assert.False(controller.ModelState.IsValid);
+        var errors = controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+        Assert.Contains(errors, e => e.Contains(expectedMaxText));
+        Assert.Equal(0, await env.Db.UserAddresses.AsNoTracking().CountAsync());
+    }
+
+    [Fact]
+    public async Task AddressCreate_AcceptsBoundaryTrimmedFields_AndPersistsNormalized()
+    {
+        await using var env = await DbEnv.CreateAsync();
+        var user = await AddUserAsync(env.Db, NewId("buyer"), "Người Mua");
+        var controller = BuildAddressesController(env.Db, BuildHttp(user.Id, user.Email!, "Customer"));
+        var receiver = "  " + new string('r', 100) + "  ";
+        var detail = "  " + new string('d', 300) + "  ";
+        var addr = new UserAddress
+        {
+            ReceiverName = receiver,
+            Phone = " 0912345678 ",
+            Detail = detail
+        };
+
+        var result = await controller.Create(addr);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Null(controller.TempData["Error"]);
+        var saved = await env.Db.UserAddresses.AsNoTracking().SingleAsync();
+        Assert.Equal(user.Id, saved.UserId);
+        Assert.Equal(100, saved.ReceiverName.Length);
+        Assert.Equal(new string('r', 100), saved.ReceiverName);
+        Assert.Equal("0912345678", saved.Phone);
+        Assert.Equal(300, saved.Detail.Length);
+        Assert.Equal(new string('d', 300), saved.Detail);
+    }
+
+    [Fact]
+    public async Task AddressEdit_RejectsOverlongDetail_AndPreservesExistingRow()
+    {
+        await using var env = await DbEnv.CreateAsync();
+        var user = await AddUserAsync(env.Db, NewId("buyer"), "Người Mua");
+        var existing = new UserAddress
+        {
+            UserId = user.Id,
+            ReceiverName = "Tên Cũ",
+            Phone = "0901234567",
+            Province = "TP.HCM",
+            Detail = "Địa chỉ cũ",
+            IsDefault = true
+        };
+        env.Db.UserAddresses.Add(existing);
+        await env.Db.SaveChangesAsync();
+        var controller = BuildAddressesController(env.Db, BuildHttp(user.Id, user.Email!, "Customer"));
+        var posted = new UserAddress
+        {
+            Id = existing.Id,
+            ReceiverName = "Tên Mới",
+            Phone = "0901234567",
+            Province = "TP.HCM",
+            Detail = new string('d', 301),
+            IsDefault = true
+        };
+
+        var result = await controller.Edit(existing.Id, posted);
+
+        Assert.IsType<ViewResult>(result);
+        Assert.False(controller.ModelState.IsValid);
+        var errors = controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+        Assert.Contains(errors, e => e.Contains("300"));
+        env.Db.ChangeTracker.Clear();
+        var saved = await env.Db.UserAddresses.AsNoTracking().SingleAsync(a => a.Id == existing.Id);
+        Assert.Equal("Tên Cũ", saved.ReceiverName);
+        Assert.Equal("Địa chỉ cũ", saved.Detail);
+    }
+
+    [Fact]
+    public async Task AddressEdit_AcceptsBoundaryTrimmedFields_AndPersistsNormalized()
+    {
+        await using var env = await DbEnv.CreateAsync();
+        var user = await AddUserAsync(env.Db, NewId("buyer"), "Người Mua");
+        var existing = new UserAddress
+        {
+            UserId = user.Id,
+            ReceiverName = "Tên Cũ",
+            Phone = "0901234567",
+            Detail = "Địa chỉ cũ",
+            IsDefault = true
+        };
+        env.Db.UserAddresses.Add(existing);
+        await env.Db.SaveChangesAsync();
+        var controller = BuildAddressesController(env.Db, BuildHttp(user.Id, user.Email!, "Customer"));
+        var receiver = "  " + new string('r', 100) + "  ";
+        var detail = "  " + new string('d', 300) + "  ";
+        var posted = new UserAddress
+        {
+            Id = existing.Id,
+            ReceiverName = receiver,
+            Phone = " 0901234567 ",
+            Detail = detail,
+            IsDefault = true
+        };
+
+        var result = await controller.Edit(existing.Id, posted);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Null(controller.TempData["Error"]);
+        env.Db.ChangeTracker.Clear();
+        var saved = await env.Db.UserAddresses.AsNoTracking().SingleAsync(a => a.Id == existing.Id);
+        Assert.Equal(new string('r', 100), saved.ReceiverName);
+        Assert.Equal("0901234567", saved.Phone);
+        Assert.Equal(new string('d', 300), saved.Detail);
+    }
 }
