@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-010
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 07c5f0b
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Views/Checkout/Success.cshtml
@@ -59,3 +61,15 @@ Architecture (HTTP method semantics, side effect trong GET) + edge cases/operati
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]]
 - Liên quan: [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]], [[ISSUE-PAYMENT-009_static-session-momo-state]], [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 29) · **fix_commit:** `07c5f0b` · **red_commit:** `263b18d` · **baseline:** `5546e5d` (branch `fix/poll-bounds`) · **integrator HEAD:** `242ccdc`.
+- **Root cause:** `GET Checkout/Success` và `GET PaymentStatus` gọi `TrySyncMoMoOrderStatusAsync` (MoMo Query + DB writes/confirm/session clear) mỗi lần poll, không throttle/giới hạn → GET có side effect, polling vô hạn gọi gateway/ghi DB; JS poll không backoff/stop.
+- **Fix tóm tắt:** GET `Success` + `PaymentStatus` giờ strictly read-only (không Query MoMo, không DB writes; chỉ đọc order/active tx/failed attempt `AsNoTracking`); thêm `POST SyncPaymentStatus(orderId)` `[HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("payment-sync")]` + owner check (403) — **đường duy nhất** gọi `TrySyncMoMoOrderStatusAsync`; bounded per-order throttle qua `IMemoryCache` (15s min interval + window 8 lần/10 phút, `PaymentOptions` clamp/`TimeProvider`/lock/per-order isolation), trả JSON DB state + `syncAttempted/throttled/retryAfterMs`; thêm policy `payment-poll` 60/min + `payment-sync` 20/min trong `ClientIpSecurity.ConfigureRateLimiter` (Program đã wire); `Success.cshtml` JS thêm inFlight guard, recursive `setTimeout` backoff 3/5/10/30s, auto-stop 5 phút, terminal stop, GET read-only mặc định, explicit sync POST với antiforgery header + manual retry/CSRF; giữ PAYMENT-006/014 `mark*`/failure/IPN 204; adapt test cũ (PAYMENT-003/006/009/ORDER-001, 10 dòng fix-commit test adjustments — không weaken).
+- **Files changed (9):** `TaiNgheVN.Web/Options/PaymentOptions.cs`, `TaiNgheVN.Web/Services/ClientIpSecurity.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Views/Checkout/Success.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-010_Tests.cs` (mới) + test adaptations `AuditFix_ISSUE-ORDER-001/PAYMENT-003/PAYMENT-006/PAYMENT-009_Tests.cs` (fixture/behavior updates; không weaken).
+- **Commands + raw result:**
+  - Red `263b18d` (chỉ thêm test file) — red proof: Pending MoMo Success + 3× PaymentStatus GET gọi Query nhiều lần/ghi DB trên baseline; HEAD → 10/10 pass.
+  - Targeted `AuditFix_ISSUE_PAYMENT_010` (worktree) → Total 10, Passed 10, Failed 0, Skipped 0; related 462/462 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1447, Failed 0, Skipped 0, Total 1447; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 29 (seq 1035, HEAD `242ccdc`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1476, Failed: 0, Skipped: 0, Total: 1476` (+10 từ batch 28); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 1029) · critic-7 PASS (seq 1031) · integrator-4 batch wave 29 PASS (seq 1035) · coordinator duyệt (seq 1036).
+- **Residual (non-blocking):** throttle dùng `IMemoryCache` in-process per-node (eviction/restart reset; multi-node mỗi node throttle riêng — gateway vẫn bounded tương đối, DB state authoritative); JS bỏ qua `throttled/retryAfterMs`/429 dừng khi lỗi transient → manual resume chỉ khi QR button render; auto-sync ~9 POST/phiên server cap 8/10 phút; hidden tab vẫn tính vào 5 phút auto-stop; rate-limit wiring/CSRF verify source+tests, không full HTTP E2E; GET không còn retire stale tx/session key (việc đó chỉ ở POST sync/Ensure); `PaymentStatus.paidAtUtc` raw là adjacent pre-existing; `PaymentOptions` defaults/env không nằm trong appsettings; POST sync await MoMo tới timeout (request dài); 10 dòng test cũ được điều chỉnh để phản ánh GET read-only (không weaken).
