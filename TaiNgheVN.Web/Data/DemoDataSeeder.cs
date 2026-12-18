@@ -210,12 +210,15 @@ public static class DemoDataSeeder
             var district = Districts[i % Districts.Length];
             var ward = Wards[i % Wards.Length];
             var street = Streets[i % Streets.Length];
+            var addressPhone = TaiNgheVN.Core.Validation.VnPhone.IsValid(user.PhoneNumber)
+                ? user.PhoneNumber!.Trim()
+                : PhoneFor(i);
 
             db.UserAddresses.Add(new UserAddress
             {
                 UserId = user.Id,
                 ReceiverName = user.FullName,
-                Phone = user.PhoneNumber ?? PhoneFor(i),
+                Phone = addressPhone,
                 Province = province,
                 District = district,
                 Ward = ward,
@@ -231,7 +234,7 @@ public static class DemoDataSeeder
                 {
                     UserId = user.Id,
                     ReceiverName = user.FullName,
-                    Phone = user.PhoneNumber ?? PhoneFor(i),
+                    Phone = addressPhone,
                     Province = "TP. Hồ Chí Minh",
                     District = "Quận 1",
                     Ward = "Phường Bến Nghé",
@@ -348,7 +351,12 @@ public static class DemoDataSeeder
 
                 var address = addresses.FirstOrDefault(a => a.UserId == user.Id);
                 order.ShippingName = user.FullName;
-                order.ShippingPhone = address?.Phone ?? user.PhoneNumber ?? PhoneFor(0);
+                var legacyAddressPhone = address?.Phone;
+                order.ShippingPhone = TaiNgheVN.Core.Validation.VnPhone.IsValid(legacyAddressPhone)
+                    ? legacyAddressPhone!.Trim()
+                    : TaiNgheVN.Core.Validation.VnPhone.IsValid(user.PhoneNumber)
+                        ? user.PhoneNumber!.Trim()
+                        : PhoneFor(0);
                 order.ShippingAddress = address?.FullAddress ?? user.Address ?? "TP. Hồ Chí Minh";
 
                 var itemCount = rng.Next(1, 4);

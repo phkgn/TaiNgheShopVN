@@ -33,7 +33,8 @@
                     </div>
                     <div class="col-md-6">
                         <label asp-for="Phone" class="form-label">Số điện thoại</label>
-                        <input asp-for="Phone" class="form-control" />
+                        <input asp-for="Phone" class="form-control" inputmode="tel" autocomplete="tel"
+                               data-val-vnphone="@TaiNgheVN.Core.Validation.VnPhone.ValidationMessage" />
                         <span asp-validation-for="Phone" class="field-error d-block"></span>
                     </div>
                     <div class="col-md-4">
@@ -77,6 +78,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/vn-phone-validation.js" asp-append-version="true"></script>
     <script src="~/js/vn-location-picker.js" asp-append-version="true"></script>
     <script nonce="@Context.GetCspNonce()">
         if (window.VnLocationPicker) {

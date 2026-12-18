@@ -654,9 +654,11 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
         if (string.IsNullOrWhiteSpace(u.Address)) continue;
         bool hasAddr = await db.UserAddresses.AnyAsync(a => a.UserId == u.Id);
         if (hasAddr) continue;
+        // ISSUE-CART-006: không migrate địa chỉ cũ có SĐT không hợp lệ theo rule VnPhone.
+        if (!TaiNgheVN.Core.Validation.VnPhone.IsValid(u.PhoneNumber)) continue;
         db.UserAddresses.Add(new TaiNgheVN.Core.Entities.UserAddress
         {
-            UserId = u.Id, ReceiverName = u.FullName, Phone = u.PhoneNumber ?? "",
+            UserId = u.Id, ReceiverName = u.FullName, Phone = u.PhoneNumber!.Trim(),
             Detail = u.Address, IsDefault = true
         });
         addrChanged = true;

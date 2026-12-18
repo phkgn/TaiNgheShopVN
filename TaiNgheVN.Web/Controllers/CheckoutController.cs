@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Net;
 using System.Security.Cryptography;
@@ -114,6 +115,44 @@ public class CheckoutController : Controller
             .Where(s => !string.IsNullOrWhiteSpace(s))
             .Select(s => s!.Trim());
         return string.Join(", ", parts);
+    }
+
+    /// <summary>
+    /// ISSUE-CART-006: điền một trường từ sổ địa chỉ rồi validate lại bằng chính attribute
+    /// của CheckoutViewModel (Required/StringLength/VnPhone) thay vì xoá ModelState mù.
+    /// </summary>
+    private void InjectAddressField(CheckoutViewModel vm, string propertyName, string? value)
+    {
+        var prop = typeof(CheckoutViewModel).GetProperty(propertyName);
+        if (prop is null || prop.PropertyType != typeof(string)) return;
+        var normalized = (value ?? string.Empty).Trim();
+        prop.SetValue(vm, normalized);
+        ModelState.Remove(propertyName);
+        var results = new List<ValidationResult>();
+        if (!Validator.TryValidateProperty(normalized, new ValidationContext(vm) { MemberName = propertyName }, results))
+        {
+            foreach (var result in results)
+            {
+                var message = !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                    ? result.ErrorMessage
+                    : propertyName == nameof(CheckoutViewModel.ShippingPhone)
+                        ? VnPhone.ValidationMessage
+                        : "Giá trị không hợp lệ.";
+                ModelState.AddModelError(propertyName, message!);
+            }
+        }
+    }
+
+    /// <summary>
+    /// ISSUE-CART-006: không cho giá trị SĐT (kể cả lấy từ sổ địa chỉ cũ hoặc tự nhập) lọt qua
+    /// chỉ vì ModelState chưa có lỗi; luôn áp rule VnPhone dùng chung trước khi tạo đơn/lưu địa chỉ.
+    /// </summary>
+    private void EnsureShippingPhoneValid(CheckoutViewModel vm)
+    {
+        if (VnPhone.IsValid(vm.ShippingPhone)) return;
+        var hasError = ModelState.TryGetValue(nameof(vm.ShippingPhone), out var entry) && entry.Errors.Count > 0;
+        if (!hasError)
+            ModelState.AddModelError(nameof(vm.ShippingPhone), VnPhone.ValidationMessage);
     }
 
     // GET: Checkout — Review Cart + Shipping + Payment form
@@ -462,8 +501,9 @@ public class CheckoutController : Controller
         var discountPercent = user.DiscountPercent;
         ViewBag.Addresses = await _db.UserAddresses.Where(a => a.UserId == user.Id).OrderByDescending(a => a.IsDefault).ToListAsync();
 
-        // Sổ địa chỉ chỉ dùng để điền các trường bị bỏ trống; KHÔNG ghi đè giá trị khách đã sửa
-        // và KHÔNG xóa ModelState (để dữ liệu sửa tay vẫn được validate bình thường).
+        // Sổ địa chỉ chỉ dùng để điền các trường bị bỏ trống; KHÔNG ghi đè giá trị khách đã sửa.
+        // Giá trị vừa điền được validate lại theo attribute của CheckoutViewModel thay vì xoá ModelState mù
+        // (ISSUE-CART-006: SĐT trong sổ địa chỉ cũ không được lách rule VnPhone).
         if (vm.AddressId.HasValue && vm.AddressId > 0)
         {
             var chosen = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == vm.AddressId && a.UserId == user.Id);
@@ -472,22 +512,19 @@ public class CheckoutController : Controller
                 var form = Request.HasFormContentType ? Request.Form : null;
                 if (form is null || !form.ContainsKey(nameof(vm.ShippingName)) || string.IsNullOrWhiteSpace(vm.ShippingName))
                 {
-                    vm.ShippingName = chosen.ReceiverName;
-                    ModelState.Remove(nameof(vm.ShippingName));
+                    InjectAddressField(vm, nameof(vm.ShippingName), chosen.ReceiverName);
                 }
                 if (form is null || !form.ContainsKey(nameof(vm.ShippingAddress)) || string.IsNullOrWhiteSpace(vm.ShippingAddress))
                 {
-                    vm.ShippingAddress = chosen.FullAddress;
-                    ModelState.Remove(nameof(vm.ShippingAddress));
+                    InjectAddressField(vm, nameof(vm.ShippingAddress), chosen.FullAddress);
                 }
-                if (string.IsNullOrWhiteSpace(vm.ShippingProvince)) vm.ShippingProvince = chosen.Province;
-                if (string.IsNullOrWhiteSpace(vm.ShippingDistrict)) vm.ShippingDistrict = chosen.District;
-                if (string.IsNullOrWhiteSpace(vm.ShippingWard)) vm.ShippingWard = chosen.Ward;
-                if (string.IsNullOrWhiteSpace(vm.ShippingDetail)) vm.ShippingDetail = chosen.Detail;
+                if (string.IsNullOrWhiteSpace(vm.ShippingProvince)) InjectAddressField(vm, nameof(vm.ShippingProvince), chosen.Province);
+                if (string.IsNullOrWhiteSpace(vm.ShippingDistrict)) InjectAddressField(vm, nameof(vm.ShippingDistrict), chosen.District);
+                if (string.IsNullOrWhiteSpace(vm.ShippingWard)) InjectAddressField(vm, nameof(vm.ShippingWard), chosen.Ward);
+                if (string.IsNullOrWhiteSpace(vm.ShippingDetail)) InjectAddressField(vm, nameof(vm.ShippingDetail), chosen.Detail);
                 if (form is null || !form.ContainsKey(nameof(vm.ShippingPhone)) || string.IsNullOrWhiteSpace(vm.ShippingPhone))
                 {
-                    vm.ShippingPhone = chosen.Phone;
-                    ModelState.Remove(nameof(vm.ShippingPhone));
+                    InjectAddressField(vm, nameof(vm.ShippingPhone), chosen.Phone);
                 }
             }
         }
@@ -496,9 +533,9 @@ public class CheckoutController : Controller
         var composedAddress = ComposeShippingAddress(vm.ShippingDetail, vm.ShippingWard, vm.ShippingDistrict, vm.ShippingProvince);
         if (string.IsNullOrWhiteSpace(vm.ShippingAddress) && !string.IsNullOrWhiteSpace(composedAddress))
         {
-            vm.ShippingAddress = composedAddress;
-            ModelState.Remove(nameof(vm.ShippingAddress));
+            InjectAddressField(vm, nameof(vm.ShippingAddress), composedAddress);
         }
+        EnsureShippingPhoneValid(vm);
 
         var paymentAvailability = BuildPaymentAvailability();
         vm.PaymentAvailability = paymentAvailability;
@@ -558,6 +595,11 @@ public class CheckoutController : Controller
 
         if (!ModelState.IsValid) return View(nameof(Index), vm);
         if (lines is null) return View(nameof(Index), vm);
+
+        // ISSUE-CART-006: chuẩn hoá khoảng trắng trước khi tự lưu địa chỉ + snapshot Order.
+        vm.ShippingName = vm.ShippingName.Trim();
+        vm.ShippingAddress = vm.ShippingAddress.Trim();
+        vm.ShippingPhone = vm.ShippingPhone.Trim();
 
         // Tự lưu địa chỉ mới vào sổ nếu tick + chưa có địa chỉ nào trùng
         if (vm.SaveAddress && (!vm.AddressId.HasValue || vm.AddressId <= 0))
@@ -2105,6 +2147,9 @@ public class CheckoutController : Controller
                 if (string.IsNullOrWhiteSpace(dto.ShippingPhone)) dto.ShippingPhone = chosen.Phone;
             }
         }
+
+        // ISSUE-CART-006: chuẩn hoá khoảng trắng SĐT trước khi validate/lưu (parity với PlaceOrder).
+        dto.ShippingPhone = (dto.ShippingPhone ?? string.Empty).Trim();
 
         if (string.IsNullOrWhiteSpace(dto.ShippingAddress))
         {

@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using TaiNgheVN.Core.Validation;
 
 namespace TaiNgheVN.Core.Entities;
 
@@ -17,6 +18,7 @@ public class UserAddress
 
     [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
     [StringLength(20)]
+    [VnPhone]
     public string Phone { get; set; } = string.Empty;
 
     [StringLength(100)]
