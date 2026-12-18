@@ -105,6 +105,8 @@ public class AddressesController : Controller
             if (replacementDefaultId is null)
             {
                 addr.Id = id;
+                // Reflect the persisted default in the re-rendered checkbox alongside the visible error.
+                addr.IsDefault = true;
                 ModelState.AddModelError(nameof(addr.IsDefault),
                     "Không thể bỏ địa chỉ mặc định khi đây là địa chỉ duy nhất.");
                 return View(addr);

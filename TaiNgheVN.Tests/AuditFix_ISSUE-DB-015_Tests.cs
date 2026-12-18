@@ -1,19 +1,33 @@
 using System.Data.Common;
 using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.FileProviders;
+using Microsoft.Extensions.Options;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Infrastructure.Repositories;
+using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Controllers;
+using TaiNgheVN.Web.Hubs;
+using TaiNgheVN.Web.Models;
 using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
@@ -36,6 +50,229 @@ public class AuditFix_ISSUE_DB_015_Tests
     {
         public IDictionary<string, object> LoadTempData(HttpContext context) => new Dictionary<string, object>();
         public void SaveTempData(HttpContext context, IDictionary<string, object> values) { }
+    }
+
+    private sealed class FakeWebHostEnvironment : IWebHostEnvironment
+    {
+        public FakeWebHostEnvironment(string environmentName) => EnvironmentName = environmentName;
+        public string ApplicationName { get; set; } = "TaiNgheVN.Tests";
+        public IFileProvider WebRootFileProvider { get; set; } = new NullFileProvider();
+        public string WebRootPath { get; set; } = "";
+        public string EnvironmentName { get; set; }
+        public string ContentRootPath { get; set; } = "";
+        public IFileProvider ContentRootFileProvider { get; set; } = new NullFileProvider();
+    }
+
+    private sealed class FakeSession : ISession
+    {
+        private readonly Dictionary<string, byte[]> _store = new();
+        public bool IsAvailable => true;
+        public string Id => "db015-session";
+        public IEnumerable<string> Keys => _store.Keys;
+        public void Clear() => _store.Clear();
+        public Task CommitAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task LoadAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public void Remove(string key) => _store.Remove(key);
+        public void Set(string key, byte[] value) => _store[key] = value;
+        public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
+    }
+
+    private sealed class TestUrlHelper : IUrlHelper
+    {
+        public ActionContext ActionContext { get; }
+        public TestUrlHelper(ActionContext ctx) => ActionContext = ctx;
+        public string? Action(UrlActionContext actionContext) => $"/{actionContext.Action}";
+        public string? Content(string? contentPath) => contentPath ?? "";
+        public bool IsLocalUrl(string? url) => !string.IsNullOrEmpty(url) && url.StartsWith('/');
+        public string? Link(string? routeName, object? values) => "/";
+        public string? RouteUrl(UrlRouteContext routeContext) => "/";
+    }
+
+    private sealed class FakeCartService : ICartService
+    {
+        public List<CartItem> Items { get; set; } = new();
+        public List<CartItem> GetCart() => Items;
+        public void AddItem(int productId, string productName, long unitPrice, string? imageUrl, int quantity = 1, int variantId = 0, string? variantInfo = null)
+            => Items.Add(new CartItem
+            {
+                ProductId = productId, ProductName = productName, UnitPrice = unitPrice,
+                Quantity = quantity, VariantId = variantId, VariantInfo = variantInfo, ImageUrl = imageUrl
+            });
+        public void RemoveItem(int productId, int variantId = 0)
+            => Items.RemoveAll(i => i.ProductId == productId && i.VariantId == variantId);
+        public void UpdateQuantity(int productId, int quantity, int variantId = 0) { }
+        public void ClearCart() => Items.Clear();
+        public int GetItemCount() => Items.Sum(i => i.Quantity);
+        public long GetTotal() => Items.Sum(i => i.Subtotal);
+    }
+
+    private sealed class NullEmailSender : IEmailSender
+    {
+        public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
+    }
+
+    private sealed class NullPaymentGateway : IPaymentGateway
+    {
+        public Task<PaymentResult> ProcessPayment(Order order)
+            => Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}", "Mock approved."));
+    }
+
+    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
+    {
+        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
+            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
+            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in DB015 COD tests."));
+        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
+            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in DB015 COD tests."));
+        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
+        public bool TryParseOrderId(string? momoOrderId, out int orderId)
+        {
+            orderId = 0;
+            return false;
+        }
+    }
+
+    private sealed class NoopClientProxy : IClientProxy
+    {
+        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class NoopHubClients : IHubClients
+    {
+        private static readonly NoopClientProxy Proxy = new();
+        public IClientProxy All => Proxy;
+        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => Proxy;
+        public IClientProxy Client(string connectionId) => Proxy;
+        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => Proxy;
+        public IClientProxy Group(string groupName) => Proxy;
+        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => Proxy;
+        public IClientProxy Groups(IReadOnlyList<string> groupNames) => Proxy;
+        public IClientProxy User(string userId) => Proxy;
+        public IClientProxy Users(IReadOnlyList<string> userIds) => Proxy;
+    }
+
+    private sealed class NoopGroupManager : IGroupManager
+    {
+        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class NoopHubContext<THub> : IHubContext<THub> where THub : Hub
+    {
+        public IHubClients Clients { get; } = new NoopHubClients();
+        public IGroupManager Groups { get; } = new NoopGroupManager();
+    }
+
+    private sealed class CheckoutEnv : IDisposable
+    {
+        public required ServiceProvider Root { get; init; }
+        public required IServiceScope Scope { get; init; }
+        public required IServiceProvider Services { get; init; }
+        public required AppDbContext Db { get; init; }
+        public required FakeCartService Cart { get; init; }
+        public void Dispose()
+        {
+            Scope.Dispose();
+            Root.Dispose();
+        }
+    }
+
+    private static async Task<CheckoutEnv> CreateCheckoutEnvAsync(string dbPath)
+    {
+        var cart = new FakeCartService();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddDbContext<AppDbContext>(o => o.UseSqlite(ConnectionString(dbPath)));
+        services.AddIdentity<AppUser, IdentityRole>()
+            .AddEntityFrameworkStores<AppDbContext>()
+            .AddDefaultTokenProviders();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IWebHostEnvironment>(new FakeWebHostEnvironment("Production"));
+        services.AddSingleton<ICartService>(cart);
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<StockService>();
+        services.AddScoped<IEmailSender, NullEmailSender>();
+        services.AddScoped<IPaymentGateway, NullPaymentGateway>();
+        services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
+
+        var root = services.BuildServiceProvider();
+        var scope = root.CreateScope();
+        var sp = scope.ServiceProvider;
+        var db = sp.GetRequiredService<AppDbContext>();
+        await db.Database.MigrateAsync();
+        return new CheckoutEnv
+        {
+            Root = root,
+            Scope = scope,
+            Services = sp,
+            Db = db,
+            Cart = cart
+        };
+    }
+
+    private static DefaultHttpContext CreateCheckoutHttp(AppUser user)
+    {
+        var http = new DefaultHttpContext
+        {
+            User = BuildPrincipal(user),
+            Session = new FakeSession()
+        };
+        http.RequestAborted = CancellationToken.None;
+        http.Request.Scheme = "https";
+        http.Request.Host = new HostString("localhost");
+        return http;
+    }
+
+    private static CheckoutController CreateCheckoutController(CheckoutEnv env, AppUser user)
+    {
+        var http = CreateCheckoutHttp(user);
+        env.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = http;
+        var controller = new CheckoutController(
+            new ProductRepository(env.Db),
+            new OrderRepository(env.Db),
+            env.Cart,
+            env.Db,
+            env.Services.GetRequiredService<UserManager<AppUser>>(),
+            new NullEmailSender(),
+            new NoopHubContext<AdminHub>(),
+            new NullPaymentGateway(),
+            new FakeMoMoPaymentService(),
+            Options.Create(new MoMoOptions()),
+            new StockService(env.Db),
+            new ConfigurationBuilder().Build(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
+            new FakeWebHostEnvironment("Production"),
+            Options.Create(new VietQrOptions()));
+        controller.ControllerContext = new ControllerContext { HttpContext = http };
+        controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
+        controller.Url = new TestUrlHelper(new ActionContext
+        {
+            HttpContext = http,
+            RouteData = new RouteData()
+        });
+        return controller;
+    }
+
+    private static async Task<Product> SeedCheckoutProductAsync(CheckoutEnv env, long price = 200_000)
+    {
+        var product = new Product { Name = "DB015 Checkout Headphone", Price = price, Stock = 5 };
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+        env.Db.ChangeTracker.Clear();
+        env.Cart.Items.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            Quantity = 1,
+            VariantId = 0
+        });
+        return product;
     }
 
     private static string NewDbPath()
@@ -976,6 +1213,88 @@ public class AuditFix_ISSUE_DB_015_Tests
             var rows = await ReadAddressesAsync(dbPath, user.Id);
             Assert.Equal(2, rows.Count);
             Assert.Equal(1, rows.Count(a => a.IsDefault));
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    // =========================================================================
+    // 5. Checkout sibling: auto-saved pending address default re-evaluation
+    // =========================================================================
+
+    [Fact]
+    public async Task Checkout_PlaceOrderJson_SaveAddress_WithNoAddresses_CreatesDefaultAddress()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            using var env = await CreateCheckoutEnvAsync(dbPath);
+            var user = await SeedUserAsync(env.Db, "db015-checkout-save1@test.vn");
+            await SeedCheckoutProductAsync(env);
+            var controller = CreateCheckoutController(env, user);
+
+            var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
+            {
+                ShippingName = "Checkout First",
+                ShippingAddress = "123 DB015 Street",
+                ShippingPhone = "0901234567",
+                PaymentMethod = "COD",
+                SaveAddress = true
+            });
+
+            var json = Assert.IsType<JsonResult>(result);
+            var element = JsonSerializer.SerializeToElement(json.Value);
+            Assert.True(element.GetProperty("success").GetBoolean());
+
+            env.Db.ChangeTracker.Clear();
+            var rows = await env.Db.UserAddresses.AsNoTracking()
+                .Where(a => a.UserId == user.Id).ToListAsync();
+            var saved = Assert.Single(rows);
+            Assert.True(saved.IsDefault);
+            Assert.Equal("123 DB015 Street", saved.Detail);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Checkout_PlaceOrderJson_SaveAddress_WithExistingDefault_SavesAsNonDefaultAndKeepsDefault()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            using var env = await CreateCheckoutEnvAsync(dbPath);
+            var user = await SeedUserAsync(env.Db, "db015-checkout-save2@test.vn");
+            var existing = await SeedAddressAsync(env.Db, user.Id, true, "Existing default address");
+            await SeedCheckoutProductAsync(env);
+            var controller = CreateCheckoutController(env, user);
+
+            var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
+            {
+                ShippingName = "Checkout Second",
+                ShippingAddress = "456 DB015 Other Street",
+                ShippingPhone = "0912345678",
+                PaymentMethod = "COD",
+                SaveAddress = true
+            });
+
+            var json = Assert.IsType<JsonResult>(result);
+            var element = JsonSerializer.SerializeToElement(json.Value);
+            Assert.True(element.GetProperty("success").GetBoolean());
+
+            env.Db.ChangeTracker.Clear();
+            var rows = await env.Db.UserAddresses.AsNoTracking()
+                .Where(a => a.UserId == user.Id).OrderBy(a => a.Id).ToListAsync();
+            Assert.Equal(2, rows.Count);
+            Assert.True(rows.Single(a => a.Id == existing.Id).IsDefault);
+            var added = rows.Single(a => a.Id != existing.Id);
+            Assert.False(added.IsDefault);
+            Assert.Equal("456 DB015 Other Street", added.Detail);
+            Assert.Single(rows, a => a.IsDefault);
         }
         finally
         {
