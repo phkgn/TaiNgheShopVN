@@ -83,6 +83,36 @@ public class AccountController : Controller
         }
     }
 
+    private const string SessionUserIdKey = "SessionUserId";
+
+    /// <summary>
+    /// ISSUE-CART-002: Session is browser-scoped (30-minute idle cookie) and survives sign-out.
+    /// Bind it to the signed-in account and drop all user-scoped state left by a different account
+    /// (e.g. a shared browser whose previous auth cookie expired without a logout POST) before the
+    /// new user's session cart merge / coupon usage. Guest state (no owner yet) stays intact so a
+    /// guest cart/coupon applied before the first login still carries into that login.
+    /// </summary>
+    private void PrepareSessionForSignedInUser(string? userId)
+    {
+        var session = TryGetSession();
+        if (session is null || !session.IsAvailable) return;
+
+        if (string.IsNullOrEmpty(userId))
+            userId = HttpContext?.User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId)) return;
+
+        var previousUserId = session.GetString(SessionUserIdKey);
+        if (!string.IsNullOrEmpty(previousUserId)
+            && !string.Equals(previousUserId, userId, StringComparison.Ordinal))
+        {
+            // Different account on the same browser session: wipe coupon keys, leftover session
+            // cart, MoMo/idempotency/2FA scratch keys. Persisted DB carts are untouched.
+            session.Clear();
+        }
+
+        session.SetString(SessionUserIdKey, userId);
+    }
+
     private bool HasFreshEnableTwoFactorStepUp(AppUser user)
     {
         var session = TryGetSession();
@@ -145,6 +175,7 @@ public class AccountController : Controller
 
         if (result.Succeeded)
         {
+            PrepareSessionForSignedInUser(null);
             // Merge anonymous session cart into the authenticated user's DB cart
             _cartService.MergeSessionCartIntoDb();
 
@@ -220,6 +251,7 @@ public class AccountController : Controller
 
         if (signInResult.Succeeded)
         {
+            PrepareSessionForSignedInUser(null);
             _cartService.MergeSessionCartIntoDb();
             TempData["Success"] = $"Đăng nhập bằng {info.LoginProvider} thành công!";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
@@ -322,6 +354,7 @@ public class AccountController : Controller
         }
 
         await _signInManager.SignInAsync(user, isPersistent: false);
+        PrepareSessionForSignedInUser(user.Id);
         _cartService.MergeSessionCartIntoDb();
 
         TempData["Success"] = $"Chào mừng {user.FullName}! Đăng nhập bằng {info.LoginProvider} thành công.";
@@ -410,6 +443,7 @@ public class AccountController : Controller
 
             await _signInManager.SignInAsync(user, isPersistent: false);
 
+            PrepareSessionForSignedInUser(user.Id);
             // Merge anonymous session cart into the new user's DB cart
             _cartService.MergeSessionCartIntoDb();
 
@@ -455,6 +489,16 @@ public class AccountController : Controller
         var user = await _userManager.GetUserAsync(User);
         var stampRevoked = user is null || await RotateSecurityStampAsync(user);
         await _signInManager.SignOutAsync();
+
+        // ISSUE-CART-002: SignOutAsync chỉ xoá auth cookie; Session (IdleTimeout 30 phút) vẫn sống
+        // trên trình duyệt nên coupon/session cart/MoMo/idempotency/2FA keys của user vừa logout sẽ
+        // rò rỉ sang khách hoặc user kế tiếp. Xoá toàn bộ Session store — KHÔNG gọi
+        // _cartService.ClearCart() vì nhánh authenticated sẽ xoá persisted DB cart (giỏ DB của
+        // user phải được giữ lại cho lần đăng nhập sau).
+        var session = TryGetSession();
+        if (session is { IsAvailable: true })
+            session.Clear();
+
         if (stampRevoked)
             TempData["Success"] = "Đã đăng xuất thành công.";
         else
@@ -900,6 +944,7 @@ public class AccountController : Controller
         var result = await _signInManager.TwoFactorAuthenticatorSignInAsync(code, rememberMe, rememberMachine);
         if (result.Succeeded)
         {
+            PrepareSessionForSignedInUser(user?.Id);
             _cartService.MergeSessionCartIntoDb();
             TempData["Success"] = "Đăng nhập thành công!";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
@@ -917,6 +962,7 @@ public class AccountController : Controller
         var recovery = await _signInManager.TwoFactorRecoveryCodeSignInAsync(code);
         if (recovery.Succeeded)
         {
+            PrepareSessionForSignedInUser(user?.Id);
             _cartService.MergeSessionCartIntoDb();
             TempData["Success"] = "Đăng nhập bằng mã recovery. Hãy tạo mã mới trong Bảo mật.";
             if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl)) return Redirect(returnUrl);
