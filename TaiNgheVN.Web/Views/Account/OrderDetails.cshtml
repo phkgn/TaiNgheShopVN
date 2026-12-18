@@ -144,7 +144,8 @@
                         }
                         @if (Model.PaymentExpiresAtUtc.HasValue
                              && Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending
-                             && Model.PaymentMethod != TaiNgheVN.Core.Entities.PaymentMethod.COD)
+                             && Model.PaymentMethod != TaiNgheVN.Core.Entities.PaymentMethod.COD
+                             && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation)
                         {
                             <div class="text-muted small mt-1">
                                 Hạn thanh toán: <span class="mono tnum">@Model.PaymentExpiresAtUtc.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>

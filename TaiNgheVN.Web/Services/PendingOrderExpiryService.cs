@@ -67,8 +67,12 @@ public sealed class PendingOrderExpiryService
                 && o.PaymentMethod != PaymentMethod.COD
                 && o.PaymentExpiresAtUtc != null
                 && o.PaymentExpiresAtUtc <= now
-                && o.PaymentStatus != PaymentStatus.Paid
-                && o.PaymentStatus != PaymentStatus.Refunded)
+                // Chỉ tự hủy trạng thái chưa thanh toán/chưa có chứng từ (Unpaid/Pending/Failed).
+                // PendingConfirmation = khách đã báo chuyển khoản, chờ Admin đối soát thủ công;
+                // KHÔNG được tự hủy để tránh mất tiền/oản khi giao dịch ngân hàng đang về.
+                && (o.PaymentStatus == PaymentStatus.Unpaid
+                    || o.PaymentStatus == PaymentStatus.Pending
+                    || o.PaymentStatus == PaymentStatus.Failed))
             .OrderBy(o => o.PaymentExpiresAtUtc)
             .ThenBy(o => o.Id)
             .Select(o => o.Id)
@@ -123,8 +127,10 @@ public sealed class PendingOrderExpiryService
                         && o.PaymentMethod != PaymentMethod.COD
                         && o.PaymentExpiresAtUtc != null
                         && o.PaymentExpiresAtUtc <= nowUtc
-                        && o.PaymentStatus != PaymentStatus.Paid
-                        && o.PaymentStatus != PaymentStatus.Refunded)
+                        // Cùng allowlist với candidate query: loại PendingConfirmation/Paid/Refunded.
+                        && (o.PaymentStatus == PaymentStatus.Unpaid
+                            || o.PaymentStatus == PaymentStatus.Pending
+                            || o.PaymentStatus == PaymentStatus.Failed))
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(o => o.Status, OrderStatus.Cancelled)
                         .SetProperty(o => o.PaymentStatus, PaymentStatus.Failed), cancellationToken);
@@ -153,7 +159,7 @@ public sealed class PendingOrderExpiryService
                     || tracked.PaymentMethod == PaymentMethod.COD
                     || tracked.PaymentExpiresAtUtc is not DateTime deadline
                     || NormalizeUtc(deadline) > nowUtc
-                    || tracked.PaymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded)
+                    || tracked.PaymentStatus is not (PaymentStatus.Unpaid or PaymentStatus.Pending or PaymentStatus.Failed))
                 {
                     return false;
                 }
