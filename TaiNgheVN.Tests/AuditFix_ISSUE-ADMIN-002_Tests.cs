@@ -196,7 +196,30 @@ public class AuditFix_ISSUE_ADMIN_002_Tests
     }
 
     // -------------------------------------------------------------------------
-    // 3. The Dashboard view must label the best-seller metric explicitly so it
+    // 3. The shared OrderMath allocation helper uses the same rounding basis as
+    //    RefundAmount and handles non-positive/malformed inputs safely.
+    // -------------------------------------------------------------------------
+    [Fact]
+    public void OrderMath_AllocatedGoodsRevenue_MatchesRefundBasisAndRoundsHalfAwayFromZero()
+    {
+        const long orderTotal = 2_000_000;
+        const long goodsPaid = 1_700_000;
+
+        Assert.Equal(850_000, OrderMath.AllocatedGoodsRevenue(1_000_000, orderTotal, goodsPaid));
+        Assert.Equal(425_000, OrderMath.AllocatedGoodsRevenue(500_000, orderTotal, goodsPaid));
+
+        // 101 * 100 / 200 = 50.5 -> 51 (half away from zero, same as RefundAmount).
+        Assert.Equal(51, OrderMath.AllocatedGoodsRevenue(101, 200, 100));
+
+        Assert.Equal(0, OrderMath.AllocatedGoodsRevenue(0, orderTotal, goodsPaid));
+        Assert.Equal(0, OrderMath.AllocatedGoodsRevenue(-1, orderTotal, goodsPaid));
+        Assert.Equal(0, OrderMath.AllocatedGoodsRevenue(100, 0, goodsPaid));
+        Assert.Equal(0, OrderMath.AllocatedGoodsRevenue(100, orderTotal, 0));
+        Assert.Equal(0, OrderMath.AllocatedGoodsRevenue(100, orderTotal, -5));
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. The Dashboard view must label the best-seller metric explicitly so it
     //    cannot be confused with the shipping-inclusive TotalRevenue card.
     // -------------------------------------------------------------------------
     [Fact]

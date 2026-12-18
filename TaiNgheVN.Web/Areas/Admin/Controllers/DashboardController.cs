@@ -135,16 +135,29 @@ public class DashboardController : Controller
         var revenueChartData = await LoadRevenueSeriesAsync(localToday, "30d");
 
         // ---- Top 5 Best Sellers (aggregated by product in SQL over the revenue cohort, net of returned qty) ----
+        // "Doanh thu hàng hóa" is net goods revenue: all discounts (membership + coupon) are
+        // allocated proportionally to each remaining line's gross value using the same
+        // OrderMath.AllocatedGoodsRevenue basis as OrderMath.RefundAmount/GoodsPaidTotal,
+        // and shipping is excluded so product rows can be reconciled with goods revenue.
         var bestSellerRows = await (
                 from oi in _db.OrderItems.AsNoTracking()
                 join o in _db.Orders.AsNoTracking() on oi.OrderId equals o.Id
                 where CompletedStatuses.Contains(o.Status) && oi.Quantity > oi.ReturnedQuantity
-                group oi by oi.ProductId into g
+                group new { oi, o } by oi.ProductId into g
                 select new
                 {
                     ProductId = g.Key,
-                    TotalQuantity = g.Sum(oi => oi.Quantity - oi.ReturnedQuantity),
-                    TotalRevenue = g.Sum(oi => (long)oi.UnitPrice * (oi.Quantity - oi.ReturnedQuantity))
+                    TotalQuantity = g.Sum(x => x.oi.Quantity - x.oi.ReturnedQuantity),
+                    // Integer half-up rounding mirrors OrderMath.AllocatedGoodsRevenue for positive
+                    // amounts: floor((gross * goodsPaid + orderTotal / 2) / orderTotal), with
+                    // goodsPaid = max(0, DiscountedTotal - max(0, ShippingFee)) as in GoodsPaidTotal.
+                    TotalRevenue = g.Sum(x =>
+                        x.o.Total > 0
+                        && x.o.DiscountedTotal - (x.o.ShippingFee > 0 ? x.o.ShippingFee : 0) > 0
+                            ? (((long)x.oi.UnitPrice * (x.oi.Quantity - x.oi.ReturnedQuantity)
+                                * (x.o.DiscountedTotal - (x.o.ShippingFee > 0 ? x.o.ShippingFee : 0)))
+                               + x.o.Total / 2) / x.o.Total
+                            : 0L)
                 })
             .OrderByDescending(b => b.TotalQuantity)
             .Take(5)

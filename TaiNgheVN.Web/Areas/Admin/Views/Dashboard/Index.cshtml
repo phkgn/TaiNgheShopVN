@@ -155,6 +155,9 @@
     <section class="admin-card">
         <div class="admin-card__head">
             <h2>Sản phẩm bán chạy</h2>
+            <span class="text-muted small" title="Doanh thu hàng hóa thuần: sau giảm giá thành viên/mã giảm giá, chưa gồm phí ship, đã trừ số lượng đổi trả">
+                Sau giảm giá, chưa gồm phí ship
+            </span>
             <a asp-area="" asp-controller="Products" asp-action="Index" class="btn btn-ghost btn-sm">
                 Xem sản phẩm <i class="bi bi-arrow-right"></i>
             </a>
@@ -167,7 +170,7 @@
                         <tr>
                             <th>Sản phẩm</th>
                             <th class="text-center">Đã bán</th>
-                            <th class="text-end">Doanh thu</th>
+                            <th class="text-end" title="Doanh thu hàng hóa thuần: sau giảm giá thành viên/mã giảm giá, chưa gồm phí ship, đã trừ số lượng đổi trả">Doanh thu hàng hóa</th>
                         </tr>
                     </thead>
                     <tbody>

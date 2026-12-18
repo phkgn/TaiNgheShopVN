@@ -118,6 +118,21 @@ public static class OrderMath
     }
 
     /// <summary>
+    /// Doanh thu thuần hàng hóa phân bổ cho một dòng/nhóm sản phẩm: lấy tiền hàng thực trả
+    /// của đơn (<see cref="GoodsPaidTotal"/> — sau giảm giá thành viên/mã giảm giá, chưa gồm
+    /// phí ship) nhân tỷ lệ giá trị gộp của dòng trên tổng giá trị hàng của đơn (Order.Total).
+    /// Cùng tỷ lệ phân bổ và cách làm tròn với <see cref="RefundAmount"/> để báo cáo không lệch
+    /// với số tiền đã hoàn khi đổi trả một phần.
+    /// </summary>
+    public static long AllocatedGoodsRevenue(long lineGrossAmount, long orderTotal, long orderGoodsPaidTotal)
+    {
+        if (lineGrossAmount <= 0 || orderTotal <= 0 || orderGoodsPaidTotal <= 0) return 0;
+        var paid = (decimal)lineGrossAmount * orderGoodsPaidTotal / orderTotal;
+        var rounded = (long)Math.Round(paid, MidpointRounding.AwayFromZero);
+        return Math.Max(0L, rounded);
+    }
+
+    /// <summary>
     /// Số điểm tích lũy cần thu hồi khi hoàn tiền. Không vượt quá số điểm đã cộng
     /// của đơn và không âm.
     /// </summary>
