@@ -303,9 +303,10 @@ public class ReturnsController : Controller
                 Note = syncNote
             });
 
-            await _db.SaveChangesAsync();
-            await _audit.LogAsync("Approve", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" },
+            // Audit cùng SaveChanges/transaction với ReturnRequest + Order + OrderLog + StockLog + điểm.
+            _audit.AddLog("Approve", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" },
                 new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked, PointsCollected = pointsCollected, PointsDebtAdded = pointsDebtAdded, PointsBalanceAfter = pointsBalanceAfter, PointsDebtAfter = pointsDebtAfter }, Uid(), resolvedBy);
+            await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
             TempData["Success"] = $"Đã duyệt đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
         }
@@ -324,7 +325,11 @@ public class ReturnsController : Controller
         var note = adminNote.Trim();
         var resolvedAt = DateTime.UtcNow;
         var resolvedBy = Uname();
-        if (_db.Database.IsRelational())
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        if (relational)
         {
             var updated = await _db.ReturnRequests
                 .Where(x => x.Id == id && x.Status == ReturnStatus.Pending)
@@ -335,6 +340,7 @@ public class ReturnsController : Controller
                     .SetProperty(x => x.ResolvedAt, resolvedAt));
             if (updated == 0)
             {
+                if (tx is not null) await tx.RollbackAsync();
                 TempData["Error"] = "Yêu cầu đổi trả vừa được xử lý bởi thao tác khác hoặc không còn ở trạng thái chờ duyệt.";
                 return RedirectToAction(nameof(Details), new { id });
             }
@@ -351,9 +357,11 @@ public class ReturnsController : Controller
             r.AdminNote = note;
             r.ResolvedBy = resolvedBy;
             r.ResolvedAt = resolvedAt;
-            await _db.SaveChangesAsync();
         }
-        await _audit.LogAsync("Reject", "ReturnRequest", id.ToString(), new { Status = "Pending" }, new { Status = "Rejected" }, Uid(), resolvedBy);
+        // Audit cùng SaveChanges/transaction với status update.
+        _audit.AddLog("Reject", "ReturnRequest", id.ToString(), new { Status = "Pending" }, new { Status = "Rejected" }, Uid(), resolvedBy);
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         TempData["Success"] = $"Đã từ chối yêu cầu #{id}.";
         return RedirectToAction(nameof(Details), new { id });
     }
@@ -420,9 +428,10 @@ public class ReturnsController : Controller
                 Note = note
             });
 
+            // Audit cùng SaveChanges/transaction với status + OrderLog.
+            _audit.AddStatusChange("ReturnRequest", id.ToString(), "Approved", "Completed", Uid(), Uname());
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
-            await _audit.LogStatusChangeAsync("ReturnRequest", id.ToString(), "Approved", "Completed", Uid(), Uname());
             TempData["Success"] = $"Đã hoàn tất đổi trả #{id}.";
         }
         catch

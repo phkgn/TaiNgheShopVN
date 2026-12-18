@@ -261,6 +261,8 @@ public class OrdersController : Controller
 
         try
         {
+            // Audit cùng SaveChanges/transaction với Order + OrderLog + kho/điểm/coupon.
+            _audit.AddStatusChange("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
@@ -270,8 +272,6 @@ public class OrdersController : Controller
             TempData["Error"] = "Không thể lưu thay đổi (mã giao dịch có thể đã được sử dụng). Vui lòng kiểm tra lại.";
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
-
-        await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
 
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
@@ -388,6 +388,8 @@ public class OrdersController : Controller
                 Timestamp = paidAt
             });
 
+            // Audit cùng SaveChanges/transaction với payment state + OrderLog.
+            _audit.AddStatusChange("Order", orderId.ToString(), oldPaymentStatus, PaymentStatus.Paid.ToString(), currentUser?.Id, performedBy);
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
@@ -398,7 +400,6 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
-        await _audit.LogStatusChangeAsync("Order", orderId.ToString(), oldPaymentStatus, PaymentStatus.Paid.ToString(), currentUser?.Id, performedBy);
         TempData["Success"] = $"Đã xác nhận thanh toán cho đơn #{orderId}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
     }

@@ -4,7 +4,12 @@ using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Services;
 
-/// <summary>Ghi nhật ký kiểm toán tập trung.</summary>
+/// <summary>
+/// Ghi nhật ký kiểm toán tập trung.
+/// Chỉ thêm <see cref="AuditLog"/> vào change tracker của <see cref="AppDbContext"/> dùng chung
+/// (không tự gọi SaveChanges) để call-site lưu audit nguyên tử cùng nghiệp vụ trong cùng
+/// SaveChanges/transaction. Lỗi khi lưu sẽ rollback cả nghiệp vụ lẫn audit; không có orphan write sau commit.
+/// </summary>
 public class AuditLogger
 {
     private readonly AppDbContext _db;
@@ -15,11 +20,12 @@ public class AuditLogger
         _db = db; _http = http;
     }
 
-    public async Task LogAsync(string action, string entity, string entityId,
+    /// <summary>Chỉ thêm AuditLog vào DbContext hiện tại; caller phải SaveChanges/Commit cùng transaction.</summary>
+    public AuditLog AddLog(string action, string entity, string entityId,
         object? oldValues, object? newValues, string? userId = null, string? userName = null)
     {
         var opts = new JsonSerializerOptions { WriteIndented = false };
-        _db.AuditLogs.Add(new AuditLog
+        var log = new AuditLog
         {
             Action = action,
             EntityName = entity,
@@ -30,13 +36,14 @@ public class AuditLogger
             UserName = userName ?? _http.HttpContext?.User?.Identity?.Name ?? "system",
             IpAddress = _http.HttpContext?.Connection?.RemoteIpAddress?.ToString(),
             Timestamp = DateTime.UtcNow
-        });
-        await _db.SaveChangesAsync();
+        };
+        _db.AuditLogs.Add(log);
+        return log;
     }
 
-    public Task LogProductChangeAsync(int productId, object oldV, object newV, string? userId = null, string? userName = null)
-        => LogAsync("Update", "Product", productId.ToString(), oldV, newV, userId, userName);
+    public AuditLog AddProductChange(int productId, object oldV, object newV, string? userId = null, string? userName = null)
+        => AddLog("Update", "Product", productId.ToString(), oldV, newV, userId, userName);
 
-    public Task LogStatusChangeAsync(string entity, string entityId, string oldStatus, string newStatus, string? userId = null, string? userName = null)
-        => LogAsync("StatusChange", entity, entityId, new { Status = oldStatus }, new { Status = newStatus }, userId, userName);
+    public AuditLog AddStatusChange(string entity, string entityId, string oldStatus, string newStatus, string? userId = null, string? userName = null)
+        => AddLog("StatusChange", entity, entityId, new { Status = oldStatus }, new { Status = newStatus }, userId, userName);
 }

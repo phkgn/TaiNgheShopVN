@@ -605,6 +605,12 @@ public class ProductsController : Controller
             if (addedVariants.Count > 0)
                 await _repo.SaveChangesAsync();
 
+            // Audit cùng SaveChanges/transaction với Product + Variants + StockLog.
+            var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
+            var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
+            _audit.AddProductChange(existing.Id, oldSnap, newSnap, userId, User.Identity?.Name);
+            await _repo.SaveChangesAsync();
+
             if (transaction is not null) await transaction.CommitAsync();
         }
         catch (DbUpdateConcurrencyException)
@@ -624,9 +630,6 @@ public class ProductsController : Controller
 
         await DeleteFilesBestEffortAsync(filesToDeleteAfterCommit);
 
-        var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
-        var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
-        await _audit.LogProductChangeAsync(existing.Id, oldSnap, newSnap, userId, User.Identity?.Name);
         TempData["Success"] = "Cập nhật sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
