@@ -28,12 +28,13 @@
                 <div class="row g-3">
                     <div class="col-md-6">
                         <label asp-for="ReceiverName" class="form-label">Người nhận</label>
-                        <input asp-for="ReceiverName" class="form-control" />
+                        <input asp-for="ReceiverName" class="form-control" maxlength="@UserAddress.ReceiverNameMaxLength" />
                         <span asp-validation-for="ReceiverName" class="field-error d-block"></span>
                     </div>
                     <div class="col-md-6">
                         <label asp-for="Phone" class="form-label">Số điện thoại</label>
                         <input asp-for="Phone" class="form-control" inputmode="tel" autocomplete="tel"
+                               maxlength="@UserAddress.PhoneMaxLength"
                                data-val-vnphone="@TaiNgheVN.Core.Validation.VnPhone.ValidationMessage" />
                         <span asp-validation-for="Phone" class="field-error d-block"></span>
                     </div>
@@ -57,7 +58,7 @@
                     </div>
                     <div class="col-12">
                         <label asp-for="Detail" class="form-label">Địa chỉ chi tiết</label>
-                        <input asp-for="Detail" class="form-control" placeholder="Số nhà, đường…" />
+                        <input asp-for="Detail" class="form-control" placeholder="Số nhà, đường…" maxlength="@UserAddress.DetailMaxLength" />
                         <span asp-validation-for="Detail" class="field-error d-block"></span>
                     </div>
                 </div>

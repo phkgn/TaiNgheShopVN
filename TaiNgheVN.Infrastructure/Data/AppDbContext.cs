@@ -51,18 +51,18 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Category>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Name).IsRequired().HasMaxLength(100);
-            e.Property(c => c.Description).HasMaxLength(500);
+            e.Property(c => c.Name).IsRequired().HasMaxLength(Category.NameMaxLength);
+            e.Property(c => c.Description).HasMaxLength(Category.DescriptionMaxLength);
         });
 
         // ---------- Product ----------
         modelBuilder.Entity<Product>(e =>
         {
             e.HasKey(p => p.Id);
-            e.Property(p => p.Name).IsRequired().HasMaxLength(200);
-            e.Property(p => p.Brand).HasMaxLength(100);
+            e.Property(p => p.Name).IsRequired().HasMaxLength(Product.NameMaxLength);
+            e.Property(p => p.Brand).HasMaxLength(Product.BrandMaxLength);
             e.Property(p => p.TechSpecsJson).HasColumnType("TEXT");
-            e.Property(p => p.ImageUrl).HasMaxLength(500);
+            e.Property(p => p.ImageUrl).HasMaxLength(Product.ImageUrlMaxLength);
             e.Property(p => p.ConcurrencyStamp)
              .IsConcurrencyToken()
              .HasMaxLength(36);
@@ -174,8 +174,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .HasForeignKey(ol => ol.OrderId)
              .OnDelete(DeleteBehavior.Cascade);
 
-            e.Property(ol => ol.PerformedBy).HasMaxLength(100);
-            e.Property(ol => ol.Note).HasMaxLength(500);
+            e.Property(ol => ol.PerformedBy).HasMaxLength(OrderLog.PerformedByMaxLength);
+            e.Property(ol => ol.Note).HasMaxLength(OrderLog.NoteMaxLength);
             e.Property(ol => ol.OldStatus)
              .HasConversion<string?>()
              .HasMaxLength(20);
@@ -188,7 +188,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Coupon>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Code).IsRequired().HasMaxLength(50);
+            e.Property(c => c.Code).IsRequired().HasMaxLength(Coupon.CodeMaxLength);
             e.HasIndex(c => c.Code).IsUnique();
             e.Ignore(c => c.IsValid);
         });
@@ -214,7 +214,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Review>(e =>
         {
             e.HasKey(r => r.Id);
-            e.Property(r => r.Comment).HasMaxLength(1000);
+            e.Property(r => r.Comment).HasMaxLength(Review.CommentMaxLength);
             e.HasIndex(r => new { r.UserId, r.ProductId }).IsUnique();
 
             e.HasOne(r => r.User)
@@ -242,9 +242,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Banner>(e =>
         {
             e.HasKey(b => b.Id);
-            e.Property(b => b.Title).IsRequired().HasMaxLength(200);
-            e.Property(b => b.Subtitle).HasMaxLength(500);
-            e.Property(b => b.LinkUrl).HasMaxLength(500);
+            e.Property(b => b.Title).IsRequired().HasMaxLength(Banner.TitleMaxLength);
+            e.Property(b => b.Subtitle).HasMaxLength(Banner.SubtitleMaxLength);
+            e.Property(b => b.LinkUrl).HasMaxLength(Banner.LinkUrlMaxLength);
         });
 
         // ---------- Subscriber ----------
@@ -302,9 +302,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(s => s.Id);
             e.HasIndex(s => new { s.ProductId, s.CreatedAt });
             e.HasIndex(s => s.VariantId);
-            e.Property(s => s.PerformedBy).HasMaxLength(100);
-            e.Property(s => s.ReferenceId).HasMaxLength(50);
-            e.Property(s => s.Note).HasMaxLength(500);
+            e.Property(s => s.PerformedBy).HasMaxLength(StockLog.PerformedByMaxLength);
+            e.Property(s => s.ReferenceId).HasMaxLength(StockLog.ReferenceIdMaxLength);
+            e.Property(s => s.Note).HasMaxLength(StockLog.NoteMaxLength);
             e.Property(s => s.Type).HasConversion<string>().HasMaxLength(20);
             e.HasOne(s => s.Product).WithMany().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(s => s.Variant).WithMany().HasForeignKey(s => s.VariantId).OnDelete(DeleteBehavior.SetNull);
@@ -314,9 +314,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<PurchaseOrder>(e =>
         {
             e.HasKey(p => p.Id);
-            e.Property(p => p.SupplierName).IsRequired().HasMaxLength(200);
-            e.Property(p => p.Note).HasMaxLength(500);
-            e.Property(p => p.CreatedBy).HasMaxLength(100);
+            e.Property(p => p.SupplierName).IsRequired().HasMaxLength(PurchaseOrder.SupplierNameMaxLength);
+            e.Property(p => p.Note).HasMaxLength(PurchaseOrder.NoteMaxLength);
+            e.Property(p => p.CreatedBy).HasMaxLength(PurchaseOrder.CreatedByMaxLength);
             e.Property(p => p.Status).HasConversion<string>().HasMaxLength(20);
         });
         modelBuilder.Entity<PurchaseOrderItem>(e =>
@@ -327,7 +327,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // ISSUE-DB-007: variant reference must be a real ProductVariant; Restrict blocks deleting
             // a variant that is still on a purchase order line.
             e.HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict);
-            e.Property(i => i.Note).HasMaxLength(300);
+            e.Property(i => i.Note).HasMaxLength(PurchaseOrderItem.NoteMaxLength);
         });
 
         // ---------- AuditLog ----------
@@ -336,10 +336,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(a => a.Id);
             e.HasIndex(a => new { a.EntityName, a.EntityId });
             e.HasIndex(a => a.Timestamp);
-            e.Property(a => a.UserName).HasMaxLength(100);
-            e.Property(a => a.Action).HasMaxLength(50);
-            e.Property(a => a.EntityName).HasMaxLength(100);
-            e.Property(a => a.EntityId).HasMaxLength(50);
+            e.Property(a => a.UserName).HasMaxLength(AuditLog.UserNameMaxLength);
+            e.Property(a => a.Action).HasMaxLength(AuditLog.ActionMaxLength);
+            e.Property(a => a.EntityName).HasMaxLength(AuditLog.EntityNameMaxLength);
+            e.Property(a => a.EntityId).HasMaxLength(AuditLog.EntityIdMaxLength);
         });
 
         // ---------- UserAddress ----------
@@ -352,9 +352,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasIndex(a => a.UserId, "UX_UserAddresses_UserId_Default")
                 .IsUnique()
                 .HasFilter("\"IsDefault\" = 1");
-            e.Property(a => a.ReceiverName).IsRequired().HasMaxLength(100);
-            e.Property(a => a.Phone).IsRequired().HasMaxLength(20);
-            e.Property(a => a.Detail).IsRequired().HasMaxLength(300);
+            e.Property(a => a.ReceiverName).IsRequired().HasMaxLength(UserAddress.ReceiverNameMaxLength);
+            e.Property(a => a.Phone).IsRequired().HasMaxLength(UserAddress.PhoneMaxLength);
+            e.Property(a => a.Detail).IsRequired().HasMaxLength(UserAddress.DetailMaxLength);
             e.HasOne(a => a.User).WithMany(u => u.Addresses).HasForeignKey(a => a.UserId).OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -379,13 +379,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             e.HasKey(t => t.Id);
             e.Property(t => t.Type).HasConversion<string>().HasMaxLength(20);
-            e.Property(t => t.Reference).IsRequired().HasMaxLength(100);
+            e.Property(t => t.Reference).IsRequired().HasMaxLength(PointTransaction.ReferenceMaxLength);
             e.HasIndex(t => t.Reference).IsUnique();
             e.HasIndex(t => new { t.UserId, t.CreatedAt });
             e.HasIndex(t => t.OrderId);
             e.HasIndex(t => t.ReturnRequestId);
-            e.Property(t => t.Note).HasMaxLength(500);
-            e.Property(t => t.PerformedBy).HasMaxLength(100);
+            e.Property(t => t.Note).HasMaxLength(PointTransaction.NoteMaxLength);
+            e.Property(t => t.PerformedBy).HasMaxLength(PointTransaction.PerformedByMaxLength);
 
             e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(t => t.Order).WithMany().HasForeignKey(t => t.OrderId).OnDelete(DeleteBehavior.SetNull);
@@ -398,10 +398,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(m => m.Id);
             e.HasIndex(m => m.RoomId);
             e.HasIndex(m => m.SenderId);
-            e.Property(m => m.RoomId).IsRequired().HasMaxLength(100);
+            e.Property(m => m.RoomId).IsRequired().HasMaxLength(ChatMessage.RoomIdMaxLength);
             e.Property(m => m.SenderId).IsRequired();
-            e.Property(m => m.SenderName).HasMaxLength(100);
-            e.Property(m => m.Message).IsRequired().HasMaxLength(2000);
+            e.Property(m => m.SenderName).HasMaxLength(ChatMessage.SenderNameMaxLength);
+            e.Property(m => m.Message).IsRequired().HasMaxLength(ChatMessage.MessageMaxLength);
 
             // ISSUE-MSG-011: both references must be real users; room history and messages
             // sent by a deleted account cascade with the user. SenderName remains a snapshot

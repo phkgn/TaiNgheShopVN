@@ -71,9 +71,9 @@ public class ChatHub : Hub
         {
             RoomId = roomId,
             SenderId = senderId,
-            SenderName = string.IsNullOrWhiteSpace(sender.FullName)
-                ? Context.User?.Identity?.Name ?? "Khách"
-                : sender.FullName,
+            SenderName = ChatMessaging.NormalizeSenderName(
+                sender.FullName,
+                string.IsNullOrWhiteSpace(Context.User?.Identity?.Name) ? "Khách" : Context.User!.Identity!.Name!),
             IsFromAdmin = isAdmin,
             Message = message
         };

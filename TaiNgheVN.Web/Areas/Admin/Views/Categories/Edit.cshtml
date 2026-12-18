@@ -24,7 +24,7 @@
     <div class="row">
         <div class="col-md-8">
             <label asp-for="Name" class="form-label">Tên danh mục <span class="text-danger">*</span></label>
-            <input asp-for="Name" class="form-control" />
+            <input asp-for="Name" class="form-control" maxlength="@Category.NameMaxLength" />
             <span asp-validation-for="Name" class="text-danger small"></span>
         </div>
         <div class="col-md-4">
@@ -34,7 +34,7 @@
         </div>
         <div class="col-12">
             <label asp-for="Description" class="form-label">Mô tả</label>
-            <textarea asp-for="Description" class="form-control" rows="4"></textarea>
+            <textarea asp-for="Description" class="form-control" rows="4" maxlength="@Category.DescriptionMaxLength"></textarea>
         </div>
     </div>
 

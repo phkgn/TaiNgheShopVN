@@ -33,11 +33,11 @@
     <div class="row">
         <div class="col-md-6">
             <label class="form-label">Nhà cung cấp <span class="text-danger">*</span></label>
-            <input name="supplierName" class="form-control" placeholder="VD: Công ty Sony Việt Nam" required />
+            <input name="supplierName" class="form-control" placeholder="VD: Công ty Sony Việt Nam" maxlength="@PurchaseOrder.SupplierNameMaxLength" required />
         </div>
         <div class="col-md-6">
             <label class="form-label">Ghi chú</label>
-            <input name="note" class="form-control" placeholder="Đợt nhập tháng..." />
+            <input name="note" class="form-control" placeholder="Đợt nhập tháng..." maxlength="@PurchaseOrder.NoteMaxLength" />
         </div>
     </div>
 

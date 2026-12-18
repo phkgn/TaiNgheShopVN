@@ -1,5 +1,6 @@
 using System.Data;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
@@ -150,15 +151,15 @@ public class MembershipPointsService
             OrderId = order.Id,
             ReturnRequestId = returnRequestId,
             Type = type,
-            Reference = reference,
+            Reference = TextLimit.Truncate(reference, PointTransaction.ReferenceMaxLength),
             RequestedPoints = requested,
             PointsDelta = result.PointsDelta,
             DebtDelta = result.DebtDelta,
             BalanceAfter = result.BalanceAfter,
             DebtAfter = result.DebtAfter,
             CreatedAt = DateTime.UtcNow,
-            PerformedBy = performedBy,
-            Note = noteFactory(result)
+            PerformedBy = performedBy is null ? null : TextLimit.Truncate(performedBy, PointTransaction.PerformedByMaxLength),
+            Note = TextLimit.Truncate(noteFactory(result), PointTransaction.NoteMaxLength)
         };
         _db.PointTransactions.Add(entry);
 
@@ -250,15 +251,15 @@ public class MembershipPointsService
             OrderId = order.Id,
             ReturnRequestId = returnRequestId,
             Type = type,
-            Reference = reference,
+            Reference = TextLimit.Truncate(reference, PointTransaction.ReferenceMaxLength),
             RequestedPoints = requested,
             PointsDelta = result.PointsDelta,
             DebtDelta = result.DebtDelta,
             BalanceAfter = result.BalanceAfter,
             DebtAfter = result.DebtAfter,
             CreatedAt = DateTime.UtcNow,
-            PerformedBy = performedBy,
-            Note = noteFactory(result)
+            PerformedBy = performedBy is null ? null : TextLimit.Truncate(performedBy, PointTransaction.PerformedByMaxLength),
+            Note = TextLimit.Truncate(noteFactory(result), PointTransaction.NoteMaxLength)
         };
         _db.PointTransactions.Add(entry);
         return ToResult(entry, alreadyRecorded: false);

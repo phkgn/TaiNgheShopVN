@@ -81,6 +81,21 @@ public class BannersController : Controller
         }
     }
 
+    private void ValidateBanner(Banner banner)
+    {
+        banner.Title = (banner.Title ?? string.Empty).Trim();
+        banner.Subtitle = string.IsNullOrWhiteSpace(banner.Subtitle) ? null : banner.Subtitle.Trim();
+        banner.LinkUrl = string.IsNullOrWhiteSpace(banner.LinkUrl) ? null : banner.LinkUrl.Trim();
+        if (string.IsNullOrWhiteSpace(banner.Title))
+            AddModelErrorOnce(nameof(Banner.Title), "Tiêu đề banner là bắt buộc.");
+        else if (banner.Title.Length > Banner.TitleMaxLength)
+            AddModelErrorOnce(nameof(Banner.Title), $"Tiêu đề banner tối đa {Banner.TitleMaxLength} ký tự.");
+        if (banner.Subtitle is not null && banner.Subtitle.Length > Banner.SubtitleMaxLength)
+            AddModelErrorOnce(nameof(Banner.Subtitle), $"Phụ đề tối đa {Banner.SubtitleMaxLength} ký tự.");
+        if (banner.LinkUrl is not null && banner.LinkUrl.Length > Banner.LinkUrlMaxLength)
+            AddModelErrorOnce(nameof(Banner.LinkUrl), $"Liên kết banner tối đa {Banner.LinkUrlMaxLength} ký tự.");
+    }
+
     private void AddModelErrorOnce(string key, string message)
     {
         if (ModelState.TryGetValue(key, out var entry)
@@ -157,6 +172,7 @@ public class BannersController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Banner banner, IFormFile? imageFile)
     {
+        ValidateBanner(banner);
         NormalizeAndValidateSchedule(banner);
         if (!ModelState.IsValid) return View(banner);
 
@@ -208,6 +224,7 @@ public class BannersController : Controller
     public async Task<IActionResult> Edit(int id, Banner banner, IFormFile? imageFile)
     {
         if (id != banner.Id) return BadRequest();
+        ValidateBanner(banner);
         NormalizeAndValidateSchedule(banner);
         if (!ModelState.IsValid) return View(banner);
 

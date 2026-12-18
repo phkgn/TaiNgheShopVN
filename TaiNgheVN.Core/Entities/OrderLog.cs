@@ -7,6 +7,9 @@ namespace TaiNgheVN.Core.Entities;
 /// </summary>
 public class OrderLog
 {
+    public const int PerformedByMaxLength = 100;
+    public const int NoteMaxLength = 500;
+
     public int Id { get; set; }
 
     /// <summary>Order this log belongs to.</summary>
@@ -17,7 +20,7 @@ public class OrderLog
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
 
     /// <summary>The user who performed the action (Admin/Manager username or email).</summary>
-    [StringLength(100)]
+    [StringLength(PerformedByMaxLength)]
     public string PerformedBy { get; set; } = string.Empty;
 
     /// <summary>User ID of the person who performed the action.</summary>
@@ -30,6 +33,6 @@ public class OrderLog
     public OrderStatus NewStatus { get; set; }
 
     /// <summary>Optional note or comment about the action.</summary>
-    [StringLength(500)]
+    [StringLength(NoteMaxLength)]
     public string? Note { get; set; }
 }

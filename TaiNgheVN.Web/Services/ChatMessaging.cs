@@ -11,9 +11,11 @@ namespace TaiNgheVN.Web.Services;
 /// </summary>
 public static class ChatMessaging
 {
-    public const int MaxMessageLength = 2000;
+    public const int MaxMessageLength = ChatMessage.MessageMaxLength;
     /// <summary>Matches the ChatMessage.RoomId column contract (100 characters).</summary>
-    public const int MaxRoomIdLength = 100;
+    public const int MaxRoomIdLength = ChatMessage.RoomIdMaxLength;
+    /// <summary>Matches the ChatMessage.SenderName column contract (100 characters).</summary>
+    public const int MaxSenderNameLength = ChatMessage.SenderNameMaxLength;
     public const string StaffGroup = "Staff";
 
     /// <summary>Hard upper bound for a single chat message page (initial load, polling and load-more).</summary>
@@ -90,6 +92,19 @@ public static class ChatMessaging
 
     public static Task<bool> UserExistsAsync(AppDbContext db, string userId)
         => db.Users.AsNoTracking().AnyAsync(u => u.Id == userId);
+
+    /// <summary>
+    /// Normalizes a server-derived sender display name (FullName or identity fallback)
+    /// to the ChatMessage.SenderName column contract. Derived values are truncated rather
+    /// than rejected because the client cannot control them (e.g. legacy overlong FullName).
+    /// </summary>
+    public static string NormalizeSenderName(string? raw, string fallback)
+    {
+        var source = string.IsNullOrWhiteSpace(raw) ? fallback : raw;
+        source = (source ?? string.Empty).Trim();
+        if (source.Length == 0) source = "Khách";
+        return TextLimit.Truncate(source, MaxSenderNameLength);
+    }
 
     /// <summary>
     /// Staff read path: marks only customer-originated messages in the room as read

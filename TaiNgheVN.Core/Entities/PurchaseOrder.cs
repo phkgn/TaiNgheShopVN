@@ -10,6 +10,10 @@ public enum PurchaseOrderStatus
 /// <summary>Phiếu nhập hàng (nhập kho từ nhà cung cấp).</summary>
 public class PurchaseOrder
 {
+    public const int SupplierNameMaxLength = 200;
+    public const int NoteMaxLength = 500;
+    public const int CreatedByMaxLength = 100;
+
     public int Id { get; set; }
 
     public string SupplierName { get; set; } = string.Empty;
@@ -34,6 +38,8 @@ public class PurchaseOrder
 
 public class PurchaseOrderItem
 {
+    public const int NoteMaxLength = 300;
+
     public int Id { get; set; }
 
     public int PurchaseOrderId { get; set; }

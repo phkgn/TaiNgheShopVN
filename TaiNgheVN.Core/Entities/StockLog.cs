@@ -12,6 +12,10 @@ public enum StockChangeType
 /// <summary>Lịch sử biến động tồn kho theo sản phẩm / variant.</summary>
 public class StockLog
 {
+    public const int PerformedByMaxLength = 100;
+    public const int ReferenceIdMaxLength = 50;
+    public const int NoteMaxLength = 500;
+
     public int Id { get; set; }
 
     public int? ProductId { get; set; }

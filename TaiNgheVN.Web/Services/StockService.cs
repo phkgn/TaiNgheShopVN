@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -99,7 +100,10 @@ public class StockService
         {
             ProductId = productId, VariantId = variantId, ChangeQty = change,
             OldStock = oldStock, NewStock = newStock, Type = type,
-            ReferenceId = refId, PerformedBy = performedBy, UserId = userId, Note = note
+            ReferenceId = refId is null ? null : TextLimit.Truncate(refId, StockLog.ReferenceIdMaxLength),
+            PerformedBy = TextLimit.Truncate(performedBy, StockLog.PerformedByMaxLength),
+            UserId = userId,
+            Note = note is null ? null : TextLimit.Truncate(note, StockLog.NoteMaxLength)
         });
     }
 

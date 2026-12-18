@@ -40,6 +40,7 @@ public class AddressesController : Controller
         ModelState.Remove(nameof(addr.User));
         ModelState.Remove(nameof(addr.Id));
         ModelState.Remove(nameof(addr.CreatedAt));
+        ValidateAddressLengths(addr);
         if (!ModelState.IsValid) return View(addr);
         // Không cho client chọn PK/CreatedAt (tránh mass assignment gây trùng PK 500)
         addr.Id = 0;
@@ -88,6 +89,7 @@ public class AddressesController : Controller
         if (existing is null) return NotFound();
         ModelState.Remove(nameof(addr.UserId)); ModelState.Remove(nameof(addr.User));
         ModelState.Remove(nameof(addr.Id)); ModelState.Remove(nameof(addr.CreatedAt));
+        ValidateAddressLengths(addr);
         if (!ModelState.IsValid)
         {
             addr.Id = id;
@@ -192,5 +194,30 @@ public class AddressesController : Controller
         await tx.CommitAsync();
         TempData["Success"] = "Đã xóa địa chỉ!";
         return RedirectToAction(nameof(Index));
+    }
+
+    // ISSUE-DB-016: chặn độ dài vượt contract UserAddress ngay cả khi action được gọi
+    // trực tiếp không qua MVC model validation (SQLite không ép HasMaxLength/StringLength).
+    private void ValidateAddressLengths(UserAddress addr)
+    {
+        AddAddressErrorIfNone(nameof(UserAddress.ReceiverName),
+            (addr.ReceiverName ?? string.Empty).Trim().Length, UserAddress.ReceiverNameMaxLength);
+        AddAddressErrorIfNone(nameof(UserAddress.Phone),
+            (addr.Phone ?? string.Empty).Trim().Length, UserAddress.PhoneMaxLength);
+        AddAddressErrorIfNone(nameof(UserAddress.Province),
+            addr.Province?.Trim().Length ?? 0, UserAddress.AddressPartMaxLength);
+        AddAddressErrorIfNone(nameof(UserAddress.District),
+            addr.District?.Trim().Length ?? 0, UserAddress.AddressPartMaxLength);
+        AddAddressErrorIfNone(nameof(UserAddress.Ward),
+            addr.Ward?.Trim().Length ?? 0, UserAddress.AddressPartMaxLength);
+        AddAddressErrorIfNone(nameof(UserAddress.Detail),
+            (addr.Detail ?? string.Empty).Trim().Length, UserAddress.DetailMaxLength);
+    }
+
+    private void AddAddressErrorIfNone(string key, int length, int maxLength)
+    {
+        if (length <= maxLength) return;
+        if (ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0) return;
+        ModelState.AddModelError(key, $"Trường {key} tối đa {maxLength} ký tự.");
     }
 }

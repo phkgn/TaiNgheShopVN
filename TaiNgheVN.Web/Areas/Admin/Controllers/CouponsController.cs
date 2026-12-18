@@ -218,6 +218,8 @@ public class CouponsController : Controller
     /// </summary>
     private void ValidateCoupon(Coupon coupon, int existingTimesUsed, bool isEdit)
     {
+        if (!isEdit && !string.IsNullOrEmpty(coupon.Code) && coupon.Code.Length > Coupon.CodeMaxLength)
+            AddModelErrorIfMissing(nameof(Coupon.Code), $"Mã giảm giá tối đa {Coupon.CodeMaxLength} ký tự.");
         if (coupon.DiscountPercent < 1 || coupon.DiscountPercent > 100)
             AddModelErrorIfMissing(nameof(Coupon.DiscountPercent), "Phần trăm giảm phải từ 1 đến 100.");
         if (coupon.MaxDiscountAmount < 0)

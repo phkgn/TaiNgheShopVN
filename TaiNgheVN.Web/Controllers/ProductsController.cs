@@ -155,6 +155,18 @@ public class ProductsController : Controller
     public async Task<IActionResult> AddReview(int productId, int rating, string? comment)
     {
         var userId = _userManager.GetUserId(User)!;
+
+        // ISSUE-DB-016: Review.Comment is configured max 1000; SQLite does not enforce
+        // EF metadata, so validate the trimmed comment explicitly before any DB write.
+        var trimmedComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();
+        if (trimmedComment is not null && trimmedComment.Length > Review.CommentMaxLength)
+        {
+            var message = $"Nhận xét tối đa {Review.CommentMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(comment), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Details), new { id = productId });
+        }
+
         var existing = await _db.Reviews.AnyAsync(r => r.UserId == userId && r.ProductId == productId);
         if (existing)
         {
@@ -178,7 +190,7 @@ public class ProductsController : Controller
             UserId = userId,
             ProductId = productId,
             Rating = rating,
-            Comment = comment?.Trim(),
+            Comment = trimmedComment,
             // Đánh giá mới chờ Admin duyệt (Admin/Reviews) mới hiển thị trên storefront.
             IsApproved = false
         };
@@ -260,6 +272,7 @@ public class ProductsController : Controller
     [Authorize(Roles = "Admin,Manager")]
     public async Task<IActionResult> Create(Product product, IFormFile? imageFile, List<IFormFile>? galleryFiles)
     {
+        ValidateProductMetadata(product);
         NormalizeAndValidateSale(product);
         if (!ModelState.IsValid)
         {
@@ -349,6 +362,7 @@ public class ProductsController : Controller
     {
         if (id != product.Id) return BadRequest();
         ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+        ValidateProductMetadata(product);
 
         // Nạp bản đang lưu trước để phân biệt SaleEndDate lịch sử (giữ nguyên) với giá trị mới đổi.
         var existing = await _db.Products.Include(p => p.Variants).Include(p => p.Images).FirstOrDefaultAsync(p => p.Id == id);
@@ -737,6 +751,35 @@ public class ProductsController : Controller
         {
             AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi phải ở trong tương lai.");
         }
+    }
+
+    /// <summary>
+    /// ISSUE-DB-016: chặn metadata sản phẩm vượt giới hạn khai báo (SQLite không ép
+    /// [StringLength]/HasMaxLength) trước khi ghi DB/file. Trim các trường text cơ bản;
+    /// TechSpecsJson/Description chỉ kiểm tra độ dài để giữ nguyên nội dung gốc.
+    /// </summary>
+    private void ValidateProductMetadata(Product product)
+    {
+        product.Name = (product.Name ?? string.Empty).Trim();
+        product.Brand = string.IsNullOrWhiteSpace(product.Brand) ? null : product.Brand.Trim();
+        product.ImageUrl = string.IsNullOrWhiteSpace(product.ImageUrl) ? null : product.ImageUrl.Trim();
+
+        if (string.IsNullOrWhiteSpace(product.Name))
+            AddModelErrorOnce(nameof(Product.Name), "Tên sản phẩm là bắt buộc.");
+        else if (product.Name.Length > Product.NameMaxLength)
+            AddModelErrorOnce(nameof(Product.Name), $"Tên sản phẩm tối đa {Product.NameMaxLength} ký tự.");
+
+        if (product.Brand is not null && product.Brand.Length > Product.BrandMaxLength)
+            AddModelErrorOnce(nameof(Product.Brand), $"Thương hiệu tối đa {Product.BrandMaxLength} ký tự.");
+
+        if (product.ImageUrl is not null && product.ImageUrl.Length > Product.ImageUrlMaxLength)
+            AddModelErrorOnce(nameof(Product.ImageUrl), $"Đường dẫn ảnh tối đa {Product.ImageUrlMaxLength} ký tự.");
+
+        if (product.TechSpecsJson is not null && product.TechSpecsJson.Length > Product.TechSpecsJsonMaxLength)
+            AddModelErrorOnce(nameof(Product.TechSpecsJson), $"Thông số kỹ thuật tối đa {Product.TechSpecsJsonMaxLength} ký tự.");
+
+        if (product.Description is not null && product.Description.Length > Product.DescriptionMaxLength)
+            AddModelErrorOnce(nameof(Product.Description), $"Mô tả sản phẩm tối đa {Product.DescriptionMaxLength} ký tự.");
     }
 
     private void AddModelErrorOnce(string key, string message)
