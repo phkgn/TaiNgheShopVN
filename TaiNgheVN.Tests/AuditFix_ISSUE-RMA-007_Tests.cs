@@ -658,6 +658,15 @@ public class AuditFix_ISSUE_RMA_007_Tests
         var customerDetails = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Account", "OrderDetails.cshtml"));
         Assert.Contains("RefundedAmount", customerDetails, StringComparison.Ordinal);
         Assert.Contains("ReturnedQuantity", customerDetails, StringComparison.Ordinal);
+        // Cancel-alert `else` must stay bound to the cancelled branch, not be hijacked by the refund alert.
+        var cancelBranchStart = customerDetails.IndexOf(
+            "@if (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Cancelled)", StringComparison.Ordinal);
+        Assert.True(cancelBranchStart >= 0);
+        var cancelElse = customerDetails.IndexOf("else", cancelBranchStart, StringComparison.Ordinal);
+        Assert.True(cancelElse > cancelBranchStart);
+        Assert.DoesNotContain("RefundedAmount",
+            customerDetails[cancelBranchStart..cancelElse], StringComparison.Ordinal);
+        Assert.True(customerDetails.IndexOf("Model.RefundedAmount > 0", cancelElse, StringComparison.Ordinal) > cancelElse);
 
         var customerList = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Account", "MyOrders.cshtml"));
         Assert.Contains("RefundedAmount", customerList, StringComparison.Ordinal);
