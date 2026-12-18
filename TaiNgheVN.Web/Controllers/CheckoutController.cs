@@ -883,30 +883,73 @@ public class CheckoutController : Controller
     private const string MoMoProvider = "MoMo";
     private static readonly TimeSpan MoMoPendingValidity = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan MoMoInFlightTimeout = TimeSpan.FromMinutes(2);
-    private static readonly TimeSpan MoMoQueryThrottleWindow = TimeSpan.FromSeconds(2);
     private const string MoMoQueryThrottleKeyPrefix = "MoMoQueryThrottle:";
     private IMemoryCache? _momoQueryCache;
+
+    private sealed record MoMoQueryGuardState(DateTimeOffset WindowStartUtc, DateTimeOffset LastQueryUtc, int Count);
+
+    private sealed record MoMoQueryGuardDecision(bool Allowed, TimeSpan RetryAfter);
+
+    private sealed record MoMoSyncOutcome(bool QueryAttempted, bool Confirmed, bool Throttled, long RetryAfterMs);
 
     private IMemoryCache? ResolveMoMoQueryCache()
         => _momoQueryCache ??= HttpContext?.RequestServices?.GetService(typeof(IMemoryCache)) as IMemoryCache;
 
     /// <summary>
-    /// Throttles outbound MoMo query calls per order using a bounded IMemoryCache entry
-    /// (absolute TTL, never a process-wide static dictionary). Losing throttle state on restart
-    /// only means the next poll may query once more; correctness stays in PaymentTransactions.
+    /// ISSUE-PAYMENT-010: bounds outbound MoMo queries per order. Uses one bounded
+    /// IMemoryCache entry (Size=1, absolute TTL = remaining window, never a process-wide
+    /// static dictionary) carrying the window start, last query time and count. Enforces a
+    /// minimum interval (default 15s) and a maximum query count per window (default 8/10min).
+    /// Fail-open only when no IMemoryCache is available (direct controller unit harnesses);
+    /// production always registers IMemoryCache.
     /// </summary>
-    private bool TryAcquireMoMoQueryThrottle(int orderId)
+    private MoMoQueryGuardDecision TryAcquireMoMoQueryThrottle(int orderId)
     {
         var cache = ResolveMoMoQueryCache();
-        if (cache is null) return true;
+        if (cache is null) return new MoMoQueryGuardDecision(true, TimeSpan.Zero);
+
         var key = $"{MoMoQueryThrottleKeyPrefix}{orderId}";
-        if (cache.TryGetValue(key, out _)) return false;
-        cache.Set(key, true, new MemoryCacheEntryOptions
+        var now = _timeProvider.GetUtcNow();
+        var minInterval = _paymentOptions.GetMoMoQueryMinInterval();
+        var maxPerWindow = _paymentOptions.GetMoMoQueryMaxPerWindow();
+        var window = _paymentOptions.GetMoMoQueryWindow();
+
+        lock (cache)
         {
-            AbsoluteExpirationRelativeToNow = MoMoQueryThrottleWindow,
-            Size = 1
-        });
-        return true;
+            var state = cache.TryGetValue(key, out MoMoQueryGuardState? existing) ? existing : null;
+            if (state is null || now >= state.WindowStartUtc + window)
+            {
+                // New window (or first query): allow one query and start a fresh bounded window.
+                var fresh = new MoMoQueryGuardState(now, now, 1);
+                cache.Set(key, fresh, new MemoryCacheEntryOptions
+                {
+                    AbsoluteExpirationRelativeToNow = window,
+                    Size = 1
+                });
+                return new MoMoQueryGuardDecision(true, TimeSpan.Zero);
+            }
+
+            if (state.Count >= maxPerWindow)
+            {
+                var retry = state.WindowStartUtc + window - now;
+                if (retry < TimeSpan.Zero) retry = TimeSpan.Zero;
+                return new MoMoQueryGuardDecision(false, retry);
+            }
+
+            var elapsed = now - state.LastQueryUtc;
+            if (elapsed < minInterval)
+                return new MoMoQueryGuardDecision(false, minInterval - elapsed);
+
+            var updated = state with { LastQueryUtc = now, Count = state.Count + 1 };
+            var remaining = state.WindowStartUtc + window - now;
+            if (remaining <= TimeSpan.Zero) remaining = TimeSpan.FromMilliseconds(1);
+            cache.Set(key, updated, new MemoryCacheEntryOptions
+            {
+                AbsoluteExpirationRelativeToNow = remaining,
+                Size = 1
+            });
+            return new MoMoQueryGuardDecision(true, TimeSpan.Zero);
+        }
     }
 
     private static string? NormalizeProviderOrderId(string? value, int maxLength = 100)
@@ -1334,16 +1377,17 @@ public class CheckoutController : Controller
     /// <summary>
     /// Chủ động truy vấn MoMo v2 (/api/query) dùng PaymentTransaction đã lưu DB (Session chỉ còn
     /// fallback giới hạn khi đơn hoàn toàn chưa có bản ghi giao dịch nào). Đơn Cancelled chỉ ghi
-    /// nhận orphan + cảnh báo, không resurrect.
+    /// nhận orphan + cảnh báo, không resurrect. ISSUE-PAYMENT-010: chỉ gọi từ explicit POST
+    /// SyncPaymentStatus và luôn bị giới hạn theo order (min interval + max/window).
     /// </summary>
-    private async Task<bool> TrySyncMoMoOrderStatusAsync(Order order, CancellationToken cancellationToken = default)
+    private async Task<MoMoSyncOutcome> TrySyncMoMoOrderStatusAsync(Order order, CancellationToken cancellationToken = default)
     {
         if (order.PaymentMethod != PaymentMethod.MoMo)
-            return false;
+            return new MoMoSyncOutcome(false, false, false, 0);
         var isPending = order.Status == OrderStatus.Pending;
         var isCancelled = order.Status == OrderStatus.Cancelled;
         if (!isPending && !isCancelled)
-            return false;
+            return new MoMoSyncOutcome(false, false, false, 0);
 
         if (isCancelled)
         {
@@ -1352,7 +1396,7 @@ public class CheckoutController : Controller
                 l => l.OrderId == order.Id && l.PerformedBy.Contains("(orphan)"),
                 cancellationToken);
             if (alreadyRecorded)
-                return false;
+                return new MoMoSyncOutcome(false, false, false, 0);
         }
 
         var tx = await ResolveMoMoQueryTransactionAsync(order, cancellationToken);
@@ -1365,27 +1409,32 @@ public class CheckoutController : Controller
                 t => t.OrderId == order.Id && t.Provider == MoMoProvider,
                 cancellationToken);
             if (hasPersistedTransactions)
-                return false;
+                return new MoMoSyncOutcome(false, false, false, 0);
 
             var legacy = ReadLegacyMoMoSession(order.Id);
             if (legacy is null || string.IsNullOrWhiteSpace(legacy.MoMoOrderId))
-                return false;
+                return new MoMoSyncOutcome(false, false, false, 0);
             if (legacy.MoMoOrderId.Length > 100)
-                return false;
+                return new MoMoSyncOutcome(false, false, false, 0);
             if (!_momoPayment.TryParseOrderId(legacy.MoMoOrderId, out var parsedLegacyOrderId)
                 || parsedLegacyOrderId != order.Id)
-                return false;
+                return new MoMoSyncOutcome(false, false, false, 0);
             momoOrderId = legacy.MoMoOrderId.Trim();
         }
 
-        if (!TryAcquireMoMoQueryThrottle(order.Id))
-            return false;
+        var guard = TryAcquireMoMoQueryThrottle(order.Id);
+        if (!guard.Allowed)
+            return new MoMoSyncOutcome(
+                false,
+                false,
+                true,
+                (long)Math.Ceiling(Math.Max(0, guard.RetryAfter.TotalMilliseconds)));
 
         var query = await _momoPayment.QueryPaymentAsync(momoOrderId, cancellationToken);
         if (!query.IsPaid)
         {
             await ExpireStaleMoMoTransactionsAsync(order.Id, tx, cancellationToken);
-            return false;
+            return new MoMoSyncOutcome(true, false, false, 0);
         }
 
         if (query.Amount != order.DiscountedTotal || (tx is not null && query.Amount != tx.Amount))
@@ -1393,12 +1442,12 @@ public class CheckoutController : Controller
             _logger.LogWarning(
                 "MoMoQuery amount mismatch for order #{OrderId}: query={QueryAmount}, order={OrderAmount}, tx={TxAmount}",
                 order.Id, query.Amount, order.DiscountedTotal, tx?.Amount);
-            return false;
+            return new MoMoSyncOutcome(true, false, false, 0);
         }
 
         // Nạp lại entity tracked từ _db để cập nhật an toàn
         var tracked = await _db.Orders.FirstOrDefaultAsync(o => o.Id == order.Id, cancellationToken);
-        if (tracked is null) return false;
+        if (tracked is null) return new MoMoSyncOutcome(true, false, false, 0);
 
         var ev = new MoMoPaymentEvent(momoOrderId, query.TransId, query.Amount, 0, null, query.Message, "MoMo Query");
         var outcome = await ProcessMoMoPaidEventAsync(tracked, tx, ev, cancellationToken);
@@ -1411,7 +1460,7 @@ public class CheckoutController : Controller
         var confirmed = outcome is MoMoPaymentOutcome.Confirmed or MoMoPaymentOutcome.Replay;
         if (confirmed)
             HttpContext.Session.Remove($"MoMoPay_{order.Id}");
-        return confirmed;
+        return new MoMoSyncOutcome(true, confirmed, false, 0);
     }
 
     /// <summary>
@@ -2485,8 +2534,10 @@ public class CheckoutController : Controller
         return Json(new { success = true, txnId = result.TransactionId, message = result.Message, paymentUrl = Url.Action("BankGateway", "PaymentSimulator", new { orderId, amount = order.DiscountedTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId }, Request.Scheme) }) });
     }
 
-    // GET: api/payment/status — trạng thái đơn (poll cho trang Success + chủ động query MoMo nếu đang Pending)
+    // GET: Checkout/PaymentStatus — read-only trạng thái đơn đã lưu DB (poll cho trang Success).
+    // ISSUE-PAYMENT-010: GET không gọi MoMo QueryPaymentAsync và không ghi DB.
     [HttpGet]
+    [EnableRateLimiting("payment-poll")]
     public async Task<IActionResult> PaymentStatus(int orderId)
     {
         var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
@@ -2495,16 +2546,55 @@ public class CheckoutController : Controller
         if (user is null || order.UserId != user.Id)
             return StatusCode(403, new { success = false, message = "Không có quyền." });
 
+        return BuildPaymentStatusJson(order);
+    }
+
+    // POST: Checkout/SyncPaymentStatus — explicit bounded MoMo reconciliation (fallback khi IPN/Return
+    // không có). Chỉ action POST này được phép query MoMo + confirm, và bị giới hạn per-order bởi
+    // min interval + max/window (PaymentOptions). Ownership + CSRF + rate limit "payment-sync".
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("payment-sync")]
+    public async Task<IActionResult> SyncPaymentStatus(int orderId)
+    {
+        var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
+        if (order is null) return Json(new { success = false, message = "Không tìm thấy đơn." });
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null || order.UserId != user.Id)
+            return StatusCode(403, new { success = false, message = "Không có quyền." });
+
+        var outcome = new MoMoSyncOutcome(false, false, false, 0);
         if (order.PaymentMethod == PaymentMethod.MoMo
             && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))
         {
-            await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
+            outcome = await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
+        }
+
+        return BuildPaymentStatusJson(order, outcome);
+    }
+
+    private JsonResult BuildPaymentStatusJson(Order order, MoMoSyncOutcome? sync = null)
+    {
+        if (sync is null)
+        {
+            return Json(new
+            {
+                success = true,
+                orderId = order.Id,
+                status = order.Status.ToString(),
+                paymentStatus = order.PaymentStatus.ToString(),
+                isPaid = order.PaymentStatus == PaymentState.Paid,
+                paymentMethod = order.PaymentMethod.ToString(),
+                paidAtUtc = order.PaidAtUtc,
+                paidAmount = order.PaidAmount,
+                providerTransactionId = order.ProviderTransactionId,
+                providerOrderId = order.ProviderOrderId,
+                total = order.DiscountedTotal
+            });
         }
 
         return Json(new
         {
             success = true,
-            orderId,
+            orderId = order.Id,
             status = order.Status.ToString(),
             paymentStatus = order.PaymentStatus.ToString(),
             isPaid = order.PaymentStatus == PaymentState.Paid,
@@ -2513,7 +2603,10 @@ public class CheckoutController : Controller
             paidAmount = order.PaidAmount,
             providerTransactionId = order.ProviderTransactionId,
             providerOrderId = order.ProviderOrderId,
-            total = order.DiscountedTotal
+            total = order.DiscountedTotal,
+            syncAttempted = sync.QueryAttempted,
+            throttled = sync.Throttled,
+            retryAfterMs = sync.RetryAfterMs
         });
     }
 
@@ -2748,12 +2841,8 @@ public class CheckoutController : Controller
         ViewBag.TotalPoints = user.MembershipPoints;
         ViewBag.PointsDebt = user.PointsDebt;
 
-        if (order.PaymentMethod == PaymentMethod.MoMo
-            && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))
-        {
-            await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
-        }
-
+        // ISSUE-PAYMENT-010: Success GET is read-only. MoMo reconciliation happens through IPN/Return
+        // or the explicit bounded POST Checkout/SyncPaymentStatus action triggered by client JS.
         if (order.PaymentMethod == PaymentMethod.MoMo && order.Status == OrderStatus.Pending)
         {
             var momo = await ReadActiveMoMoTransactionAsync(order.Id, HttpContext.RequestAborted);

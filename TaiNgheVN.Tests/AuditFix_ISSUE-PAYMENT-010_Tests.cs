@@ -597,7 +597,8 @@ public class AuditFix_ISSUE_PAYMENT_010_Tests
         Assert.Equal(PaymentTransactionStatus.Paid, paidTx.Status);
         Assert.Equal("660020", paidTx.TransId);
 
-        // Immediate second call is throttled: no additional MoMo call and response stays DB-truthful.
+        // Immediate second call on the now-Confirmed order is a no-op: no additional MoMo call
+        // and the response stays DB-truthful.
         var second = await InvokeSyncAsync(controller, order.Id);
         var secondRoot = JsonRoot(second);
         Assert.True(secondRoot.GetProperty("success").GetBoolean());
@@ -605,8 +606,8 @@ public class AuditFix_ISSUE_PAYMENT_010_Tests
         Assert.Equal("Paid", secondRoot.GetProperty("paymentStatus").GetString());
         Assert.True(secondRoot.GetProperty("isPaid").GetBoolean());
         Assert.False(secondRoot.GetProperty("syncAttempted").GetBoolean());
-        Assert.True(secondRoot.GetProperty("throttled").GetBoolean());
-        Assert.True(secondRoot.GetProperty("retryAfterMs").GetInt64() > 0);
+        Assert.False(secondRoot.GetProperty("throttled").GetBoolean());
+        Assert.Equal(0, secondRoot.GetProperty("retryAfterMs").GetInt64());
         Assert.Equal(1, momo.QueryCallCount);
     }
 
@@ -937,7 +938,7 @@ public class AuditFix_ISSUE_PAYMENT_010_Tests
         Assert.Contains("clearTimeout(timer)", stopPolling);
         var markPaid = ExtractBetween(script, "function markPaid(", "function markCancelled(");
         Assert.Contains("stopPolling();", markPaid);
-        var markUnpaid = ExtractBetween(script, "function markUnpaid(", "function scheduleNextPoll()");
+        var markUnpaid = ExtractBetween(script, "function markUnpaid(", "async function checkStatus(");
         Assert.Contains("stopPolling();", markUnpaid);
         Assert.Contains("window.addEventListener('focus', checkStatus)", script);
         Assert.Contains("visibilitychange", script);

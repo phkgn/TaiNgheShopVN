@@ -180,6 +180,30 @@ public static class ClientIpSecurity
                 QueueLimit = 0
             });
         });
+
+        // ISSUE-PAYMENT-010: read-only status poll and explicit bounded MoMo sync have their own
+        // per-IP limits so Success-page polling cannot flood the controller or MoMo Query API.
+        options.AddPolicy("payment-poll", http =>
+        {
+            if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+            return RateLimitPartition.GetFixedWindowLimiter($"payment-poll:{ResolveClientIp(http)}", _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 60,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+        });
+
+        options.AddPolicy("payment-sync", http =>
+        {
+            if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+            return RateLimitPartition.GetFixedWindowLimiter($"payment-sync:{ResolveClientIp(http)}", _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+        });
     }
 
     private static IPAddress Normalize(IPAddress ip) => ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;

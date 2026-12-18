@@ -41,7 +41,7 @@ namespace TaiNgheVN.Tests;
 /// </summary>
 public class AuditFix_ISSUE_PAYMENT_009_Tests
 {
-    private static readonly TimeSpan ExpectedThrottle = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ExpectedThrottle = TimeSpan.FromMinutes(10);
 
     // ---------------------------------------------------------------------
     // Test infrastructure
@@ -514,16 +514,18 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             Assert.Equal(payUrl, controller.ViewData["MoMoPayUrl"] as string);
             Assert.Equal(deepLink, controller.ViewData["MoMoDeeplink"] as string);
             Assert.StartsWith("data:image/png;base64,", controller.ViewData["MoMoQrDataUri"] as string);
-            Assert.Equal(providerOrderId, momoAfterRestart.LastQueryOrderId);
+            // ISSUE-PAYMENT-010: Success GET is read-only; it must not query MoMo.
+            Assert.Equal(0, momoAfterRestart.QueryCallCount);
+            Assert.Null(momoAfterRestart.LastQueryOrderId);
             Assert.Empty(freshHttp.Session.Keys);
 
-            // Status polling after restart also resolves the same persisted transaction and can confirm.
+            // Explicit bounded sync after restart resolves the same persisted transaction and confirms.
             var queryMomo = new FakeMoMoPaymentService
             {
                 QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal, 991009, "Successful.")
             };
             var statusController = BuildCheckoutController(node2, user, CreateHttp(user), queryMomo);
-            var statusResult = await statusController.PaymentStatus(order.Id);
+            var statusResult = await statusController.SyncPaymentStatus(order.Id);
 
             Assert.IsType<JsonResult>(statusResult);
             Assert.Equal(providerOrderId, queryMomo.LastQueryOrderId);
@@ -570,7 +572,9 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             Assert.IsType<ViewResult>(success);
             Assert.Equal(tx.PayUrl, controllerB.ViewData["MoMoPayUrl"] as string);
             Assert.StartsWith("data:image/png;base64,", controllerB.ViewData["MoMoQrDataUri"] as string);
-            Assert.Equal(tx.ProviderOrderId, momoB.LastQueryOrderId);
+            // ISSUE-PAYMENT-010: Success GET is read-only; no MoMo query happens on render.
+            Assert.Equal(0, momoB.QueryCallCount);
+            Assert.Null(momoB.LastQueryOrderId);
 
             var pay = await controllerB.PayWithMoMo(order.Id);
             Assert.IsType<RedirectToActionResult>(pay);
@@ -584,8 +588,10 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             // Node B can confirm the shared transaction from DB; node A observes the committed state.
             momoB.QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal, 991010, "Successful.");
             var statusController = BuildCheckoutController(nodeB, user, CreateHttp(user), momoB);
-            var status = await statusController.PaymentStatus(order.Id);
+            var status = await statusController.SyncPaymentStatus(order.Id);
             Assert.IsType<JsonResult>(status);
+            Assert.Equal(tx.ProviderOrderId, momoB.LastQueryOrderId);
+            Assert.Equal(1, momoB.QueryCallCount);
 
             var onNodeA = await ReloadOrderAsync(nodeA, order.Id);
             Assert.Equal(OrderStatus.Confirmed, onNodeA.Status);
@@ -624,7 +630,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             http1.RequestServices = requestServices;
             var momo1 = new FakeMoMoPaymentService();
             var controller1 = BuildCheckoutController(node, user, http1, momo1);
-            var first = await controller1.PaymentStatus(order.Id);
+            var first = await controller1.SyncPaymentStatus(order.Id);
             Assert.IsType<JsonResult>(first);
             Assert.Equal(1, momo1.QueryCallCount);
 
@@ -632,7 +638,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             http2.RequestServices = requestServices;
             var momo2 = new FakeMoMoPaymentService();
             var controller2 = BuildCheckoutController(node, user, http2, momo2);
-            var second = await controller2.PaymentStatus(order.Id);
+            var second = await controller2.SyncPaymentStatus(order.Id);
             Assert.IsType<JsonResult>(second);
             Assert.Equal(0, momo2.QueryCallCount);
 
@@ -640,7 +646,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             Assert.Contains(order.Id.ToString(), captured.Key.ToString());
             Assert.NotNull(captured.AbsoluteTtl);
             Assert.True(captured.AbsoluteTtl > TimeSpan.Zero && captured.AbsoluteTtl <= ExpectedThrottle,
-                $"MoMo query throttle must be a bounded absolute TTL <= {ExpectedThrottle}, got {captured.AbsoluteTtl}.");
+                $"MoMo query guard entry must be a bounded absolute TTL <= {ExpectedThrottle}, got {captured.AbsoluteTtl}.");
             Assert.Equal(1, captured.Size);
         }
         finally
@@ -672,7 +678,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
 
             var momo = new FakeMoMoPaymentService();
             var controller = BuildCheckoutController(node, user, CreateHttp(user), momo);
-            var result = await controller.PaymentStatus(order.Id);
+            var result = await controller.SyncPaymentStatus(order.Id);
             Assert.IsType<JsonResult>(result);
             Assert.Equal(1, momo.QueryCallCount);
 
@@ -686,7 +692,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             // and no mutation/duplicate row occurs (idempotent cleanup).
             var momo2 = new FakeMoMoPaymentService();
             var controller2 = BuildCheckoutController(node, user, CreateHttp(user), momo2);
-            var second = await controller2.PaymentStatus(order.Id);
+            var second = await controller2.SyncPaymentStatus(order.Id);
             Assert.IsType<JsonResult>(second);
             Assert.Equal(0, momo2.QueryCallCount);
 
@@ -722,7 +728,7 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
                 QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal, 991011, "Successful.")
             };
             var controller = BuildCheckoutController(node, user, CreateHttp(user), momo);
-            await controller.PaymentStatus(order.Id);
+            await controller.SyncPaymentStatus(order.Id);
 
             Assert.Equal(1, momo.QueryCallCount);
             var reloaded = await ReloadOrderAsync(node, order.Id);
