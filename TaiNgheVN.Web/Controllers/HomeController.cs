@@ -16,13 +16,20 @@ public class HomeController : Controller
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _config;
+    private readonly TimeProvider _timeProvider;
 
-    public HomeController(IProductRepository productRepo, AppDbContext db, IMemoryCache cache, IConfiguration config)
+    public HomeController(
+        IProductRepository productRepo,
+        AppDbContext db,
+        IMemoryCache cache,
+        IConfiguration config,
+        TimeProvider? timeProvider = null)
     {
         _productRepo = productRepo;
         _db = db;
         _cache = cache;
         _config = config;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<IActionResult> Index()
@@ -47,8 +54,13 @@ public class HomeController : Controller
             var counts = await _db.Products.Where(Product.InStockExpression).Where(p => p.CategoryId != null)
                 .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
             var brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
+            // Banner.StartDate/EndDate được lưu dạng UTC instant theo ngày nghiệp vụ VN:
+            // StartDate = 00:00 VN ngày bắt đầu; EndDate = 23:59:59.9999999 VN ngày kết thúc (inclusive).
+            var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
             var banners = await _db.Banners
-                .Where(b => b.IsActive && (b.StartDate == null || b.StartDate <= DateTime.UtcNow) && (b.EndDate == null || b.EndDate > DateTime.UtcNow))
+                .Where(b => b.IsActive
+                    && (b.StartDate == null || b.StartDate <= nowUtc)
+                    && (b.EndDate == null || b.EndDate >= nowUtc))
                 .OrderBy(b => b.SortOrder)
                 .ToListAsync();
 

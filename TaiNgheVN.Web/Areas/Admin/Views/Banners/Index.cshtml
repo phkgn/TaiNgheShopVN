@@ -83,7 +83,7 @@
                             @if (b.StartDate.HasValue || b.EndDate.HasValue)
                             {
                                 <span class="text-nowrap small">
-                                    @(b.StartDate?.ToString("dd/MM/yyyy") ?? "…") — @(b.EndDate?.ToString("dd/MM/yyyy") ?? "…")
+                                    @(b.StartDate.HasValue ? b.StartDate.Value.UtcToStoreLocal().ToString("dd/MM/yyyy") : "…") — @(b.EndDate.HasValue ? b.EndDate.Value.UtcToStoreLocal().ToString("dd/MM/yyyy") : "…")
                                 </span>
                             }
                             else

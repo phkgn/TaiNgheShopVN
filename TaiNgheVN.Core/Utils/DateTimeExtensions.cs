@@ -52,6 +52,19 @@ public static class DateTimeExtensions
     }
 
     /// <summary>
+    /// Mốc UTC của cuối ngày cửa hàng (Việt Nam, UTC+7) — bao gồm trọn ngày, tức 23:59:59.9999999
+    /// giờ cửa hàng (1 tick trước 00:00 ngày kế tiếp). Dùng cho khoảng kết thúc inclusive.
+    /// </summary>
+    public static DateTime StoreDateEndUtc(this DateTime storeDate)
+    {
+        var dayStart = DateTime.SpecifyKind(storeDate.Date, DateTimeKind.Unspecified);
+        if (dayStart.Date == DateTime.MaxValue.Date)
+            return TimeZoneInfo.ConvertTimeToUtc(
+                DateTime.SpecifyKind(DateTime.MaxValue, DateTimeKind.Unspecified), StoreTimeZone);
+        return dayStart.AddDays(1).StoreDateStartUtc().AddTicks(-1);
+    }
+
+    /// <summary>
     /// Chuyển giá trị input <c>datetime-local</c> (Kind=Unspecified, giờ cửa hàng UTC+7)
     /// sang UTC để lưu/so sánh. Giá trị đã là UTC/Local được giữ đúng nghĩa.
     /// </summary>
@@ -76,4 +89,11 @@ public static class DateTimeExtensions
 
     public static string? FormatStoreLocalInput(this DateTime? utcValue)
         => utcValue.HasValue ? utcValue.Value.FormatStoreLocalInput() : null;
+
+    /// <summary>Format UTC từ DB thành giá trị cho input <c>date</c> theo ngày cửa hàng (UTC+7).</summary>
+    public static string FormatStoreDateInput(this DateTime utcValue)
+        => utcValue.UtcToStoreLocal().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    public static string? FormatStoreDateInput(this DateTime? utcValue)
+        => utcValue.HasValue ? utcValue.Value.FormatStoreDateInput() : null;
 }
