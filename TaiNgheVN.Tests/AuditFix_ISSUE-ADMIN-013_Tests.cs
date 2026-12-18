@@ -350,6 +350,57 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
         }
     }
 
+    [Fact]
+    public async Task Inventory_CreatePO_Success_PersistsAuditWithGeneratedPurchaseOrderId()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int productId;
+            await using (var seed = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                await seed.Database.MigrateAsync();
+                var product = new Product { Name = "ADMIN013 CreatePO Success", Price = 1_000_000, Stock = 0 };
+                seed.Products.Add(product);
+                await seed.SaveChangesAsync();
+                productId = product.Id;
+            }
+
+            var beforeUtc = DateTime.UtcNow.AddSeconds(-1);
+            await using (var db = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var http = BuildHttp("admin-admin013", "admin@admin013.test", "198.51.100.16");
+                var controller = BuildInventoryController(db, http);
+                await controller.CreatePO("NCC ADMIN013 Success", "test", new List<int> { productId },
+                    new List<int> { 0 }, new List<int> { 2 }, new List<long> { 100_000 });
+                Assert.Null(controller.TempData["Error"]);
+                Assert.NotNull(controller.TempData["Success"]);
+            }
+            var afterUtc = DateTime.UtcNow.AddSeconds(1);
+
+            await using var verify = new AppDbContext(SqliteOptions(dbPath));
+            var po = await verify.PurchaseOrders.AsNoTracking().SingleAsync();
+            Assert.Equal(2, po.TotalQty);
+            var audit = await verify.AuditLogs.AsNoTracking().SingleAsync();
+            Assert.Equal("Create", audit.Action);
+            Assert.Equal("PurchaseOrder", audit.EntityName);
+            Assert.Equal(po.Id.ToString(), audit.EntityId);
+            Assert.NotEqual("0", audit.EntityId);
+            Assert.Equal("admin-admin013", audit.UserId);
+            Assert.Equal("admin@admin013.test", audit.UserName);
+            Assert.Equal("198.51.100.16", audit.IpAddress);
+            Assert.InRange(audit.Timestamp, beforeUtc, afterUtc);
+            using var doc = JsonDocument.Parse(audit.NewValuesJson!);
+            Assert.Equal("NCC ADMIN013 Success", doc.RootElement.GetProperty("SupplierName").GetString());
+            Assert.Equal(2, doc.RootElement.GetProperty("TotalQty").GetInt32());
+            Assert.Equal(200_000, doc.RootElement.GetProperty("TotalCost").GetInt64());
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
     // =========================================================================
     // Orders: UpdateStatus / ConfirmLegacyOnlinePayment rollback removes audit.
     // =========================================================================
