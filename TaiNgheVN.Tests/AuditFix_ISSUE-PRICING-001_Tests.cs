@@ -1092,4 +1092,97 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         Assert.Equal(0, vm.ShippingFee);
         Assert.True(string.IsNullOrEmpty(vm.ShippingZone));
     }
+
+    // =========================================================================
+    // 8. Rework3: ShippingWard is validated against selected district; composed
+    //    address consistency is enforced AFTER composition before any order
+    // =========================================================================
+
+    [Theory]
+    [InlineData("Tỉnh Hà Giang")]
+    [InlineData("Quận 1")]
+    public async Task PlaceOrder_FormBlankShippingAddressWithConflictingWard_RejectedNoFreeShippingOrder(string ward)
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, $"pricing001-rework3-ward-{Guid.NewGuid():N}@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var vm = ValidVm("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        vm.ShippingAddress = "";
+        vm.ShippingDetail = "123 Đường A";
+        vm.ShippingWard = ward;
+        vm.SaveAddress = true;
+
+        var result = await controller.PlaceOrder(vm);
+
+        var view = Assert.IsType<ViewResult>(result);
+        Assert.Equal("Index", view.ViewName);
+        Assert.False(controller.ModelState.IsValid);
+        var messages = controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+        Assert.Contains(messages, m => m.Contains("không khớp", StringComparison.OrdinalIgnoreCase));
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.OrderItems.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.StockLogs.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.UserAddresses.AsNoTracking().CountAsync(a => a.UserId == user.Id));
+        Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, env.Cart.GetItemCount());
+    }
+
+    [Fact]
+    public async Task PlaceOrder_FormBlankAddressWithValidWard_ComposesAddressAndCreatesCorrectFeeSnapshot()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework3-valid-ward@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var vm = ValidVm("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        vm.ShippingAddress = "";
+        vm.ShippingDetail = "123 Đường A";
+        vm.ShippingWard = "Phường Tân Sơn Nhì";
+        vm.SaveAddress = true;
+
+        var result = await controller.PlaceOrder(vm);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(CheckoutController.Success), redirect.ActionName);
+        env.Db.ChangeTracker.Clear();
+        var order = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.UserId == user.Id);
+        Assert.Equal(15_000, order.ShippingFee);
+        Assert.Equal("123 Đường A, Phường Tân Sơn Nhì, Quận Tân Phú, Thành phố Hồ Chí Minh", order.ShippingAddress);
+        Assert.Equal("Thành phố Hồ Chí Minh", ReadOrderSnapshot(order, "ShippingProvince"));
+        Assert.Equal("Quận Tân Phú", ReadOrderSnapshot(order, "ShippingDistrict"));
+        Assert.Equal("Lân cận kho Tân Phú (TP.HCM)", ReadOrderSnapshot(order, "ShippingZone"));
+        Assert.Equal("2–4 giờ", ReadOrderSnapshot(order, "ShippingEstimatedDays"));
+        var saved = await env.Db.UserAddresses.AsNoTracking().SingleAsync(a => a.UserId == user.Id);
+        Assert.Equal("Phường Tân Sơn Nhì", saved.Ward);
+    }
+
+    [Fact]
+    public async Task PlaceOrderJson_ExplicitCleanAddressWithConflictingWard_Rejected()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework3-json-ward@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var dto = ValidDto("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        dto.ShippingAddress = "123 Đường A, Quận Tân Phú, TP.HCM";
+        dto.ShippingDetail = "123 Đường A";
+        dto.ShippingWard = "Tỉnh Hà Giang";
+        dto.SaveAddress = true;
+
+        var root = ReadJson(await controller.PlaceOrderJson(dto));
+
+        Assert.False(root.GetProperty("success").GetBoolean(), root.ToString());
+        Assert.Contains("không khớp", root.GetProperty("message").GetString() ?? "", StringComparison.OrdinalIgnoreCase);
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.StockLogs.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.UserAddresses.AsNoTracking().CountAsync(a => a.UserId == user.Id));
+        Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, env.Cart.GetItemCount());
+    }
 }
