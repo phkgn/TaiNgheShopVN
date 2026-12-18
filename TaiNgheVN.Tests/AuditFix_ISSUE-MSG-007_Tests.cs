@@ -321,7 +321,7 @@ public class AuditFix_ISSUE_MSG_007_Tests
         var items = doc.RootElement.EnumerateArray().ToList();
 
         Assert.Equal(15, items.Count);
-        var names = items.Select(i => i.GetProperty("customerName").GetString()).ToList();
+        var names = items.Select(i => i.GetProperty("customerName").GetString() ?? string.Empty).ToList();
         Assert.Equal(Enumerable.Range(3, 15).Reverse().Select(i => $"Khách {i}").ToList(), names);
         Assert.All(items, item =>
         {
