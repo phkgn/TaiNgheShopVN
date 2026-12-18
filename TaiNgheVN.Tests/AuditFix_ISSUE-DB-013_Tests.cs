@@ -382,7 +382,8 @@ public class AuditFix_ISSUE_DB_013_Tests
             var requestRef = $"Return#{request.Id}";
 
             var deliveredLog = order.OrderLogs
-                .Where(l => l.NewStatus == OrderStatus.Delivered)
+                .Where(l => l.NewStatus == OrderStatus.Delivered &&
+                            l.OldStatus != OrderStatus.Delivered)
                 .OrderByDescending(l => l.Timestamp)
                 .FirstOrDefault();
             var deliveredAt = ReturnEligibility.ResolveDeliveredAtUtc(order.OrderDate, deliveredLog?.Timestamp);
@@ -438,6 +439,21 @@ public class AuditFix_ISSUE_DB_013_Tests
                     ? PaymentStatus.Refunded
                     : PaymentStatus.Paid;
                 Assert.Equal(expectedPayment, order.PaymentStatus);
+
+                var returnTimelineLogs = order.OrderLogs
+                    .Where(l => l.Note != null && l.Note.Contains($"Đổi trả #{request.Id}", StringComparison.Ordinal))
+                    .ToList();
+                Assert.Contains(order.OrderLogs, l =>
+                    l.Note != null && l.Note.Contains($"Đổi trả #{request.Id}", StringComparison.Ordinal));
+                var timelineLog = Assert.Single(returnTimelineLogs);
+                Assert.Equal(order.Status, timelineLog.OldStatus);
+                Assert.Equal(order.Status, timelineLog.NewStatus);
+                Assert.False(string.IsNullOrWhiteSpace(timelineLog.PerformedBy));
+                Assert.NotNull(timelineLog.UserId);
+                Assert.True(timelineLog.Timestamp >= request.RequestedAt);
+                Assert.True(timelineLog.Timestamp <= DateTime.UtcNow.AddSeconds(5));
+                Assert.StartsWith($"Đổi trả #{request.Id} đã duyệt: hoàn ", timelineLog.Note);
+                Assert.True(timelineLog.Note!.Length <= 500);
             }
             else
             {
@@ -449,6 +465,8 @@ public class AuditFix_ISSUE_DB_013_Tests
                     t.Reference == $"{requestRef}:Revoked");
                 Assert.Equal(0, order.RefundedAmount);
                 Assert.Equal(0, item.ReturnedQuantity);
+                Assert.DoesNotContain(order.OrderLogs, l =>
+                    l.Note != null && l.Note.Contains($"Đổi trả #{request.Id}", StringComparison.Ordinal));
             }
         }
 
