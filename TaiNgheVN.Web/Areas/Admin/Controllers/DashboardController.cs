@@ -378,7 +378,7 @@ public class DashboardController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> TestNotification()
     {
-        await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", new
+        await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, new
         {
             orderId = 0,
             customerName = "[TEST] Kiểm tra thông báo",

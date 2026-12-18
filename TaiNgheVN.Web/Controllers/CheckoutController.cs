@@ -2298,7 +2298,7 @@ public class CheckoutController : Controller
                 time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
             };
 
-            await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", notification);
+            await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, notification);
         }
         catch (Exception ex)
         {
@@ -2872,7 +2872,7 @@ public class CheckoutController : Controller
 
             try
             {
-                await _adminHub.Clients.Group("Admins").SendAsync("NewOrder", new
+                await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, new
                 {
                     orderId = order.Id,
                     customerName = $"{order.ShippingName} (đã CK VietQR)",

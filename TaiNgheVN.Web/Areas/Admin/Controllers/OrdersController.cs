@@ -8,6 +8,7 @@ using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Models;
+using TaiNgheVN.Web.Hubs;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -458,7 +459,7 @@ public class OrdersController : Controller
             order.IsReadByAdmin = true;
             await _db.SaveChangesAsync();
             // Sync read state across all admin terminals
-            await _adminHub.Clients.Group("Admins").SendAsync("NotificationsRead");
+            await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NotificationsRead);
         }
         return Ok();
     }
@@ -475,7 +476,7 @@ public class OrdersController : Controller
         {
             foreach(var o in unreadOrders) o.IsReadByAdmin = true;
             await _db.SaveChangesAsync();
-            await _adminHub.Clients.Group("Admins").SendAsync("NotificationsRead");
+            await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NotificationsRead);
         }
         return Ok();
     }

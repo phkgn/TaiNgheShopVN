@@ -181,8 +181,8 @@ public class ChatController : Controller
         var (updated, unread) = await ChatMessaging.MarkCustomerMessagesReadAsync(_db, roomId);
         if (updated > 0)
         {
-            await _hub.Clients.Group(ChatMessaging.StaffGroup)
-                .SendAsync("ChatRead", new { roomId, unread, byStaff = true });
+            await _hub.Clients.Group(SignalRContract.StaffGroup)
+                .SendAsync(SignalRContract.ChatRead, new { roomId, unread, byStaff = true });
         }
         return Json(new { roomId, unread, byStaff = true });
     }
@@ -222,8 +222,8 @@ public class ChatController : Controller
         await _db.SaveChangesAsync();
 
         var payload = ChatMessaging.BuildPayload(entity);
-        await _hub.Clients.Group(ChatMessaging.RoomGroup(roomId)).SendAsync("ReceiveMessage", payload);
-        await _hub.Clients.Group(ChatMessaging.StaffGroup).SendAsync("ChatNotify", payload);
+        await _hub.Clients.Group(SignalRContract.RoomGroup(roomId)).SendAsync(SignalRContract.ReceiveMessage, payload);
+        await _hub.Clients.Group(SignalRContract.StaffGroup).SendAsync(SignalRContract.ChatNotify, payload);
         return Json(payload);
     }
 }

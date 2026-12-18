@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Hubs;
 
 namespace TaiNgheVN.Web.Services;
 
@@ -16,7 +17,8 @@ public static class ChatMessaging
     public const int MaxRoomIdLength = ChatMessage.RoomIdMaxLength;
     /// <summary>Matches the ChatMessage.SenderName column contract (100 characters).</summary>
     public const int MaxSenderNameLength = ChatMessage.SenderNameMaxLength;
-    public const string StaffGroup = "Staff";
+    /// <summary>Backward-compatible alias of <see cref="SignalRContract.StaffGroup"/>.</summary>
+    public const string StaffGroup = SignalRContract.StaffGroup;
 
     /// <summary>Hard upper bound for a single chat message page (initial load, polling and load-more).</summary>
     public const int MaxMessagePageSize = 200;
@@ -25,7 +27,8 @@ public static class ChatMessaging
     /// <summary>Bounded admin conversation-room page size (the list is explicitly paged/searchable).</summary>
     public const int DefaultRoomPageSize = 50;
 
-    public static string RoomGroup(string roomId) => "room:" + roomId;
+    /// <summary>Backward-compatible alias of <see cref="SignalRContract.RoomGroup(string)"/>.</summary>
+    public static string RoomGroup(string roomId) => SignalRContract.RoomGroup(roomId);
 
     /// <summary>
     /// Validates an optional client page-size request against explicit bounds. Missing uses the
