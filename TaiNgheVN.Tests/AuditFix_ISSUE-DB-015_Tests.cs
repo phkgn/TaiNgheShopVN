@@ -174,6 +174,18 @@ public class AuditFix_ISSUE_DB_015_Tests
             .ToListAsync();
     }
 
+    private static string ResolveRepoFile(params string[] relativePath)
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            var candidate = Path.Combine(new[] { dir.FullName }.Concat(relativePath).ToArray());
+            if (File.Exists(candidate)) return candidate;
+            dir = dir.Parent;
+        }
+        throw new FileNotFoundException("Repo file not found for test: " + string.Join('/', relativePath));
+    }
+
     private static async Task<List<string>> GetIndexSqlAsync(AppDbContext db, string table)
     {
         var sql = new List<string>();
@@ -730,6 +742,27 @@ public class AuditFix_ISSUE_DB_015_Tests
                 Assert.Contains(errors, m => m.Contains("mặc định", StringComparison.OrdinalIgnoreCase));
                 var returned = Assert.IsType<UserAddress>(view.Model);
                 Assert.Equal(addrId, returned.Id);
+                Assert.True(returned.IsDefault,
+                    "Blocked sole-address uncheck must re-check the default checkbox to reflect the persisted default.");
+
+                // The view uses asp-validation-summary="ModelOnly", which omits property-level errors.
+                // The IsDefault error must therefore be rendered by a property validation span.
+                var keyedError = controller.ModelState
+                    .FirstOrDefault(kvp => kvp.Key == nameof(UserAddress.IsDefault));
+                Assert.False(string.IsNullOrEmpty(keyedError.Key),
+                    "The sole-address default error must be keyed to IsDefault so the property span can render it.");
+                Assert.Contains(keyedError.Value!.Errors,
+                    e => e.ErrorMessage.Contains("mặc định", StringComparison.OrdinalIgnoreCase));
+
+                var editView = File.ReadAllText(
+                    ResolveRepoFile("TaiNgheVN.Web", "Views", "Addresses", "Edit.cshtml"));
+                var validationSpan = System.Text.RegularExpressions.Regex.Match(
+                    editView,
+                    @"<span\b[^>]*\basp-validation-for=""IsDefault""[^>]*>",
+                    System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+                Assert.True(validationSpan.Success,
+                    "Addresses/Edit.cshtml must render a <span asp-validation-for=\"IsDefault\"> so the sole-address error is visible.");
+                Assert.Contains("field-error", validationSpan.Value, StringComparison.OrdinalIgnoreCase);
             }
 
             var rows = await ReadAddressesAsync(dbPath, user.Id);
