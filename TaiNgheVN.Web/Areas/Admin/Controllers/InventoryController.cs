@@ -31,12 +31,13 @@ public class InventoryController : Controller
         if (productId.HasValue) q = q.Where(s => s.ProductId == productId.Value);
         if (type.HasValue) q = q.Where(s => s.Type == type.Value);
         var total = await q.CountAsync();
-        var logs = await q.OrderByDescending(s => s.Id).Skip((page - 1) * size).Take(size).ToListAsync();
+        var pager = AdminPagination.Create(page, total, size);
+        var logs = await q.OrderByDescending(s => s.Id).Skip(pager.Skip).Take(size).ToListAsync();
         ViewBag.Products = await _db.Products.Include(p => p.Variants).OrderBy(p => p.Name).ToListAsync();
         ViewBag.LowStock = await _stock.GetLowStockAsync();
         ViewBag.Threshold = StockService.LowStockThreshold;
-        ViewBag.Total = total; ViewBag.Page = page;
-        ViewBag.TotalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        ViewBag.Total = pager.TotalCount; ViewBag.Page = pager.Page; ViewBag.CurrentPage = pager.Page;
+        ViewBag.TotalPages = pager.TotalPages;
         ViewBag.FilterProduct = productId; ViewBag.FilterType = type;
         return View(logs);
     }

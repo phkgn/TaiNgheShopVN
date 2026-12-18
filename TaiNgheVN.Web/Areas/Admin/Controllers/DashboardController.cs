@@ -194,6 +194,7 @@ public class DashboardController : Controller
             .Include(o => o.OrderItems)
             .ThenInclude(oi => oi.Product)
             .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
             .Take(10)
             .ToListAsync();
 

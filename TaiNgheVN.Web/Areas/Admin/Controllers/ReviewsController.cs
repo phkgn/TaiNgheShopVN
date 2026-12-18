@@ -43,16 +43,19 @@ public class ReviewsController : Controller
         }
 
         var totalCount = await query.CountAsync();
+        var pager = AdminPagination.Create(page, totalCount, pageSize);
         var reviews = await query
             .OrderByDescending(r => r.CreatedDate)
-            .Skip((page - 1) * pageSize)
+            .ThenByDescending(r => r.Id)
+            .Skip(pager.Skip)
             .Take(pageSize)
             .ToListAsync();
 
         ViewBag.Search = search;
-        ViewBag.CurrentPage = page;
-        ViewBag.TotalPages = (int)Math.Ceiling((double)totalCount / pageSize);
-        ViewBag.TotalCount = totalCount;
+        ViewBag.CurrentPage = pager.Page;
+        ViewBag.Page = pager.Page;
+        ViewBag.TotalPages = pager.TotalPages;
+        ViewBag.TotalCount = pager.TotalCount;
 
         return View(reviews);
     }

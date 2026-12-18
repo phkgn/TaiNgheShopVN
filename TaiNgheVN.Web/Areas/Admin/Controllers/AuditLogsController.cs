@@ -26,12 +26,11 @@ public class AuditLogsController : Controller
                 a.Action.ToLower().Contains(s));
         }
         var total = await query.CountAsync();
-        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
-        page = Math.Max(1, Math.Min(page, totalPages));
-        var list = await query.OrderByDescending(a => a.Id).Skip((page - 1) * size).Take(size).ToListAsync();
+        var pager = AdminPagination.Create(page, total, size);
+        var list = await query.OrderByDescending(a => a.Id).Skip(pager.Skip).Take(size).ToListAsync();
         ViewBag.Entities = await _db.AuditLogs.Select(a => a.EntityName).Distinct().ToListAsync();
-        ViewBag.Total = total; ViewBag.Page = page;
-        ViewBag.TotalPages = totalPages;
+        ViewBag.Total = pager.TotalCount; ViewBag.Page = pager.Page; ViewBag.CurrentPage = pager.Page;
+        ViewBag.TotalPages = pager.TotalPages;
         ViewBag.Entity = entity; ViewBag.Query = q;
         return View(list);
     }

@@ -89,12 +89,12 @@ public class UsersController : Controller
         }
 
         var totalUsers = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling(totalUsers / (double)PageSize);
-        page = Math.Max(1, Math.Min(page, Math.Max(1, totalPages)));
+        var pager = AdminPagination.Create(page, totalUsers, PageSize);
 
         var users = await query
             .OrderBy(u => u.Email)
-            .Skip((page - 1) * PageSize)
+            .ThenBy(u => u.Id)
+            .Skip(pager.Skip)
             .Take(PageSize)
             .ToListAsync();
 
@@ -118,9 +118,9 @@ public class UsersController : Controller
         var vm = new UserListViewModel
         {
             Users = items,
-            CurrentPage = page,
-            TotalPages = totalPages,
-            TotalUsers = totalUsers,
+            CurrentPage = pager.Page,
+            TotalPages = pager.TotalPages,
+            TotalUsers = pager.TotalCount,
             SearchQuery = q
         };
 

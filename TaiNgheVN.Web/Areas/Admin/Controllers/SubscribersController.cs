@@ -53,12 +53,11 @@ public class SubscribersController : Controller
         var matchingCount = keyword is null ? totalCount : await filtered.CountAsync();
         var matchingActiveCount = keyword is null ? activeCount : await filtered.CountAsync(s => s.IsActive);
 
-        var totalPages = Math.Max(1, (int)Math.Ceiling(matchingCount / (double)PageSize));
-        page = Math.Max(1, Math.Min(page, totalPages));
+        var pager = AdminPagination.Create(page, matchingCount, PageSize);
 
         var subscribers = await filtered
             .OrderByDescending(s => s.Id)
-            .Skip((page - 1) * PageSize)
+            .Skip(pager.Skip)
             .Take(PageSize)
             .ToListAsync();
 
@@ -69,9 +68,9 @@ public class SubscribersController : Controller
             ActiveCount = activeCount,
             MatchingCount = matchingCount,
             MatchingActiveCount = matchingActiveCount,
-            Page = page,
+            Page = pager.Page,
             PageSize = PageSize,
-            TotalPages = totalPages,
+            TotalPages = pager.TotalPages,
             Query = keyword
         });
     }

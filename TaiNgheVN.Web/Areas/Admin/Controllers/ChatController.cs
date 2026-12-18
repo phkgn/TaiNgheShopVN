@@ -49,9 +49,7 @@ public class ChatController : Controller
 
         var totalRooms = await messagesQuery.Select(m => m.RoomId).Distinct().CountAsync();
         var totalUnread = await _db.ChatMessages.CountAsync(m => !m.IsRead && !m.IsFromAdmin);
-        var totalPages = Math.Max(1, (int)Math.Ceiling(totalRooms / (double)pageSize));
-        if (page < 1) page = 1;
-        if (page > totalPages) page = totalPages;
+        var pager = AdminPagination.Create(page, totalRooms, pageSize);
 
         var rooms = await messagesQuery
             .GroupBy(m => m.RoomId)
@@ -65,18 +63,19 @@ public class ChatController : Controller
             })
             .OrderByDescending(x => x.LastAt)
             .ThenByDescending(x => x.RoomId)
-            .Skip((page - 1) * pageSize)
+            .Skip(pager.Skip)
             .Take(pageSize)
             .ToListAsync();
         ViewBag.Rooms = rooms;
         ViewBag.ActiveRoom = room;
         ViewBag.Query = search;
-        ViewBag.Page = page;
+        ViewBag.Page = pager.Page;
+        ViewBag.CurrentPage = pager.Page;
         ViewBag.PageSize = pageSize;
-        ViewBag.TotalPages = totalPages;
+        ViewBag.TotalPages = pager.TotalPages;
         ViewBag.TotalRooms = totalRooms;
         ViewBag.TotalUnread = totalUnread;
-        ViewBag.HasMoreRooms = page * pageSize < totalRooms;
+        ViewBag.HasMoreRooms = pager.Page * pageSize < totalRooms;
 
         // Trang mới nhất (mặc định/tối đa 200 tin) + metadata để UI tải tin cũ hơn qua beforeId.
         var recent = new List<TaiNgheVN.Core.Entities.ChatMessage>();
