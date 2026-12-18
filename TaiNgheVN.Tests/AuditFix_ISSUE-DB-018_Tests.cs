@@ -139,12 +139,6 @@ public class AuditFix_ISSUE_DB_018_Tests
         }
     }
 
-    private sealed class NullPaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order)
-            => Task.FromResult(PaymentResult.Failure("Not used in DB-018 tests."));
-    }
-
     private sealed class NoopClientProxy : IClientProxy
     {
         public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default) => Task.CompletedTask;
@@ -386,11 +380,9 @@ public class AuditFix_ISSUE_DB_018_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext(),
-            new NullPaymentGateway(),
             new FakeMoMoPaymentService(),
             Options.Create(new MoMoOptions()),
             new StockService(db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Production"),
             Options.Create(new VietQrOptions()));

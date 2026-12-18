@@ -369,7 +369,6 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new MockPaymentService(),
             momo,
             Options.Create(new MoMoOptions
             {
@@ -378,7 +377,6 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
                 SecretKey = "test-secret-key"
             }),
             new StockService(node.Db),
-            new ConfigurationBuilder().Build(),
             logger ?? NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

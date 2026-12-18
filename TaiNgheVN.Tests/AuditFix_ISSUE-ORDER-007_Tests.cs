@@ -500,11 +500,9 @@ public class AuditFix_ISSUE_ORDER_007_Tests
             env.UserManager,
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new NullPaymentGateway(),
             new UnusedMoMoService(),
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()),
@@ -615,12 +613,6 @@ public class AuditFix_ISSUE_ORDER_007_Tests
     private sealed class NullEmailSender : IEmailSender
     {
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
-    }
-
-    private sealed class NullPaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order)
-            => Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}", "Mock approved."));
     }
 
     private sealed class UnusedMoMoService : IMoMoPaymentService

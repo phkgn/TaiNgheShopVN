@@ -111,12 +111,6 @@ public class AuditFix_ISSUE_DB_015_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class NullPaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order)
-            => Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}", "Mock approved."));
-    }
-
     private sealed class FakeMoMoPaymentService : IMoMoPaymentService
     {
         public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
@@ -197,7 +191,6 @@ public class AuditFix_ISSUE_DB_015_Tests
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
-        services.AddScoped<IPaymentGateway, NullPaymentGateway>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
 
         var root = services.BuildServiceProvider();
@@ -240,11 +233,9 @@ public class AuditFix_ISSUE_DB_015_Tests
             env.Services.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new NullPaymentGateway(),
             new FakeMoMoPaymentService(),
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Production"),
             Options.Create(new VietQrOptions()));

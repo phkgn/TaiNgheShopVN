@@ -181,8 +181,7 @@ builder.Services.Configure<TaiNgheVN.Core.Models.StoreOptions>(builder.Configura
 builder.Services.Configure<TaiNgheVN.Core.Models.PaymentOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.PaymentOptions.SectionName));
 builder.Services.AddSingleton(TimeProvider.System);
 
-// ----- Payment Gateway -----
-builder.Services.AddScoped<IPaymentGateway, MockPaymentService>();
+// ----- Payment gateways (MoMo sandbox + VietQR bank transfer) -----
 builder.Services.Configure<TaiNgheVN.Core.Models.VietQrOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.VietQrOptions.SectionName));
 builder.Services.Configure<MoMoOptions>(builder.Configuration.GetSection(MoMoOptions.SectionName));
 builder.Services.AddHttpClient<IMoMoPaymentService, MoMoPaymentService>(client =>

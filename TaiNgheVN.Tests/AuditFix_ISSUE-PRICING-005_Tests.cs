@@ -540,11 +540,9 @@ public class AuditFix_ISSUE_PRICING_005_Tests
             services.GetRequiredService<UserManager<AppUser>>(),
             sender,
             new NoopHubContext<AdminHub>(),
-            new MockPaymentService(),
             new UnusedMoMoService(),
             Options.Create(new MoMoOptions()),
             new StockService(db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

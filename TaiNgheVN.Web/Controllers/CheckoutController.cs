@@ -1,8 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
 using System.Net;
-using System.Security.Cryptography;
-using System.Text;
 using System.Text.Json;
 using QRCoder;
 using Microsoft.AspNetCore.Authorization;
@@ -40,14 +38,12 @@ public class CheckoutController : Controller
     private readonly UserManager<AppUser> _userManager;
     private readonly Core.Interfaces.IEmailSender _emailSender;
     private readonly IHubContext<AdminHub> _adminHub;
-    private readonly IPaymentGateway _paymentGateway;
     private readonly IMoMoPaymentService _momoPayment;
     private readonly MoMoOptions _momoOptions;
     private readonly VietQrOptions _vietQrOptions;
     private readonly PaymentOptions _paymentOptions;
     private readonly TimeProvider _timeProvider;
     private readonly Services.StockService _stock;
-    private readonly IConfiguration _configuration;
     private readonly ILogger<CheckoutController> _logger;
     private readonly IWebHostEnvironment _env;
     private readonly Services.VnLocationsService _locations;
@@ -60,11 +56,9 @@ public class CheckoutController : Controller
         UserManager<AppUser> userManager,
         Core.Interfaces.IEmailSender emailSender,
         IHubContext<AdminHub> adminHub,
-        IPaymentGateway paymentGateway,
         IMoMoPaymentService momoPayment,
         IOptions<MoMoOptions> momoOptions,
         Services.StockService stock,
-        IConfiguration configuration,
         ILogger<CheckoutController> logger,
         IWebHostEnvironment env,
         IOptions<VietQrOptions>? vietQrOptions = null,
@@ -79,14 +73,12 @@ public class CheckoutController : Controller
         _userManager = userManager;
         _emailSender = emailSender;
         _adminHub = adminHub;
-        _paymentGateway = paymentGateway;
         _momoPayment = momoPayment;
         _momoOptions = momoOptions.Value;
         _vietQrOptions = vietQrOptions?.Value ?? new VietQrOptions();
         _paymentOptions = paymentOptions?.Value ?? new PaymentOptions();
         _timeProvider = timeProvider ?? TimeProvider.System;
         _stock = stock;
-        _configuration = configuration;
         _logger = logger;
         _env = env;
         _locations = locations ?? new Services.VnLocationsService(env, NullLogger<Services.VnLocationsService>.Instance);
@@ -2486,54 +2478,6 @@ public class CheckoutController : Controller
         });
     }
 
-    // POST: api/payment/create — tạo phiên thanh toán qua IPaymentGateway (mock)
-    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout")]
-    public async Task<IActionResult> CreatePayment(int orderId)
-    {
-        var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
-        if (order is null) return Json(new { success = false, message = "Không tìm thấy đơn." });
-        var user = await _userManager.GetUserAsync(User);
-        if (user is null || order.UserId != user.Id) return Json(new { success = false, message = "Không có quyền." });
-
-        var blockedReason = PaymentSessionPolicy.BlockedReason(order);
-        if (blockedReason is not null)
-            return PaymentStateConflict(blockedReason);
-        if (await HasPaidPaymentTransactionAsync(order.Id, HttpContext.RequestAborted))
-            return PaymentStateConflict("Đơn hàng đã thanh toán hoặc đã hoàn tiền.");
-
-        if (order.PaymentMethod == PaymentMethod.MoMo)
-        {
-            var momoEnsure = await EnsureMoMoPaymentAsync(order, HttpContext.RequestAborted);
-            if (!momoEnsure.Result.IsSuccess || string.IsNullOrWhiteSpace(momoEnsure.Result.PayUrl))
-                return Json(new { success = false, message = momoEnsure.Result.Message });
-            return Json(new
-            {
-                success = true,
-                txnId = momoEnsure.Transaction?.RequestId ?? momoEnsure.Result.RequestId,
-                message = momoEnsure.Result.Message,
-                paymentUrl = momoEnsure.Result.PayUrl,
-                qrCodeUrl = momoEnsure.Result.QrCodeUrl,
-                providerOrderId = momoEnsure.Transaction?.ProviderOrderId ?? momoEnsure.Result.MoMoOrderId
-            });
-        }
-
-        // Không bao giờ trả URL PaymentSimulator ngoài Development; ở môi trường thật
-        // chỉ MoMo mới có phiên thanh toán trực tuyến (BankTransfer dùng VietQR + admin đối soát).
-        if (!_env.IsDevelopment() || order.PaymentMethod != PaymentMethod.BankTransfer || _vietQrOptions.IsConfigured)
-        {
-            return new JsonResult(new
-            {
-                success = false,
-                message = "Phương thức thanh toán này không hỗ trợ tạo phiên thanh toán trực tuyến."
-            })
-            { StatusCode = StatusCodes.Status400BadRequest };
-        }
-
-        var result = await _paymentGateway.ProcessPayment(order);
-        if (!result.IsSuccess) return Json(new { success = false, message = result.Message });
-        return Json(new { success = true, txnId = result.TransactionId, message = result.Message, paymentUrl = Url.Action("BankGateway", "PaymentSimulator", new { orderId, amount = order.DiscountedTotal, returnUrl = Url.Action("PaymentCallback", "Checkout", new { orderId }, Request.Scheme) }) });
-    }
-
     // GET: Checkout/PaymentStatus — read-only trạng thái đơn đã lưu DB (poll cho trang Success).
     // ISSUE-PAYMENT-010: GET không gọi MoMo QueryPaymentAsync và không ghi DB.
     [HttpGet]
@@ -2608,38 +2552,6 @@ public class CheckoutController : Controller
             throttled = sync.Throttled,
             retryAfterMs = sync.RetryAfterMs
         });
-    }
-
-    // POST: api/payment/webhook — webhook có chữ ký đơn giản (mock shared secret)
-    // Phải AllowAnonymous: cổng thanh toán gọi server-to-server, không có cookie login.
-    // Bảo vệ bằng secret so sánh constant-time + chỉ ack, không đổi trạng thái ở đây.
-    [HttpPost]
-    [AllowAnonymous]
-    [IgnoreAntiforgeryToken]
-    public async Task<IActionResult> PaymentWebhook([FromBody] PaymentWebhookDto dto)
-    {
-        var secret = _configuration["Payment:WebhookSecret"];
-        if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(dto.Secret))
-            return Unauthorized(new { success = false, message = "Sai chữ ký." });
-
-        var provided = Encoding.UTF8.GetBytes(dto.Secret);
-        var expected = Encoding.UTF8.GetBytes(secret);
-        if (provided.Length != expected.Length || !CryptographicOperations.FixedTimeEquals(provided, expected))
-            return Unauthorized(new { success = false, message = "Sai chữ ký." });
-
-        var order = await _orderRepo.GetByIdWithItemsAsync(dto.OrderId);
-        if (order is null) return NotFound(new { success = false });
-
-        // Mock gateway: chỉ ack, không trả trạng thái đơn cho caller ẩn danh.
-        return Json(new { success = true });
-    }
-
-    public class PaymentWebhookDto
-    {
-        public int OrderId { get; set; }
-        public string? TxnId { get; set; }
-        public string? Status { get; set; }
-        public string? Secret { get; set; }
     }
 
     // POST: Checkout/PlaceOrderJson — JSON + Idempotency-Key chống double submit

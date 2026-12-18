@@ -229,7 +229,7 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
     [Fact]
     public void TrackedConfigurationAndSource_DoNotContainLegacyWebhookSecret()
     {
-        var bannedLiteral = "dev-only-webhook-secret";
+        var bannedLiteral = string.Concat("dev-only-", "webhook-secret");
         var appsettingsFiles = new[]
         {
             new[] { "TaiNgheVN.Web", "appsettings.json" },
@@ -295,8 +295,15 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
         foreach (var script in EnumerateRepoFiles("scripts", "*.ps1"))
         {
             var text = File.ReadAllText(script);
-            Assert.DoesNotContain("PaymentWebhook", text, StringComparison.Ordinal);
             Assert.DoesNotContain("Checkout/CreatePayment", text, StringComparison.Ordinal);
+            if (text.Contains("Checkout/PaymentWebhook", StringComparison.Ordinal))
+            {
+                // The smoke script intentionally probes the removed route and must expect 404,
+                // not the old 401 shared-secret contract.
+                Assert.Contains("legacy webhook route removed", text, StringComparison.OrdinalIgnoreCase);
+                Assert.Contains("[int]$webhook -eq 404", text, StringComparison.Ordinal);
+                Assert.DoesNotContain("webhook rejects wrong secret", text, StringComparison.OrdinalIgnoreCase);
+            }
         }
 
         var checkout = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");

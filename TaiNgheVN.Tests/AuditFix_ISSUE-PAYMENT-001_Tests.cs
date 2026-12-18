@@ -198,7 +198,6 @@ public class AuditFix_ISSUE_PAYMENT_001_Tests
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
         services.AddScoped<IMoMoPaymentService, UnusedMoMoService>();
-        services.AddScoped<IPaymentGateway, MockPaymentService>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
         services.AddScoped<CheckoutController>();
         services.AddScoped<PaymentSimulatorController>();
@@ -469,25 +468,25 @@ public class AuditFix_ISSUE_PAYMENT_001_Tests
     }
 
     // ---------------------------------------------------------------------
-    // 5. CreatePayment must not hand out simulator URLs outside Development
+    // 5. The legacy mock CreatePayment endpoint is removed (ISSUE-PAYMENT-011);
+    //    simulator URLs are only reachable through the Development-only BankGateway flow.
     // ---------------------------------------------------------------------
 
     [Fact]
-    public async Task CreatePayment_Production_DoesNotReturnSimulatorUrl()
+    public async Task LegacyCreatePayment_AndSimulatorRedirectElsewhereAreRemoved()
     {
+        Assert.Null(typeof(CheckoutController).GetMethod(
+            "CreatePayment",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static));
+
         using var env = CreateEnv("Production");
         var (user, _) = await SeedUserAndProductAsync(env);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending);
 
         var http = CreateHttp(user);
-        var controller = Attach(env.Services.GetRequiredService<CheckoutController>(), http);
-
-        var result = await controller.CreatePayment(order.Id);
-
-        var json = Assert.IsType<JsonResult>(result);
-        var serialized = JsonSerializer.Serialize(json.Value);
-        Assert.DoesNotContain("PaymentSimulator", serialized, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("BankGateway", serialized, StringComparison.OrdinalIgnoreCase);
-        Assert.False(GetJsonProp<bool>(result, "success"));
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
+        Assert.IsType<NotFoundResult>(result);
     }
 }
