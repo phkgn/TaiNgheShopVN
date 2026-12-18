@@ -1,3 +1,5 @@
+@using TaiNgheVN.Web.Services
+@using TaiNgheVN.Core.Entities
 @model DashboardViewModel
 @using TaiNgheVN.Web.Areas.Admin.Controllers
 
@@ -217,11 +219,21 @@
                 <div class="admin-list">
                     @foreach (var p in Model.LowStockProducts)
                     {
+                        var lowVariants = p.HasVariants
+                            ? p.Variants.Where(v => StockService.IsLowStock(v.Stock)).ToList()
+                            : new List<ProductVariant>();
                         <div class="admin-list__item">
                             <span class="name">@p.Name</span>
-                            <span class="meta">còn lại</span>
+                            <span class="meta">@(p.HasVariants ? $"{lowVariants.Count} biến thể sắp hết" : "còn lại")</span>
                             <span class="value">
-                                @if (p.EffectiveStock == 0)
+                                @if (p.HasVariants)
+                                {
+                                    foreach (var v in lowVariants)
+                                    {
+                                        <span class="badge @(StockService.IsOutOfStock(v.Stock) ? "bg-danger" : "bg-warning")">@v.Color/@v.OptionName: @v.Stock</span>
+                                    }
+                                }
+                                else if (StockService.IsOutOfStock(p.EffectiveStock))
                                 {
                                     <span class="badge bg-danger">Hết hàng</span>
                                 }

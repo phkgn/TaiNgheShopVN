@@ -1,4 +1,5 @@
 @using TaiNgheVN.Core.Entities
+@using TaiNgheVN.Web.Services
 @using System.Text.Json
 @using System.Text.RegularExpressions
 @model Product
@@ -68,8 +69,10 @@
     }
     highlights = highlights.Take(3).ToList();
 
-    var stockClass = cardStock <= 0 ? "out-of-stock" : (cardStock < 10 ? "low-stock" : "in-stock");
-    var stockText = cardStock <= 0
+    var stockClass = StockService.IsOutOfStock(cardStock)
+        ? "out-of-stock"
+        : (StockService.IsLowStock(cardStock) ? "low-stock" : "in-stock");
+    var stockText = StockService.IsOutOfStock(cardStock)
         ? "Hết hàng"
         : "Còn " + cardStock;
 }

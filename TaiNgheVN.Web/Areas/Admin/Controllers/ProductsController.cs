@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -41,7 +42,7 @@ public class ProductsController : Controller
         query = filter switch
         {
             "sale" => query.Where(Product.IsSaleApplicableAt(now)),
-            "low" => query.Where(Product.StockAtLeast(1)).Where(Product.StockAtMost(5)),
+            "low" => query.Where(StockService.LowStockFilterExpression()),
             "out" => query.Where(Product.OutOfStockExpression),
             _ => query
         };
