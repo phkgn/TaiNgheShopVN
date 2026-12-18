@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
@@ -45,6 +46,54 @@ public class BannersController : Controller
 
     private void InvalidateHomeCache() => HomeCache.Invalidate(_cache);
 
+    /// <summary>
+    /// Ngày bắt đầu/kết thúc banner là date-only theo ngày nghiệp vụ Việt Nam (UTC+7):
+    /// StartDate = 00:00 VN ngày bắt đầu; EndDate = hết ngày 23:59:59.999 VN (inclusive).
+    /// Giá trị đã có Kind Utc/Local được giữ nghĩa UTC instant (Local đổi sang UTC).
+    /// </summary>
+    private static DateTime? NormalizeBannerStartDate(DateTime? value) => value switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateStartUtc(),
+        { } d => d.AsUtc()
+    };
+
+    private static DateTime? NormalizeBannerEndDate(DateTime? value) => value switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateEndUtc(),
+        { } d => d.AsUtc()
+    };
+
+    private void NormalizeAndValidateSchedule(Banner banner)
+    {
+        try
+        {
+            banner.StartDate = NormalizeBannerStartDate(banner.StartDate);
+            banner.EndDate = NormalizeBannerEndDate(banner.EndDate);
+        }
+        catch (ArgumentException)
+        {
+            AddModelErrorOnce(nameof(Banner.StartDate), "Lịch hiển thị banner không hợp lệ.");
+            return;
+        }
+
+        if (banner.StartDate.HasValue && banner.EndDate.HasValue
+            && banner.StartDate.Value > banner.EndDate.Value)
+        {
+            AddModelErrorOnce(nameof(Banner.EndDate),
+                "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu.");
+        }
+    }
+
+    private void AddModelErrorOnce(string key, string message)
+    {
+        if (ModelState.TryGetValue(key, out var entry)
+            && entry.Errors.Any(e => e.ErrorMessage == message))
+            return;
+        ModelState.AddModelError(key, message);
+    }
+
     public async Task<IActionResult> Index()
     {
         var banners = await _db.Banners.OrderBy(b => b.SortOrder).ToListAsync();
@@ -78,6 +127,7 @@ public class BannersController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Banner banner, IFormFile? imageFile)
     {
+        NormalizeAndValidateSchedule(banner);
         if (!ModelState.IsValid) return View(banner);
 
         if (imageFile is not null && imageFile.Length > 0)
@@ -111,6 +161,7 @@ public class BannersController : Controller
     public async Task<IActionResult> Edit(int id, Banner banner, IFormFile? imageFile)
     {
         if (id != banner.Id) return BadRequest();
+        NormalizeAndValidateSchedule(banner);
         if (!ModelState.IsValid) return View(banner);
 
         var existing = await _db.Banners.FindAsync(id);
