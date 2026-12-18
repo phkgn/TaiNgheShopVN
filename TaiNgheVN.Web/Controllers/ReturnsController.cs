@@ -157,9 +157,19 @@ public class ReturnsController : Controller
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Challenge();
-        if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 10)
+        var trimmedReason = reason?.Trim() ?? string.Empty;
+        if (trimmedReason.Length < 10)
         {
-            TempData["Error"] = "Vui lòng ghi lý do đổi trả (tối thiểu 10 ký tự).";
+            const string message = "Vui lòng ghi lý do đổi trả (tối thiểu 10 ký tự).";
+            ModelState.AddModelError(nameof(reason), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Create), new { orderId });
+        }
+        if (trimmedReason.Length > ReturnRequest.ReasonMaxLength)
+        {
+            var message = $"Lý do đổi trả tối đa {ReturnRequest.ReasonMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(reason), message);
+            TempData["Error"] = message;
             return RedirectToAction(nameof(Create), new { orderId });
         }
 
@@ -248,7 +258,7 @@ public class ReturnsController : Controller
                 OrderId = orderId,
                 UserId = user.Id,
                 ItemsJson = JsonSerializer.Serialize(lines),
-                Reason = reason.Trim(),
+                Reason = trimmedReason,
                 Status = ReturnStatus.Pending,
                 IdempotencyKey = idempotencyKey
             });

@@ -83,6 +83,14 @@ public class ReturnsController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id, string? adminNote)
     {
+        if (adminNote is not null && adminNote.Length > ReturnRequest.AdminNoteMaxLength)
+        {
+            var message = $"Ghi chú xử lý tối đa {ReturnRequest.AdminNoteMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(adminNote), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         var relational = _db.Database.IsRelational();
         await using var tx = relational
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
@@ -325,6 +333,13 @@ public class ReturnsController : Controller
     {
         if (string.IsNullOrWhiteSpace(adminNote)) { TempData["Error"] = "Từ chối cần ghi lý do."; return RedirectToAction(nameof(Details), new { id }); }
         var note = adminNote.Trim();
+        if (note.Length > ReturnRequest.AdminNoteMaxLength)
+        {
+            var message = $"Lý do từ chối tối đa {ReturnRequest.AdminNoteMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(adminNote), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
         var resolvedAt = DateTime.UtcNow;
         var resolvedBy = Uname();
         var relational = _db.Database.IsRelational();

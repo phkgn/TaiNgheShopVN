@@ -365,9 +365,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasIndex(r => r.OrderId);
             e.HasIndex(r => r.UserId);
             e.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique();
-            e.Property(r => r.Reason).IsRequired().HasMaxLength(500);
+            e.Property(r => r.Reason).IsRequired().HasMaxLength(ReturnRequest.ReasonMaxLength);
             e.Property(r => r.IdempotencyKey).HasMaxLength(64);
-            e.Property(r => r.AdminNote).HasMaxLength(500);
+            e.Property(r => r.AdminNote).HasMaxLength(ReturnRequest.AdminNoteMaxLength);
             e.Property(r => r.PointsRevoked).HasDefaultValue(0);
             e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
             e.HasOne(r => r.Order).WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);

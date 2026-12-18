@@ -202,6 +202,7 @@
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="approveNote">Ghi chú duyệt (tuỳ chọn)</label>
                         <input id="approveNote" name="adminNote" class="form-control mb-2"
+                               maxlength="@ReturnRequest.AdminNoteMaxLength"
                                placeholder="Ví dụ: đã kiểm tra hàng" />
                         <button type="submit" class="btn btn-primary">
                             Duyệt + hoàn kho
@@ -214,6 +215,7 @@
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="rejectNote">Lý do từ chối (bắt buộc)</label>
                         <input id="rejectNote" name="adminNote" class="form-control mb-2"
+                               maxlength="@ReturnRequest.AdminNoteMaxLength"
                                placeholder="Nhập lý do từ chối" required />
                         <button type="submit" class="btn btn-outline-danger">Từ chối</button>
                     </form>
