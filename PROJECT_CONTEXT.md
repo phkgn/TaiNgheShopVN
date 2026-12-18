@@ -994,6 +994,10 @@ dotnet ef migrations add InitFull \
 }
 ```
 
+- Dev/build: `Data Source=TaiNgheVN.db` tương đối được chuẩn hóa theo app content root → file canonical là `TaiNgheVN.Web/TaiNgheVN.db`, không phụ thuộc CWD (chạy từ repo root hay `TaiNgheVN.Web` đều cùng file). Startup log `[Database] SQLite Data Source: <absolute path>` để kiểm chứng.
+- Deploy/Docker: đặt tuyệt đối qua env `ConnectionStrings__DefaultConnection` (ví dụ `Data Source=/app/data/TaiNgheVN.db`).
+- Không dùng file `TaiNgheVN.db` ở repo root; nếu có bản cũ hãy xóa hoặc chuyển sang thư mục backup ngoài đường dẫn chạy.
+
 ---
 
 ## 12. Công nghệ sử dụng

@@ -11,8 +11,41 @@ using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Infrastructure.Services;
+using TaiNgheVN.Web.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+// ISSUE-DB-010: resolve the app root deterministically from the Web assembly location instead of
+// the process current working directory. Running the same build from any CWD (repo root, project
+// folder, scripts) now loads the same appsettings/static files and the same canonical SQLite file.
+var webAssemblyDirectory = Path.GetDirectoryName(typeof(DatabaseConnectionResolver).Assembly.Location);
+var appBaseDirectory = string.IsNullOrWhiteSpace(webAssemblyDirectory)
+    ? AppContext.BaseDirectory
+    : webAssemblyDirectory;
+var explicitContentRoot = Environment.GetEnvironmentVariable("ASPNETCORE_CONTENTROOT");
+if (string.IsNullOrWhiteSpace(explicitContentRoot))
+{
+    for (var i = 0; i < args.Length; i++)
+    {
+        if (args[i].StartsWith("--contentRoot=", StringComparison.OrdinalIgnoreCase))
+        {
+            explicitContentRoot = args[i]["--contentRoot=".Length..];
+            break;
+        }
+        if (string.Equals(args[i], "--contentRoot", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+        {
+            explicitContentRoot = args[i + 1];
+            break;
+        }
+    }
+}
+var deterministicContentRoot = string.IsNullOrWhiteSpace(explicitContentRoot)
+    ? DatabaseConnectionResolver.ResolveApplicationRoot(appBaseDirectory)
+    : Path.GetFullPath(explicitContentRoot);
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions
+{
+    Args = args,
+    ContentRootPath = deterministicContentRoot
+});
 
 // Ẩn header "Server: Kestrel" để không lộ phiên bản web server
 builder.WebHost.ConfigureKestrel(options => options.AddServerHeader = false);
@@ -24,7 +57,9 @@ if (!builder.Environment.IsDevelopment())
 
 // ----- Database (EF Migrations hiện tại build cho SQLite; chặn cấu hình provider không tương thích sớm) -----
 var provider = builder.Configuration.GetValue<string>("DatabaseProvider") ?? "Sqlite";
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+var connectionString = DatabaseConnectionResolver.ResolveSqliteConnectionString(
+    builder.Configuration.GetConnectionString("DefaultConnection"),
+    appBaseDirectory);
 
 if (!string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
 {
@@ -315,6 +350,8 @@ var app = builder.Build();
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    var sqliteDataSource = db.Database.GetDbConnection().DataSource;
+    Console.WriteLine($"[Database] SQLite Data Source: {sqliteDataSource}");
     db.Database.Migrate();          // Chỉ áp dụng migration mới, KHÔNG xóa dữ liệu cũ
     if (db.Database.IsSqlite())
     {

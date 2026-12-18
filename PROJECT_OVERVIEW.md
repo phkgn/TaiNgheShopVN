@@ -455,7 +455,7 @@ TaiNgheVN.Web/
 ## ⚙️ Cấu hình quan trọng
 
 ```
-Database:         SQLite (Data Source=TaiNgheVN.db)
+Database:         SQLite (dev canonical: TaiNgheVN.Web/TaiNgheVN.db; relative Data Source resolved from app content root, deploy via absolute ConnectionStrings__DefaultConnection)
 Identity:         6 ký tự tối thiểu, yêu cầu chữ hoa/thường/số/ký tự đặc biệt
 Lockout:          5 lần sai → khóa 5 phút
 Cookie:           7 ngày, sliding expiration

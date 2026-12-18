@@ -1,4 +1,5 @@
 import json
+import os
 import sqlite3
 import uuid
 from pathlib import Path
@@ -7,7 +8,8 @@ import requests
 from bs4 import BeautifulSoup
 
 BASE = "http://localhost:5037"
-DB = Path(r"E:\project\TaiNgheShopVN\TaiNgheVN.Web\TaiNgheVN.db")
+# Canonical dev SQLite DB (relative connection string resolves against TaiNgheVN.Web, not CWD).
+DB = Path(os.environ.get("TAINGHEVN_DB") or (Path(__file__).resolve().parents[1] / "TaiNgheVN.Web" / "TaiNgheVN.db"))
 
 
 def token(session, path):

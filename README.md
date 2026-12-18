@@ -138,6 +138,8 @@ dotnet ef migrations add <MigrationName> --project TaiNgheVN.Infrastructure --st
 
 > **Lưu ý về Database:** Bộ EF Migrations hiện tại được thiết kế cho **SQLite** (`TaiNgheVN.db`). Nếu chuyển sang PostgreSQL hoặc SQL Server khi deploy quy mô lớn, cần tạo lại bộ migrations tương ứng cho provider đích.
 
+> **Vị trí DB canonical:** ở môi trường dev là `TaiNgheVN.Web/TaiNgheVN.db`. `ConnectionStrings:DefaultConnection = "Data Source=TaiNgheVN.db"` là đường dẫn tương đối và được ứng dụng chuẩn hóa theo app content root (`TaiNgheVN.Web` khi chạy source/build, thư mục app khi publish) — không phụ thuộc CWD, nên chạy từ repo root hay `TaiNgheVN.Web` đều dùng cùng một file. Khi deploy/Docker hãy đặt đường dẫn tuyệt đối qua `ConnectionStrings__DefaultConnection` (Docker mặc định `/app/data/TaiNgheVN.db`). Không dùng/tạo file `TaiNgheVN.db` ở repo root; nếu còn bản cũ, xóa hoặc chuyển ra ngoài đường dẫn chạy.
+
 ## License
 
 MIT
