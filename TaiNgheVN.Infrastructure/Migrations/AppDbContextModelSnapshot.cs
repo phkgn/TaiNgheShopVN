@@ -582,6 +582,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<long>("RefundedAmount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0L);
+
                     b.Property<string>("ShippingAddress")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -639,6 +644,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.Property<int>("Quantity")
                         .HasColumnType("INTEGER");
+
+                    b.Property<int>("ReturnedQuantity")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
 
                     b.Property<long>("UnitPrice")
                         .HasColumnType("INTEGER");

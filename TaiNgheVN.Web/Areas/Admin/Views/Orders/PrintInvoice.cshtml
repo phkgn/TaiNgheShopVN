@@ -155,6 +155,17 @@
                 <span>Tổng thanh toán</span>
                 <span>@Model.DiscountedTotal.ToString("N0") ₫</span>
             </div>
+            @if (Model.RefundedAmount > 0)
+            {
+                <div>
+                    <span>Đã hoàn tiền (đổi trả)</span>
+                    <span>-@Model.RefundedAmount.ToString("N0") ₫</span>
+                </div>
+                <div class="grand">
+                    <span>Doanh thu ròng</span>
+                    <span>@TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(Model).ToString("N0") ₫</span>
+                </div>
+            }
         </div>
 
         <footer class="invoice-footer">

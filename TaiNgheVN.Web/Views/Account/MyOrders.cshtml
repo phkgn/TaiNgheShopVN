@@ -77,6 +77,10 @@
                                 <span class="badge @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetBadgeClass(order.PaymentStatus)">
                                     @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(order.PaymentStatus)
                                 </span>
+                                @if (order.RefundedAmount > 0)
+                                {
+                                    <span class="badge bg-dark">Đã hoàn @order.RefundedAmount.ToString("N0")₫</span>
+                                }
                             </div>
                         </div>
 

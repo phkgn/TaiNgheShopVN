@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Models;
 using TaiNgheVN.Web.Hubs;
@@ -98,13 +99,15 @@ public class DashboardController : Controller
             .AsNoTracking()
             .Where(o => CompletedStatuses.Contains(o.Status));
 
-        // ---- Quick Stats (revenue cohort only: exclude Pending & Cancelled) ----
+        // ---- Quick Stats (revenue cohort only: exclude Pending & Cancelled; net of refunds) ----
         var totalOrders = await revenueOrders.CountAsync();
-        var totalRevenue = await revenueOrders.SumAsync(o => (long?)o.DiscountedTotal) ?? 0;
+        var totalRevenue = await revenueOrders.SumAsync(o =>
+            (long?)(o.DiscountedTotal > o.RefundedAmount ? o.DiscountedTotal - o.RefundedAmount : 0)) ?? 0;
 
         var todayQuery = revenueOrders.Where(o => o.OrderDate >= todayStartUtc && o.OrderDate < tomorrowStartUtc);
         var todayOrders = await todayQuery.CountAsync();
-        var todayRevenue = await todayQuery.SumAsync(o => (long?)o.DiscountedTotal) ?? 0;
+        var todayRevenue = await todayQuery.SumAsync(o =>
+            (long?)(o.DiscountedTotal > o.RefundedAmount ? o.DiscountedTotal - o.RefundedAmount : 0)) ?? 0;
 
         var totalProducts = await _db.Products.CountAsync();
         var (totalCustomers, buyingCustomers) = await LoadCustomerConversionAsync();
@@ -131,17 +134,17 @@ public class DashboardController : Controller
         // ---- Revenue Chart: last 30 days (local date, filtered in SQL) ----
         var revenueChartData = await LoadRevenueSeriesAsync(localToday, "30d");
 
-        // ---- Top 5 Best Sellers (aggregated by product in SQL over the revenue cohort) ----
+        // ---- Top 5 Best Sellers (aggregated by product in SQL over the revenue cohort, net of returned qty) ----
         var bestSellerRows = await (
                 from oi in _db.OrderItems.AsNoTracking()
                 join o in _db.Orders.AsNoTracking() on oi.OrderId equals o.Id
-                where CompletedStatuses.Contains(o.Status)
+                where CompletedStatuses.Contains(o.Status) && oi.Quantity > oi.ReturnedQuantity
                 group oi by oi.ProductId into g
                 select new
                 {
                     ProductId = g.Key,
-                    TotalQuantity = g.Sum(oi => oi.Quantity),
-                    TotalRevenue = g.Sum(oi => (long)oi.UnitPrice * oi.Quantity)
+                    TotalQuantity = g.Sum(oi => oi.Quantity - oi.ReturnedQuantity),
+                    TotalRevenue = g.Sum(oi => (long)oi.UnitPrice * (oi.Quantity - oi.ReturnedQuantity))
                 })
             .OrderByDescending(b => b.TotalQuantity)
             .Take(5)
@@ -286,6 +289,7 @@ public class DashboardController : Controller
             {
                 OrderDate = o.OrderDate,
                 DiscountedTotal = o.DiscountedTotal,
+                RefundedAmount = o.RefundedAmount,
                 Status = o.Status
             })
             .ToListAsync();
@@ -313,12 +317,12 @@ public class DashboardController : Controller
             var currentMonth = new DateTime(today.Year, today.Month, 1);
             var startMonth = currentMonth.AddMonths(-11);
             var byMonth = validOrders
-                .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, o.DiscountedTotal })
+                .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, Revenue = OrderMath.NetRevenue(o) })
                 .Where(x => x.LocalDate >= startMonth)
                 .GroupBy(x => (x.LocalDate.Year, x.LocalDate.Month))
                 .ToDictionary(g => g.Key, g => new
                 {
-                    Amount = g.Sum(x => x.DiscountedTotal),
+                    Amount = g.Sum(x => x.Revenue),
                     Count = g.Count()
                 });
 
@@ -338,12 +342,12 @@ public class DashboardController : Controller
         var days = normalized == "90d" ? 90 : 30;
         var startDate = today.AddDays(-(days - 1));
         var byDate = validOrders
-            .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, o.DiscountedTotal })
+            .Select(o => new { LocalDate = o.OrderDate.ToLocalFromUtc().Date, Revenue = OrderMath.NetRevenue(o) })
             .Where(x => x.LocalDate >= startDate && x.LocalDate <= today)
             .GroupBy(x => x.LocalDate)
             .ToDictionary(g => g.Key, g => new
             {
-                Amount = g.Sum(x => x.DiscountedTotal),
+                Amount = g.Sum(x => x.Revenue),
                 Count = g.Count()
             });
 

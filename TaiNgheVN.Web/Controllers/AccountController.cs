@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Models;
 using TaiNgheVN.Web.Services;
@@ -489,7 +490,7 @@ public class AccountController : Controller
             DiscountPercent = user.DiscountPercent,
             PointsToNextLevel = MembershipHelper.PointsToNextLevel(user.MembershipPoints),
             TotalOrders = orders.Count,
-            TotalSpent = orders.Where(o => o.Status != OrderStatus.Cancelled).Sum(o => o.DiscountedTotal),
+            TotalSpent = orders.Where(o => o.Status != OrderStatus.Cancelled).Sum(OrderMath.NetRevenue),
             RecentOrders = orders
         };
 

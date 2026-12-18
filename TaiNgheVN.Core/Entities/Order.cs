@@ -40,6 +40,13 @@ public class Order
     /// </summary>
     public string? IdempotencyKey { get; set; }
 
+    /// <summary>
+    /// Cumulative goods amount (VND, excluding shipping) already refunded through
+    /// approved/completed return requests. Snapshot written atomically with RMA approval
+    /// so reporting and order views do not count refunded goods as revenue.
+    /// </summary>
+    public long RefundedAmount { get; set; }
+
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
     /// <summary>Indicates if any admin or manager has viewed/read this new order notification.</summary>

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Data;
@@ -513,6 +514,17 @@ public static class DemoDataSeeder
 
             var status = statuses[i % statuses.Length];
             var resolved = status is ReturnStatus.Approved or ReturnStatus.Rejected or ReturnStatus.Completed;
+            var refunded = status is ReturnStatus.Approved or ReturnStatus.Completed;
+            var refundAmount = refunded ? item.UnitPrice : 0;
+
+            if (refunded)
+            {
+                var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
+                order.RefundedAmount = Math.Min(goodsPaidTotal, order.RefundedAmount + refundAmount);
+                item.ReturnedQuantity = Math.Min(item.Quantity, item.ReturnedQuantity + 1);
+                if (order.PaymentStatus == PaymentStatus.Paid && goodsPaidTotal > 0 && order.RefundedAmount >= goodsPaidTotal)
+                    order.PaymentStatus = PaymentStatus.Refunded;
+            }
 
             db.ReturnRequests.Add(new ReturnRequest
             {
@@ -520,7 +532,7 @@ public static class DemoDataSeeder
                 UserId = order.UserId,
                 ItemsJson = JsonSerializer.Serialize(new[] { new { OrderItemId = item.Id, Quantity = 1 } }),
                 Reason = ReturnReasons[i % ReturnReasons.Length],
-                RefundAmount = status is ReturnStatus.Approved or ReturnStatus.Completed ? item.UnitPrice : 0,
+                RefundAmount = refundAmount,
                 Status = status,
                 AdminNote = resolved ? ReturnNotes[i % ReturnNotes.Length] : null,
                 ResolvedBy = resolved ? adminName : null,

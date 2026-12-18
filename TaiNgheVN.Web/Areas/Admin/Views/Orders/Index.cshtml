@@ -93,7 +93,13 @@
                             @TaiNgheVN.Core.Entities.PaymentStatusHelper.GetShortName(order.PaymentStatus)
                         </span>
                     </td>
-                    <td class="text-end">@order.DiscountedTotal.ToString("N0") ₫</td>
+                    <td class="text-end">
+                        @order.DiscountedTotal.ToString("N0") ₫
+                        @if (order.RefundedAmount > 0)
+                        {
+                            <div class="text-muted small">Đã hoàn @order.RefundedAmount.ToString("N0") ₫</div>
+                        }
+                    </td>
                     <td>
                         <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">
                             @OrdersController.GetStatusName(order.Status)

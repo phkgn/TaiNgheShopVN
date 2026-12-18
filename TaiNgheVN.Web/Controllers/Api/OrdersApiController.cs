@@ -38,6 +38,8 @@ public class OrdersApiController : ControllerBase
             o.Id, o.OrderDate, o.Total, o.ShippingFee, o.DiscountedTotal, o.CouponCode,
             membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
+            o.RefundedAmount,
+            netRevenue = TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             paymentStatus = o.PaymentStatus.ToString(),
             paidAtUtc = o.PaidAtUtc,
@@ -46,7 +48,7 @@ public class OrdersApiController : ControllerBase
             providerOrderId = o.ProviderOrderId,
             items = o.OrderItems.Select(i => new
             {
-                i.ProductId, name = i.Product?.Name, i.VariantInfo, i.Quantity, i.UnitPrice
+                i.ProductId, name = i.Product?.Name, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
             })
         }));
     }
@@ -64,6 +66,8 @@ public class OrdersApiController : ControllerBase
             o.CouponCode, o.CouponDiscountPercent,
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             o.PointsEarned,
+            o.RefundedAmount,
+            netRevenue = TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),
             paymentStatus = o.PaymentStatus.ToString(),
             paidAtUtc = o.PaidAtUtc,
@@ -73,7 +77,7 @@ public class OrdersApiController : ControllerBase
             o.ShippingName, o.ShippingAddress, o.ShippingPhone,
             items = o.OrderItems.Select(i => new
             {
-                i.ProductId, name = i.Product?.Name, i.VariantId, i.VariantInfo, i.Quantity, i.UnitPrice
+                i.ProductId, name = i.Product?.Name, i.VariantId, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
             })
         });
     }

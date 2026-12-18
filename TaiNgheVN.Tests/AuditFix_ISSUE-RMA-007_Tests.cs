@@ -429,7 +429,7 @@ public class AuditFix_ISSUE_RMA_007_Tests
         try
         {
             var seeded = await SeedDeliveredPaidOrderAsync(
-                dbPath, orderedQty: 2, unitPrice: 5_000_000, shippingFee: 500_000,
+                dbPath, orderedQty: 2, unitPrice: 4_750_000, shippingFee: 500_000,
                 pointsEarned: 950, buyerPoints: 950, initialStock: 4);
 
             var req1 = await AddReturnRequestAsync(
@@ -612,7 +612,7 @@ public class AuditFix_ISSUE_RMA_007_Tests
             var todayUtc = DateTime.SpecifyKind(localToday.Date.AddHours(12), DateTimeKind.Local).ToUniversalTime();
 
             var seeded = await SeedDeliveredPaidOrderAsync(
-                dbPath, orderedQty: 2, unitPrice: 5_000_000, shippingFee: 500_000,
+                dbPath, orderedQty: 2, unitPrice: 4_750_000, shippingFee: 500_000,
                 pointsEarned: 950, buyerPoints: 950, initialStock: 5, orderDateUtc: todayUtc);
 
             var requestId = await AddReturnRequestAsync(

@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
 
@@ -30,7 +31,7 @@ public class ReportsController : Controller
 
         var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
             .GroupBy(o => o.OrderDate.ToLocalFromUtc().Date).OrderBy(g => g.Key)
-            .Select(g => new RevenueRow(g.Key, g.Count(), g.Sum(o => o.DiscountedTotal))).ToList();
+            .Select(g => new RevenueRow(g.Key, g.Count(), g.Sum(OrderMath.NetRevenue))).ToList();
 
         var products = await _db.Products.Include(p => p.Variants).OrderBy(p => p.Name).ToListAsync();
         var inv = new List<InventoryRow>();

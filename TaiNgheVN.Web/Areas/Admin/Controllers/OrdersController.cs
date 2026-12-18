@@ -311,6 +311,11 @@ public class OrdersController : Controller
             TempData["Info"] = "Đơn hàng đã được xác nhận thanh toán.";
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
+        if (order.PaymentStatus == PaymentStatus.Refunded)
+        {
+            TempData["Error"] = "Đơn hàng đã được hoàn tiền, không thể ghi nhận thanh toán mới.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
 
         var code = string.IsNullOrWhiteSpace(providerTransactionId) ? null : providerTransactionId.Trim();
         if (string.IsNullOrEmpty(code))
@@ -349,7 +354,8 @@ public class OrdersController : Controller
                         && o.PaymentMethod != PaymentMethod.COD
                         && (o.Status == OrderStatus.Confirmed || o.Status == OrderStatus.Processing
                             || o.Status == OrderStatus.Shipped || o.Status == OrderStatus.Delivered)
-                        && o.PaymentStatus != PaymentStatus.Paid)
+                        && o.PaymentStatus != PaymentStatus.Paid
+                        && o.PaymentStatus != PaymentStatus.Refunded)
                     .ExecuteUpdateAsync(s => s
                         .SetProperty(o => o.PaymentStatus, PaymentStatus.Paid)
                         .SetProperty(o => o.PaidAtUtc, paidAt)
