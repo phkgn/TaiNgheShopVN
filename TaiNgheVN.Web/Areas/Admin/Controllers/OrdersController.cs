@@ -220,6 +220,18 @@ public class OrdersController : Controller
             // trong cùng transaction, idempotent và tự sửa counter legacy bị lệch.
             if (!string.IsNullOrEmpty(order.CouponCode))
                 await TaiNgheVN.Web.Services.CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode);
+
+            // ISSUE-PAYMENT-009: mọi giao dịch MoMo còn Pending của đơn bị hủy không được
+            // tiếp tục coi là phiên thanh toán hiệu lực; đánh dấu Failed idempotent trong cùng tx.
+            var cancelledAtUtc = DateTime.UtcNow;
+            await _db.PaymentTransactions
+                .Where(t => t.OrderId == orderId
+                    && t.Provider == "MoMo"
+                    && t.Status == PaymentTransactionStatus.Pending)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(t => t.Status, PaymentTransactionStatus.Failed)
+                    .SetProperty(t => t.CompletedAt, (DateTime?)cancelledAtUtc)
+                    .SetProperty(t => t.Note, "Đơn hàng đã hủy; giao dịch MoMo chờ thanh toán bị hủy."));
         }
 
         // Chỉ cộng điểm thành viên khi đơn được giao thành công (Delivered) — chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy
