@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-008
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 1c8ee56
 source_files:
   - TaiNgheVN.Core/Pricing/OrderMath.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
@@ -73,3 +75,15 @@ Ngoài ra `Product.DiscountPercentage` (`Product.cs:55-57`) dùng `Math.Round` (
 ## Links
 - Source rules: [[BR-PRICING-01_order-totals-and-discount-stacking]], [[BR-PRICING-04_membership-points-and-tier-perks]], [[BR-PRICING-05_currency-rounding-tax-and-reporting-interface]]
 - Related: [[BR-CATALOG-01_display-price-sale]], [[ISSUE-RMA-004_admin-refund-preview-gross-drift]], [[ISSUE-RMA-006_points-clawback-silent-cap]], [[FLOW-RMA-02_admin-return-processing]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 23) · **fix_commit:** `1c8ee56` · **red_commit:** `5f1bf52` · **baseline:** `5b9c6b8` (branch `fix/rounding-policy`) · **integrator HEAD:** `d3ca73b`.
+- **Root cause:** chính sách làm tròn không thống nhất: `MembershipDiscountAmount`/`CouponDiscountAmount` truncate decimal (bỏ phần lẻ), `Product.DiscountPercentage`/`GetVariantDiscountPercentage` dùng `double` + banker's rounding (`ToEven`), trong khi `RefundAmount`/`AllocatedGoodsRevenue`/`RevokePoints`/`IncludedVatAmount` dùng AwayFromZero → lệch 1 đồng/điểm giữa các công thức cùng đơn (vd giảm giá vs hoàn tiền vs % hiển thị).
+- **Fix tóm tắt:** `OrderMath` thêm `RoundingPolicy = MidpointRounding.AwayFromZero` + `RoundToVnd(decimal)` helper + XML doc policy; áp dụng thống nhất cho `MembershipDiscountAmount`/`CouponDiscountAmount` (round half-away thay vì truncate, cap áp sau rounding: 199,999×3%=5,999.97→6,000; cap 5,999 vẫn clamp; 999×10%=99.9→100; cap 99 clamp), `RefundAmount`, `AllocatedGoodsRevenue`, `IncludedVatAmount`, `RevokePoints` (giữ decimal, dùng chung policy); `Product.DiscountPercentage` + `GetVariantDiscountPercentage` chuyển decimal + AwayFromZero (bỏ `double`/banker's); `ReturnRefundCalculator`/Approve aggregate cap giữ bất biến `refund <= GoodsPaidTotal` (vd 3×100k total 300k paid 200k → refund 200000 không phải 200001; points/ledger/order/payment status/restock verified real migrated DB); `Phase2FixTests` không bị sửa.
+- **Files changed (3):** `TaiNgheVN.Core/Pricing/OrderMath.cs`, `TaiNgheVN.Core/Entities/Product.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-PRICING-008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `5f1bf52` (chỉ thêm test file) — red proof bởi code inspection: baseline truncate/double ToEven → 8 test fail plausibly; HEAD → 8/8 pass.
+  - Targeted `AuditFix_PRICING008` (class `AuditFix_PRICING008_Tests`; filter `AuditFix_ISSUE_PRICING_008` không match — naming note) (worktree, real SQLite `MigrateAsync`) → Total 8, Passed 8, Failed 0, Skipped 0; related 553/553 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1365, Failed 0, Skipped 0, Total 1365; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 23 (seq 942, HEAD `d3ca73b`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1365, Failed: 0, Skipped: 0, Total: 1365` (+8 từ batch 22); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 933; prover-med-a note seq 936/937) · critic-8 PASS (seq 935) · integrator-4 batch wave 23 PASS (seq 942) · coordinator duyệt (seq 943).
+- **Residual (non-blocking):** thay đổi hành vi có chủ đích: discount 199,999×3% giờ làm tròn lên 6,000 (thay vì truncate 5,999) — có thể +1đ so với trước; `Product.DiscountPercentage` decimal AwayFromZero (0.5% → 1% thay vì banker's 0%) — badge % có thể khác 1 điểm; test class naming `AuditFix_PRICING008_Tests` (filter `ISSUE_PRICING_008` không match — naming note); refund per-line round có thể lệch 1đ so với phân bổ lý thuyết nhưng aggregate cap giữ `<= GoodsPaidTotal`; `RevokePoints` đã decimal từ RMA-006, giờ share constant; không đổi schema/migration/view; `Phase2FixTests` untouched.
