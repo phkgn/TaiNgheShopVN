@@ -61,22 +61,23 @@ public class DashboardRevenueTests
     }
 
     [Fact]
-    public void BuildRevenueSeries_BucketsByLocalDate_NotUtcDate()
+    public void BuildRevenueSeries_BucketsByVietnamBusinessDate_NotUtcDate()
     {
-        var todayLocal = DateTime.UtcNow.ToLocalTime().Date;
-        // Construct a UTC timestamp that maps to local today
-        var localNoon = DateTime.SpecifyKind(todayLocal.AddHours(12), DateTimeKind.Local);
-        var utc = localNoon.ToUniversalTime();
+        // 2026-12-17 18:30 UTC = 2026-12-18 01:30 in Vietnam (UTC+7).
+        var todayVn = new DateTime(2026, 12, 18);
+        var orderUtc = new DateTime(2026, 12, 17, 18, 30, 0, DateTimeKind.Utc);
 
         var orders = new[]
         {
-            new Order { Status = OrderStatus.Delivered, OrderDate = utc, DiscountedTotal = 750_000 }
+            new Order { Status = OrderStatus.Delivered, OrderDate = orderUtc, DiscountedTotal = 750_000 }
         };
 
-        var series = DashboardController.BuildRevenueSeries(orders, todayLocal, "30d");
+        var series = DashboardController.BuildRevenueSeries(orders, todayVn, "30d");
 
+        Assert.Equal("18/12", series.Last().Date);
         Assert.Equal(750_000, series.Last().Amount);
         Assert.Equal(1, series.Last().OrderCount);
+        Assert.Equal(0, series.Single(p => p.Date == "17/12").Amount);
     }
 
     [Fact]

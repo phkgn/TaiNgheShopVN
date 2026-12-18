@@ -27,7 +27,7 @@
 <div class="admin-page-head">
     <div>
         <h1>Tổng quan</h1>
-        <p>Tình hình kinh doanh TaiNgheVN — cập nhật @DateTime.Now.ToString("dd/MM/yyyy HH:mm")</p>
+        <p>Tình hình kinh doanh TaiNgheVN — cập nhật @DateTime.UtcNow.UtcToStoreLocal().ToString("dd/MM/yyyy HH:mm")</p>
     </div>
     <div class="admin-page-head__actions">
         <button id="btnTestNotif" type="button" class="btn btn-secondary btn-sm">

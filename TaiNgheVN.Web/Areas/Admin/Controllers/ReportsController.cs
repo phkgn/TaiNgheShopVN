@@ -25,8 +25,8 @@ public class ReportsController : Controller
 
     private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime from, DateTime to)
     {
-        var fromUtc = DateTime.SpecifyKind(from.Date, DateTimeKind.Local).ToUniversalTime();
-        var toUtcExclusive = DateTime.SpecifyKind(to.Date.AddDays(1), DateTimeKind.Local).ToUniversalTime();
+        var fromUtc = from.Date.StoreDateStartUtc();
+        var toUtcExclusive = to.Date.AddDays(1).StoreDateStartUtc();
         var orders = await _db.Orders.Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive).ToListAsync();
 
         var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
@@ -58,7 +58,7 @@ public class ReportsController : Controller
     /// Chuẩn hóa khoảng ngày báo cáo (chỉ lấy phần ngày, inclusive cả hai đầu):
     /// - Chỉ có to: 30 ngày kết thúc tại to.
     /// - Chỉ có from: từ from đến hôm nay; nếu from ở tương lai thì đúng ngày from.
-    /// - Không có cả hai: 30 ngày gần nhất tính đến hôm nay (giờ địa phương).
+    /// - Không có cả hai: 30 ngày gần nhất tính đến hôm nay (giờ cửa hàng VN, UTC+7).
     /// - Có cả hai nhưng from &gt; to: hoán đổi để khoảng luôn theo thứ tự thời gian.
     /// </summary>
     public static (DateTime f, DateTime t) NormalizeRange(DateTime? from, DateTime? to, DateTime? localTodayOverride = null)

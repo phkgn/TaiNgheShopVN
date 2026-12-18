@@ -24,6 +24,7 @@ RUN mkdir -p /app/data /app/keys /app/wwwroot/user-uploads \
 USER app
 VOLUME ["/app/data", "/app/keys", "/app/wwwroot/user-uploads"]
 EXPOSE 8080
+ENV TZ=Asia/Ho_Chi_Minh
 ENV ASPNETCORE_URLS=http://+:8080
 ENV DatabaseProvider=Sqlite
 ENV ConnectionStrings__DefaultConnection="Data Source=/app/data/TaiNgheVN.db"

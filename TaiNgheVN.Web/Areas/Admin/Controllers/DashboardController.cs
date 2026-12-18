@@ -92,8 +92,8 @@ public class DashboardController : Controller
     {
         var now = DateTime.UtcNow;
         var localToday = now.ToLocalFromUtc().Date;
-        var todayStartUtc = LocalDateStartUtc(localToday);
-        var tomorrowStartUtc = LocalDateStartUtc(localToday.AddDays(1));
+        var todayStartUtc = localToday.StoreDateStartUtc();
+        var tomorrowStartUtc = localToday.AddDays(1).StoreDateStartUtc();
 
         var revenueOrders = _db.Orders
             .AsNoTracking()
@@ -247,17 +247,9 @@ public class DashboardController : Controller
     }
 
     /// <summary>
-    /// Converts the start of a local calendar date (server local timezone, matching
-    /// <see cref="DateTimeExtensions.ToLocalFromUtc"/>) to the UTC instant stored in DB.
+    /// Computes the UTC window for a store-local (Vietnam, UTC+7) calendar range,
+    /// independent of the server process timezone.
     /// </summary>
-    private static DateTime LocalDateStartUtc(DateTime localDate)
-    {
-        var local = DateTime.SpecifyKind(localDate.Date, DateTimeKind.Unspecified);
-        if (TimeZoneInfo.Local.IsInvalidTime(local))
-            local = local.AddHours(1); // first valid instant of the day during a DST gap
-        return TimeZoneInfo.ConvertTimeToUtc(local, TimeZoneInfo.Local);
-    }
-
     private static (DateTime StartUtc, DateTime EndUtcExclusive) GetRevenueWindowUtc(DateTime localToday, string normalized)
     {
         var today = localToday.Date;
@@ -265,12 +257,12 @@ public class DashboardController : Controller
         {
             var currentMonth = new DateTime(today.Year, today.Month, 1);
             var startMonth = currentMonth.AddMonths(-11);
-            return (LocalDateStartUtc(startMonth), LocalDateStartUtc(currentMonth.AddMonths(1)));
+            return (startMonth.StoreDateStartUtc(), currentMonth.AddMonths(1).StoreDateStartUtc());
         }
 
         var days = normalized == "90d" ? 90 : 30;
         var startDate = today.AddDays(-(days - 1));
-        return (LocalDateStartUtc(startDate), LocalDateStartUtc(today.AddDays(1)));
+        return (startDate.StoreDateStartUtc(), today.AddDays(1).StoreDateStartUtc());
     }
 
     /// <summary>
@@ -380,7 +372,7 @@ public class DashboardController : Controller
             totalFormatted = "999,000 ₫",
             itemCount = 1,
             paymentMethod = "Test",
-            time = DateTime.Now.ToString("HH:mm dd/MM")
+            time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
         });
         TempData["Success"] = "Đã gửi thông báo test qua SignalR!";
         return RedirectToAction(nameof(Index));
