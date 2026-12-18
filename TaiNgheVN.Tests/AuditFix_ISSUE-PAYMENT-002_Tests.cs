@@ -748,7 +748,12 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         Assert.Equal("Pending", row.PaymentStatus);
         Assert.Null(row.ProviderTransactionId);
         Assert.Null(row.PaidAtUtc);
-        Assert.False(await env.Db.OrderLogs.AsNoTracking().AnyAsync(l => l.OrderId == order.Id));
+        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
+        var initialLog = Assert.Single(logs);
+        Assert.Null(initialLog.OldStatus);
+        Assert.Equal(OrderStatus.Pending, initialLog.NewStatus);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        Assert.DoesNotContain(logs, l => l.PerformedBy.Contains("Admin", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
