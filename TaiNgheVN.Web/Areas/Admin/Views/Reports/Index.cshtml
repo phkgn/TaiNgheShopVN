@@ -165,6 +165,7 @@
             <thead>
                 <tr>
                     <th>Đơn</th>
+                    <th>Ngày</th>
                     <th>Khách hàng</th>
                     <th>Thanh toán</th>
                     <th>Trạng thái</th>
@@ -196,6 +197,7 @@
                     };
                     <tr>
                         <td><strong>#@x.OrderId</strong></td>
+                        <td class="text-nowrap">@x.Date.ToString("dd/MM/yyyy")</td>
                         <td>
                             @x.Customer
                             <small class="text-muted d-block">@x.Phone</small>

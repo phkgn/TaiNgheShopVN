@@ -8,6 +8,7 @@ namespace TaiNgheVN.Web.Services;
 
 public record RevenueRow(DateTime Date, int Orders, long Revenue);
 public record InventoryRow(string Name, string? Sku, int Stock, long Price, long Value, bool IsLow);
+/// <summary>Date là ngày giờ cửa hàng VN (UTC+7) đã quy đổi từ Order.OrderDate UTC.</summary>
 public record DebtRow(int OrderId, DateTime Date, string Customer, string Phone, string Payment, string Status, long Amount, int DaysOverdue);
 
 /// <summary>Xuất báo cáo Excel (ClosedXML) + PDF (QuestPDF).</summary>
