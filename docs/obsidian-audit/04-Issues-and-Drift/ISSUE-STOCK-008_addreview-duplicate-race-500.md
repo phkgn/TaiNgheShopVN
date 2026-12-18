@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-008
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: aea03c0
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -51,3 +53,15 @@ Edge cases/data integrity (race) + error handling contract (BE dựa DB unique i
 - [[BR-STOCK-06_review-eligibility-and-submission]]
 - [[ISSUE-STOCK-007_addreview-comment-length-unbounded]]
 - [[ISSUE-STOCK-009_addreview-nonexistent-product-fk-500]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 21) · **fix_commit:** `aea03c0` · **red_commit:** `32e2698` · **baseline:** `d371f6e` (branch `fix/review-race`) · **integrator HEAD:** `740141f`.
+- **Root cause:** `ProductsController.AddReview` check duplicate rồi insert không bắt race unique `(UserId, ProductId)` → 2 request đồng thời ném `DbUpdateException` 500 thay vì thông báo đã đánh giá.
+- **Fix tóm tắt:** thêm `DuplicateReviewMessage` const dùng chung pre-check + catch; `AddReview` bọc `SaveChangesAsync` catch `DbUpdateException` chỉ khi `IsReviewUniqueConstraintViolation` (walk exception chain: `SqliteException` error 19 + message "UNIQUE constraint failed" + cả "Reviews.UserId" và "Reviews.ProductId") → `ChangeTracker.Clear`, log warning, `TempData["Error"] = DuplicateReviewMessage` ("Bạn đã đánh giá sản phẩm này rồi."), redirect `Details(id=productId)`, không set Success, không thêm row trùng; lỗi FK/unique constraint khác (Reviews.Id) không match → propagate như cũ; giữ comment length (DB-016)/purchase/rating checks.
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_STOCK-008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `32e2698` (chỉ thêm test file) — red proof bởi code inspection + interceptor barrier deterministic; HEAD → 6/6 pass.
+  - Targeted `AuditFix_ISSUE_STOCK_008` (worktree, real file SQLite `MigrateAsync` + interceptor pause after AnyAsync before INSERT) → Total 6, Passed 6, Failed 0, Skipped 0; related 407/407 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1280, Failed 0, Skipped 0, Total 1280; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 21 (seq 896, HEAD `740141f`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1298, Failed: 0, Skipped: 0, Total: 1298` (+24 từ batch 20); 24 migrations coherent incl `20261218152724_AddOrderPaymentExpiresAtUtc`; `has-pending-model-changes` EXIT 0; fresh DB migrate 24/24, no-op, down to `20261218121817_AddChatMessageUserForeignKeys`, re-up; Web DB 11 applied + 13 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 869) · critic-7 PASS (seq 871) · integrator-4 batch wave 21 PASS (seq 896) · coordinator duyệt (seq 897).
+- **Residual (non-blocking):** `IsReviewUniqueConstraintViolation` phụ thuộc message SQLite ("UNIQUE constraint failed" + "Reviews.UserId" + "Reviews.ProductId") — provider khác cần adapter; catch chỉ unique đúng cột (FK/unique khác propagate — test phủ); race test dùng interceptor barrier deterministic; `ChangeTracker.Clear()` xóa mọi tracked entity của request (an toàn vì AddReview chỉ có review); check pre-check duplicate + race catch giữ 2 lớp; redirect Details với TempData Error; không đổi view/JS.

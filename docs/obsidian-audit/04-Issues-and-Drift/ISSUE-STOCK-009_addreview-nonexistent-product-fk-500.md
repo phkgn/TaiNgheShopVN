@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-009
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 46b51e1
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -52,3 +54,15 @@ Cross-layer contract/validation drift (Details 404 vs AddReview 500) + edge/erro
 - [[BR-STOCK-06_review-eligibility-and-submission]]
 - [[ISSUE-STOCK-007_addreview-comment-length-unbounded]]
 - [[ISSUE-STOCK-008_addreview-duplicate-race-500]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 21) · **fix_commit:** `46b51e1` · **red_commit:** `9fdde6a` · **baseline:** `6a1cd6d` (branch `fix/review-product`) · **integrator HEAD:** `740141f`.
+- **Root cause:** `ProductsController.AddReview` nhận `productId` bất kỳ rồi insert `Review` không kiểm tra product tồn tại → FK `Review.ProductId` ném `DbUpdateException` 500 (hoặc ghi orphan) thay vì 404.
+- **Fix tóm tắt:** `AddReview` thêm guard đầu tiên sau check userId: `_db.Products.AsNoTracking().AnyAsync(p => p.Id == productId)` → `NotFound()` (404) trước DB-016 comment length validation, duplicate precheck, purchase check, rating check, Review write — cùng contract 404 như `Details`; id rác (0, -1, `int.Min`/`int.Max`, 999999) và `OrderItem` trỏ product không tồn tại đều trả NotFound, không set TempData, không tracked Review, không ghi row, không FK exception; fixture STOCK-008 adapt để vẫn trigger FK exception đúng (product tồn tại + ghost `Orders.UserId` → `Reviews.UserId` FK violation, assertion giữ nguyên).
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_STOCK-009_Tests.cs` (mới), `TaiNgheVN.Tests/AuditFix_ISSUE_STOCK-008_Tests.cs` (fixture FK precision only, assertions unchanged).
+- **Commands + raw result:**
+  - Red `9fdde6a` (chỉ thêm test file) — red proof bởi code inspection: baseline FK 500/orphan; HEAD → 8/8 pass.
+  - Targeted `AuditFix_ISSUE_STOCK_009` (worktree, real file SQLite `MigrateAsync`) → Total 8, Passed 8, Failed 0, Skipped 0; combined STOCK-009+STOCK-008 → 14/14 pass; related 415/415 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1288, Failed 0, Skipped 0, Total 1288; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 21 (seq 896, HEAD `740141f`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1298, Failed: 0, Skipped: 0, Total: 1298` (+24); 24 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 13 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 881) · critic-8 PASS (seq 884) · integrator-4 batch wave 21 PASS (seq 896) · coordinator duyệt (seq 897).
+- **Residual (non-blocking):** guard thêm 1 query `AnyAsync` mỗi AddReview (bounded); race product bị xóa giữa guard và SaveChanges vẫn có thể FK exception (hiếm, chưa catch FK ở đây — ngoài scope; product delete đã guard refs); fixture STOCK-008 adapt (FK ghost Orders.UserId) không weaken; `NotFound()` không có message user-facing (contract giống Details); view/JS không đổi; test real `MigrateAsync`.
