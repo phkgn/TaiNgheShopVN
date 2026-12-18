@@ -173,6 +173,147 @@ public class AuditFix_ISSUE_AUTH_005_Tests : IAsyncLifetime
     }
 
     // -------------------------------------------------------------------------
+    // Fix coverage: current-password step-up for enable/reset/secret enrollment
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public async Task EnableAuthenticator_WithWrongPassword_IsRejected_AndDoesNotEnable2faOrRotateStamp()
+    {
+        var user = await CreateUserAsync($"enable-wrongpw-{Guid.NewGuid():N}@tainghevn.test");
+        Assert.True((await _userManager.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        var key = await _userManager.GetAuthenticatorKeyAsync(user);
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        var beforeStamp = (await _userManager.FindByIdAsync(user.Id))!.SecurityStamp;
+        var harness = BuildController(user);
+
+        var result = await harness.Controller.EnableAuthenticator(GenerateTotp(key!), "WrongPass@123");
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.False(reloaded!.TwoFactorEnabled);
+        Assert.Equal(beforeStamp, reloaded.SecurityStamp);
+        Assert.Equal(0, await _userManager.CountRecoveryCodesAsync(reloaded));
+        Assert.False(harness.Controller.TempData.ContainsKey("RecoveryCodes"));
+        Assert.True(harness.Controller.TempData.ContainsKey("Error"));
+    }
+
+    [Fact]
+    public async Task EnableAuthenticator_WithCorrectPassword_Enables2fa_IssuesRecoveryCodes_AndRotatesStamp()
+    {
+        var user = await CreateUserAsync($"enable-ok-{Guid.NewGuid():N}@tainghevn.test");
+        Assert.True((await _userManager.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        var key = await _userManager.GetAuthenticatorKeyAsync(user);
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        var beforeStamp = (await _userManager.FindByIdAsync(user.Id))!.SecurityStamp;
+        var harness = BuildController(user);
+
+        var result = await harness.Controller.EnableAuthenticator(GenerateTotp(key!), TestPassword);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(AccountController.ShowRecoveryCodes), redirect.ActionName);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.True(reloaded!.TwoFactorEnabled);
+        Assert.NotEqual(beforeStamp, reloaded.SecurityStamp);
+        Assert.Equal(8, await _userManager.CountRecoveryCodesAsync(reloaded));
+        Assert.True(harness.Controller.TempData.ContainsKey("RecoveryCodes"));
+        Assert.Equal("Đã bật xác thực 2 bước!", harness.Controller.TempData["Success"]);
+    }
+
+    [Fact]
+    public async Task EnableAuthenticator_TwoStepPasswordConfirmation_RevealsSecret_ThenCodePostSucceeds()
+    {
+        var user = await CreateUserAsync($"enable-stepup-{Guid.NewGuid():N}@tainghevn.test");
+        var harness = BuildController(user);
+
+        // GET before confirming password must not reveal/provision the secret.
+        var hidden = Assert.IsType<ViewResult>(await harness.Controller.EnableAuthenticator());
+        Assert.False(hidden.ViewData["StepUpVerified"] is true);
+        Assert.Null(hidden.ViewData["SharedKey"]);
+        Assert.True(string.IsNullOrEmpty(
+            await _userManager.GetAuthenticatorKeyAsync((await _userManager.FindByIdAsync(user.Id))!)));
+
+        // Wrong password at the step-up step stays hidden.
+        Assert.IsType<RedirectToActionResult>(
+            await harness.Controller.ConfirmEnableAuthenticatorPassword("WrongPass@123"));
+        Assert.True(harness.Controller.TempData.ContainsKey("Error"));
+        var stillHidden = Assert.IsType<ViewResult>(await harness.Controller.EnableAuthenticator());
+        Assert.False(stillHidden.ViewData["StepUpVerified"] is true);
+        Assert.Null(stillHidden.ViewData["SharedKey"]);
+
+        // Correct password unlocks the QR/secret for this session.
+        Assert.IsType<RedirectToActionResult>(
+            await harness.Controller.ConfirmEnableAuthenticatorPassword(TestPassword));
+        var revealed = Assert.IsType<ViewResult>(await harness.Controller.EnableAuthenticator());
+        Assert.True(revealed.ViewData["StepUpVerified"] is true);
+        var key = revealed.ViewData["SharedKey"] as string;
+        Assert.False(string.IsNullOrWhiteSpace(key));
+        Assert.NotNull(revealed.ViewData["QrDataUri"]);
+        var beforeStamp = (await _userManager.FindByIdAsync(user.Id))!.SecurityStamp;
+
+        // The enrollment form only carries the TOTP code; the fresh step-up marker covers the password requirement.
+        var enabled = await harness.Controller.EnableAuthenticator(GenerateTotp(key!));
+
+        Assert.IsType<RedirectToActionResult>(enabled);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.True(reloaded!.TwoFactorEnabled);
+        Assert.NotEqual(beforeStamp, reloaded.SecurityStamp);
+        Assert.Equal(8, await _userManager.CountRecoveryCodesAsync(reloaded));
+    }
+
+    [Fact]
+    public async Task ResetRecoveryCodes_WithWrongPassword_IsRejected_AndKeepsCodesAndStamp()
+    {
+        var user = await CreateUserAsync($"reset-wrongpw-{Guid.NewGuid():N}@tainghevn.test");
+        Assert.True((await _userManager.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+        Assert.True((await _userManager.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        Assert.Equal(8, (await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8))!.Count());
+        var tokenBefore = await GetRecoveryTokenAsync(user.Id);
+        Assert.False(string.IsNullOrEmpty(tokenBefore));
+        var beforeStamp = (await _userManager.FindByIdAsync(user.Id))!.SecurityStamp;
+        var harness = BuildController(user);
+
+        var result = await harness.Controller.ResetRecoveryCodes("WrongPass@123");
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(beforeStamp, reloaded!.SecurityStamp);
+        Assert.Equal(tokenBefore, await GetRecoveryTokenAsync(user.Id));
+        Assert.False(harness.Controller.TempData.ContainsKey("RecoveryCodes"));
+        Assert.True(harness.Controller.TempData.ContainsKey("Error"));
+    }
+
+    [Fact]
+    public async Task ResetRecoveryCodes_WithCorrectPassword_ReplacesCodes_AndRotatesStamp()
+    {
+        var user = await CreateUserAsync($"reset-ok-{Guid.NewGuid():N}@tainghevn.test");
+        Assert.True((await _userManager.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+        Assert.True((await _userManager.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        Assert.Equal(8, (await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8))!.Count());
+        var tokenBefore = await GetRecoveryTokenAsync(user.Id);
+        Assert.False(string.IsNullOrEmpty(tokenBefore));
+        var beforeStamp = (await _userManager.FindByIdAsync(user.Id))!.SecurityStamp;
+        var harness = BuildController(user);
+
+        var result = await harness.Controller.ResetRecoveryCodes(TestPassword);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(AccountController.ShowRecoveryCodes), redirect.ActionName);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(8, await _userManager.CountRecoveryCodesAsync(reloaded!));
+        var tokenAfter = await GetRecoveryTokenAsync(user.Id);
+        Assert.False(string.IsNullOrEmpty(tokenAfter));
+        Assert.NotEqual(tokenBefore, tokenAfter);
+        Assert.NotEqual(beforeStamp, reloaded!.SecurityStamp);
+        Assert.True(harness.Controller.TempData.ContainsKey("RecoveryCodes"));
+        Assert.False(harness.Controller.TempData.ContainsKey("Error"));
+    }
+
+    // -------------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------------
 

@@ -224,7 +224,8 @@ public class AuditFix_ISSUE_AUTH_004_Tests : IClassFixture<AuditFix_ISSUE_AUTH_0
         harness.Controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(
             new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id) }, "Test"));
 
-        var result = await harness.Controller.EnableAuthenticator(GenerateTotp(key!));
+        // ISSUE-AUTH-005: enabling 2FA requires current-password step-up as well.
+        var result = await harness.Controller.EnableAuthenticator(GenerateTotp(key!), TestPassword);
         Assert.IsType<RedirectToActionResult>(result);
 
         var reloaded = await harness.UserManager.FindByIdAsync(user.Id);
@@ -266,7 +267,8 @@ public class AuditFix_ISSUE_AUTH_004_Tests : IClassFixture<AuditFix_ISSUE_AUTH_0
         harness.Controller.ControllerContext.HttpContext.User = new ClaimsPrincipal(
             new ClaimsIdentity(new[] { new Claim(ClaimTypes.NameIdentifier, user.Id) }, "Test"));
 
-        await harness.Controller.ResetRecoveryCodes();
+        // ISSUE-AUTH-005: resetting recovery codes requires current-password step-up as well.
+        await harness.Controller.ResetRecoveryCodes(TestPassword);
 
         var reloaded = await harness.UserManager.FindByIdAsync(user.Id);
         Assert.NotNull(reloaded);
