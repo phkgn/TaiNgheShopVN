@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Data;
 using System.Net;
 using System.Security.Cryptography;
@@ -78,6 +77,25 @@ public class CheckoutController : Controller
         _logger = logger;
         _env = env;
     }
+
+    private const int MaxIdempotencyKeyLength = 64;
+    private const string InvalidIdempotencyKeyMessage = "Mã biểu mẫu không hợp lệ. Vui lòng tải lại trang và thử lại.";
+
+    private static string? NormalizeIdempotencyKey(string? rawKey)
+    {
+        if (string.IsNullOrWhiteSpace(rawKey)) return null;
+        var trimmed = rawKey.Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+
+    private static string ResolveViewIdempotencyKey(string? normalizedKey)
+        => normalizedKey is { Length: > 0 and <= MaxIdempotencyKeyLength }
+            ? normalizedKey
+            : Guid.NewGuid().ToString("N");
+
+    private async Task<Order?> FindOrderByIdempotencyKeyAsync(string userId, string idempotencyKey)
+        => await _db.Orders.AsNoTracking()
+            .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
 
     private static string ComposeShippingAddress(string? detail, string? ward, string? district, string? province)
     {
@@ -177,13 +195,12 @@ public class CheckoutController : Controller
         vm.ShippingEstimatedDays = shipQuote.EstimatedDays;
         vm.GrandTotal = OrderMath.GrandTotalWithShipping(subtotal, membershipDiscountAmount, couponDiscountAmount, shipQuote.Fee);
 
+        // Server-issued idempotency token: form resubmits reuse it, each fresh render gets a new one.
+        ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
         return View(vm);
     }
 
     private sealed record PricedLine(Product Product, int VariantId, string? VariantInfo, int Quantity, long UnitPrice);
-
-    // Khóa chống double-submit đồng thời theo userId + idempotency key
-    private static readonly ConcurrentDictionary<string, byte> InFlightOrders = new();
 
     /// <summary>
     /// Tính lại giá từ DB cho từng dòng giỏ (không tin UnitPrice lưu ở session),
@@ -237,10 +254,11 @@ public class CheckoutController : Controller
         return (coupon, null);
     }
 
-    private async Task<(Order? order, string? error)> CreateOrderAsync(
+    private async Task<(Order? order, string? error, bool isReplay)> CreateOrderAsync(
         AppUser user, List<PricedLine> lines, long subtotal, int discountPercent, long membershipDiscount,
         Coupon? coupon, long couponDiscount, long shippingFee,
-        string shippingName, string shippingAddress, string shippingPhone, PaymentMethod payMethod)
+        string shippingName, string shippingAddress, string shippingPhone, PaymentMethod payMethod,
+        string? idempotencyKey)
     {
         long goodsTotal = OrderMath.GrandTotal(subtotal, membershipDiscount, couponDiscount);
         long finalShippingFee = Math.Max(0L, shippingFee);
@@ -276,12 +294,26 @@ public class CheckoutController : Controller
             ShippingPhone = shippingPhone,
             PaymentMethod = payMethod,
             PaymentStatus = PaymentStatusHelper.InitialStatus(payMethod),
+            IdempotencyKey = idempotencyKey,
             OrderItems = orderItems
         };
 
-        await using var transaction = await _db.Database.BeginTransactionAsync();
+        // Serializable (SQLite BEGIN IMMEDIATE) lấy write lock trước khi kiểm tra key: request
+        // thứ hai cùng key phải chờ request đầu commit rồi đọc thấy đơn cũ thay vì trừ kho lần nữa.
+        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         try
         {
+            if (idempotencyKey is not null)
+            {
+                var existing = await _db.Orders.AsNoTracking()
+                    .FirstOrDefaultAsync(o => o.UserId == user.Id && o.IdempotencyKey == idempotencyKey);
+                if (existing is not null)
+                {
+                    await transaction.RollbackAsync();
+                    return (existing, null, true);
+                }
+            }
+
             // Trừ kho nguyên tử trong transaction (tránh oversell khi đặt hàng đồng thời)
             foreach (var line in lines)
             {
@@ -290,7 +322,7 @@ public class CheckoutController : Controller
                 if (!ok)
                 {
                     await transaction.RollbackAsync();
-                    return (null, err ?? $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.");
+                    return (null, err ?? $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.", false);
                 }
             }
 
@@ -309,7 +341,7 @@ public class CheckoutController : Controller
                     if (couponUpdated == 0)
                     {
                         await transaction.RollbackAsync();
-                        return (null, "Mã giảm giá không còn hiệu lực.");
+                        return (null, "Mã giảm giá không còn hiệu lực.", false);
                     }
                 }
                 else
@@ -320,7 +352,7 @@ public class CheckoutController : Controller
                         || (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage))
                     {
                         await transaction.RollbackAsync();
-                        return (null, "Mã giảm giá không còn hiệu lực.");
+                        return (null, "Mã giảm giá không còn hiệu lực.", false);
                     }
                     coupon.TimesUsed++;
                 }
@@ -337,36 +369,56 @@ public class CheckoutController : Controller
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
         }
+        catch (DbUpdateException ex) when (idempotencyKey is not null)
+        {
+            await transaction.RollbackAsync();
+            _db.ChangeTracker.Clear();
+            // Unique index (UserId, IdempotencyKey) fallback: request đồng thời đã commit trước.
+            var existing = await _db.Orders.AsNoTracking()
+                .FirstOrDefaultAsync(o => o.UserId == user.Id && o.IdempotencyKey == idempotencyKey);
+            if (existing is not null)
+                return (existing, null, true);
+            _logger.LogError(ex, "Failed to create order for user {UserId}", user.Id);
+            return (null, "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.", false);
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Failed to create order for user {UserId}", user.Id);
             await transaction.RollbackAsync();
-            return (null, "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.");
+            return (null, "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.", false);
         }
-        return (order, null);
+        return (order, null, false);
     }
 
     // POST: Checkout/PlaceOrder
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout")]
     public async Task<IActionResult> PlaceOrder(CheckoutViewModel vm, string? idempotencyKey = null)
     {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction("Login", "Account");
+
+        idempotencyKey = NormalizeIdempotencyKey(idempotencyKey);
+        if (idempotencyKey is { Length: > MaxIdempotencyKeyLength })
+        {
+            TempData["Error"] = InvalidIdempotencyKeyMessage;
+            return RedirectToAction(nameof(Index));
+        }
+
+        // Idempotency phải chạy TRƯỚC empty-cart guard: sau khi đơn thành công cart đã bị clear,
+        // nhưng resubmit cùng key (Back/retry/session mới) phải trả về đúng đơn cũ thay vì /Cart.
+        if (idempotencyKey is not null)
+        {
+            var existingOrder = await FindOrderByIdempotencyKeyAsync(user.Id, idempotencyKey);
+            if (existingOrder is not null)
+                return RedirectToAction(nameof(Success), new { orderId = existingOrder.Id });
+        }
+        ViewBag.IdempotencyKey = ResolveViewIdempotencyKey(idempotencyKey);
+
         var items = _cart.GetCart();
         if (items.Count == 0)
         {
             TempData["Error"] = "Giỏ hàng trống.";
             return RedirectToAction("Index", "Cart");
-        }
-
-        var user = await _userManager.GetUserAsync(User);
-        if (user is null) return RedirectToAction("Login", "Account");
-
-        // Idempotency: key đã xử lý xong (back/resubmit, double tab) → về đúng đơn cũ
-        idempotencyKey = idempotencyKey?.Trim();
-        if (!string.IsNullOrEmpty(idempotencyKey))
-        {
-            var cached = HttpContext.Session.GetString("Idem_" + idempotencyKey);
-            if (int.TryParse(cached, out var prevOrderId) && await _db.Orders.AnyAsync(o => o.Id == prevOrderId && o.UserId == user.Id))
-                return RedirectToAction(nameof(Success), new { orderId = prevOrderId });
         }
 
         var discountPercent = user.DiscountPercent;
@@ -508,32 +560,19 @@ public class CheckoutController : Controller
             }
         }
 
-        var lockKey = !string.IsNullOrEmpty(idempotencyKey) ? $"{user.Id}:{idempotencyKey}" : null;
-        if (lockKey is not null && !InFlightOrders.TryAdd(lockKey, 0))
-        {
-            TempData["Error"] = "Đơn hàng đang được xử lý. Vui lòng kiểm tra lại đơn hàng của bạn.";
-            return RedirectToAction(nameof(Index));
-        }
-
         Order? order;
         string? orderError;
-        try
-        {
-            (order, orderError) = await CreateOrderAsync(user, lines, subtotal, discountPercent, membershipDiscountAmount, coupon, couponDiscountAmount,
-                shipQuote.Fee, vm.ShippingName, vm.ShippingAddress, vm.ShippingPhone, vm.PaymentMethod);
-            if (order is not null && !string.IsNullOrEmpty(idempotencyKey))
-                HttpContext.Session.SetString("Idem_" + idempotencyKey, order.Id.ToString());
-        }
-        finally
-        {
-            if (lockKey is not null) InFlightOrders.TryRemove(lockKey, out _);
-        }
+        bool isReplay;
+        (order, orderError, isReplay) = await CreateOrderAsync(user, lines, subtotal, discountPercent, membershipDiscountAmount, coupon, couponDiscountAmount,
+            shipQuote.Fee, vm.ShippingName, vm.ShippingAddress, vm.ShippingPhone, vm.PaymentMethod, idempotencyKey);
 
         if (order is null)
         {
             TempData["Error"] = orderError ?? "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.";
             return View(nameof(Index), vm);
         }
+        if (isReplay)
+            return RedirectToAction(nameof(Success), new { orderId = order.Id });
         grandTotal = order.DiscountedTotal;
 
         // Clear cart & coupon after successful order
@@ -1964,16 +2003,18 @@ public class CheckoutController : Controller
     public async Task<IActionResult> PlaceOrderJson([FromBody] PlaceOrderJsonDto? dto)
     {
         if (dto is null) return Json(new { success = false, message = "Dữ liệu không hợp lệ." });
-        var idemKey = Request.Headers["X-Idempotency-Key"].ToString().Trim();
+        var idemKey = NormalizeIdempotencyKey(Request.Headers["X-Idempotency-Key"].ToString());
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return Json(new { success = false, message = "Vui lòng đăng nhập lại." });
 
-        if (!string.IsNullOrEmpty(idemKey))
+        if (idemKey is { Length: > MaxIdempotencyKeyLength })
+            return Json(new { success = false, message = InvalidIdempotencyKeyMessage });
+
+        if (idemKey is not null)
         {
-            var cached = HttpContext.Session.GetString("Idem_" + idemKey);
-            if (!string.IsNullOrEmpty(cached) && int.TryParse(cached, out var prevId)
-                && await _db.Orders.AnyAsync(o => o.Id == prevId && o.UserId == user.Id))
-                return Json(new { success = true, message = "Đơn đã được tạo (idempotent).", orderId = prevId, redirectUrl = Url.Action(nameof(Success), new { orderId = prevId }) });
+            var existingOrder = await FindOrderByIdempotencyKeyAsync(user.Id, idemKey);
+            if (existingOrder is not null)
+                return Json(new { success = true, message = "Đơn đã được tạo (idempotent).", orderId = existingOrder.Id, redirectUrl = Url.Action(nameof(Success), new { orderId = existingOrder.Id }) });
         }
 
         // Hỗ trợ điền từ sổ địa chỉ giống PlaceOrder nếu client chỉ gửi AddressId
@@ -2066,25 +2107,15 @@ public class CheckoutController : Controller
             }
         }
 
-        var lockKey = !string.IsNullOrEmpty(idemKey) ? $"{user.Id}:{idemKey}" : null;
-        if (lockKey is not null && !InFlightOrders.TryAdd(lockKey, 0))
-            return Json(new { success = false, message = "Đơn hàng đang được xử lý. Vui lòng thử lại sau." });
-
         Order? order;
         string? orderError;
-        try
-        {
-            (order, orderError) = await CreateOrderAsync(user, lines, subtotal, discountPercent, membershipAmount, coupon, couponAmount,
-                shipQuoteJson.Fee, dto.ShippingName.Trim(), dto.ShippingAddress.Trim(), dto.ShippingPhone.Trim(), payMethod);
-            if (order is not null && !string.IsNullOrEmpty(idemKey))
-                HttpContext.Session.SetString("Idem_" + idemKey, order.Id.ToString());
-        }
-        finally
-        {
-            if (lockKey is not null) InFlightOrders.TryRemove(lockKey, out _);
-        }
+        bool isReplay;
+        (order, orderError, isReplay) = await CreateOrderAsync(user, lines, subtotal, discountPercent, membershipAmount, coupon, couponAmount,
+            shipQuoteJson.Fee, dto.ShippingName.Trim(), dto.ShippingAddress.Trim(), dto.ShippingPhone.Trim(), payMethod, idemKey);
 
         if (order is null) return Json(new { success = false, message = orderError ?? "Lỗi xử lý đơn hàng. Thử lại." });
+        if (isReplay)
+            return Json(new { success = true, message = "Đơn đã được tạo (idempotent).", orderId = order.Id, redirectUrl = Url.Action(nameof(Success), new { orderId = order.Id }) });
 
         _cart.ClearCart();
         HttpContext.Session.Remove("CouponCode");

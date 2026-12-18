@@ -105,6 +105,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(o => o.ShippingPhone).HasMaxLength(20);
 
             e.Property(o => o.CouponCode).HasMaxLength(50);
+            e.Property(o => o.IdempotencyKey).HasMaxLength(64);
+            e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
 
             e.HasOne(o => o.User)
              .WithMany(u => u.Orders)
