@@ -79,7 +79,7 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         if (order is null)
             return MoMoCreatePaymentResult.Failure("Đơn hàng không hợp lệ.");
 
-        if (!IsConfigured())
+        if (!_options.IsConfigured)
             return MoMoCreatePaymentResult.Failure("Cổng thanh toán MoMo chưa được cấu hình (thiếu PartnerCode/AccessKey/SecretKey/Endpoint).");
 
         if (string.IsNullOrWhiteSpace(redirectUrl) || string.IsNullOrWhiteSpace(ipnUrl))
@@ -187,7 +187,7 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         if (string.IsNullOrWhiteSpace(momoOrderId))
             return MoMoQueryPaymentResult.Failure("Thiếu mã giao dịch MoMo.");
 
-        if (!IsConfigured())
+        if (!_options.IsConfigured)
             return MoMoQueryPaymentResult.Failure("Cổng thanh toán MoMo chưa được cấu hình.");
 
         var queryEndpoint = ResolveQueryEndpoint();
@@ -243,7 +243,7 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
 
     public bool VerifyCallbackSignature(MoMoCallbackPayload payload)
     {
-        if (payload is null || !IsConfigured()) return false;
+        if (payload is null || !_options.IsConfigured) return false;
         if (string.IsNullOrWhiteSpace(payload.Signature)) return false;
         if (!string.Equals(payload.PartnerCode, _options.PartnerCode, StringComparison.Ordinal)) return false;
 
@@ -338,12 +338,6 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         var hash = hmac.ComputeHash(dataBytes);
         return Convert.ToHexString(hash).ToLowerInvariant();
     }
-
-    private bool IsConfigured()
-        => !string.IsNullOrWhiteSpace(_options.Endpoint)
-        && !string.IsNullOrWhiteSpace(_options.PartnerCode)
-        && !string.IsNullOrWhiteSpace(_options.AccessKey)
-        && !string.IsNullOrWhiteSpace(_options.SecretKey);
 
     private sealed class MoMoCreateRequest
     {
