@@ -34,9 +34,9 @@ public class ChatHub : Hub
             Context.Abort();
             return;
         }
-        await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(uid));
+        await Groups.AddToGroupAsync(Context.ConnectionId, SignalRContract.RoomGroup(uid));
         if (IsStaff)
-            await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.StaffGroup);
+            await Groups.AddToGroupAsync(Context.ConnectionId, SignalRContract.StaffGroup);
         await base.OnConnectedAsync();
     }
 
@@ -81,8 +81,8 @@ public class ChatHub : Hub
         await _db.SaveChangesAsync();
 
         var payload = ChatMessaging.BuildPayload(msg);
-        await Clients.Group(ChatMessaging.RoomGroup(roomId)).SendAsync("ReceiveMessage", payload);
-        await Clients.Group(ChatMessaging.StaffGroup).SendAsync("ChatNotify", payload);
+        await Clients.Group(SignalRContract.RoomGroup(roomId)).SendAsync(SignalRContract.ReceiveMessage, payload);
+        await Clients.Group(SignalRContract.StaffGroup).SendAsync(SignalRContract.ChatNotify, payload);
         return payload;
     }
 
@@ -97,7 +97,7 @@ public class ChatHub : Hub
             throw new HubException("Forbidden: cannot join another user's room.");
         if (isAdmin && !await ChatMessaging.UserExistsAsync(_db, roomId))
             throw new HubException("Không tìm thấy phòng chat của khách hàng.");
-        await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(roomId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, SignalRContract.RoomGroup(roomId));
     }
 
     public async Task LeaveRoom(string roomId)
@@ -106,7 +106,7 @@ public class ChatHub : Hub
         roomId = (roomId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(roomId)) return;
         if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal)) return;
-        await Groups.RemoveFromGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(roomId));
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, SignalRContract.RoomGroup(roomId));
     }
 
     public async Task<object> MarkRead(string roomId)
@@ -126,8 +126,8 @@ public class ChatHub : Hub
             // đọc tin admin không được phát ChatRead tới Staff (sẽ xóa nhầm badge chưa đọc).
             if (updated > 0)
             {
-                await Clients.Group(ChatMessaging.StaffGroup)
-                    .SendAsync("ChatRead", new { roomId, unread, byStaff = true });
+                await Clients.Group(SignalRContract.StaffGroup)
+                    .SendAsync(SignalRContract.ChatRead, new { roomId, unread, byStaff = true });
             }
             return new { roomId, unread, byStaff = true };
         }
