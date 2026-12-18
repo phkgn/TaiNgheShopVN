@@ -1977,6 +1977,7 @@ public class CheckoutController : Controller
             orderId,
             status = order.Status.ToString(),
             paymentStatus = order.PaymentStatus.ToString(),
+            isPaid = order.PaymentStatus == PaymentState.Paid,
             paymentMethod = order.PaymentMethod.ToString(),
             paidAtUtc = order.PaidAtUtc,
             paidAmount = order.PaidAmount,
