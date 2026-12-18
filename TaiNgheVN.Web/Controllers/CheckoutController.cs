@@ -1809,7 +1809,7 @@ public class CheckoutController : Controller
             static string E(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
             var itemsHtml = string.Join("", order.OrderItems.Select(oi =>
             {
-                var productName = lines.FirstOrDefault(l => l.Product.Id == oi.ProductId && l.VariantId == oi.VariantId)?.Product.Name ?? "SP";
+                var productName = lines.FirstOrDefault(l => l.Product.Id == oi.ProductId && l.VariantId == (oi.VariantId ?? 0))?.Product.Name ?? "SP";
                 var variantLabel = !string.IsNullOrEmpty(oi.VariantInfo) ? $" <small>({E(oi.VariantInfo)})</small>" : "";
                 return $"<tr><td>{E(productName)}{variantLabel}</td><td align='center'>{oi.Quantity}</td><td align='right'>{oi.UnitPrice:N0} ₫</td></tr>";
             }));

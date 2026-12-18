@@ -683,10 +683,12 @@ public class AccountController : Controller
             if (oi.Quantity <= 0) continue;
             var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == oi.ProductId);
             if (p is null) continue;
-            // Sản phẩm có biến thể nhưng đơn cũ không có variantId → bỏ qua (không bán giá gốc/sale)
-            if (oi.VariantId <= 0 && p.Variants.Count > 0) continue;
-            var variant = oi.VariantId > 0 ? p.Variants.FirstOrDefault(v => v.Id == oi.VariantId) : null;
-            int stock = oi.VariantId > 0 ? (variant?.Stock ?? 0) : p.Stock;
+            var oiVariantId = oi.VariantId ?? 0;
+            // Sản phẩm có biến thể nhưng đơn cũ không có variantId (hoặc variant đã xóa/cleanup NULL
+            // nhưng còn VariantInfo snapshot) → bỏ qua (không bán giá gốc/sale, không tạo cart line base-product).
+            if (oiVariantId <= 0 && (p.Variants.Count > 0 || !string.IsNullOrWhiteSpace(oi.VariantInfo))) continue;
+            var variant = oiVariantId > 0 ? p.Variants.FirstOrDefault(v => v.Id == oiVariantId) : null;
+            int stock = oiVariantId > 0 ? (variant?.Stock ?? 0) : p.Stock;
             if (stock <= 0) continue;
             long price = variant is not null
                 ? (variant.PriceType switch { "base" => p.CurrentPrice, "extra" => p.CurrentPrice + variant.ExtraPrice, _ => variant.Price })
@@ -694,7 +696,7 @@ public class AccountController : Controller
             if (price <= 0) continue;
             var qty = Math.Min(oi.Quantity, stock);
             // DbCartService.AddItem đã tự xử lý trùng sản phẩm/biến thể (unique index UserCartId+ProductId)
-            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oi.VariantId ?? 0, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
+            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oiVariantId, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
             added++;
         }
         TempData["Success"] = added > 0 ? $"Đã thêm {added} món từ đơn #{id} vào giỏ." : "Sản phẩm trong đơn đã hết hàng.";
