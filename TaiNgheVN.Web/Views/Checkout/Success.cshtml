@@ -59,6 +59,10 @@
                                 : isOnlineUnpaid
                                     ? $"Đơn hàng #{Model.Id} đã được xác nhận nhưng chưa ghi nhận thanh toán. Nếu bạn đã thanh toán, vui lòng liên hệ shop để được đối soát."
                                     : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.";
+    var orderStatusLabelsJson = System.Text.Json.JsonSerializer.Serialize(
+        Enum.GetValues<OrderStatus>().ToDictionary(s => s.ToString(), s => OrderStateMachine.GetStatusName(s)));
+    var fulfillmentStatusesJson = System.Text.Json.JsonSerializer.Serialize(
+        OrderStateMachine.FulfillmentStatuses.Select(s => s.ToString()).ToArray());
     var isPendingOnline = isPendingMoMo || isPendingVietQr;
 }
 
@@ -233,7 +237,7 @@
                     </tr>
                     <tr>
                         <th scope="row">Trạng thái</th>
-                        <td id="orderStatusText">@TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status)</td>
+                        <td id="orderStatusText">@TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(Model.Status)</td>
                     </tr>
                     <tr>
                         <th scope="row">Ngày đặt</th>
@@ -353,14 +357,7 @@
     const paymentBadge = document.getElementById('paymentStatusBadge');
     const retryForm = document.getElementById('retryMoMoForm');
     const btnCheck = document.getElementById('btnCheckMoMoStatus');
-    const orderStatusLabels = {
-        Pending: 'Chờ xử lý',
-        Confirmed: 'Đã xác nhận',
-        Processing: 'Đang xử lý',
-        Shipped: 'Đang giao',
-        Delivered: 'Đã giao',
-        Cancelled: 'Đã huỷ'
-    };
+    const orderStatusLabels = @Html.Raw(orderStatusLabelsJson);
     const paymentStatusLabels = {
         Unpaid: 'Chưa thanh toán',
         Pending: 'Chờ thanh toán',
@@ -377,7 +374,7 @@
         Failed: 'bg-danger',
         Refunded: 'bg-dark'
     };
-    const fulfilledWithoutPayment = ['Confirmed', 'Processing', 'Shipped', 'Delivered'];
+    const fulfilledWithoutPayment = @Html.Raw(fulfillmentStatusesJson);
     let timer = null;
     let stopped = false;
 

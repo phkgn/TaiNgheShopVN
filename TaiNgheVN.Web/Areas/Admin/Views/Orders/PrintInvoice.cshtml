@@ -45,7 +45,7 @@
             <div class="invoice-meta">
                 <strong>HOÁ ĐƠN #@Model.Id.ToString("D6")</strong>
                 <div>Ngày đặt: @Model.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</div>
-                <div>Trạng thái: @OrdersController.GetStatusName(Model.Status)</div>
+                <div>Trạng thái: @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(Model.Status)</div>
             </div>
         </header>
 

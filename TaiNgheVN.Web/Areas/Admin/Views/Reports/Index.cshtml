@@ -177,24 +177,15 @@
                 @foreach (var x in debtRows)
                 {
                     var paymentName = TaiNgheVN.Core.Entities.PaymentMethodHelper.GetShortName(x.Payment);
-                    var statusName = x.Status switch
-                    {
-                        "Pending" => "Chờ xử lý",
-                        "Confirmed" => "Đã xác nhận",
-                        "Processing" => "Đang xử lý",
-                        "Shipped" => "Đang giao",
-                        "Delivered" => "Đã giao",
-                        "Cancelled" => "Đã hủy",
-                        _ => x.Status
-                    };
-                    var statusClass = x.Status switch
-                    {
-                        "Delivered" => "bg-success",
-                        "Cancelled" => "bg-danger",
-                        "Pending" => "bg-warning",
-                        "Shipped" => "bg-info",
-                        _ => "bg-secondary"
-                    };
+                    var parsedStatus = Enum.TryParse<TaiNgheVN.Core.Entities.OrderStatus>(x.Status, out var parsedOrderStatus)
+                        ? parsedOrderStatus
+                        : (TaiNgheVN.Core.Entities.OrderStatus?)null;
+                    var statusName = parsedStatus.HasValue
+                        ? TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(parsedStatus.Value)
+                        : x.Status;
+                    var statusClass = parsedStatus.HasValue
+                        ? TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(parsedStatus.Value)
+                        : "bg-secondary";
                     <tr>
                         <td><strong>#@x.OrderId</strong></td>
                         <td class="text-nowrap">@x.Date.ToString("dd/MM/yyyy")</td>

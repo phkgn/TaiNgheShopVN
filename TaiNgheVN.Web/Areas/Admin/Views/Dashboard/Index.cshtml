@@ -136,7 +136,7 @@
                     {
                         <div class="admin-list__item">
                             <span class="mono text-muted">@(++rank)</span>
-                            <span class="badge @OrdersController.GetStatusBadgeClass(row.Status)">@OrdersController.GetStatusName(row.Status)</span>
+                            <span class="badge @OrderStateMachine.GetStatusBadgeClass(row.Status)">@OrderStateMachine.GetStatusName(row.Status)</span>
                             <span class="value">@row.Count</span>
                             <span class="meta">@(statusTotal > 0 ? (int)Math.Round(row.Count * 100.0 / statusTotal) : 0)%</span>
                         </div>
@@ -305,8 +305,8 @@
                                 </span>
                             </td>
                             <td class="text-center">
-                                <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">
-                                    @OrdersController.GetStatusName(order.Status)
+                                <span class="badge @OrderStateMachine.GetStatusBadgeClass(order.Status)">
+                                    @OrderStateMachine.GetStatusName(order.Status)
                                 </span>
                             </td>
                         </tr>
