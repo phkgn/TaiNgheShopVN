@@ -218,21 +218,10 @@ public class OrdersController : Controller
         {
             await _stock.ReturnOnCancelAsync(order, performedBy, currentUser?.Id);
 
+            // ISSUE-DB-018: TimesUsed lấy lại theo số đơn chưa hủy thực tế (chuẩn hoá mã)
+            // trong cùng transaction, idempotent và tự sửa counter legacy bị lệch.
             if (!string.IsNullOrEmpty(order.CouponCode))
-            {
-                if (_db.Database.IsRelational())
-                {
-                    await _db.Coupons
-                        .Where(c => c.Code == order.CouponCode && c.TimesUsed > 0)
-                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed - 1));
-                }
-                else
-                {
-                    var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == order.CouponCode);
-                    if (coupon is not null && coupon.TimesUsed > 0)
-                        coupon.TimesUsed--;
-                }
-            }
+                await TaiNgheVN.Web.Services.CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode);
         }
 
         // Chỉ cộng điểm thành viên khi đơn được giao thành công (Delivered) — chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy

@@ -56,7 +56,7 @@ public class CouponsController : Controller
         // Id/TimesUsed là giá trị do server sở hữu, không nhận từ form.
         coupon.Id = 0;
         coupon.TimesUsed = 0;
-        coupon.Code = coupon.Code?.Trim().ToUpper() ?? "";
+        coupon.Code = Coupon.NormalizeCode(coupon.Code);
         if (string.IsNullOrWhiteSpace(coupon.Code))
             AddModelErrorIfMissing(nameof(Coupon.Code), "Mã là bắt buộc.");
         NormalizeExpiryDate(coupon);
@@ -134,6 +134,35 @@ public class CouponsController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // POST: Admin/Coupons/Reconcile — đối soát TimesUsed theo Orders chưa hủy (ISSUE-DB-018)
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Reconcile()
+    {
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        var changes = await CouponUsageReconciler.ReconcileAsync(_db);
+        if (changes.Count == 0)
+        {
+            if (tx is not null) await tx.CommitAsync();
+            TempData["Success"] = "Lượt dùng mã giảm giá đã khớp với đơn hàng.";
+            return RedirectToAction(nameof(Index));
+        }
+
+        foreach (var change in changes)
+        {
+            _audit.AddLog("Update", "Coupon", change.CouponId.ToString(),
+                new { TimesUsed = change.OldTimesUsed }, new { TimesUsed = change.NewTimesUsed },
+                CurrentUserId, CurrentUserName);
+        }
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
+        TempData["Success"] = $"Đã đối soát lượt dùng cho {changes.Count} mã giảm giá.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    // POST: Admin/Coupons/Delete
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Delete(int id)
     {

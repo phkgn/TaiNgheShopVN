@@ -42,6 +42,10 @@ public class Coupon
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Chuẩn hoá mã coupon dùng chung cho lưu trữ, tra cứu và đối soát (trim + upper).</summary>
+    public static string NormalizeCode(string? code) =>
+        string.IsNullOrWhiteSpace(code) ? string.Empty : code.Trim().ToUpperInvariant();
+
     /// <summary>Coupon đã hết hạn tại mốc UTC <paramref name="utcNow"/> hay chưa.</summary>
     public bool IsExpiredAt(DateTime utcNow)
         => ExpiryDate is DateTime expiry && expiry.AsUtc() <= utcNow.AsUtc();

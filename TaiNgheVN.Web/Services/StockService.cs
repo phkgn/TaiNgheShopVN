@@ -8,6 +8,18 @@ using TaiNgheVN.Infrastructure.Data;
 namespace TaiNgheVN.Web.Services;
 
 /// <summary>
+/// Kết quả điều chỉnh tồn kho thủ công: old/new thực tế của đơn vị tồn được điều chỉnh
+/// (variant nếu VariantId &gt; 0, ngược lại Product) và của Product.Stock sau khi sync.
+/// </summary>
+public sealed record StockAdjustResult(
+    int ProductId,
+    int VariantId,
+    int OldStock,
+    int NewStock,
+    int OldProductStock,
+    int NewProductStock);
+
+/// <summary>
 /// Ngưỡng + nghiệp vụ kho tập trung (SSOT cho Dashboard/Products/Inventory/Reports/UI).
 /// Một đơn vị tồn là variant khi sản phẩm có biến thể, ngược lại là Product.Stock;
 /// sắp hết hàng nghĩa là stock &lt; <see cref="LowStockThreshold"/> (khớp DB-002 EffectiveStock).
@@ -415,40 +427,49 @@ public class StockService
         InvalidateSuggestCache();
     }
 
-    /// <summary>Điều chỉnh thủ công (kiểm kê). Ghi StockLog Type=Adjust.</summary>
-    public async Task AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note)
+    /// <summary>
+    /// Điều chỉnh thủ công (kiểm kê). Ghi StockLog Type=Adjust và trả old/new thực tế đã áp dụng.
+    /// Ném <see cref="InvalidOperationException"/> khi không tìm thấy sản phẩm/biến thể, biến thể
+    /// không thuộc sản phẩm, variantId không hợp lệ, hoặc điều chỉnh product-level trên sản phẩm
+    /// có biến thể; ném <see cref="ArgumentOutOfRangeException"/> khi newStock âm.
+    /// </summary>
+    public async Task<StockAdjustResult> AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note)
     {
         if (newStock < 0)
             throw new ArgumentOutOfRangeException(nameof(newStock), "Tồn kho không được âm.");
 
+        var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
+        if (p is null)
+            throw new InvalidOperationException($"Không tìm thấy sản phẩm #{productId}.");
+
+        if (variantId < 0)
+            throw new InvalidOperationException($"Biến thể #{variantId} không hợp lệ cho sản phẩm \"{p.Name}\".");
+
         if (variantId > 0)
         {
-            var v = await _db.ProductVariants.FirstOrDefaultAsync(x => x.Id == variantId && x.ProductId == productId);
-            if (v is null) return;
+            var v = p.Variants.FirstOrDefault(x => x.Id == variantId);
+            if (v is null)
+                throw new InvalidOperationException($"Không tìm thấy biến thể #{variantId} thuộc sản phẩm \"{p.Name}\".");
             var oldV = v.Stock;
-            AddLog(productId, variantId, newStock - oldV, oldV, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
+            AddLog(p.Id, v.Id, newStock - oldV, oldV, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
             v.Stock = newStock;
-            var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
-            if (p is not null)
-            {
-                var oldP = p.Stock;
-                p.SyncStockFromVariants();
-                p.ConcurrencyStamp = NewConcurrencyStamp();
-                AddLog(productId, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Adjust, null, performedBy, userId, $"Sync từ variant ({v.SKU})");
-            }
-        }
-        else
-        {
-            var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
-            if (p is null) return;
-            // Sản phẩm có biến thể: Product.Stock là aggregate SUM(variants), không được ghi đè trực tiếp.
-            if (p.Variants.Count > 0)
-                throw new InvalidOperationException("Sản phẩm có biến thể — vui lòng điều chỉnh tồn kho theo từng biến thể.");
-            var old = p.Stock;
-            AddLog(productId, null, newStock - old, old, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
-            p.Stock = newStock;
+            var oldP = p.Stock;
+            p.SyncStockFromVariants();
             p.ConcurrencyStamp = NewConcurrencyStamp();
+            AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Adjust, null, performedBy, userId, $"Sync từ variant ({v.SKU})");
+            InvalidateSuggestCache();
+            return new StockAdjustResult(p.Id, v.Id, oldV, newStock, oldP, p.Stock);
         }
+
+        // variantId == 0: sản phẩm có biến thể thì Product.Stock là aggregate SUM(variants),
+        // không được ghi đè trực tiếp.
+        if (p.Variants.Count > 0)
+            throw new InvalidOperationException("Sản phẩm có biến thể — vui lòng điều chỉnh tồn kho theo từng biến thể.");
+        var old = p.Stock;
+        AddLog(p.Id, null, newStock - old, old, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
+        p.Stock = newStock;
+        p.ConcurrencyStamp = NewConcurrencyStamp();
         InvalidateSuggestCache();
+        return new StockAdjustResult(p.Id, 0, old, newStock, old, newStock);
     }
 }
