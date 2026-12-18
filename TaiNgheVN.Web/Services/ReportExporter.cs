@@ -54,7 +54,8 @@ public class ReportExporter
         ws2.Columns().AdjustToContents();
 
         var ws3 = wb.Worksheets.Add("Cong no");
-        ws3.Cell(1, 1).Value = "Công nợ phải thu (đơn chưa giao xong)";
+        ws3.Cell(1, 1).Value = "Công nợ phải thu (đơn đã xác nhận, chưa thanh toán)";
+        ws3.Cell(2, 1).Value = "Chỉ gồm đơn COD đã xác nhận/đang xử lý/đang giao nhưng chưa thanh toán; không gồm Chờ xử lý (Pending) hoặc đơn online đã thanh toán. Quá hạn tính từ mốc fulfillment gần nhất + 7 ngày.";
         ws3.Cell(3, 1).Value = "Đơn"; ws3.Cell(3, 2).Value = "Ngày"; ws3.Cell(3, 3).Value = "Khách"; ws3.Cell(3, 4).Value = "SĐT"; ws3.Cell(3, 5).Value = "TT"; ws3.Cell(3, 6).Value = "Trạng thái"; ws3.Cell(3, 7).Value = "Tiền (đ)"; ws3.Cell(3, 8).Value = "Quá hạn (ngày)";
         r = 4;
         foreach (var x in debts) { ws3.Cell(r, 1).Value = x.OrderId; ws3.Cell(r, 2).Value = x.Date.ToString("dd/MM/yyyy"); ws3.Cell(r, 3).Value = SanitizeExcelCell(x.Customer); ws3.Cell(r, 4).Value = SanitizeExcelCell(x.Phone); ws3.Cell(r, 5).Value = SanitizeExcelCell(x.Payment); ws3.Cell(r, 6).Value = SanitizeExcelCell(x.Status); ws3.Cell(r, 7).Value = x.Amount; ws3.Cell(r, 8).Value = x.DaysOverdue; r++; }
@@ -111,6 +112,7 @@ public class ReportExporter
                         col.Item().PaddingTop(2).Text($"Tong gia tri ton kho sap het: {lowStockValue:N0} d ({lowStock.Count} dong) | Tong gia tri ton kho tat ca: {totalStockVal:N0} d").FontSize(8).FontColor(Colors.Grey.Darken1);
                     }
                     col.Item().PaddingTop(10).Text("3. Cong no phai thu").Bold().FontSize(12);
+                    col.Item().Text("Chi gom don da xac nhan chua thanh toan (COD); khong gom Cho xu ly / don online da thanh toan. Qua han = moc fulfillment gan nhat + 7 ngay.").FontSize(8).FontColor(Colors.Grey.Darken1);
                     col.Item().Table(t =>
                     {
                         t.ColumnsDefinition(cd => { cd.ConstantColumn(50); cd.RelativeColumn(2); cd.RelativeColumn(2); cd.ConstantColumn(80); });

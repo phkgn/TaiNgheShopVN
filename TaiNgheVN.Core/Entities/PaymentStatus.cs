@@ -24,6 +24,16 @@ public static class PaymentStatusHelper
     /// <summary>Đơn online phải có bằng chứng thanh toán (Paid) trước khi xác nhận/giao hàng.</summary>
     public static bool RequiresPaymentProof(PaymentMethod method) => method != PaymentMethod.COD;
 
+    /// <summary>
+    /// True khi khoản tiền của đơn vẫn chưa được thanh toán/đối soát xong
+    /// (Unpaid/Pending/PendingConfirmation/Failed). Paid và Refunded là trạng thái đã tất toán.
+    /// </summary>
+    public static bool IsOutstanding(PaymentStatus status) =>
+        status is PaymentStatus.Unpaid
+            or PaymentStatus.Pending
+            or PaymentStatus.PendingConfirmation
+            or PaymentStatus.Failed;
+
     public static string GetDisplayName(PaymentStatus status) => status switch
     {
         PaymentStatus.Unpaid => "Chưa thanh toán",

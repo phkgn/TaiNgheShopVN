@@ -66,6 +66,52 @@ public static class OrderMath
         => Math.Max(0L, order.DiscountedTotal - Math.Max(0L, order.RefundedAmount));
 
     /// <summary>
+    /// Số ngày ân hạn sau mốc fulfillment để thu tiền trước khi tính quá hạn.
+    /// </summary>
+    public const int ReceivableGraceDays = 7;
+
+    /// <summary>
+    /// True khi đơn là khoản phải thu thực sự: đã qua bước xác nhận fulfillment
+    /// (Confirmed/Processing/Shipped/Delivered — theo <see cref="OrderStateMachine.IsFulfillmentStatus"/>)
+    /// và trạng thái thanh toán vẫn chưa tất toán (<see cref="PaymentStatusHelper.IsOutstanding"/>).
+    /// Loại đơn Pending chưa xác nhận, Cancelled, và mọi đơn đã Paid/Refunded (MoMo/BankTransfer đã thu tiền).
+    /// </summary>
+    public static bool IsReceivable(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return OrderStateMachine.IsFulfillmentStatus(order.Status)
+            && PaymentStatusHelper.IsOutstanding(order.PaymentStatus);
+    }
+
+    /// <summary>
+    /// Mốc UTC đến hạn thu tiền của khoản phải thu: thời điểm transition fulfillment gần nhất
+    /// trong <see cref="Order.OrderLogs"/> cộng <see cref="ReceivableGraceDays"/> ngày.
+    /// Với đơn legacy không có OrderLog, dùng OrderDate làm mốc tối thiểu thay thế.
+    /// </summary>
+    public static DateTime GetReceivableDueAtUtc(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var milestoneUtc = order.OrderLogs
+            .Where(l => OrderStateMachine.IsFulfillmentStatus(l.NewStatus))
+            .Select(l => (DateTime?)l.Timestamp.AsUtc())
+            .Max();
+        var anchorUtc = milestoneUtc ?? order.OrderDate.AsUtc();
+        return anchorUtc.AddDays(ReceivableGraceDays);
+    }
+
+    /// <summary>
+    /// Số ngày quá hạn thu tiền (0 nếu chưa quá hạn hoặc không phải khoản phải thu).
+    /// Không dùng cứng OrderDate + 7 khi đơn đã có log fulfillment.
+    /// </summary>
+    public static int DaysOverdue(Order order, DateTime nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        if (!IsReceivable(order)) return 0;
+        var overdueDays = (nowUtc.AsUtc() - GetReceivableDueAtUtc(order)).TotalDays;
+        return overdueDays <= 0 ? 0 : (int)Math.Floor(overdueDays);
+    }
+
+    /// <summary>
     /// True khi toàn bộ giá trị hàng thực trả của đơn đã được hoàn (không tính ship).
     /// </summary>
     public static bool IsFullyRefunded(Order order)
