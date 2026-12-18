@@ -601,4 +601,46 @@ public class AuditFix_ISSUE_CATALOG_009_Tests
         Assert.Contains("filter-chip--sale", view);
         Assert.Contains("@if (isSaleTab)", view);
     }
+
+    [Fact]
+    public void Layout_NavbarSaleActive_ConsumesSharedProductSort_ForCaseInsensitiveQuery()
+    {
+        var view = File.ReadAllText(FindRepoFile(Path.Combine("TaiNgheVN.Web", "Views", "Shared", "_Layout.cshtml")));
+
+        // Navbar must normalize the raw query value once and use the shared IsSale helper,
+        // not raw case-sensitive "sale" comparisons (which broke /Products?sort=SALE highlight).
+        Assert.Contains("ProductSort.Normalize(Context.Request.Query[\"sort\"].ToString())", view);
+        Assert.DoesNotContain("currentSort == \"sale\"", view);
+        Assert.DoesNotContain("currentSort != \"sale\"", view);
+        Assert.Contains("var onProducts = currentController == \"Products\" && currentAction == \"Index\" && !ProductSort.IsSale(currentSort);", view);
+        Assert.Contains("var onSale = currentController == \"Products\" && currentAction == \"Index\" && ProductSort.IsSale(currentSort);", view);
+
+        // Behavioral contract of the exact Normalize + IsSale composition the layout consumes:
+        // sale/SALE/Sale (and trimmed mixed-case) activate the sale nav; unknown/default do not.
+        var coreAssembly = typeof(Product).Assembly;
+        var type = coreAssembly.GetTypes().SingleOrDefault(t => t.Name == "ProductSort");
+        Assert.NotNull(type);
+        var normalize = type!.GetMethod("Normalize", BindingFlags.Public | BindingFlags.Static, null,
+            new[] { typeof(string) }, null);
+        var isSale = type.GetMethod("IsSale", BindingFlags.Public | BindingFlags.Static, null,
+            new[] { typeof(string) }, null);
+        Assert.NotNull(normalize);
+        Assert.NotNull(isSale);
+
+        bool NavSaleActive(string? rawQueryValue)
+        {
+            var normalized = (string?)normalize!.Invoke(null, new object?[] { rawQueryValue });
+            return (bool)isSale!.Invoke(null, new object?[] { normalized })!;
+        }
+
+        Assert.True(NavSaleActive("sale"));
+        Assert.True(NavSaleActive("SALE"));
+        Assert.True(NavSaleActive("Sale"));
+        Assert.True(NavSaleActive(" sAlE "));
+        Assert.False(NavSaleActive(null));
+        Assert.False(NavSaleActive(""));
+        Assert.False(NavSaleActive("   "));
+        Assert.False(NavSaleActive("bogus"));
+        Assert.False(NavSaleActive("sale2"));
+    }
 }
