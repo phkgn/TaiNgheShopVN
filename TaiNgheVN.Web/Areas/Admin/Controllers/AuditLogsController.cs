@@ -20,13 +20,18 @@ public class AuditLogsController : Controller
         if (!string.IsNullOrWhiteSpace(q))
         {
             var s = q.Trim().ToLower();
-            query = query.Where(a => a.UserName.ToLower().Contains(s) || a.EntityId == s || a.Action.ToLower().Contains(s));
+            query = query.Where(a =>
+                a.UserName.ToLower().Contains(s) ||
+                a.EntityId.ToLower().Contains(s) ||
+                a.Action.ToLower().Contains(s));
         }
         var total = await query.CountAsync();
+        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        page = Math.Max(1, Math.Min(page, totalPages));
         var list = await query.OrderByDescending(a => a.Id).Skip((page - 1) * size).Take(size).ToListAsync();
         ViewBag.Entities = await _db.AuditLogs.Select(a => a.EntityName).Distinct().ToListAsync();
         ViewBag.Total = total; ViewBag.Page = page;
-        ViewBag.TotalPages = Math.Max(1, (int)Math.Ceiling(total / (double)size));
+        ViewBag.TotalPages = totalPages;
         ViewBag.Entity = entity; ViewBag.Query = q;
         return View(list);
     }
