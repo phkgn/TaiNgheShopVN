@@ -397,9 +397,23 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             e.HasKey(m => m.Id);
             e.HasIndex(m => m.RoomId);
+            e.HasIndex(m => m.SenderId);
             e.Property(m => m.RoomId).IsRequired().HasMaxLength(100);
+            e.Property(m => m.SenderId).IsRequired();
             e.Property(m => m.SenderName).HasMaxLength(100);
             e.Property(m => m.Message).IsRequired().HasMaxLength(2000);
+
+            // ISSUE-MSG-011: both references must be real users; room history and messages
+            // sent by a deleted account cascade with the user. SenderName remains a snapshot
+            // for the rows that still exist.
+            e.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(m => m.RoomId)
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<AppUser>()
+                .WithMany()
+                .HasForeignKey(m => m.SenderId)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ========== SEED DATA ==========

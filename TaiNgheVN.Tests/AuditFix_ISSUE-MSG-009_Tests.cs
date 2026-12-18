@@ -300,6 +300,7 @@ public class AuditFix_ISSUE_MSG_009_Tests
         await using var env = await CreateEnvAsync();
         var customer = await CreateUserAsync(env, "msg009-cust", "msg009-cust@test.local", "Khách Chín");
         var other = await CreateUserAsync(env, "msg009-other", "msg009-other@test.local", "Khách Khác");
+        await CreateUserAsync(env, "admin-1", "admin-1@msg009.test.local", "Admin");
         var now = new DateTime(2026, 12, 18, 2, 0, 0, DateTimeKind.Utc);
 
         // Oldest message is an unread admin reply (must remain authoritative unread even when paged out).
@@ -454,6 +455,7 @@ public class AuditFix_ISSUE_MSG_009_Tests
     {
         await using var env = await CreateEnvAsync();
         var baseTime = new DateTime(2026, 12, 18, 5, 0, 0, DateTimeKind.Utc);
+        await CreateUserAsync(env, "admin-1", "admin-1@msg009.test.local", "Quản Trị");
 
         for (var i = 1; i <= 60; i++)
         {
@@ -563,6 +565,10 @@ public class AuditFix_ISSUE_MSG_009_Tests
     {
         await using var env = await CreateEnvAsync();
         await CreateUserAsync(env, "msg009-admin", "msg009-admin@test.local", "Quản Trị");
+        await CreateUserAsync(env, "room-a", "room-a@msg009.test.local", "Khách A");
+        await CreateUserAsync(env, "cust-a", "cust-a@msg009.test.local", "Khách A");
+        await CreateUserAsync(env, "room-b", "room-b@msg009.test.local", "Khách B");
+        await CreateUserAsync(env, "cust-b", "cust-b@msg009.test.local", "Khách B");
         await SeedRoomMessagesAsync(env, "room-a", "cust-a", "Khách A", 250,
             new DateTime(2026, 12, 18, 7, 0, 0, DateTimeKind.Utc));
         await SeedRoomMessagesAsync(env, "room-b", "cust-b", "Khách B", 5,

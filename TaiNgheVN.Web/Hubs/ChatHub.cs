@@ -48,17 +48,32 @@ public class ChatHub : Hub
             throw new HubException(error);
 
         var isAdmin = IsStaff;
-        roomId = string.IsNullOrWhiteSpace(roomId) ? senderId : roomId.Trim();
+        var requestedRoomId = roomId;
+        if (string.IsNullOrWhiteSpace(requestedRoomId))
+        {
+            if (isAdmin)
+                throw new HubException("Phòng chat là bắt buộc.");
+            requestedRoomId = senderId; // khách gửi vào phòng của chính mình
+        }
+        if (!ChatMessaging.TryNormalizeRoomId(requestedRoomId, out roomId, out var roomError))
+            throw new HubException(roomError);
         // Khách chỉ được chat trong room của mình
         if (!isAdmin && !string.Equals(roomId, senderId, StringComparison.Ordinal))
             throw new HubException("Forbidden: cannot send messages to another user's room.");
 
         var sender = await _db.Users.FindAsync(senderId);
+        if (sender is null)
+            throw new HubException("Unauthorized: sender account does not exist.");
+        if (isAdmin && !await ChatMessaging.UserExistsAsync(_db, roomId))
+            throw new HubException("Không tìm thấy phòng chat của khách hàng.");
+
         var msg = new ChatMessage
         {
             RoomId = roomId,
             SenderId = senderId,
-            SenderName = sender?.FullName ?? Context.User?.Identity?.Name ?? "Khách",
+            SenderName = string.IsNullOrWhiteSpace(sender.FullName)
+                ? Context.User?.Identity?.Name ?? "Khách"
+                : sender.FullName,
             IsFromAdmin = isAdmin,
             Message = message
         };
@@ -75,11 +90,13 @@ public class ChatHub : Hub
     public async Task JoinRoom(string roomId)
     {
         var uid = GetRequiredUserId();
-        roomId = (roomId ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(roomId))
-            throw new HubException("Room ID is required.");
-        if (!IsStaff && !string.Equals(roomId, uid, StringComparison.Ordinal))
+        var isAdmin = IsStaff;
+        if (!ChatMessaging.TryNormalizeRoomId(roomId, out roomId, out var roomError))
+            throw new HubException(roomError);
+        if (!isAdmin && !string.Equals(roomId, uid, StringComparison.Ordinal))
             throw new HubException("Forbidden: cannot join another user's room.");
+        if (isAdmin && !await ChatMessaging.UserExistsAsync(_db, roomId))
+            throw new HubException("Không tìm thấy phòng chat của khách hàng.");
         await Groups.AddToGroupAsync(Context.ConnectionId, ChatMessaging.RoomGroup(roomId));
     }
 
