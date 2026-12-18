@@ -113,7 +113,7 @@ public class InventoryController : Controller
             po.Items.Add(new PurchaseOrderItem
             {
                 ProductId = productId,
-                VariantId = variantId,
+                VariantId = variantId > 0 ? variantId : null,
                 Quantity = qty,
                 CostPrice = i < costPrices.Count ? Math.Max(0, costPrices[i]) : 0
             });

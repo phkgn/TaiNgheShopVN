@@ -10,8 +10,8 @@ public class OrderItem
     public int ProductId { get; set; }
     public Product Product { get; set; } = null!;
 
-    /// <summary>Variant ID ordered (0 = no variant / base product).</summary>
-    public int VariantId { get; set; }
+    /// <summary>Variant ID ordered (null = no variant / base product). FK to ProductVariants (Restrict).</summary>
+    public int? VariantId { get; set; }
 
     /// <summary>Snapshot of variant info at time of order, e.g. "Đen - Có Mic 3.5mm".</summary>
     public string? VariantInfo { get; set; }

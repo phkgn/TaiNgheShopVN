@@ -92,7 +92,7 @@ public class AuditFix_RMA005_Tests
         {
             Product = product,
             ProductId = product.Id,
-            VariantId = 0,
+            VariantId = null,
             Quantity = 1,
             UnitPrice = 1_000_000
         });

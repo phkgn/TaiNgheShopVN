@@ -403,6 +403,29 @@ public class ProductsController : Controller
             }
         }
 
+        // ISSUE-DB-007: không xóa biến thể đã được OrderItem/PurchaseOrderItem tham chiếu
+        // (FK Restrict ở DB chặn ở tầng cuối; guard này trả lỗi validation thay vì 500).
+        if (variantsToDelete.Count > 0)
+        {
+            var deleteIds = variantsToDelete.Select(v => v.Id).ToList();
+            var referencedByOrders = await _db.OrderItems.AsNoTracking()
+                .Where(oi => oi.VariantId.HasValue && deleteIds.Contains(oi.VariantId.Value))
+                .Select(oi => oi.VariantId!.Value)
+                .Distinct()
+                .ToListAsync();
+            var referencedByPurchaseOrders = await _db.PurchaseOrderItems.AsNoTracking()
+                .Where(pi => pi.VariantId.HasValue && deleteIds.Contains(pi.VariantId.Value))
+                .Select(pi => pi.VariantId!.Value)
+                .Distinct()
+                .ToListAsync();
+            var referencedVariantIds = referencedByOrders.Concat(referencedByPurchaseOrders).ToHashSet();
+            foreach (var dv in variantsToDelete.Where(v => referencedVariantIds.Contains(v.Id)))
+            {
+                ModelState.AddModelError(string.Empty,
+                    $"Không thể xóa biến thể \"{dv.Color} - {dv.OptionName}\" vì đã được tham chiếu bởi đơn hàng hoặc phiếu nhập kho.");
+            }
+        }
+
         var existingVariantById = existing.Variants.ToDictionary(v => v.Id);
         var postedExistingPairs = new List<(ProductVariant Existing, ProductVariant Posted)>();
         var postedNewVariants = new List<ProductVariant>();

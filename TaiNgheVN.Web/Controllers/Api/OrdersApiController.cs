@@ -77,7 +77,7 @@ public class OrdersApiController : ControllerBase
             o.ShippingName, o.ShippingAddress, o.ShippingPhone,
             items = o.OrderItems.Select(i => new
             {
-                i.ProductId, name = i.Product?.Name, i.VariantId, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
+                i.ProductId, name = i.Product?.Name, variantId = i.VariantId ?? 0, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
             })
         });
     }

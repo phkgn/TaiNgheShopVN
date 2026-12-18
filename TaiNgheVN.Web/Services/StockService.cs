@@ -234,7 +234,7 @@ public class StockService
 
     /// <summary>
     /// Nhập kho từ PurchaseOrder đã duyệt. Tự ghi StockLog Type=Import.
-    /// Sản phẩm có biến thể bắt buộc nhập theo variant cụ thể; dòng "kho chung" (VariantId = 0)
+    /// Sản phẩm có biến thể bắt buộc nhập theo variant cụ thể; dòng "kho chung" (VariantId = null)
     /// chỉ hợp lệ cho sản phẩm không có biến thể. Toàn bộ dòng được validate trước khi mutate
     /// để lỗi giữa chừng không để lại thay đổi dở dang.
     /// </summary>
@@ -271,7 +271,10 @@ public class StockService
             if (!productById.TryGetValue(item.ProductId, out var p))
                 throw new InvalidOperationException($"Không tìm thấy sản phẩm #{item.ProductId} của phiếu nhập #{po.Id}.");
 
-            if (item.VariantId > 0)
+            if (item.VariantId is < 0)
+                throw new InvalidOperationException($"Biến thể #{item.VariantId} không hợp lệ cho sản phẩm \"{p.Name}\".");
+
+            if (item.VariantId is > 0)
             {
                 if (!p.Variants.Any(x => x.Id == item.VariantId))
                     throw new InvalidOperationException($"Biến thể #{item.VariantId} không thuộc sản phẩm \"{p.Name}\".");
@@ -280,16 +283,12 @@ public class StockService
             {
                 throw new InvalidOperationException($"Sản phẩm \"{p.Name}\" có biến thể — vui lòng chọn biến thể cụ thể, không nhập kho chung.");
             }
-            else if (item.VariantId < 0)
-            {
-                throw new InvalidOperationException($"Biến thể #{item.VariantId} không hợp lệ cho sản phẩm \"{p.Name}\".");
-            }
         }
 
         foreach (var item in activeItems)
         {
             var p = productById[item.ProductId];
-            if (item.VariantId > 0)
+            if (item.VariantId is > 0)
             {
                 var v = p.Variants.First(x => x.Id == item.VariantId);
                 var oldV = v.Stock; v.Stock += item.Quantity;

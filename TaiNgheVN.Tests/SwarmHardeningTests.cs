@@ -148,7 +148,8 @@ public class SwarmHardeningTests
         db.Products.Add(product);
         await db.SaveChangesAsync();
 
-        var deletedVariantId = 9999;
+        // ISSUE-DB-007: legacy orphan VariantId is normalized to NULL by migration;
+        // the historical VariantInfo snapshot remains for display/audit.
         var order = new Order
         {
             Id = 42,
@@ -160,7 +161,8 @@ public class SwarmHardeningTests
                 new()
                 {
                     ProductId = product.Id,
-                    VariantId = deletedVariantId,
+                    VariantId = null,
+                    VariantInfo = "Đen - Mặc định (variant đã xóa)",
                     Quantity = 3,
                     UnitPrice = 8_500_000
                 }
@@ -182,7 +184,7 @@ public class SwarmHardeningTests
         Assert.Equal(7, log.NewStock);
         Assert.Equal(StockChangeType.CancelReturn, log.Type);
         Assert.Equal("Order#42", log.ReferenceId);
-        Assert.Contains(deletedVariantId.ToString(), log.Note);
+        Assert.Contains("Hủy đơn #42", log.Note);
     }
 
     // =========================================================================

@@ -711,8 +711,8 @@ static async Task SeedSampleAdminLogsAsync(AppDbContext db)
         };
         var k11Variant = k11.Variants.OrderBy(v => v.Id).FirstOrDefault();
         var spinfitVariant = spinfit.Variants.OrderBy(v => v.Id).FirstOrDefault();
-        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = k11.Id, VariantId = k11Variant?.Id ?? 0, Quantity = 10, CostPrice = 2_400_000 });
-        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = spinfit.Id, VariantId = spinfitVariant?.Id ?? 0, Quantity = 50, CostPrice = 180_000 });
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = k11.Id, VariantId = k11Variant?.Id, Quantity = 10, CostPrice = 2_400_000 });
+        po.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = spinfit.Id, VariantId = spinfitVariant?.Id, Quantity = 50, CostPrice = 180_000 });
         db.PurchaseOrders.Add(po);
         await db.SaveChangesAsync();
         db.StockLogs.Add(new TaiNgheVN.Core.Entities.StockLog
@@ -739,7 +739,7 @@ static async Task SeedSampleAdminLogsAsync(AppDbContext db)
                 CreatedBy = adminName, CreatedById = adminId, CreatedAt = now.AddDays(-1),
             };
             var chu2Variant = chu2.Variants.OrderBy(v => v.Id).FirstOrDefault();
-            draft.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = chu2.Id, VariantId = chu2Variant?.Id ?? 0, Quantity = 40, CostPrice = 380_000 });
+            draft.Items.Add(new TaiNgheVN.Core.Entities.PurchaseOrderItem { ProductId = chu2.Id, VariantId = chu2Variant?.Id, Quantity = 40, CostPrice = 380_000 });
             db.PurchaseOrders.Add(draft);
         }
         await db.SaveChangesAsync();
