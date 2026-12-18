@@ -23,16 +23,20 @@ public static class VietnameseText
     public static string CanonicalKey(string? s)
         => Regex.Replace(Normalize(s), @"\s+", " ").Trim();
 
+    private static string[] CanonicalTokenArray(string? s)
+        => CanonicalKey(s).Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
     public static List<string> Tokens(string? s)
-        => CanonicalKey(s).Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().ToList();
+        => CanonicalTokenArray(s).Distinct().ToList();
 
     /// <summary>
     /// Đếm tần suất từng token đã chuẩn hóa (giữ lặp để tính TF), dùng cho field-weighted TF-IDF.
+    /// Dùng cùng canonical tokenization với query/cache key (gộp tab/newline/NBSP/multi-space).
     /// </summary>
     public static Dictionary<string, int> TokenCounts(string? s)
     {
         var counts = new Dictionary<string, int>();
-        foreach (var token in Normalize(s).Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        foreach (var token in CanonicalTokenArray(s))
             counts[token] = counts.GetValueOrDefault(token) + 1;
         return counts;
     }
