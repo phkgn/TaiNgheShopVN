@@ -1,8 +1,13 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Hubs;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -11,7 +16,15 @@ namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 public class ChatController : Controller
 {
     private readonly AppDbContext _db;
-    public ChatController(AppDbContext db) => _db = db;
+    private readonly IHubContext<ChatHub> _hub;
+
+    public ChatController(AppDbContext db, IHubContext<ChatHub> hub)
+    {
+        _db = db;
+        _hub = hub;
+    }
+
+    private bool IsStaff => User?.IsInRole("Admin") == true || User?.IsInRole("Manager") == true;
 
     // GET: /Admin/Chat?room=
     public async Task<IActionResult> Index(string? room)
@@ -61,5 +74,62 @@ public class ChatController : Controller
     {
         var n = await _db.ChatMessages.CountAsync(m => !m.IsRead && !m.IsFromAdmin);
         return Json(new { unread = n });
+    }
+
+    /// <summary>
+    /// HTTP fallback for MarkRead when SignalR is unavailable/disconnected. Applies the same
+    /// staff read semantics as ChatHub.MarkRead and broadcasts ChatRead to other staff terminals.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkRead(string? room)
+    {
+        if (!IsStaff) return Forbid();
+        var roomId = (room ?? string.Empty).Trim();
+        if (roomId.Length == 0)
+            return BadRequest(new { error = "Room is required." });
+
+        var (updated, unread) = await ChatMessaging.MarkCustomerMessagesReadAsync(_db, roomId);
+        if (updated > 0)
+        {
+            await _hub.Clients.Group(ChatMessaging.StaffGroup)
+                .SendAsync("ChatRead", new { roomId, unread, byStaff = true });
+        }
+        return Json(new { roomId, unread, byStaff = true });
+    }
+
+    /// <summary>
+    /// HTTP fallback for sending an admin reply when SignalR is unavailable/disconnected.
+    /// Mirrors ChatHub.SendMessage validation, admin persistence and realtime broadcasts.
+    /// </summary>
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> Send(string? room, string? message)
+    {
+        if (!IsStaff) return Forbid();
+        var roomId = (room ?? string.Empty).Trim();
+        if (roomId.Length == 0)
+            return BadRequest(new { error = "Room is required." });
+        if (!ChatMessaging.TryNormalizeMessage(message, out var normalized, out var error))
+            return BadRequest(new { error });
+
+        var senderId = User?.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(senderId))
+            return Unauthorized();
+
+        var sender = await _db.Users.FindAsync(senderId);
+        var entity = new ChatMessage
+        {
+            RoomId = roomId,
+            SenderId = senderId,
+            SenderName = sender?.FullName ?? User?.Identity?.Name ?? "Admin",
+            IsFromAdmin = true,
+            Message = normalized
+        };
+        _db.ChatMessages.Add(entity);
+        await _db.SaveChangesAsync();
+
+        var payload = ChatMessaging.BuildPayload(entity);
+        await _hub.Clients.Group(ChatMessaging.RoomGroup(roomId)).SendAsync("ReceiveMessage", payload);
+        await _hub.Clients.Group(ChatMessaging.StaffGroup).SendAsync("ChatNotify", payload);
+        return Json(payload);
     }
 }
