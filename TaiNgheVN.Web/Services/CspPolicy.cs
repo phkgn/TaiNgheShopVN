@@ -49,6 +49,11 @@ public static class CspPolicy
 {
     public const string HeaderName = "Content-Security-Policy";
 
+    // External image provider used by BankTransfer checkout: VietQrOptions.BuildQrImageUrl
+    // renders https://img.vietqr.io/... in Checkout/Success. Keep this exact origin; never a
+    // blanket https: or wildcard.
+    public const string VietQrImageOrigin = "https://img.vietqr.io";
+
     public static string BuildHeader(string nonce, IEnumerable<string> formActionOrigins)
     {
         if (string.IsNullOrWhiteSpace(nonce))
@@ -65,7 +70,7 @@ public static class CspPolicy
 
         return
             "default-src 'self'; " +
-            "img-src 'self' data:; " +
+            $"img-src 'self' data: {VietQrImageOrigin}; " +
             $"style-src 'self' 'nonce-{nonce}' https://fonts.googleapis.com https://cdn.jsdelivr.net; " +
             "style-src-attr 'none'; " +
             "font-src 'self' data: https://fonts.gstatic.com https://cdn.jsdelivr.net; " +
