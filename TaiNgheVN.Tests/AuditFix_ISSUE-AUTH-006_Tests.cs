@@ -3,6 +3,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
+using TaiNgheVN.Core.Models;
+using TaiNgheVN.Web.Services;
 using Xunit;
 
 namespace TaiNgheVN.Tests;
@@ -219,7 +221,19 @@ public class AuditFix_ISSUE_AUTH_006_ProductionCspTests : IClassFixture<CspHostF
         Assert.Contains($"'nonce-{nonce}'", styleSrc!, StringComparison.Ordinal);
         Assert.DoesNotContain("'unsafe-inline'", styleSrc!, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("'none'", objectSrc!, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("https:", imgSrc!.Split(' ', StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
+
+        // img-src must allow the external VietQR QR image origin (Checkout/Success) but never
+        // a blanket https: scheme or wildcard.
+        var imgTokens = imgSrc!.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Contains("'self'", imgTokens);
+        Assert.Contains("data:", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("https://img.vietqr.io", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https:", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("http:", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("*", imgTokens);
+        Assert.All(
+            imgTokens.Where(t => t.StartsWith("https://", StringComparison.OrdinalIgnoreCase)),
+            origin => Assert.Equal("https://img.vietqr.io", origin, StringComparer.OrdinalIgnoreCase));
 
         Assert.True(directives.TryGetValue("frame-ancestors", out var frameAncestors), "CSP missing frame-ancestors.");
         Assert.Contains("'none'", frameAncestors!, StringComparison.OrdinalIgnoreCase);
@@ -281,6 +295,39 @@ public class AuditFix_ISSUE_AUTH_006_ProductionCspTests : IClassFixture<CspHostF
         using var response = await _host.Client.GetAsync(path);
         var csp = GetCsp(response);
         AssertHardenedCsp(csp, out _);
+    }
+}
+
+public class AuditFix_ISSUE_AUTH_006_CspPolicyTests
+{
+    [Fact]
+    public void ImgSrc_AllowsVietQrImageOriginBuiltForBankTransferCheckout_WithoutBlanketHttps()
+    {
+        var options = new VietQrOptions
+        {
+            BankId = "MB",
+            BankName = "MBBank",
+            AccountNo = "0338261851",
+            AccountName = "PHAN GIA KHANG"
+        };
+        var qrUrl = options.BuildQrImageUrl(145, 2_515_000);
+        var qrUri = new Uri(qrUrl, UriKind.Absolute);
+        Assert.Equal(Uri.UriSchemeHttps, qrUri.Scheme);
+        Assert.Equal("img.vietqr.io", qrUri.Host);
+
+        var csp = CspPolicy.BuildHeader(CspNonce.Create(), new[] { "'self'" });
+        var directives = csp.Split(';', StringSplitOptions.RemoveEmptyEntries)
+            .Select(part => part.Trim().Split(' ', 2))
+            .ToDictionary(parts => parts[0], parts => parts.Length > 1 ? parts[1] : string.Empty, StringComparer.OrdinalIgnoreCase);
+        Assert.True(directives.TryGetValue("img-src", out var imgSrc), "CSP missing img-src.");
+        var imgTokens = imgSrc!.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+
+        // The exact origin used by Checkout/Success (VietQrOptions.BuildQrImageUrl) must be allowed.
+        Assert.Contains(qrUri.GetLeftPart(UriPartial.Authority), imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.Contains("'self'", imgTokens);
+        Assert.Contains("data:", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("https:", imgTokens, StringComparer.OrdinalIgnoreCase);
+        Assert.DoesNotContain("*", imgTokens);
     }
 }
 
