@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Data;
 
@@ -293,127 +294,208 @@ public static class DemoDataSeeder
         // Xáo để ngày đặt không đi theo thứ tự user.
         buyerPlan = buyerPlan.OrderBy(_ => rng.Next()).ToList();
 
+        // Chỉ chọn đơn vị tồn có thật: sản phẩm có biến thể bán theo variant còn hàng;
+        // sản phẩm không biến thể dùng Product.Stock. Tránh tạo dòng variant=0 cho SP có variant.
+        var options = new List<(Product Product, ProductVariant? Variant)>();
+        foreach (var product in products)
+        {
+            if (product.Variants.Count > 0)
+            {
+                foreach (var variant in product.Variants.OrderBy(v => v.Id))
+                    if (variant.Stock > 0) options.Add((product, variant));
+            }
+            else if (product.Stock > 0)
+            {
+                options.Add((product, null));
+            }
+        }
+        if (options.Count == 0) return;
+
+        var reserved = new Dictionary<(int ProductId, int VariantId), int>();
+        int Available((Product Product, ProductVariant? Variant) option)
+        {
+            var key = (option.Product.Id, option.Variant?.Id ?? 0);
+            var current = option.Variant?.Stock ?? option.Product.Stock;
+            return current - reserved.GetValueOrDefault(key);
+        }
+
         var orders = new List<Order>(100);
         var couponUse = new Dictionary<int, int>();
-
-        for (var i = 0; i < buyerPlan.Count; i++)
+        var stock = new StockService(db);
+        var relational = db.Database.IsRelational();
+        await using var tx = relational
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        try
         {
-            var user = buyerPlan[i];
-            var ageDays = i < 4 ? i + 1 : rng.Next(2, 181);
-            var orderDate = DateTime.UtcNow
-                .AddDays(-ageDays)
-                .AddHours(-rng.Next(0, 9))
-                .AddMinutes(-rng.Next(0, 60));
-
-            var order = new Order
+            for (var i = 0; i < buyerPlan.Count; i++)
             {
-                UserId = user.Id,
-                OrderDate = orderDate,
-                PaymentMethod = rng.Next(100) < 65 ? PaymentMethod.COD : PaymentMethod.BankTransfer,
-                Status = i < 4 ? OrderStatus.Pending : PickStatus(ageDays, rng),
-                IsReadByAdmin = !(i < 4)
-            };
+                var user = buyerPlan[i];
+                var ageDays = i < 4 ? i + 1 : rng.Next(2, 181);
+                var orderDate = DateTime.UtcNow
+                    .AddDays(-ageDays)
+                    .AddHours(-rng.Next(0, 9))
+                    .AddMinutes(-rng.Next(0, 60));
 
-            var address = addresses.FirstOrDefault(a => a.UserId == user.Id);
-            order.ShippingName = user.FullName;
-            order.ShippingPhone = address?.Phone ?? user.PhoneNumber ?? PhoneFor(0);
-            order.ShippingAddress = address?.FullAddress ?? user.Address ?? "TP. Hồ Chí Minh";
-
-            var itemCount = rng.Next(1, 4);
-            var picked = new HashSet<int>();
-            long subtotal = 0;
-
-            for (var itemIndex = 0; itemIndex < itemCount; itemIndex++)
-            {
-                var product = products[rng.Next(products.Count)];
-                if (!picked.Add(product.Id))
+                var order = new Order
                 {
-                    product = products.FirstOrDefault(p => !picked.Contains(p.Id));
-                    if (product is null) break;
+                    UserId = user.Id,
+                    OrderDate = orderDate,
+                    PaymentMethod = rng.Next(100) < 65 ? PaymentMethod.COD : PaymentMethod.BankTransfer,
+                    Status = i < 4 ? OrderStatus.Pending : PickStatus(ageDays, rng),
+                    IsReadByAdmin = !(i < 4)
+                };
+
+                var address = addresses.FirstOrDefault(a => a.UserId == user.Id);
+                order.ShippingName = user.FullName;
+                order.ShippingPhone = address?.Phone ?? user.PhoneNumber ?? PhoneFor(0);
+                order.ShippingAddress = address?.FullAddress ?? user.Address ?? "TP. Hồ Chí Minh";
+
+                var itemCount = rng.Next(1, 4);
+                var picked = new HashSet<int>();
+                long subtotal = 0;
+
+                for (var itemIndex = 0; itemIndex < itemCount; itemIndex++)
+                {
+                    var preferredQty = rng.Next(100) < 75 ? 1 : 2;
+                    (Product? Product, ProductVariant? Variant) chosen = default;
+                    var chosenQty = 0;
+                    for (var attempt = 0; attempt < 2 && chosenQty == 0; attempt++)
+                    {
+                        var qty = attempt == 0 ? preferredQty : 1;
+                        var candidates = options
+                            .Where(o => !picked.Contains(o.Product.Id) && Available(o) >= qty)
+                            .ToList();
+                        if (candidates.Count == 0) continue;
+                        chosen = candidates[rng.Next(candidates.Count)];
+                        chosenQty = qty;
+                    }
+                    if (chosenQty == 0 || chosen.Product is null) break;
+
+                    var product = chosen.Product;
+                    var variant = chosen.Variant;
                     picked.Add(product.Id);
+                    var key = (product.Id, variant?.Id ?? 0);
+                    reserved[key] = reserved.GetValueOrDefault(key) + chosenQty;
+
+                    var unitPrice = variant is null ? product.CurrentPrice : variant.EffectivePrice;
+                    var variantInfo = variant is null ? null : $"{variant.Color} - {variant.OptionName}";
+
+                    order.OrderItems.Add(new OrderItem
+                    {
+                        ProductId = product.Id,
+                        VariantId = variant?.Id,
+                        VariantInfo = variantInfo,
+                        Quantity = chosenQty,
+                        UnitPrice = unitPrice
+                    });
+                    subtotal += unitPrice * chosenQty;
                 }
 
-                var quantity = rng.Next(100) < 75 ? 1 : 2;
-                var variant = product.Variants
-                    .Where(v => v.Stock > 0)
-                    .OrderBy(_ => rng.Next())
-                    .FirstOrDefault();
+                if (order.OrderItems.Count == 0) continue;
 
-                var unitPrice = variant is null ? product.CurrentPrice : variant.EffectivePrice;
-                var variantInfo = variant is null ? null : $"{variant.Color} - {variant.OptionName}";
+                var membershipPct = user.DiscountPercent;
+                var coupon = rng.Next(100) < 25
+                    ? coupons.Where(c => c.MinOrderAmount <= subtotal).OrderBy(_ => rng.Next()).FirstOrDefault()
+                    : null;
 
-                order.OrderItems.Add(new OrderItem
+                var membershipAmount = OrderMath.MembershipDiscountAmount(subtotal, user.MembershipLevel);
+                var couponPct = coupon?.DiscountPercent ?? 0;
+                var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, coupon?.MaxDiscountAmount ?? 0);
+                var goodsTotal = OrderMath.GrandTotal(subtotal, membershipAmount, couponAmount);
+                var shippingFee = ShippingFeeCalculator.Calculate(
+                    address?.Province, address?.District, subtotal, user.MembershipLevel).Fee;
+                var grandTotal = OrderMath.GrandTotalWithShipping(
+                    subtotal, membershipAmount, couponAmount, shippingFee);
+
+                order.Total = subtotal;
+                order.DiscountedTotal = grandTotal;
+                order.DiscountPercent = membershipPct;
+                order.MembershipDiscountAmount = membershipAmount;
+                order.CouponCode = coupon?.Code;
+                order.CouponDiscountPercent = couponPct;
+                order.CouponDiscountAmount = couponAmount;
+                order.ShippingFee = shippingFee;
+                order.PointsEarned = (int)(goodsTotal / 10_000);
+
+                // Payment state SSOT for demo orders (consistent with fulfillment status).
+                if (order.PaymentMethod == PaymentMethod.COD)
                 {
-                    ProductId = product.Id,
-                    VariantId = variant?.Id,
-                    VariantInfo = variantInfo,
-                    Quantity = quantity,
-                    UnitPrice = unitPrice
-                });
-                subtotal += unitPrice * quantity;
-            }
-
-            if (order.OrderItems.Count == 0) continue;
-
-            var membershipPct = user.DiscountPercent;
-            var coupon = rng.Next(100) < 25
-                ? coupons.Where(c => c.MinOrderAmount <= subtotal).OrderBy(_ => rng.Next()).FirstOrDefault()
-                : null;
-
-            var membershipAmount = subtotal * membershipPct / 100;
-            var couponPct = coupon?.DiscountPercent ?? 0;
-            var couponAmount = subtotal * couponPct / 100;
-            var grandTotal = Math.Max(0, subtotal - membershipAmount - couponAmount);
-
-            order.Total = subtotal;
-            order.DiscountedTotal = grandTotal;
-            order.DiscountPercent = membershipPct;
-            order.CouponCode = coupon?.Code;
-            order.CouponDiscountPercent = couponPct;
-            order.PointsEarned = (int)(grandTotal / 10_000);
-
-            // Payment state SSOT for demo orders (consistent with fulfillment status).
-            if (order.PaymentMethod == PaymentMethod.COD)
-            {
-                if (order.Status == OrderStatus.Delivered)
+                    if (order.Status == OrderStatus.Delivered)
+                    {
+                        order.PaymentStatus = PaymentStatus.Paid;
+                        order.PaidAtUtc = orderDate;
+                        order.PaidAmount = grandTotal;
+                    }
+                    else
+                    {
+                        order.PaymentStatus = PaymentStatus.Unpaid;
+                    }
+                }
+                else if (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled)
+                {
+                    order.PaymentStatus = PaymentStatus.Pending;
+                }
+                else
                 {
                     order.PaymentStatus = PaymentStatus.Paid;
                     order.PaidAtUtc = orderDate;
                     order.PaidAmount = grandTotal;
+                    order.ProviderTransactionId = $"DEMO-BANK-{i + 1:D4}";
                 }
-                else
+
+                if (coupon is not null)
+                    couponUse[coupon.Id] = couponUse.GetValueOrDefault(coupon.Id) + 1;
+
+                AddOrderLogs(order, adminName, adminId, rng);
+                orders.Add(order);
+            }
+
+            if (orders.Count == 0)
+            {
+                if (tx is not null) await tx.CommitAsync();
+                return;
+            }
+
+            db.Orders.AddRange(orders);
+            await db.SaveChangesAsync();
+
+            // Trừ kho + ghi StockLog Sale thật cho từng OrderItem trong cùng transaction.
+            // Đơn Cancelled hoàn kho ngay để tồn cuối cùng phản ánh đúng trạng thái vận hành.
+            foreach (var order in orders)
+            {
+                var orderRef = $"Order#{order.Id}";
+                foreach (var item in order.OrderItems)
                 {
-                    order.PaymentStatus = PaymentStatus.Unpaid;
+                    var product = products.First(p => p.Id == item.ProductId);
+                    var (ok, error) = await stock.DeductForSaleAsync(
+                        product, item.VariantId ?? 0, item.Quantity, orderRef,
+                        "Hệ thống", order.UserId);
+                    if (!ok)
+                        throw new InvalidOperationException(
+                            $"Không thể trừ kho cho đơn demo #{order.Id} (sản phẩm #{item.ProductId}): {error}");
                 }
-            }
-            else if (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled)
-            {
-                order.PaymentStatus = PaymentStatus.Pending;
-            }
-            else
-            {
-                order.PaymentStatus = PaymentStatus.Paid;
-                order.PaidAtUtc = orderDate;
-                order.PaidAmount = grandTotal;
-                order.ProviderTransactionId = $"DEMO-BANK-{i + 1:D4}";
+                if (order.Status == OrderStatus.Cancelled)
+                    await stock.ReturnOnCancelAsync(order, "Hệ thống", order.UserId);
+
+                // Lưu ngay trong transaction để tracked stock (CancelReturn) không bị
+                // ExecuteUpdate + reload của đơn kế tiếp ghi đè trước khi persist.
+                await db.SaveChangesAsync();
             }
 
-            if (coupon is not null)
-                couponUse[coupon.Id] = couponUse.GetValueOrDefault(coupon.Id) + 1;
-
-            AddOrderLogs(order, adminName, adminId, rng);
-            orders.Add(order);
+            foreach (var (couponId, used) in couponUse)
+            {
+                var coupon = coupons.First(c => c.Id == couponId);
+                coupon.TimesUsed += used;
+            }
+            await db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
         }
-
-        db.Orders.AddRange(orders);
-        await db.SaveChangesAsync();
-
-        foreach (var (couponId, used) in couponUse)
+        catch
         {
-            var coupon = coupons.First(c => c.Id == couponId);
-            coupon.TimesUsed += used;
+            if (tx is not null) await tx.RollbackAsync();
+            throw;
         }
-        await db.SaveChangesAsync();
     }
 
     private static void AddOrderLogs(Order order, string adminName, string? adminId, Random rng)
@@ -484,17 +566,45 @@ public static class DemoDataSeeder
         if (await db.ReturnRequests.CountAsync() >= 4) return;
 
         var usedOrderIds = await db.ReturnRequests.Select(r => r.OrderId).ToListAsync();
+        var now = DateTime.UtcNow;
         var orders = await db.Orders
             .Include(o => o.OrderItems)
+            .Include(o => o.OrderLogs)
             .Include(o => o.User)
             .Where(o => o.Status == OrderStatus.Delivered && !usedOrderIds.Contains(o.Id))
             .OrderByDescending(o => o.OrderDate)
-            .Take(5)
+            .Take(40)
             .ToListAsync();
-        if (orders.Count == 0) return;
+
+        var eligible = new List<(Order Order, DateTime DeliveredAt)>();
+        foreach (var order in orders)
+        {
+            if (string.IsNullOrEmpty(order.UserId)) continue;
+            var deliveredLog = order.OrderLogs
+                .Where(l => l.NewStatus == OrderStatus.Delivered)
+                .OrderByDescending(l => l.Timestamp)
+                .FirstOrDefault();
+            var deliveredAt = ReturnEligibility.ResolveDeliveredAtUtc(order.OrderDate, deliveredLog?.Timestamp);
+            if (deliveredAt > now) continue; // bỏ đơn có log giao ở tương lai để mốc yêu cầu hợp lệ
+            if (!order.OrderItems.Any(i => i.Quantity > 0)) continue;
+            eligible.Add((order, deliveredAt));
+        }
+        if (eligible.Count == 0) return;
+
+        var candidates = eligible.Take(5).ToList();
+        // Đảm bảo ví dụ Approved/Completed thể hiện đúng công thức hoàn theo giá đã giảm:
+        // nếu cả 2 slot này đều là đơn không giảm giá, thay slot Approved bằng đơn có giảm giá.
+        static bool HasDiscount(Order o) => o.MembershipDiscountAmount > 0 || o.CouponDiscountAmount > 0;
+        if (candidates.Count >= 5 && !HasDiscount(candidates[2].Order) && !HasDiscount(candidates[4].Order))
+        {
+            var discountedIndex = eligible.FindIndex(5, x => HasDiscount(x.Order));
+            if (discountedIndex >= 0)
+                candidates[2] = eligible[discountedIndex];
+        }
 
         var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
         var adminName = admin?.FullName ?? "Quản Trị Viên";
+        var adminId = admin?.Id;
         var rng = new Random(20261114);
         var statuses = new[]
         {
@@ -502,45 +612,114 @@ public static class DemoDataSeeder
             ReturnStatus.Rejected, ReturnStatus.Completed
         };
 
-        for (var i = 0; i < orders.Count; i++)
+        var stock = new StockService(db);
+        var points = new MembershipPointsService(db);
+        var relational = db.Database.IsRelational();
+        await using var tx = relational
+            ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        try
         {
-            var order = orders[i];
-            var item = order.OrderItems.FirstOrDefault();
-            if (item is null || string.IsNullOrEmpty(order.UserId)) continue;
-
-            var requestedAt = order.OrderDate.AddDays(rng.Next(3, 7));
-            if (requestedAt > DateTime.UtcNow) requestedAt = DateTime.UtcNow.AddDays(-1);
-
-            var status = statuses[i % statuses.Length];
-            var resolved = status is ReturnStatus.Approved or ReturnStatus.Rejected or ReturnStatus.Completed;
-            var refunded = status is ReturnStatus.Approved or ReturnStatus.Completed;
-            var refundAmount = refunded ? item.UnitPrice : 0;
-
-            if (refunded)
+            for (var i = 0; i < candidates.Count; i++)
             {
-                var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
-                order.RefundedAmount = Math.Min(goodsPaidTotal, order.RefundedAmount + refundAmount);
+                var (order, deliveredAt) = candidates[i];
+                var item = order.OrderItems
+                    .Where(x => x.Quantity > 0)
+                    .OrderBy(x => x.Id)
+                    .First();
+                var status = statuses[i % statuses.Length];
+                var resolved = status is ReturnStatus.Approved or ReturnStatus.Rejected or ReturnStatus.Completed;
+                var refunded = status is ReturnStatus.Approved or ReturnStatus.Completed;
+
+                // Yêu cầu hợp lệ trong cửa sổ 7 ngày tính từ Delivered thực tế và không ở tương lai.
+                var requestedAt = deliveredAt.AddDays(rng.Next(3, 7));
+                if (requestedAt > deliveredAt.AddDays(ReturnEligibility.ReturnWindowDays))
+                    requestedAt = deliveredAt.AddDays(ReturnEligibility.ReturnWindowDays);
+                if (requestedAt > now) requestedAt = now > deliveredAt ? now : deliveredAt;
+                if (requestedAt < deliveredAt) requestedAt = deliveredAt;
+
+                DateTime? resolvedAt = resolved
+                    ? requestedAt.AddDays(rng.Next(1, 3))
+                    : null;
+                if (resolvedAt.HasValue && resolvedAt.Value > now)
+                    resolvedAt = now > requestedAt ? now : requestedAt;
+
+                long refundAmount = 0;
+                if (refunded)
+                {
+                    var goodsPaidTotal = OrderMath.GoodsPaidTotal(order);
+                    refundAmount = OrderMath.RefundAmount(item.UnitPrice, 1, order.Total, goodsPaidTotal);
+                }
+
+                var request = new ReturnRequest
+                {
+                    OrderId = order.Id,
+                    UserId = order.UserId!,
+                    ItemsJson = JsonSerializer.Serialize(new[] { new { OrderItemId = item.Id, Quantity = 1 } }),
+                    Reason = ReturnReasons[i % ReturnReasons.Length],
+                    RefundAmount = refundAmount,
+                    Status = status,
+                    AdminNote = resolved ? ReturnNotes[i % ReturnNotes.Length] : null,
+                    ResolvedBy = resolved ? adminName : null,
+                    RequestedAt = requestedAt,
+                    ResolvedAt = resolvedAt
+                };
+                db.ReturnRequests.Add(request);
+                if (!refunded) continue;
+
+                await db.SaveChangesAsync(); // lấy ReturnRequest.Id cho ReferenceId + ledger
+
+                var goodsPaid = OrderMath.GoodsPaidTotal(order);
+                var requestRef = $"Return#{request.Id}";
+                order.RefundedAmount = Math.Min(goodsPaid, order.RefundedAmount + refundAmount);
                 item.ReturnedQuantity = Math.Min(item.Quantity, item.ReturnedQuantity + 1);
-                if (order.PaymentStatus == PaymentStatus.Paid && goodsPaidTotal > 0 && order.RefundedAmount >= goodsPaidTotal)
+                if (order.PaymentStatus == PaymentStatus.Paid && OrderMath.IsFullyRefunded(order))
                     order.PaymentStatus = PaymentStatus.Refunded;
+
+                // Thu hồi điểm theo tỷ lệ hoàn + ghi ledger PointsTransaction.
+                if (order.PointsEarned > 0 && goodsPaid > 0 && refundAmount > 0 && order.User is not null)
+                {
+                    var revoke = OrderMath.RevokePoints(order.PointsEarned, refundAmount, goodsPaid);
+                    if (revoke > 0)
+                    {
+                        var mutation = await points.RevokeForReturnAsync(
+                            order.User, revoke, order, request.Id, adminName);
+                        if (mutation is not null)
+                            request.PointsRevoked = revoke;
+                    }
+                }
+
+                // Hoàn kho + StockLog CancelReturn thật (idempotent theo Return#id).
+                await stock.ReturnItemsAsync(
+                    item.ProductId, item.VariantId ?? 0, 1, requestRef,
+                    $"Duyệt đổi trả #{request.Id} (đơn #{order.Id})", adminName, adminId);
+
+                // Timeline đơn: ghi dấu RMA như ReturnsController.Approve (RMA-007) trong cùng transaction.
+                var performedBy = adminName.Length > 100 ? adminName[..100] : adminName;
+                var syncNote = OrderMath.IsFullyRefunded(order)
+                    ? $"Đổi trả #{request.Id} đã duyệt: hoàn {refundAmount:N0}₫ (lũy kế {order.RefundedAmount:N0}₫, toàn bộ giá trị hàng)."
+                    : $"Đổi trả #{request.Id} đã duyệt: hoàn {refundAmount:N0}₫ (lũy kế {order.RefundedAmount:N0}₫).";
+                if (syncNote.Length > 500) syncNote = syncNote[..500];
+                db.OrderLogs.Add(new OrderLog
+                {
+                    OrderId = order.Id,
+                    OldStatus = order.Status,
+                    NewStatus = order.Status,
+                    PerformedBy = performedBy,
+                    UserId = adminId,
+                    Timestamp = resolvedAt ?? requestedAt,
+                    Note = syncNote
+                });
             }
 
-            db.ReturnRequests.Add(new ReturnRequest
-            {
-                OrderId = order.Id,
-                UserId = order.UserId,
-                ItemsJson = JsonSerializer.Serialize(new[] { new { OrderItemId = item.Id, Quantity = 1 } }),
-                Reason = ReturnReasons[i % ReturnReasons.Length],
-                RefundAmount = refundAmount,
-                Status = status,
-                AdminNote = resolved ? ReturnNotes[i % ReturnNotes.Length] : null,
-                ResolvedBy = resolved ? adminName : null,
-                RequestedAt = requestedAt,
-                ResolvedAt = resolved ? requestedAt.AddDays(rng.Next(1, 3)) : null
-            });
+            await db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
         }
-
-        await db.SaveChangesAsync();
+        catch
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            throw;
+        }
     }
 
     private static async Task EnsureReviewsAsync(AppDbContext db, List<AppUser> users)
@@ -766,69 +945,44 @@ public static class DemoDataSeeder
         var adminName = admin?.FullName ?? "Quản Trị Viên";
         var adminId = admin?.Id;
 
-        var delivered = await db.Orders
-            .Include(o => o.OrderItems)
-            .Where(o => o.Status == OrderStatus.Delivered)
-            .OrderByDescending(o => o.OrderDate)
-            .Take(10)
+        // Không bịa Sale log trùng cho đơn demo nữa — EnsureOrdersAsync đã trừ kho và ghi
+        // StockLog Sale thật. Chỉ thêm điều chỉnh kiểm kê qua StockService để tồn kho và
+        // OldStock/NewStock khớp nhau.
+        var products = await db.Products
+            .Include(p => p.Variants)
+            .OrderBy(p => p.Id)
+            .Take(2)
             .ToListAsync();
+        if (products.Count == 0) return;
 
-        var products = await db.Products.OrderBy(p => p.Id).Take(8).ToListAsync();
-        var added = 0;
-
-        foreach (var order in delivered)
+        var stock = new StockService(db);
+        var first = products[0];
+        if (first.Variants.Count > 0)
         {
-            foreach (var item in order.OrderItems.Take(1))
-            {
-                var product = products.FirstOrDefault(p => p.Id == item.ProductId);
-                if (product is null) continue;
-                db.StockLogs.Add(new StockLog
-                {
-                    ProductId = product.Id,
-                    VariantId = item.VariantId is > 0 ? item.VariantId : null,
-                    ChangeQty = -item.Quantity,
-                    OldStock = product.Stock + item.Quantity,
-                    NewStock = product.Stock,
-                    Type = StockChangeType.Sale,
-                    ReferenceId = $"Order#{order.Id}",
-                    PerformedBy = "Hệ thống",
-                    Note = "Xuất kho theo đơn hàng.",
-                    CreatedAt = order.OrderDate
-                });
-                added++;
-                if (added >= 8) break;
-            }
-            if (added >= 8) break;
+            var variant = first.Variants.OrderBy(x => x.Id).First();
+            await stock.AdjustAsync(first.Id, variant.Id, variant.Stock + 2, adminName, adminId,
+                "Kiểm kê định kỳ: điều chỉnh +2.");
+        }
+        else
+        {
+            await stock.AdjustAsync(first.Id, 0, first.Stock + 2, adminName, adminId,
+                "Kiểm kê định kỳ: điều chỉnh +2.");
         }
 
-        if (products.Count > 0)
+        if (products.Count > 1)
         {
-            db.StockLogs.Add(new StockLog
+            var second = products[1];
+            if (second.Variants.Count > 0)
             {
-                ProductId = products[0].Id,
-                ChangeQty = 2,
-                OldStock = products[0].Stock,
-                NewStock = products[0].Stock + 2,
-                Type = StockChangeType.Adjust,
-                PerformedBy = adminName,
-                UserId = adminId,
-                Note = "Kiểm kê định kỳ: điều chỉnh +2.",
-                CreatedAt = DateTime.UtcNow.AddDays(-6)
-            });
-            if (products.Count > 1)
+                var variant = second.Variants.OrderBy(x => x.Id).First();
+                if (variant.Stock > 0)
+                    await stock.AdjustAsync(second.Id, variant.Id, variant.Stock - 1, adminName, adminId,
+                        "Hàng trưng bày bị xước, chuyển khỏi kho bán.");
+            }
+            else if (second.Stock > 0)
             {
-                db.StockLogs.Add(new StockLog
-                {
-                    ProductId = products[1].Id,
-                    ChangeQty = -1,
-                    OldStock = products[1].Stock + 1,
-                    NewStock = products[1].Stock,
-                    Type = StockChangeType.Adjust,
-                    PerformedBy = adminName,
-                    UserId = adminId,
-                    Note = "Hàng trưng bày bị xước, chuyển khỏi kho bán.",
-                    CreatedAt = DateTime.UtcNow.AddDays(-4)
-                });
+                await stock.AdjustAsync(second.Id, 0, second.Stock - 1, adminName, adminId,
+                    "Hàng trưng bày bị xước, chuyển khỏi kho bán.");
             }
         }
 
