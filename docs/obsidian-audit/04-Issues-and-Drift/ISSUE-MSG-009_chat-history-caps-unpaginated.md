@@ -2,7 +2,9 @@
 id: ISSUE-MSG-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 58fe72b
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ChatController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml
@@ -58,3 +60,16 @@ Edge cases/data access + business logic consistency (không có rule retention/p
 - Source rule: [[BR-MSG-06_chat-message-validation-persistence]]
 - Related: [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 11) · **fix_commit:** `58fe72b` · **red_commit:** `bf9b579` · **baseline:** `6725c96` (branch `fix/chat-history`, worktree `fix-chat-history`) · **merge HEAD:** `ed42cee`.
+- **Root cause:** `/Chat/History` trả raw array `Take(200)` không cursor/`hasMore`; Admin `Messages` raw array; Admin room list `Take(50)` không search/paging; admin thread `Take(200)` không load thêm → lịch sử chat bị cắt im lặng, không xem được tin cũ/room ngoài top 50.
+- **Fix tóm tắt:** `ChatMessaging` thêm `MaxMessagePageSize=200`, `DefaultMessagePageSize=200`, `DefaultRoomPageSize=50`, `TryNormalizeMessagePageLimit` (null→200, `<1`→BadRequest, `>200` clamp); customer `/Chat/History(beforeId,limit)` trả object `{unreadCount, limit, hasMore, oldestId, newestId, messages}` ascending, `beforeId` exclusive, `unreadCount` vẫn toàn room (MSG-004), room luôn theo user (không IDOR); Admin `Messages(room,afterId,beforeId,limit)` trả object metadata + messages ascending (`afterId>0` forward polling bounded, ngược lại latest/backward page, cap 200); Admin `Index` page room 50/page, `OrderByDescending(LastAt).ThenByDescending(RoomId)`, search theo room/sender/customer name/email/phone/roomId, `totalRooms`/`totalUnread`/`totalPages`/`hasMoreRooms`; view Admin thêm search/pager/room links/thread load-more (`MessagesHasMore/MessagesOldestId`); `_ChatWidget` + `chat.js` thêm load-older `beforeId`/`limit=50` prepend giữ scroll + `textContent` (XSS); Admin `Index.cshtml` load-older `beforeId`/prepend anchor + polling unwrap object/array fallback + `esc()`; giữ MSG-001/004/005/008.
+- **Files changed (8):** `TaiNgheVN.Web/Services/ChatMessaging.cs`, `TaiNgheVN.Web/Controllers/ChatController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ChatController.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml`, `TaiNgheVN.Web/Views/Shared/_ChatWidget.cshtml`, `TaiNgheVN.Web/wwwroot/js/chat.js`, `TaiNgheVN.Tests/AuditFix_ISSUE_MSG-009_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `bf9b579` (chỉ thêm test file) — red rerun độc lập seq 546 → **6/6 targeted tests fail** trên baseline (History/Messages raw array, không `beforeId`/`hasMore`, admin `Take(50)` không search/page); HEAD → 6/6 pass.
+  - Targeted `AuditFix_ISSUE_MSG_009` (worktree, real SQLite `MigrateAsync`) → Total 6, Passed 6, Failed 0, Skipped 0; MSG regression (+ DB-011 guard) → 74/74 (prover) / 70/70 (worker filter).
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 742, Failed 0, Skipped 0, Total 742; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 11 (seq 553, HEAD `ed42cee`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 772, Failed: 0, Skipped: 0, Total: 772` (+36 từ wave 10); 19 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 542) · critic-8 PASS (seq 546) · integrator-4 wave 11 PASS (seq 553) · coordinator duyệt (seq 554).
+- **Residual (non-blocking):** customer polling fallback gọi `/Chat/History` không `afterId` (newest 200) → nếu >200 tin đến khi SignalR disconnect có thể bỏ sót giữa (lastId nhảy newest; reload + load-more phục hồi; pre-existing pattern); admin search chỉ match room/sender/identity không match message body, SQLite `lower()` không fold dấu hoa non-ASCII; summary "Chưa đọc toàn hệ thống"/room order badge server-rendered, JS chỉ update room visible trên page hiện tại không update global unread tới reload, room ngoài page/search không nhận live badge; load-more 50/click không prefetch/infinite scroll; scroll preserve bằng `scrollHeight` delta có thể lệch nhẹ nếu realtime message đến khi load-older; mỗi page cap 200 explicit metadata (walk lịch sử lớn cần lặp cursor); Admin view/JS pagination/load-older test controller + source-contract, không browser E2E; external caller `/Admin/Chat/Messages` mong raw array phải update (in-repo consumers/tests đã migrate); fix commit sửa 14 dòng test (cursor off-by-one do `Id < beforeId` exclusive + tên biến local) — correction hợp lệ, không weaken, red tree vẫn 6/6 fail.

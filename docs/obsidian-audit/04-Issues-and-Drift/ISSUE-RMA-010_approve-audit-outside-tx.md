@@ -2,7 +2,9 @@
 id: ISSUE-RMA-010
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 28875b2
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
   - TaiNgheVN.Web/Services/AuditLogger.cs
@@ -54,3 +56,6 @@ Trong `Approve`, `tx.CommitAsync()` chạy trước `_audit.LogAsync(...)` nhưn
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]], [[ISSUE-RMA-009_reason-adminnote-maxlength-drift]]
+- Resolved by: [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]]
+
+> **Resolved by [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]]** — cùng fix `28875b2` (wave 11): `AuditLogger` staging-only `AddLog` trước `SaveChanges`/commit trong transaction của Returns Approve/Reject/Complete (approve audit giờ nằm trong cùng transaction với refund/restock/points); xem `## Fix Verification` trong canonical.

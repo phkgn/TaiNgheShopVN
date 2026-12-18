@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-013
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 28875b2
 source_files:
   - TaiNgheVN.Web/Services/AuditLogger.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
@@ -61,3 +63,18 @@ Data integrity/transactions + architecture (shared scoped DbContext giữa servi
 - Source rule: [[BR-ADMIN-07_audit-log-contract]]
 - Related: [[ISSUE-ADMIN-014_audit-coverage-gaps]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 11) · **fix_commit:** `28875b2` (rework; prior fix `fb62b1a`) · **red_commit:** `0e2045a` + follow-up `054df9f` · **baseline:** `6725c96` (branch `fix/audit-atomic`, worktree `fix-audit-atomic`) · **merge HEAD:** `ed42cee`.
+- **Root cause:** `AuditLogger.LogAsync`/`LogProductChangeAsync`/`LogStatusChangeAsync` gọi `SaveChangesAsync` riêng sau khi business commit (hoặc flush pending changes ngoài transaction) → audit record có thể mất khi business rollback hoặc thất bại sau commit, và audit insert fail không rollback business; một số action (CancelPO/Reject/Complete/CreatePO) không có transaction bao audit.
+- **Fix tóm tắt:** `AuditLogger` chuyển sang staging-only `AddLog`/`AddProductChange`/`AddStatusChange` (serialize old/new, actor/IP/UTC timestamp, add `AuditLog` vào shared DbContext, KHÔNG `SaveChanges`; xóa `LogAsync`/`Log*ChangeAsync`); mọi call site stage audit trước business `SaveChanges`/`Commit` trong cùng transaction: `InventoryController` CreatePO (Serializable tx, SaveChanges lấy real `po.Id` → AddLog EntityId thật → SaveChanges audit → commit), CompletePO/CancelPO/Adjust; Admin `OrdersController` UpdateStatus/ConfirmLegacyOnlinePayment; Admin `ReturnsController` Approve/Reject/Complete; Web `ProductsController` Edit (AddProductChange trước final SaveChanges/commit); audit insert fail rollback toàn bộ business (test trigger).
+- **Files changed (6):** `TaiNgheVN.Web/Services/AuditLogger.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-013_Tests.cs` (mới).
+- **Reject → rework (đã đóng):** prover-med-a REJECT seq 544 nêu blocker: `InventoryController.CreatePO` capture `po.Id` TRƯỚC `SaveChanges` → persisted `AuditLog.EntityId = '0'` thay vì real generated `PurchaseOrder.Id` (regression traceability). Rework `28875b2` (red `054df9f`): CreatePO mở Serializable tx, SaveChanges PO lấy real Id, AddLog(po.Id), SaveChanges audit, commit; rollback nếu audit fail; thêm test happy-path `Inventory_CreatePO_Success_PersistsAuditWithGeneratedPurchaseOrderId`; bỏ luôn shim `LogAsync`. Prover recheck PASS seq 548; critic-8 PASS seq 551.
+- **Commands + raw result:**
+  - Red `0e2045a` (chỉ thêm test file) — red rerun độc lập seq 551 (export `0e2045a`) → **9 failed / 3 passed** (LogAsync flush pending; rollback Adjust/CancelPO/CreatePO/Orders UpdateStatus/ConfirmLegacyOnlinePayment/Returns Reject/Complete/Products Edit fail; 3 pass success-path guards); follow-up red `054df9f` trên `fb62b1a` → **1 failed / 12 passed** (CreatePO EntityId `'0'`).
+  - Targeted `AuditFix_ISSUE_ADMIN_013` (worktree) → Total 13, Passed 13, Failed 0, Skipped 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 749, Failed 0, Skipped 0, Total 749; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 11 (seq 553, HEAD `ed42cee`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 772, Failed: 0, Skipped: 0, Total: 772` (+36 từ wave 10); 19 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS recheck (seq 548; sau reject seq 544 → rework `28875b2`) · critic-8 PASS (seq 551) · integrator-4 wave 11 PASS (seq 553) · coordinator duyệt (seq 554).
+- **Alias resolved:** [[ISSUE-ORDER-010_admin-status-audit-outside-transaction]], [[ISSUE-RMA-010_approve-audit-outside-tx]] (cùng fix `28875b2`).
+- **Residual (non-blocking):** `AddLog` là staging-only — caller tương lai quên `SaveChanges`/commit sẽ mất audit im lặng (không compile/runtime guard; đã bỏ shim `LogAsync`); non-relational provider fallback (`IsRelational false`) không atomic được business+audit (CreatePO save PO rồi audit; CancelPO/Reject/Complete/Adjust mut+audit một SaveChanges không explicit tx; project/prod/tests SQLite relational); CancelPO và Returns Reject không có try/catch quanh SaveChanges/commit (audit fail throw 500 sau rollback, không orphan; UX khác CompletePO/Adjust có TempData error); CreatePO cũng 500 khi audit fail (rollback qua await-using dispose, không friendly message); `AddLog` serialize old/new sync (object graph không hỗ trợ sẽ throw trước staging — call site hiện đều anonymous object/string); `OrdersController` chỉ catch `DbUpdateException` (exception khác dựa tx dispose rollback + propagate 500); shim `LogAsync` đã xóa (out-of-repo caller sẽ break, trong repo không còn).

@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-005
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 4df3801
 source_files:
   - TaiNgheVN.Web/Services/StockService.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/ProductsController.cs
@@ -64,3 +66,16 @@ Business logic consistency (rule ngưỡng/scope) + cross-layer drift (UI filter
 ## Links
 - [[BR-STOCK-05_low-stock-alert-threshold]]
 - [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]]
+
+## Fix Verification
+- **Status:** fixed (wave 11) · **fix_commit:** `4df3801` · **red_commit:** `6721b55` · **baseline:** `6725c96` (branch `fix-stock-low`, worktree `fix-stock-low`) · **merge HEAD:** `ed42cee`.
+- **Root cause:** ngưỡng/scope low-stock drift: `StockService` dùng `Product.Stock`/tổng (không theo variant), Admin Products filter `p.Stock <= 5`/label `≤ 5`, view card/compare/quickview/details dùng `< 10` hoặc `<= 5` hardcode → cảnh báo/filter/badge lệch nhau giữa Dashboard/Inventory/Admin/Reports/storefront, đặc biệt sản phẩm variant có tổng cao nhưng 1 variant thấp.
+- **Fix tóm tắt:** SSOT `StockService.LowStockThreshold=5`, `IsLowStock(stock) = stock < 5`, `IsOutOfStock(stock) = stock <= 0`; thêm `Product.HasLowStockUnit`/`LowStockVariants`/`LowStockAlertExpression`/`LowStockFilterExpression`, `StockService.HasLowStockAlert`/`LowStockAlertExpression`/`LowStockFilterExpression`; `GetLowStockAsync` dùng expression variant-aware (`variant.Any(v.Stock<5) ELSE Stock<5`) + Include(Variants); Admin low filter `EffectiveStock>0 AND (variant.Any(<5) OR Stock<5)` (loại hàng đã hết, đẩy sang "out" `EffectiveStock<=0`), out filter dùng `OutOfStockExpression`; Reports dùng `IsLowStock` theo variant row/`EffectiveStock` cho plain; Dashboard/Inventory hiển thị low variant details; 7 view (Dashboard/Inventory/Admin Products/Compare/Details/`_QuickView`/`_ProductCard`) dùng helper/threshold chung, bỏ `<10`/`≤5` hardcode, Details JS nhận `@StockService.LowStockThreshold`; giữ DB-002 `EffectiveStock`/write invariants/STOCK-004, không đổi migration/schema.
+- **Files changed (12):** `TaiNgheVN.Core/Entities/Product.cs`, `TaiNgheVN.Web/Services/StockService.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ProductsController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs`, 7 view (`Areas/Admin/Views/Dashboard/Index.cshtml`, `Inventory/Index.cshtml`, `Products/Index.cshtml`, `Views/Compare/Index.cshtml`, `Views/Products/Details.cshtml`, `_QuickView.cshtml`, `Views/Shared/_ProductCard.cshtml`), `TaiNgheVN.Tests/AuditFix_ISSUE-STOCK-005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `6721b55` (chỉ thêm test file) — red rerun độc lập seq 540 → **2 failed / 1 passed** (fail: `LowStockAlertsAndFilters_ShareStrictThresholdAndVariantScope`, `LowStockViews_UseCentralizedThresholdAndVariantDetails`; pass: `IsLowStock_StrictlyLessThanThreshold` guard); HEAD → 3/3 pass.
+  - Targeted (`STOCK-005 + STOCK-002/004 + DB-002 + DB-011 + ADMIN-003/004/009`) (worktree) → 57/57 pass; targeted STOCK-005 → 3/3.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 739, Failed 0, Skipped 0, Total 739; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 11 (seq 553, HEAD `ed42cee`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 772, Failed: 0, Skipped: 0, Total: 772` (+36 từ wave 10); 19 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 534) · critic-8 PASS (seq 540) · integrator-4 wave 11 PASS (seq 553) · coordinator duyệt (seq 554).
+- **Residual (non-blocking):** `GetLowStockAsync` cố ý gồm cả unit hết hàng (0 < 5, legacy semantics) trong khi Admin "low" filter loại chúng sang "out" → Dashboard/Inventory danh sách "Sắp hết (dưới 5)" có thể gồm cả hàng hết (badge danger); Reports LowCount đếm theo dòng/unit (mỗi low variant + plain) còn Dashboard/Inventory đếm theo sản phẩm (nhãn khác "dòng" vs "sản phẩm", số không bằng khi 1 SP nhiều variant low); storefront card/compare/details/quickview vẫn đánh giá low theo tổng `EffectiveStock` (variant product tổng cao nhưng 1 variant thấp không cảnh báo trên card, chỉ Admin Dashboard/Inventory/Products/Reports); `Product.StockLessThan/StockAtMost` từ DB-002 giờ unused production (dead public helpers); view test source-text (không render), controller test cover model/list; thay đổi UX chủ ý: ngưỡng cảnh báo storefront từ `<10` → `<5` (label `≤5` → `dưới 5`), sản phẩm tồn 6–9 giờ hiển thị bình thường trên card/details/compare.

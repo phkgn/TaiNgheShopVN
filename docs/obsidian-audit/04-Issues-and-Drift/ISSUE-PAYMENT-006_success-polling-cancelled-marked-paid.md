@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-006
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 14a499e
 source_files:
   - TaiNgheVN.Web/Views/Checkout/Success.cshtml
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -56,3 +58,17 @@ Cross-layer contract drift (BE trả `OrderStatus` thô, FE suy diễn payment s
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]]
 - Liên quan: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 11) · **fix_commit:** `14a499e` · **red_commit:** `4c96fc1` · **baseline:** `6725c96` (branch `fix/payment-poll`, worktree `fix-payment-poll`) · **merge HEAD:** `ed42cee`.
+- **Root cause:** `Success.cshtml` poll `PaymentStatus`: chỉ cần `paymentStatus === 'Paid'` là gọi `markPaid(data.status)` bất kể `Order.Status` → đơn đã `Cancelled` (hoặc `Refunded`) nhưng payment state còn `Paid` bị hiển thị "Thanh toán thành công", toast success và QR/retry panel cũ; `PaymentStatus` API không có `isPaid` phân biệt.
+- **Fix tóm tắt:** `PaymentStatus` API thêm field additive `isPaid = (PaymentStatus == Paid)` (Refunded/Cancelled+Pending → false); `Success.cshtml` thêm `isRefunded/isCancelled/isOnlineUnpaid/showPaidSuccess`, `isPendingMoMo/VietQr/BankTransfer` chỉ khi `Pending` & chưa Refunded/Paid, heading/icon/subtitle phân biệt Cancelled/Refunded/Paid/Pending/chờ đối soát/COD; JS polling thêm `stopPolling` + thứ tự branch `Cancelled` → `markCancelled` (trước `Paid`, không bao giờ "Thanh toán thành công"), `Refunded` → `markRefunded`, `Paid` → `markPaid`, state Confirmed/Processing/Shipped/Delivered chưa unpaid → `markUnpaid` + contact guidance; terminal state dừng poll và `checkStatus` early-return khi stopped (focus/visibility/button không resurrect success); bỏ QR/retry panel khi Cancelled/Refunded; text qua `textContent`, giữ ownership/`[Authorize]`/PaymentStatus fields cũ/MoMo sync.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Views/Checkout/Success.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT_006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `4c96fc1` (chỉ thêm test file) — red proof bởi code inspection: baseline không có `isPaid`, view thiếu state vars/markCancelled/markRefunded/markUnpaid/stopPolling và `checkStatus` gọi `markPaid` khi `paymentStatus==='Paid'` kể cả Cancelled → 14 test fail plausibly.
+  - Targeted `AuditFix_ISSUE_PAYMENT_006` (worktree, real SQLite `MigrateAsync` + real CheckoutController; view/JS static contract) → Total 14, Passed 14, Failed 0, Skipped 0; regression (`Payment|AuditFix_ISSUE_ORDER|ProductionHardening`) → 159/159 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 750, Failed 0, Skipped 0, Total 750; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 11 (seq 553, HEAD `ed42cee`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 772, Failed: 0, Skipped: 0, Total: 772` (+36 từ wave 10); 19 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 536) · critic-7 PASS (seq 541) · integrator-4 wave 11 PASS (seq 553) · coordinator duyệt (seq 554).
+- **Alias resolved:** [[ISSUE-ORDER-004_success-polling-and-callback-fake-paid]] (part 1 = PAYMENT-006 fix `14a499e`; part 2 = [[ISSUE-PAYMENT-001_simulator-noop-callback]] đã fixed wave 2).
+- **Residual (non-blocking):** poll vẫn mỗi 3s vô hạn khi đơn Pending (kể cả Failed/PendingConfirmation), không max duration/backoff, không in-flight guard nếu fetch >3s (pre-existing); đơn vừa Cancelled vừa Refunded đi branch Cancelled trước (heading "Đã hủy" + contact, không phải "Đã hoàn tiền"; hiếm vì return Complete set Refunded trên đơn Delivered); khi Cancelled/Refunded/unpaid-fulfilled `mark*` xóa QR/retry panel để tránh trả tiền đơn hủy qua QR cũ (khác wording "keep QR" trong issue, đúng intent recommended fix); JS/Razor verify bằng source-text + API real DB, không browser/DOM.

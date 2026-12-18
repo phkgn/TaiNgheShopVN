@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-010
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 28875b2
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs
   - TaiNgheVN.Web/Services/AuditLogger.cs
@@ -55,3 +57,6 @@ Low: không sai dữ liệu đơn (trạng thái đã commit đúng), nhưng ph�
 - [[FLOW-ORDER-02_order-status-state-machine]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]]
+
+> **Resolved by [[ISSUE-ADMIN-013_audit-log-nonatomic-outside-tx]]** — cùng fix `28875b2` (wave 11): `AuditLogger` staging-only `AddStatusChange` trước business `SaveChanges`/commit trong cùng transaction (Orders `UpdateStatus`/`ConfirmLegacyOnlinePayment`); audit insert fail rollback cả business; xem `## Fix Verification` trong canonical.

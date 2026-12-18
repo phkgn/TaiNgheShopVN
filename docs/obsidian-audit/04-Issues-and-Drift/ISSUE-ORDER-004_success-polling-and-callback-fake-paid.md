@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-004
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 14a499e
 source_files:
   - TaiNgheVN.Web/Views/Checkout/Success.cshtml
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -60,3 +62,6 @@ Low: không trực tiếp đổi trạng thái DB hay ghi nhận tiền (trạng
 - [[FLOW-ORDER-02_order-status-state-machine]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]], [[ISSUE-PAYMENT-001_simulator-noop-callback]]
+
+> **Resolved by [[ISSUE-PAYMENT-006_success-polling-cancelled-marked-paid]]** (part 1: Success polling Cancelled/Refunded không còn hiển thị "Thanh toán thành công"; fix `14a499e`, wave 11) + **[[ISSUE-PAYMENT-001_simulator-noop-callback]]** (part 2: simulator callback; fix `d554490`, wave 2). Alias spans 2 clusters đã đóng; xem `## Fix Verification` trong 2 canonical.
