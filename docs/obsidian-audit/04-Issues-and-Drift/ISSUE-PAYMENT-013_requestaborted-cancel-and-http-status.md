@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-013
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 9987a04
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Infrastructure/Services/MoMoPaymentService.cs
@@ -63,3 +65,15 @@ Edge cases/error handling (cancellation, HTTP status) + data integrity (ghi nh�
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]]
 - Liên quan: [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]], [[ISSUE-PAYMENT-009_static-session-momo-state]], [[ISSUE-PAYMENT-014_momo-return-unconditional-success]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 32 FINAL) · **fix_commit:** `9987a04` · **red_commit:** `36338c2` · **baseline:** `2f94e63` (branch `fix/momo-abort`) · **integrator HEAD:** `0022f7d`.
+- **Root cause:** các path ghi nhận/xác nhận thanh toán MoMo (`MoMoReturn`/`MoMoIpn`/`TrySync`/`SyncPaymentStatus`/`PayWithMoMo`/`EnsureMoMoPaymentAsync`) dùng `HttpContext.RequestAborted` → khi client ngắt kết nối giữa transaction/HTTP call gateway, thao tác bị `OperationCanceledException` giữa chừng (có thể để reservation/Paid record dở dang); `MoMoPaymentService` deserialize body mà không check `IsSuccessStatusCode`/resultCode thiếu, log có thể lộ secret/URL.
+- **Fix tóm tắt:** `CheckoutController` dùng `CancellationToken.None` cho toàn bộ MoMo confirmation/payment recording paths (reservation tx, SaveChanges, provider create, ProcessMoMoPaidEvent, RecordMoMoFailure, TrySync/Query); chỉ còn `RequestAborted` ở read-only Success GET queries; `EnsureMoMoPaymentAsync` catch `OperationCanceledException` → Failure có kiểm soát + mark reservation Failed; `PlaceOrder/PlaceOrderJson/PayWithMoMo` bọc post-commit Ensure trong try/catch giữ đơn `Pending`/stock đã commit + redirect/JSON retry graceful; `MoMoPaymentService` check `IsSuccessStatusCode` trước deserialize, log status + body sanitized/truncated/redacted (accessKey/secretKey/signature/payUrl/qrCodeUrl/deeplink/token, tối đa 300 ký tự), `int? ResultCode` bắt buộc create/query (missing → fail), query `resultCode=0` yêu cầu `amount>0 && transId>0`, `OperationCanceledException` phân biệt timeout message vs caller-canceled controlled failure; sửa 1 assertion trong file test mới (`Total==450000` + `DiscountedTotal>=450000` do shipping) — justified.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Infrastructure/Services/MoMoPaymentService.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-013_Tests.cs` (mới, 22 test cases).
+- **Commands + raw result:**
+  - Red `36338c2` (chỉ thêm test file) — red proof: **16/22 test fail genuine** trên baseline (RequestAborted cancellation, non-success body, resultCode missing, log leak); HEAD → 22/22 pass.
+  - Targeted `AuditFix_ISSUE_PAYMENT_013` (worktree, real SQLite `MigrateAsync` + MoMo service/serializer) → Total 22, Passed 22, Failed 0, Skipped 0; related 325/325 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1510, Failed 0, Skipped 0, Total 1510; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 32 FINAL (seq 1069, HEAD `0022f7d`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1510, Failed: 0, Skipped: 0, Total: 1510` (+22 từ batch 31); 26 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 26/26, no-op, downgrade to `20261218163346_AddOrderShippingZoneSnapshot`, re-up; Web DB 11 applied + 15 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 1065) · critic-8 PASS (seq 1067) · integrator-4 batch wave 32 FINAL PASS (seq 1069) · coordinator duyệt (seq 1070).
+- **Residual (non-blocking):** `OperationCanceledException` không phải do caller/hết hạn trong `Ensure` vẫn có thể leak in-flight tới timeout (kiểm soát qua Failure/timeout); sanitizer dựa regex JSON key + truncate 300 ký tự (có thể bỏ sót format lạ); query `resultCode=0` thiếu amount/transId → `IsQuerySuccess=false` (fail-closed); `Total==450000` assertion mới được điều chỉnh do shipping; không migration/model; test 22 fact real DB; path read-only GET vẫn dùng `RequestAborted` (đúng — không ghi dữ liệu).
