@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 877b7c5
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Controllers/CartController.cs
@@ -76,3 +78,15 @@ Trong `CheckoutController.PriceCartAsync`, nhánh sản phẩm **không có vari
 ## Links
 - Source rules: [[BR-PRICING-06_cart-state-repricing-and-server-authority]], [[BR-PRICING-01_order-totals-and-discount-stacking]]
 - Related: [[BR-CATALOG-05_admin-product-write-validation]], [[BR-CATALOG-01_display-price-sale]], [[FLOW-ORDER-01_checkout-order-finalization]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 20) · **fix_commit:** `877b7c5` · **red_commit:** `b8d3929` · **baseline:** `ec1b3a9` (branch `fix/pricing-guard`) · **integrator HEAD:** `d371f6e`.
+- **Root cause:** guard giá ≤0 không nhất quán giữa Cart và Checkout cho non-variant/plain product: `CartController` chỉ guard variant field (`Product.SalePrice`/variant) còn giá hiệu lực (`CurrentPrice` cho plain, `GetVariantEffectivePrice` cho variant) có thể ≤0; `CheckoutController.CreateOrderAsync` không chặn tổng 0 (vd 100% coupon) trước khi tạo order/stock → đơn 0đ/giá âm, trừ kho/coupon không hợp lý.
+- **Fix tóm tắt:** `CartController` centralize `ResolveLine` → `CartPricing.Resolve` (SSOT reject effective price ≤0: `CurrentPrice` cho plain, `GetVariantEffectivePrice` cho variant, bắt buộc chọn variant); `AddJson`/`Add`/`BuyNow` reject giá invalid trước stock/cart mutation (giữ redirect cũ cho missing variant/mandatory variant); `ChangeVariant`/`ChangeVariantJson` reject giá variant/base ≤0 trước `RemoveItem`/`AddItem`, giữ line cũ nguyên; `CheckoutController.CreateOrderAsync` thêm guard defense-in-depth trước transaction/stock/coupon/order: `lines.Count==0 || subtotal<=0` → lỗi "Giá trị đơn..." và `goodsTotal<=0` (100% coupon) chặn; giữ CATALOG-001/`ValidateSalePrice`/CART-005 fixes + regression tests.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/CartController.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_PRICING-009_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `b8d3929` (chỉ thêm test file) — red proof bởi code inspection: baseline cho phép hiệu lực giá ≤0/đơn 0đ; HEAD → 29/29 pass.
+  - Targeted `AuditFix_ISSUE_PRICING_009` (worktree) → Total 29, Passed 29, Failed 0, Skipped 0; related 251/251 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1264, Failed 0, Skipped 0, Total 1264; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 20 (seq 862, HEAD `d371f6e`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148` — line shift), `Passed: 1274, Failed: 0, Skipped: 0, Total: 1274` (+51); 23 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 857) · critic-7 PASS (seq 859) · integrator-4 batch wave 20 PASS (seq 862) · coordinator duyệt (seq 863).
+- **Residual (non-blocking):** `CartPricing.Resolve` reject giá ≤0 → thêm query/behavior cho plain product (variant-required vẫn giữ); 100% coupon giờ bị reject ở Checkout (thay vì tạo đơn 0đ) — có thể ảnh hưởng kịch bản promo 100% (nếu business muốn cho phép 0đ cần nới guard có chủ đích); test 29 fact real SQLite `MigrateAsync`; `ChangeVariant` 2 SaveChanges non-transactional pre-existing; guard `goodsTotal<=0` cũng chặn tổng ship-only 0? (goods 0 + ship >0 → goodsTotal 0 bị chặn — xem xét nếu free product + ship); product base line trên variant product vẫn mandatory variant; không đổi payment/refund.

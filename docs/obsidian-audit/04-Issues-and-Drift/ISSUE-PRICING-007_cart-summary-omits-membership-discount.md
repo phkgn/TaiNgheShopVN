@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-007
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: f0b8fe2
 source_files:
   - TaiNgheVN.Web/Controllers/CartController.cs
   - TaiNgheVN.Web/Views/Cart/Index.cshtml
@@ -76,3 +78,15 @@ tags:
 ## Links
 - Source rule: [[BR-PRICING-01_order-totals-and-discount-stacking]], [[BR-PRICING-06_cart-state-repricing-and-server-authority]]
 - Related: [[BR-PRICING-02_shipping-fee-tiers-and-freeship-thresholds]], [[BR-PRICING-03_coupon-validity-limits-and-usage-lifecycle]], [[BR-PRICING-04_membership-points-and-tier-perks]], [[FLOW-ORDER-01_checkout-order-finalization]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 20) · **fix_commit:** `f0b8fe2` · **red_commit:** `e23f95f` · **baseline:** `27997fd` (branch `fix/cart-summary`) · **integrator HEAD:** `d371f6e`.
+- **Root cause:** tổng tiền tóm tắt giỏ (Cart page/MiniCartJson/JSON/Checkout Index/SummaryJson/PlaceOrder) chỉ trừ coupon, không hiển thị/không tính giảm giá thành viên (membership level/percent/cap) và không stack đúng với coupon; coupon session stale không được revalidate/clear ở MiniCart/Summary → tổng hiển thị lệch tổng thanh toán thực tế.
+- **Fix tóm tắt:** thêm `CartPricingSummary` (Core/Pricing) SSOT `Calculate`: subtotal, membership level/percent, membership discount capped (`OrderMath.MembershipDiscountAmount`: Silver 3% cap 250k, Gold 5% cap 500k), coupon discount (percent clamp/max cap), `GoodsTotal` (membership + coupon cộng dồn trên cùng subtotal, clamp), `ShippingFee`, `GrandTotal`; `CartSummaryService` (Web/Services) centralize membership lookup + Session coupon revalidation với DB (`IsActive`, `IsExpiredAt` DB-012 UTC, `Coupon.NormalizeCode`, `MaxUsage`/`TimesUsed` DB-018, `MinOrderAmount`), clear 3 session coupon keys khi invalid/sync normalized; `CartController` dùng summary cho `Index` + JSON (`BuildCartSummary`/`Async`), thêm field additive (`discountPercent/discountAmount/membership*/coupon*/goodsTotal*/shippingIncluded=false`) giữ field cũ (`finalTotal=GoodsTotal`); `CheckoutController` dùng cùng summary cho Index/SummaryJson/PlaceOrder; views Cart/Index + `_Layout` + `site.js` hiển thị breakdown/notes (membership + coupon + ship); giữ CART/DB-012/018/PRICING-004.
+- **Files changed (8):** `TaiNgheVN.Core/Pricing/CartPricingSummary.cs` (mới), `TaiNgheVN.Web/Services/CartSummaryService.cs` (mới), `CartController.cs`, `CheckoutController.cs`, `Views/Cart/Index.cshtml`, `Views/Shared/_Layout.cshtml`, `wwwroot/js/site.js`, `TaiNgheVN.Tests/AuditFix_ISSUE_PRICING-007_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `e23f95f` (chỉ thêm test file) — red proof bởi code inspection: baseline summary thiếu membership/stale coupon; HEAD → 12/12 pass.
+  - Targeted `AuditFix_ISSUE_PRICING_007` (worktree) → Total 12, Passed 12, Failed 0, Skipped 0; related 312/312 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1187, Failed 0, Skipped 0, Total 1187; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 20 (seq 862, HEAD `d371f6e`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148` — line shift từ 147 do thêm validation span), `Passed: 1274, Failed: 0, Skipped: 0, Total: 1274` (+51 từ batch 19); 23 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 23/23 2 lần ổn định; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 844) · critic-8 PASS (seq 847) · integrator-4 batch wave 20 PASS (seq 862) · coordinator duyệt (seq 863).
+- **Residual (non-blocking):** JSON fields additive (`finalTotal=GoodsTotal`, `shippingIncluded=false`) — consumer cũ đọc field cũ vẫn OK; membership lookup từ claims/DB points (nếu points đổi giữa request có thể trễ); coupon revalidation clear session khi invalid (user thấy coupon bị bỏ, thông báo); `CartPricingSummary`/`CartSummaryService` math phải khớp `OrderMath` — regression tests cover; breakdown mới trên Cart/_Layout/site.js (JS test source, không browser E2E); shipping free threshold vẫn theo membership rule hiện hữu; `MiniCartJson` giờ revalidate coupon mỗi lần gọi (thêm query DB — bounded).
