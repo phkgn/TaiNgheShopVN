@@ -671,16 +671,38 @@ public class ProductsController : Controller
     /// </summary>
     private void NormalizeAndValidateSale(Product product, Product? existing = null)
     {
-        if (product.SaleEndDate.HasValue)
+        var postedSaleEnd = product.SaleEndDate;
+        var postedSaleEndKind = postedSaleEnd?.Kind;
+        var saleEndNormalized = false;
+        if (postedSaleEnd.HasValue)
         {
             try
             {
-                product.SaleEndDate = product.SaleEndDate.Value.StoreLocalToUtc();
+                product.SaleEndDate = postedSaleEnd.Value.StoreLocalToUtc();
+                saleEndNormalized = true;
             }
             catch (ArgumentException)
             {
                 AddModelErrorOnce(nameof(Product.SaleEndDate), "Ngày kết thúc khuyến mãi không hợp lệ.");
             }
+        }
+
+        // View Edit render SaleEndDate bằng datetime-local độ chính xác phút (yyyy-MM-ddTHH:mm).
+        // Khi input local (Kind=Unspecified, phút tròn) trùng đúng phút đang hiển thị của UTC đã lưu,
+        // giữ nguyên ticks UTC gốc: tránh cắt giây của dữ liệu cũ và tránh coi "không đổi" là đổi
+        // (sale đã hết hạn sẽ không bị chặn khi admin chỉ sửa trường khác).
+        // Giá trị Kind=Utc truyền trực tiếp theo code/test vẫn được giữ đúng ticks đã gửi.
+        if (saleEndNormalized
+            && postedSaleEndKind == DateTimeKind.Unspecified
+            && postedSaleEnd!.Value.Ticks % TimeSpan.TicksPerMinute == 0
+            && existing?.SaleEndDate is DateTime storedSaleEnd
+            && product.SaleEndDate.HasValue
+            && string.Equals(
+                product.SaleEndDate.Value.FormatStoreLocalInput(),
+                storedSaleEnd.FormatStoreLocalInput(),
+                StringComparison.Ordinal))
+        {
+            product.SaleEndDate = storedSaleEnd.AsUtc();
         }
 
         foreach (var result in product.ValidateSalePrice())
