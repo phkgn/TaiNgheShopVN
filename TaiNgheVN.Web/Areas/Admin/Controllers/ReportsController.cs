@@ -27,7 +27,10 @@ public class ReportsController : Controller
     {
         var fromUtc = from.Date.StoreDateStartUtc();
         var toUtcExclusive = to.Date.AddDays(1).StoreDateStartUtc();
-        var orders = await _db.Orders.Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive).ToListAsync();
+        var orders = await _db.Orders
+            .Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive)
+            .Include(o => o.OrderLogs)
+            .ToListAsync();
 
         var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
             .GroupBy(o => o.OrderDate.ToLocalFromUtc().Date).OrderBy(g => g.Key)
@@ -45,9 +48,9 @@ public class ReportsController : Controller
         }
 
         var now = DateTime.UtcNow;
-        var debts = orders.Where(o => o.Status != OrderStatus.Delivered && o.Status != OrderStatus.Cancelled)
+        var debts = orders.Where(OrderMath.IsReceivable)
             .OrderByDescending(o => o.OrderDate)
-            .Select(o => new DebtRow(o.Id, o.OrderDate.UtcToStoreLocal(), o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, Math.Max(0, (now - o.OrderDate).Days - 7)))
+            .Select(o => new DebtRow(o.Id, o.OrderDate.UtcToStoreLocal(), o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, OrderMath.DaysOverdue(o, now)))
             .ToList();
         return (rev, inv, debts);
     }
