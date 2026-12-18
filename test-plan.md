@@ -16,7 +16,7 @@
 
 **Quy tắc:**
 
-- Chỉ dùng DB dev; backup `TaiNgheVN.db` trước khi test.
+- Chỉ dùng DB dev canonical `TaiNgheVN.Web/TaiNgheVN.db` (không dùng bản `TaiNgheVN.db` ở repo root); backup trước khi test.
 - Không xóa dữ liệu thật/seed; chỉ tạo entity test và dọn sau.
 - Mỗi FAIL phải có evidence: URL, response status/body, console log, screenshot.
 - Sửa bug trong scope; shared file (Program.cs, layout, CSS/JS dùng chung) báo coordinator.

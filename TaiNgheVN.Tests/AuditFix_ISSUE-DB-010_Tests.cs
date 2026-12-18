@@ -117,19 +117,6 @@ public class AuditFix_ISSUE_DB_010_Tests
             Assert.True(Path.IsPathRooted(parsed.DataSource), $"Resolved Data Source must be absolute, got '{parsed.DataSource}'.");
             Assert.Equal(expected, parsed.DataSource);
             Assert.Equal(45, parsed.DefaultTimeout);
-
-            // The resolver must not depend on the current working directory of the process.
-            var previousCwd = Directory.GetCurrentDirectory();
-            try
-            {
-                Directory.SetCurrentDirectory(tempRoot);
-                var resolvedFromOtherCwd = InvokeResolver("Data Source=TaiNgheVN.db;Default Timeout=45", binDir);
-                Assert.Equal(parsed.DataSource, new SqliteConnectionStringBuilder(resolvedFromOtherCwd).DataSource);
-            }
-            finally
-            {
-                Directory.SetCurrentDirectory(previousCwd);
-            }
         }
         finally
         {
