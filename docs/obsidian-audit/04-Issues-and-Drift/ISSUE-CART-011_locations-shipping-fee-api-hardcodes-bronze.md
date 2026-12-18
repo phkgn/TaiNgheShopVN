@@ -2,7 +2,9 @@
 id: ISSUE-CART-011
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 69557f1
 source_files:
   - TaiNgheVN.Web/Controllers/Api/LocationsApiController.cs
   - TaiNgheVN.Core/Pricing/ShippingFeeCalculator.cs
@@ -62,3 +64,15 @@ Low: chưa có consumer runtime (FE dùng `/Checkout/SummaryJson`), nên ảnh h
 - [[BR-CART-06_vn-locations-data-and-shipping-zone]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 28) · **fix_commit:** `69557f1` · **red_commit:** `e43c110` · **baseline:** `2d60e53` (branch `fix/locations-fee`) · **integrator HEAD:** `7197d90`.
+- **Root cause:** `GET /api/locations/shipping-fee` gọi `ShippingFeeCalculator.Calculate(province, district, Math.Max(0, subtotal))` không truyền `membershipLevel` (default Bronze) và trả `FreeShippingThreshold` const (Bronze 500k) cho mọi caller thay vì ngưỡng theo hạng thực tế; âm thầm clamp subtotal âm về 0 → quote phí/threshold sai cho Silver/Gold và input âm bị che.
+- **Fix tóm tắt:** `ShippingFeeCalculator` thêm `FreeShippingThresholdFor(MembershipLevel)` delegating `MembershipHelper.GetFreeShippingThreshold` (Bronze 500k/Silver 300k/Gold 0) + `Calculate(...)` dùng chung SSOT (const cũ giữ doc note deprecated); `LocationsApiController` nhận optional `[FromQuery] MembershipLevel membershipLevel = Bronze` (thiếu → Bronze backward-compatible), reject `subtotal < 0` 400 `{success=false,message}` trước tính thay vì `Math.Max` clamp, reject enum undefined qua `Enum.IsDefined` 400, validate location như cũ, quote qua `Calculate(..., membershipLevel)`, trả threshold từ `FreeShippingThresholdFor(level)` + field additive `membershipLevel` (giữ 8 field cũ); `CheckoutController` không đổi (Index/PlaceOrder/PlaceOrderJson/SummaryJson đã truyền `user.MembershipLevel` thật; `CartController` dùng `MembershipHelper` theo DB points — chỉ API hardcode Bronze).
+- **Files changed (3):** `TaiNgheVN.Core/Pricing/ShippingFeeCalculator.cs`, `TaiNgheVN.Web/Controllers/Api/LocationsApiController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CART-011_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `e43c110` (chỉ thêm test file) — red proof bởi code inspection: baseline Bronze threshold/quote mọi tier + clamp âm; HEAD → 29/29 pass.
+  - Targeted `AuditFix_ISSUE_CART_011` (worktree, real SQLite `MigrateAsync` parity Checkout SummaryJson Bronze/Silver/Gold) → Total 29, Passed 29, Failed 0, Skipped 0; related 257/257 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1439, Failed 0, Skipped 0, Total 1439; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 28 (seq 1022, HEAD `7197d90`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1466, Failed: 0, Skipped: 0, Total: 1466` (+29 từ batch 27); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 1018) · critic-8 PASS (seq 1020) · integrator-4 batch wave 28 PASS (seq 1022) · coordinator duyệt (seq 1023).
+- **Residual (non-blocking):** API quote là advisory — tin `membershipLevel` client truyền (không xác thực session), checkout thực tế luôn recompute theo `user.MembershipLevel`/points nên không thể lợi dụng giảm phí; invalid enum string do framework model binding xử lý (chưa test trực tiếp); legacy `FreeShippingThreshold` const còn để tương thích (unused); branch base thực `2d60e53` (prover xác nhận, merge clean); parity test với Checkout SummaryJson real DB; không migration/model.
