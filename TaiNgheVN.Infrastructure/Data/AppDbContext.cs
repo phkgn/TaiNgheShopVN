@@ -108,6 +108,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(o => o.IdempotencyKey).HasMaxLength(64);
             e.Property(o => o.RefundedAmount).HasDefaultValue(0L);
             e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
+            // ISSUE-PAYMENT-007: bounded cleanup query filters Pending online orders by deadline.
+            e.HasIndex(o => new { o.Status, o.PaymentExpiresAtUtc });
 
             e.HasOne(o => o.User)
              .WithMany(u => u.Orders)

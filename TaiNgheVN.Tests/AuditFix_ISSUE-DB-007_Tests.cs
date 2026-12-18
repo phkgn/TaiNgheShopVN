@@ -432,6 +432,10 @@ public class AuditFix_ISSUE_DB_007_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreFixMigration);
+                // Legacy schema at PreFixMigration predates ISSUE-PAYMENT-007's PaymentExpiresAtUtc.
+                // Temporarily add the nullable column so the current model can seed legacy rows,
+                // then drop it so the real migration (add column + index) applies cleanly below.
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"PaymentExpiresAtUtc\" TEXT NULL;");
                 var (productAId, variantA, productBId, variantB) = await SeedTwoVariantProductsAsync(db);
                 variantAId = variantA;
 
@@ -475,6 +479,8 @@ public class AuditFix_ISSUE_DB_007_Tests
                 zeroPoItemId = po.Items.ElementAt(1).Id;
                 danglingPoItemId = po.Items.ElementAt(2).Id;
                 mismatchPoItemId = po.Items.ElementAt(3).Id;
+
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"PaymentExpiresAtUtc\";");
             }
 
             await using (var db = new AppDbContext(Options(dbPath)))

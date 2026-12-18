@@ -77,6 +77,13 @@ public class Order
     /// <summary>Amount actually collected for this order (VND). Null while not paid.</summary>
     public long? PaidAmount { get; set; }
 
+    /// <summary>
+    /// UTC deadline for online payment (MoMo/BankTransfer) while the order is Pending.
+    /// Null for COD (never expires) and legacy/other orders without a reservation deadline.
+    /// Overdue unpaid online Pending orders are cancelled by the expiry cleanup job.
+    /// </summary>
+    public DateTime? PaymentExpiresAtUtc { get; set; }
+
     /// <summary>Gateway/bank transaction reference code (MoMo transId or bank transaction code). Unique when present.</summary>
     public string? ProviderTransactionId { get; set; }
 

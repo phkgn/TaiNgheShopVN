@@ -177,6 +177,10 @@ builder.Services.AddScoped<IFileStorageService, LocalFileStorageService>();
 // ----- Store Info -----
 builder.Services.Configure<TaiNgheVN.Core.Models.StoreOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.StoreOptions.SectionName));
 
+// ----- Payment lifecycle (ISSUE-PAYMENT-007: TTL đơn online Pending + chu kỳ dọn đơn hết hạn) -----
+builder.Services.Configure<TaiNgheVN.Core.Models.PaymentOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.PaymentOptions.SectionName));
+builder.Services.AddSingleton(TimeProvider.System);
+
 // ----- Payment Gateway -----
 builder.Services.AddScoped<IPaymentGateway, MockPaymentService>();
 builder.Services.Configure<TaiNgheVN.Core.Models.VietQrOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.VietQrOptions.SectionName));
@@ -227,6 +231,8 @@ builder.Services.AddScoped<ICartService, TaiNgheVN.Web.Services.DbCartService>()
 builder.Services.AddScoped<TaiNgheVN.Web.Services.DbCartService>();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.StockService>();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.AuditLogger>();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.PendingOrderExpiryService>();
+builder.Services.AddHostedService<TaiNgheVN.Web.Services.PendingOrderExpiryHostedService>();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<TaiNgheVN.Web.Services.SemanticSuggestService>();

@@ -243,6 +243,16 @@
                         <th scope="row">Ngày đặt</th>
                         <td>@Model.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
                     </tr>
+                    @if (Model.PaymentExpiresAtUtc.HasValue && Model.Status == OrderStatus.Pending && Model.PaymentMethod != PaymentMethod.COD && Model.PaymentStatus != PaymentStatus.PendingConfirmation)
+                    {
+                        <tr>
+                            <th scope="row">Hạn thanh toán</th>
+                            <td class="mono tnum">
+                                @Model.PaymentExpiresAtUtc.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")
+                                <span class="text-muted small d-block">Đơn sẽ tự hủy nếu chưa thanh toán trước hạn.</span>
+                            </td>
+                        </tr>
+                    }
                 </tbody>
             </table>
 
