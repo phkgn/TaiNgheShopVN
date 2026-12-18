@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-010
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Views/Products/Details.cshtml
   - TaiNgheVN.Web/Areas/Admin/Views/Reviews/Index.cshtml
@@ -52,3 +54,15 @@ Cross-layer contract drift (UI storefront vs UI admin vs lưu trữ UTC) + timez
 ## Links
 - [[BR-STOCK-06_review-eligibility-and-submission]]
 - [[BR-STOCK-07_review-moderation-and-visibility]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 19) · **fixed_commit:** `ca063d3` + verification test-only `f0819ca` · **baseline:** `d90aaf5` (branch `fix/review-date-tz`; product fix ca063d3 đã ở base qua DB-012) · **integrator HEAD:** `5cedb7b`.
+- **Root cause:** `Views/Products/Details.cshtml` render `review.CreatedDate.ToString("dd/MM/yyyy")` raw UTC → ngày review lệch (đặc biệt 17:00Z–23:59Z thành ngày hôm sau ở VN); đã được DB-012 (`ca063d3`) sửa as domino (đổi sang `ToLocalFromUtc()` + fixed store TZ VN); Admin Reviews/Index đã đúng.
+- **Fix tóm tắt:** xác nhận symptom đã fixed bởi DB-012 (`ca063d3`) trong base; worker chỉ thêm test-only verification commit `f0819ca` (không sửa product): test `ToLocalFromUtc` boundary 17:30Z → 17/12 00:30 VN next day, Unspecified DB kind → UTC, midnight 16:59:59Z/17:00Z, Review default `CreatedDate` UtcNow, real SQLite migrated review reload giữ UTC ticks, Details + Admin Reviews dùng `ToLocalFromUtc` boundary; xác nhận UTC storage preserved.
+- **Files changed (1, test-only):** `TaiNgheVN.Tests/AuditFix_ISSUE_STOCK_010_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Verification test-only `f0819ca` (branch `fix/review-date-tz`, baseline `d90aaf5` đã có `ca063d3`) — targeted `AuditFix_ISSUE_STOCK_010` (worktree) → Total 6, Passed 6, Failed 0, Skipped 0; related 302/302 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1147, Failed 0, Skipped 0, Total 1147; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 19 (seq 837, HEAD `5cedb7b`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1223, Failed: 0, Skipped: 0, Total: 1223` (+103); 23 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 818) · critic-7 PASS (seq 821) · integrator-4 batch wave 19 PASS (seq 837) · coordinator duyệt (seq 838).
+- **Resolved by:** [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (`ca063d3`).
+- **Residual (non-blocking):** không có product change trong branch này (symptom fixed bởi DB-012); test-only verification (6 fact); review date chỉ hiển thị 2 nơi (Details + Admin Reviews/Index), không có Review JSON/API; `ToLocalFromUtc` dùng fixed store TZ VN (ADMIN-007); nếu thêm màn hình review khác phải dùng `ToLocalFromUtc`; test controller/view source + real DB reload.

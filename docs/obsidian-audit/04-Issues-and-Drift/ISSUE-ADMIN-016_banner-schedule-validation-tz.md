@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-016
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/BannersController.cs
   - TaiNgheVN.Core/Entities/Banner.cs
@@ -58,6 +60,11 @@ Cross-layer validation/timezone (UI date-only | BE UTC compare | DB Unspecified)
 - Source rule: [[BR-ADMIN-08_banner-management-and-display]]
 - Related: [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]], [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fixed Upgrade (canonical DB-012 resolved — batch wave 19)
+- **Status:** fixed · **fixed_at:** 2026-12-18 · **fixed_commit:** `ca063d3` · resolved by [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (prior partial phase `d1be4e3` / red `61e19d7` giữ nguyên; xem `## Partial Fix Verification` phía trên).
+- **Bằng chứng canonical DB-012:** red `a49b556`; prover-med-b PASS seq 801, critic-8 PASS seq 804; targeted `AuditFix_ISSUE_DB_012` 12/12, related 259/259, branch full 1132/1132; integrator batch wave 19 seq 837 HEAD `5cedb7b`: 1223/1223 passed (+103), 23 migrations coherent, has-pending EXIT 0, Web DB 11 applied + 12 pending deploy migrations. `BannersController` reused shared `StoreDateInputToStartUtc/EndUtc` từ DB-012.
+- **Còn lại:** DB-012 đã cover toàn bộ cluster; alias này đóng cùng `ca063d3` (schedule VN inclusive + store TZ).
 
 ## Partial Fix Verification (alias of DB-012 — partial)
 - **Status:** partial (alias; canonical cluster DB-012 vẫn open — không mark fixed).

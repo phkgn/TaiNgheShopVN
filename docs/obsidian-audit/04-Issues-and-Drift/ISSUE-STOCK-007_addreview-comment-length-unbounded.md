@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-007
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 13832e2
 source_files:
   - TaiNgheVN.Web/Controllers/ProductsController.cs
   - TaiNgheVN.Core/Entities/Review.cs
@@ -56,3 +58,6 @@ Cross-layer contract/validation drift (UI maxlength vs BE không validate vs DB 
 - [[BR-STOCK-06_review-eligibility-and-submission]]
 - [[ISSUE-STOCK-008_addreview-duplicate-race-500]]
 - [[ISSUE-STOCK-009_addreview-nonexistent-product-fk-500]]
+- Resolved by: [[ISSUE-DB-016_length-limits-not-enforced]]
+
+> **Resolved by [[ISSUE-DB-016_length-limits-not-enforced]]** — cùng fix `13832e2` (batch wave 19): `Review.Comment` giới hạn 1000 ký tự qua annotation/`TextLimit`/controller/views (cùng đợt rà toàn bộ length limits); xem `## Fix Verification` trong canonical.

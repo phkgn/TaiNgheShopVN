@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-011
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 67de307
 source_files:
   - TaiNgheVN.Web/Services/StockService.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
@@ -56,3 +58,15 @@ Error handling / edge cases + validation drift (BE service im lặng vs controll
 - [[BR-STOCK-04_manual-stock-adjustment]]
 - [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]]
 - [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 19) · **fix_commit:** `67de307` · **red_commit:** `55c6de4` · **baseline:** `d9bcd63` (branch `fix/stock-adjust`) · **integrator HEAD:** `5cedb7b`.
+- **Root cause:** `StockService.AdjustAsync` không trả old/new thực và không ném lỗi khi target không hợp lệ/không có thay đổi (newStock âm, product/variant thiếu/sai, variantId 0 trên product có variants) → `InventoryController.Adjust` âm thầm thành công giả, audit/StockLog sai, không atomic với audit/cache.
+- **Fix tóm tắt:** thêm `StockAdjustResult(ProductId, VariantId, OldStock, NewStock, OldProductStock, NewProductStock)`; `AdjustAsync` load Product+Variants một lần, ném `ArgumentOutOfRangeException` khi `newStock<0`, `InvalidOperationException` với message rõ khi product thiếu, variant thiếu/sai product, `variantId<0`, `variantId=0` trên product có variants — không mutate/ghi StockLog trước khi validate; path hợp lệ cập nhật `variant.Stock`, ghi `StockLog` Adjust old/new + product sync log, `SyncStockFromVariants` (`Product.Stock=SUM`), rotate `Product.ConcurrencyStamp`, invalidate cache; `InventoryController.Adjust` chạy transaction `Serializable`, stage audit `AddLog` dùng old/new thực, rollback/clear tracker + `TempData` lỗi khi fail, invalidate cache sau commit; giữ callers.
+- **Files changed (3):** `TaiNgheVN.Web/Services/StockService.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-STOCK-011_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `55c6de4` (chỉ thêm test file) — red proof bởi code inspection: baseline im lặng no-op/false success; HEAD → 15/15 pass.
+  - Targeted `AuditFix_ISSUE_STOCK_011` (worktree) → Total 15, Passed 15, Failed 0, Skipped 0; related 128/128 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1144, Failed 0, Skipped 0, Total 1144; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 19 (seq 837, HEAD `5cedb7b`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1223, Failed: 0, Skipped: 0, Total: 1223` (+103); 23 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 808) · critic-7 PASS (seq 810) · integrator-4 batch wave 19 PASS (seq 837) · coordinator duyệt (seq 838).
+- **Residual (non-blocking):** `AdjustAsync` giờ ném exception thay vì no-op (caller ngoài InventoryController phải bắt — các caller hiện có giữ; test phủ); `InventoryController` bắt `InvalidOperationException`/`ArgumentOutOfRange` → TempData; audit rollback cùng transaction; non-relational fallback không tx; cache invalidation sau commit (CATALOG-016); variant product base adjust vẫn reject (DB-002); `Inventory/Index` view hiển thị lỗi qua TempData; test real SQLite `MigrateAsync`; Product Edit/PO/RMA callers dùng `AdjustAsync` đã pass full suite.

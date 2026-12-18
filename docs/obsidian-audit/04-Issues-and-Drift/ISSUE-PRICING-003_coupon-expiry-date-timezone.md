@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-003
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/CouponsController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Coupons/Create.cshtml
@@ -76,3 +78,6 @@ tags:
 ## Links
 - Source rule: [[BR-PRICING-03_coupon-validity-limits-and-usage-lifecycle]]
 - Related: [[ISSUE-PRICING-002_coupon-admin-create-negative-bounds]], [[BR-CATALOG-01_display-price-sale]] (SaleEndDate có vấn đề múi giờ tương tự, do catalog audit), [[FLOW-ORDER-01_checkout-order-finalization]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-DB-012_local-datetime-vs-utc-comparison]]
+
+> **Resolved by [[ISSUE-DB-012_local-datetime-vs-utc-comparison]]** — cùng fix `ca063d3` (batch wave 19): coupon expiry date-only xử lý theo VN store timezone (hết ngày VN inclusive) thống nhất giữa Admin/Cart/Checkout/Dashboard/CSV qua `Coupon.IsExpiredAt/IsValidAt/IsUsableAt` + `StoreDateInputToEndUtc`; xem `## Fix Verification` trong canonical.

@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-011
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Core/Entities/Coupon.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/CouponsController.cs
@@ -66,3 +68,6 @@ Cross-layer/timezone (UI date-only | BE so sánh UTC | DB lưu Unspecified) + SS
 - Source rule: [[BR-ADMIN-05_coupon-expiry-semantics]], [[BR-ADMIN-04_coupon-admin-validation]]
 - Related: [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-DB-012_local-datetime-vs-utc-comparison]]
+
+> **Resolved by [[ISSUE-DB-012_local-datetime-vs-utc-comparison]]** — cùng fix `ca063d3` (batch wave 19): date-only coupon expiry normalize theo VN store timezone thành hết ngày VN inclusive (`StoreDateInputToEndUtc`), `Coupon.IsExpiredAt/IsValidAt/IsUsableAt` expression + Cart/Checkout/Dashboard/CouponsController/CSV dùng chung; xem `## Fix Verification` trong canonical.

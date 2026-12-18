@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: e21f812
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Program.cs
@@ -62,3 +64,15 @@ Architecture/SSOT (state giao dịch ở controller RAM) + state sync (Session/s
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]]
 - Liên quan: [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]], [[ISSUE-PAYMENT-010_get-polling-side-effects-unbounded]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 19) · **fix_commit:** `e21f812` · **red_commit:** `b1eb805` · **baseline:** `3e1ee84` (branch `fix/momo-state`) · **integrator HEAD:** `5cedb7b`.
+- **Root cause:** phần còn lại của state MoMo dùng static/session ngoài DB: throttle query MoMo 2s bằng static `LastMoMoQueryAt`/dictionary, session `MoMoPay_{orderId}` stale không được dọn khi Pending hết hạn, Return failure không clear session/Failed guard, Admin cancel không retire `PaymentTransaction` Pending → restart/cross-node/retry trạng thái lệch dù DB `PaymentTransactions` đã là SSOT từ PAYMENT-003.
+- **Fix tóm tắt:** base đã có DB `PaymentTransactions` SSOT (PAYMENT-003, không static `LatestMoMoOrderIds`); fix thay throttle query MoMo bằng `IMemoryCache` per-order (2s, `Size=1`, resolve từ `RequestServices`, không static dictionary), `ExpireStaleMoMoTransactionsAsync` conditional `ExecuteUpdate Pending→Failed` khi `CreatedAt <= now−15m` sau non-paid query + detach + xóa session legacy, `hadExpiredPending` xóa `MoMoPay_{orderId}` session khi Pending hết hạn bị supersede, `MarkMoMoTransactionFailedAsync` no-op cho `Failed` (cùng Paid/Duplicate/Superseded), `MoMoReturn` failure clear legacy session; Admin `OrdersController` cancel mark `PaymentTransaction` Pending → Failed/CompletedAt/Note trong cùng transaction; restart/new DI root/empty Session test render persisted PayUrl/QR/deeplink + PaymentStatus từ DB (DB authoritative).
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-009_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `b1eb805` (chỉ thêm test file) — red proof bởi code inspection: baseline static throttle/session stale/cancel không retire tx; HEAD → 7/7 pass.
+  - Targeted `AuditFix_ISSUE_PAYMENT_009` (worktree) → Total 7, Passed 7, Failed 0, Skipped 0; related 294/294 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1175, Failed 0, Skipped 0, Total 1175; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 19 (seq 837, HEAD `5cedb7b`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1223, Failed: 0, Skipped: 0, Total: 1223` (+103); 23 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 829) · critic-8 PASS (seq 833) · integrator-4 batch wave 19 PASS (seq 837) · coordinator duyệt (seq 838).
+- **Residual (non-blocking):** throttle query MoMo 2s bằng `IMemoryCache` per-instance (multi-instance mỗi node throttle riêng — DB vẫn authoritative, chỉ giảm tải gateway); session `MoMoPay_{orderId}` legacy vẫn đọc như fallback khi 0 `PaymentTransaction` cùng ProviderOrderId parse được (giữ đơn cũ trước migration); `ExpireStaleMoMoTransactionsAsync` chạy trên query non-paid (nếu không poll thì stale Pending chỉ bị retire khi có query/ensure lần sau, callback muộn vẫn xử lý Orphan/Replay); Admin cancel retire Pending tx chỉ trong transaction cancel hiện có; xóa session trong `MoMoReturn` failure không xóa cookie toàn bộ; test 7 fact real SQLite `MigrateAsync` + controller; PAYMENT-003/005 preserved.

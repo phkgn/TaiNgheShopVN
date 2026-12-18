@@ -2,7 +2,9 @@
 id: ISSUE-RMA-009
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 13832e2
 source_files:
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
   - TaiNgheVN.Infrastructure/Migrations/20261027084435_AddRmaAndChat.cs
@@ -56,3 +58,6 @@ EF config quy định `Reason` và `AdminNote` tối đa 500 ký tự (`AppDbCon
 ## Links
 - Source flow: [[FLOW-RMA-01_return-request-creation]], [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-010_approve-audit-outside-tx]]
+- Resolved by: [[ISSUE-DB-016_length-limits-not-enforced]]
+
+> **Resolved by [[ISSUE-DB-016_length-limits-not-enforced]]** — cùng fix `13832e2` (batch wave 19; prior partial `1ac2c23`): canonical cluster DB-016 hoàn tất, `ReturnRequest.ReasonMaxLength/AdminNoteMaxLength=500` SSOT flows qua entity annotation/EF/controller/views; xem `## Fix Verification` trong canonical.

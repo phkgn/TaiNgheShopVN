@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-014
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Views/Products/Edit.cshtml
   - TaiNgheVN.Web/Views/Products/Create.cshtml
@@ -59,6 +61,11 @@ Edge cases/data integrity (timezone) + cross-layer UI (datetime-local) ↔ BE/DB
 - Related: [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]]
 - Canonical duplicate cluster: [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (QA dedupe)
 - [[00-Audit-Dashboard]]
+
+## Fixed Upgrade (canonical DB-012 resolved — batch wave 19)
+- **Status:** fixed · **fixed_at:** 2026-12-18 · **fixed_commit:** `ca063d3` · resolved by [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (prior partial phase `9d40a7b` / red `ae87024` giữ nguyên; xem `## Partial Fix Verification` phía trên).
+- **Bằng chứng canonical DB-012:** red `a49b556`; prover-med-b PASS seq 801, critic-8 PASS seq 804; targeted `AuditFix_ISSUE_DB_012` 12/12, related 259/259, branch full 1132/1132; integrator batch wave 19 seq 837 HEAD `5cedb7b`: 1223/1223 passed (+103), 23 migrations coherent, has-pending EXIT 0, Web DB 11 applied + 12 pending deploy migrations.
+- **Còn lại:** DB-012 đã cover toàn bộ cluster (coupon expiry/banner/CSV/API/seeder/review); alias này đóng cùng `ca063d3` (sub-minute ticks phần 9d40a7b + store TZ `ca063d3`).
 
 ## Partial Fix Verification (alias of DB-012 — partial)
 - **Status:** partial (alias; canonical cluster [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] vẫn open — không mark fixed).

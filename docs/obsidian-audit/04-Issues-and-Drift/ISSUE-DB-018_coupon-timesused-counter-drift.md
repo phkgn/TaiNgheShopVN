@@ -2,7 +2,9 @@
 id: ISSUE-DB-018
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 12ef67a
 source_files:
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -54,3 +56,15 @@ Business logic consistency + Edge cases/data integrity (counter reconciliation) 
 ## Links
 - Source rule: [[BR-DB-07_denormalized-counters-consistency]]
 - Liên quan: [[BR-DB-08_demo-seed-coherence]], [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 19) · **fix_commit:** `12ef67a` · **red_commit:** `f49f6e2` · **baseline:** `d90aaf5` (branch `fix/coupon-counter`) · **integrator HEAD:** `5cedb7b`.
+- **Root cause:** `Coupon.TimesUsed` là counter denormalized không có reconciliation authoritative: `DemoDataSeeder` hardcode `Used` (12/7/4/23) lệch với order thực, cancel Admin/Account chỉ `TimesUsed-1` khi `>0` nên drift legacy không tự lành, lookup coupon so khớp casing chính xác.
+- **Fix tóm tắt:** `Coupon.NormalizeCode` (trim + `ToUpperInvariant`); thêm `CouponUsageReconciler` (Web/Services): đếm `Orders` `Status != Cancelled` với `CouponCode` non-empty, group raw → normalize in-memory → target `TimesUsed`; scan mọi coupon (hoặc 1 code) update chỉ dòng drift qua `ExecuteUpdate` + sync tracked trong transaction `Serializable` riêng nếu chưa có, idempotent lần 2; `CouponsController` Create normalize code + thêm `POST Reconcile` (antiforgery/class auth/tx/audit mỗi drift/TempData) + nút trên `Coupons/Index`; cancel ở Admin `OrdersController` + `AccountController` gọi `ReconcileCouponAsync` trong cùng transaction thay vì trừ mù; `CartController`/`CheckoutController.ResolveCouponAsync` lookup normalized; `DemoDataSeeder` bỏ `Used` hardcode, reconcile sau khi tạo orders; `CheckoutController` atomic `MaxUsage` giữ nguyên.
+- **Files changed (10):** `TaiNgheVN.Core/Entities/Coupon.cs`, `TaiNgheVN.Web/Services/CouponUsageReconciler.cs` (mới), `DemoDataSeeder.cs`, `CheckoutController.cs`, `CartController.cs`, `AccountController.cs`, Admin `OrdersController.cs`, Admin `CouponsController.cs`, `Areas/Admin/Views/Coupons/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_DB-018_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `f49f6e2` (chỉ thêm test file) — red proof bởi code inspection: baseline hardcoded Used/conditional -1; HEAD → 6/6 pass; fix commit đổi reflection shim sang direct call + thêm admin audit test (không weaken).
+  - Targeted `AuditFix_ISSUE_DB_018` (worktree) → Total 6, Passed 6, Failed 0, Skipped 0; related 334/334 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1147, Failed 0, Skipped 0, Total 1147; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 19 (seq 837, HEAD `5cedb7b`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1223, Failed: 0, Skipped: 0, Total: 1223` (+103); 23 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 814) · critic-8 PASS (seq 819) · integrator-4 batch wave 19 PASS (seq 837) · coordinator duyệt (seq 838).
+- **Residual (non-blocking):** reconcile scan toàn bộ coupon/order mỗi lần cancel (Admin/Account) hoặc thủ công — bounded bởi số coupon + group SQL, có thể chậm ở dữ liệu lớn; `Reconcile` POST mới trên Admin (auth Admin/Manager theo class, antiforgery, audit) — UI button mới; coupon code legacy chưa normalized vẫn so khớp qua normalize runtime (không migration rewrite code); orders `Cancelled` không tính usage (đúng semantics); drift nếu order status bị sửa tay ngoài flow → cần chạy Reconcile; `Coupon.TimesUsed` vẫn stored counter (không computed); test 6 fact real SQLite.

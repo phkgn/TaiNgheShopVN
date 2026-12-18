@@ -2,7 +2,9 @@
 id: ISSUE-DB-012
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Views/Products/Edit.cshtml
   - TaiNgheVN.Web/Controllers/ProductsController.cs
@@ -61,3 +63,16 @@ Edge cases/data integrity (timezone) + Cross-layer contract (UI input vs BE/DB).
 ## Links
 - Source rule: [[BR-DB-06_datetime-utc-contract]]
 - Liên quan: —
+
+## Fix Verification
+- **Status:** fixed (batch wave 19) · **fix_commit:** `ca063d3` · **red_commit:** `a49b556` · **baseline:** `d9229ad` (branch `fix/db-datetime-tz`) · **integrator HEAD:** `5cedb7b`.
+- **Root cause:** date-only inputs (coupon expiry, banner schedule, sale end) và hiển thị/CSV/API/SignalR/review/seeder trộn local-vs-UTC không nhất quán → coupon hết hạn sớm/muộn theo giờ server, date-only lưu UTC midnight thay vì hết ngày VN, CSV/API lệch múi giờ.
+- **Fix tóm tắt:** `DateTimeExtensions` thêm `StoreDateInputToStartUtc`/`StoreDateInputToEndUtc` (date-only Unspecified → 00:00 / 23:59:59.9999999 VN UTC+7; explicit Utc/Local giữ nguyên); `Coupon` thêm `IsExpiredAt`/`IsValidAt`/`IsValid`/`IsUsableAt` expression; `CouponsController` normalize expiry (date-only → hết ngày VN inclusive), legacy past check, CSV VN date; Coupon Create/Edit/Index views store-date input/display; `BannersController` reuse helper; `Dashboard` ActiveCoupons predicate; Admin `OrdersController` CSV VN time/filename; `OrdersApiController` `orderDate/paidAtUtc` `AsUtc` (Z); `CartController`/`CheckoutController` coupon expiry predicates + SignalR times store-local; `DemoDataSeeder` banner/coupon VN day boundaries; `Details` review date store-local; giữ sale end sub-minute tick (CATALOG-014) + banner schedule (ADMIN-016).
+- **Files changed (15):** `DateTimeExtensions.cs`, `Coupon.cs`, `CouponsController.cs` (Admin), `BannersController.cs`, `CartController.cs`, `CheckoutController.cs`, `OrdersController.cs` (Admin), `OrdersApiController.cs`, `DashboardController.cs`, `DemoDataSeeder.cs`, `ProductsController.cs`, views `Coupons/Create/Edit/Index`, `Products/Details.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_DB-012_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `a49b556` (chỉ thêm test file) — red proof bởi code inspection: baseline expiry date-only/CSV lệch; HEAD → 12/12 pass.
+  - Targeted `AuditFix_ISSUE_DB_012` (worktree) → Total 12, Passed 12, Failed 0, Skipped 0; related 259/259 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1132, Failed 0, Skipped 0, Total 1132; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 19 (seq 837, HEAD `5cedb7b`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1223, Failed: 0, Skipped: 0, Total: 1223` (+103 từ batch 18; không transient flake); 23 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 23/23 2 lần ổn định; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 801) · critic-8 PASS (seq 804) · integrator-4 batch wave 19 PASS (seq 837) · coordinator duyệt (seq 838).
+- **Alias resolved:** [[ISSUE-ADMIN-011_coupon-expiry-utc-date-boundary]], [[ISSUE-PRICING-003_coupon-expiry-date-timezone]], [[ISSUE-CATALOG-014_saleenddate-local-vs-utc]], [[ISSUE-ADMIN-016_banner-schedule-validation-tz]], [[ISSUE-STOCK-010_review-date-timezone-drift]] (cùng fix `ca063d3`; các alias ghi prior phase commits tương ứng).
+- **Residual (non-blocking):** legacy coupon expiry lưu UTC midnight (từ trước migration) không tự convert; heuristic `IsExpiryInPast` phân biệt minute-aligned legacy; coupon `ExpiryDate` date-only inclusive end-day VN (khác hành vi cũ UTC midnight); `StoreDateInputToEndUtc` MaxValue guard; CSV date VN theo store TZ; SignalR times local VN; test real SQLite `MigrateAsync`; view test source/controller; `CouponsController` legacy bypass vẫn giữ cho coupon cũ chưa edit.
