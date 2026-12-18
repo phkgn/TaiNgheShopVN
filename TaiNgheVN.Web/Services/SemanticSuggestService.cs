@@ -10,6 +10,13 @@ public record SuggestItem(int Id, string Name, string? Brand, string? ImageUrl, 
 /// <summary>Gợi ý ngữ nghĩa offline: TF-IDF trên Name^3 + Brand^2 + Desc + Specs + lọc giá TV.</summary>
 public class SemanticSuggestService
 {
+    /// <summary>
+    /// SSOT cho độ dài query tối thiểu của live-search/suggest (2 ký tự sau khi trim).
+    /// Dùng chung bởi SemanticSuggestService, ProductsController.SearchSuggest và FE site.js
+    /// (minSearchQueryLength = 2): query rỗng/1 ký tự/toàn khoảng trắng trả rỗng, không truy vấn DB.
+    /// </summary>
+    public const int MinQueryLength = 2;
+
     /// <summary>Giới hạn tối đa của semantic suggest (API clamp 1..12).</summary>
     public const int MaxLimit = 12;
 
@@ -31,7 +38,7 @@ public class SemanticSuggestService
     public async Task<List<SuggestItem>> SuggestAsync(string? q, int limit = 8)
     {
         q = (q ?? "").Trim();
-        if (q.Length < 2 || limit <= 0) return new();
+        if (q.Length < MinQueryLength || limit <= 0) return new();
         limit = Math.Min(limit, MaxLimit);
 
         var cacheKey = CacheKeyPrefix + VietnameseText.CanonicalKey(q);
