@@ -720,6 +720,162 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
     }
 
     // ---------------------------------------------------------------------
+    // 3b. PendingConfirmation (customer reported bank transfer) is never auto-expired;
+    //     admin reconciliation owns that state.
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task Cleanup_DoesNotExpirePendingConfirmation_BankTransferAwaitingReconciliation()
+    {
+        using var env = await SqliteEnv.CreateAsync();
+        var now = FixedNow;
+        int orderId;
+        int productId;
+        int couponId;
+        int txId;
+
+        using (var scope = env.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var user = await CreateUserAsync(scope.ServiceProvider, "pay007-pending-confirm@test.vn");
+            var product = new Product { Name = "Pay007 PendingConfirmation Headphone", Price = 200_000, Stock = 4 };
+            var coupon = new Coupon
+            {
+                Code = "CONF10",
+                DiscountPercent = 10,
+                MaxUsage = 5,
+                TimesUsed = 1,
+                IsActive = true
+            };
+            db.Products.Add(product);
+            db.Coupons.Add(coupon);
+            await db.SaveChangesAsync();
+            productId = product.Id;
+            couponId = coupon.Id;
+
+            var order = await SeedPendingOnlineOrderAsync(
+                db, user, product, PaymentMethod.BankTransfer, now.AddMinutes(-5),
+                OrderStatus.Pending, PaymentStatus.PendingConfirmation, couponCode: "CONF10");
+            orderId = order.Id;
+            var tx = AddPendingMoMoTransaction(db, order, "301");
+            await db.SaveChangesAsync();
+            txId = tx.Id;
+        }
+
+        using (var scope = env.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var service = NewExpiryService(db, now);
+            Assert.Equal(0, await service.ExpireOverdueOrdersAsync(now));
+            Assert.Equal(0, await service.ExpireOverdueOrdersAsync(now.AddDays(1)));
+
+            db.ChangeTracker.Clear();
+            var order = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+            Assert.Equal(OrderStatus.Pending, order.Status);
+            Assert.Equal(PaymentStatus.PendingConfirmation, order.PaymentStatus);
+            Assert.Equal(now.AddMinutes(-5), order.PaymentExpiresAtUtc);
+            Assert.Equal(4, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).Stock);
+            Assert.Equal(1, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == couponId)).TimesUsed);
+
+            var tx = await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == txId);
+            Assert.Equal(PaymentTransactionStatus.Pending, tx.Status);
+            Assert.Null(tx.CompletedAt);
+            Assert.Null(tx.Note);
+            Assert.Empty(await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == orderId).ToListAsync());
+            Assert.Empty(await db.AuditLogs.AsNoTracking().Where(a => a.EntityName == "Order" && a.EntityId == orderId.ToString()).ToListAsync());
+        }
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1)]
+    public async Task ConfirmBankTransferNotice_NearOrPastDeadline_IsNotCancelledByCleanup(int deadlineOffsetMinutes)
+    {
+        using var env = await SqliteEnv.CreateAsync();
+        var now = FixedNow;
+        AppUser user;
+        Product product;
+        Coupon coupon;
+        Order order;
+        PaymentTransaction tx;
+
+        using (var seedScope = env.CreateScope())
+        {
+            var sp = seedScope.ServiceProvider;
+            var db = sp.GetRequiredService<AppDbContext>();
+            user = await CreateUserAsync(sp, $"pay007-confirm-{deadlineOffsetMinutes}@test.vn");
+            product = new Product { Name = $"Pay007 Confirm {deadlineOffsetMinutes} Headphone", Price = 200_000, Stock = 4 };
+            coupon = new Coupon
+            {
+                Code = $"CONF{deadlineOffsetMinutes}",
+                DiscountPercent = 10,
+                MaxUsage = 5,
+                TimesUsed = 1,
+                IsActive = true
+            };
+            db.Products.Add(product);
+            db.Coupons.Add(coupon);
+            await db.SaveChangesAsync();
+
+            order = await SeedPendingOnlineOrderAsync(
+                db, user, product, PaymentMethod.BankTransfer, now.AddMinutes(deadlineOffsetMinutes),
+                OrderStatus.Pending, PaymentStatus.Pending, couponCode: coupon.Code);
+            tx = AddPendingMoMoTransaction(db, order, $"40{deadlineOffsetMinutes}");
+            await db.SaveChangesAsync();
+        }
+
+        using (var confirmScope = env.CreateScope())
+        {
+            var sp = confirmScope.ServiceProvider;
+            var db = sp.GetRequiredService<AppDbContext>();
+            var http = CreateHttp(user);
+            var controller = BuildCheckoutController(
+                sp, db, new FakeCartService(), user, http, new FakeMoMoPaymentService(),
+                new PaymentOptions { PendingExpiryMinutes = 20 }, new FixedTimeProvider(now));
+
+            var result = await controller.ConfirmBankTransferNotice(order.Id);
+            var redirect = Assert.IsType<RedirectToActionResult>(result);
+            Assert.Equal("Success", redirect.ActionName);
+            Assert.NotNull(controller.TempData["Success"]);
+
+            db.ChangeTracker.Clear();
+            var notified = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+            Assert.Equal(OrderStatus.Pending, notified.Status);
+            Assert.Equal(PaymentStatus.PendingConfirmation, notified.PaymentStatus);
+            Assert.Equal(now.AddMinutes(deadlineOffsetMinutes), notified.PaymentExpiresAtUtc);
+        }
+
+        // Even after the deadline has passed (cleanup at now+5m), cleanup must not cancel
+        // a PendingConfirmation order awaiting admin bank reconciliation.
+        using (var verifyScope = env.CreateScope())
+        {
+            var db = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var cleanupAt = now.AddMinutes(5);
+            var service = NewExpiryService(db, cleanupAt);
+            Assert.Equal(0, await service.ExpireOverdueOrdersAsync(cleanupAt));
+
+            db.ChangeTracker.Clear();
+            var stillPending = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+            Assert.Equal(OrderStatus.Pending, stillPending.Status);
+            Assert.Equal(PaymentStatus.PendingConfirmation, stillPending.PaymentStatus);
+            Assert.Equal(now.AddMinutes(deadlineOffsetMinutes), stillPending.PaymentExpiresAtUtc);
+            Assert.Equal(4, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+            Assert.Equal(1, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
+
+            var txRow = await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == tx.Id);
+            Assert.Equal(PaymentTransactionStatus.Pending, txRow.Status);
+
+            var logs = await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
+            var confirmLog = Assert.Single(logs);
+            Assert.Equal("Customer VietQR", confirmLog.PerformedBy);
+            Assert.Equal(OrderStatus.Pending, confirmLog.OldStatus);
+            Assert.Equal(OrderStatus.Pending, confirmLog.NewStatus);
+            Assert.DoesNotContain(logs, l => l.NewStatus == OrderStatus.Cancelled);
+            Assert.Empty(await db.AuditLogs.AsNoTracking().Where(a => a.EntityName == "Order" && a.EntityId == order.Id.ToString()).ToListAsync());
+        }
+    }
+
+    // ---------------------------------------------------------------------
     // 4. Bounded batch cleanup: processes at most batchSize per call, repeats until drained.
     // ---------------------------------------------------------------------
 
@@ -993,6 +1149,11 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Contains("PaymentExpiresAtUtc", view);
             Assert.Contains("Hạn thanh toán", view);
         }
+
+        // PendingConfirmation (customer reported bank transfer) must not promise auto-cancel.
+        Assert.Contains("Model.PaymentStatus != PaymentStatus.PendingConfirmation", success);
+        Assert.Contains("Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation", orderDetails);
+        Assert.Contains("Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation", adminDetails);
     }
 
     private static string ResolveRepoFile(params string[] relativePath)
