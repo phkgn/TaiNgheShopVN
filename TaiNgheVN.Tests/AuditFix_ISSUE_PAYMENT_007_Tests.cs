@@ -504,7 +504,13 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(OrderStatus.Pending, (await db.Orders.AsNoTracking().SingleAsync(o => o.Id == placed.Id)).Status);
             Assert.Equal(4, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
             Assert.Equal(1, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
-            Assert.Empty(await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == placed.Id).ToListAsync());
+            var beforeDeadlineLogs = await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == placed.Id).ToListAsync();
+            var initialBeforeDeadline = Assert.Single(beforeDeadlineLogs);
+            Assert.Null(initialBeforeDeadline.OldStatus);
+            Assert.Equal(OrderStatus.Pending, initialBeforeDeadline.NewStatus);
+            Assert.Equal("Đơn hàng được tạo.", initialBeforeDeadline.Note);
+            Assert.Equal(placed.OrderDate, initialBeforeDeadline.Timestamp);
+            Assert.DoesNotContain(beforeDeadlineLogs, l => l.NewStatus == OrderStatus.Cancelled);
         }
 
         // Exactly at the deadline: cleanup atomically cancels + restores everything.
@@ -531,7 +537,15 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(4, stockLog.OldStock);
             Assert.Equal(5, stockLog.NewStock);
 
-            var orderLog = await db.OrderLogs.AsNoTracking().SingleAsync(l => l.OrderId == placed.Id);
+            var logsAfterExpiry = await db.OrderLogs.AsNoTracking()
+                .Where(l => l.OrderId == placed.Id)
+                .OrderBy(l => l.Id)
+                .ToListAsync();
+            Assert.Equal(2, logsAfterExpiry.Count);
+            var initialLog = Assert.Single(logsAfterExpiry, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+            Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+            Assert.Equal(placed.OrderDate, initialLog.Timestamp);
+            var orderLog = Assert.Single(logsAfterExpiry, l => l.NewStatus == OrderStatus.Cancelled);
             Assert.Equal(OrderStatus.Pending, orderLog.OldStatus);
             Assert.Equal(OrderStatus.Cancelled, orderLog.NewStatus);
             Assert.Contains("Hết hạn thanh toán", orderLog.PerformedBy);
@@ -562,7 +576,10 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             db.ChangeTracker.Clear();
             Assert.Equal(5, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
             Assert.Equal(0, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
-            Assert.Single(await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == placed.Id).ToListAsync());
+            var logsAfterRepeat = await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == placed.Id).ToListAsync();
+            Assert.Equal(2, logsAfterRepeat.Count);
+            Assert.Single(logsAfterRepeat, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+            Assert.Single(logsAfterRepeat, l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Cancelled);
             Assert.Single(await db.StockLogs.AsNoTracking()
                 .Where(l => l.ReferenceId == $"Order#{placed.Id}" && l.Type == StockChangeType.CancelReturn)
                 .ToListAsync());
@@ -625,7 +642,13 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         Assert.Equal(PaymentStatus.Unpaid, stillPending.PaymentStatus);
         Assert.Equal(4, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
         Assert.Equal(1, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
-        Assert.Empty(await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync());
+        var logs = await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
+        var initialLog = Assert.Single(logs);
+        Assert.Null(initialLog.OldStatus);
+        Assert.Equal(OrderStatus.Pending, initialLog.NewStatus);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        Assert.Equal(order.OrderDate, initialLog.Timestamp);
+        Assert.DoesNotContain(logs, l => l.NewStatus == OrderStatus.Cancelled);
         Assert.Empty(await db.PaymentTransactions.AsNoTracking().ToListAsync());
     }
 

@@ -523,6 +523,21 @@ public class CheckoutController : Controller
             // Điểm thành viên (PointsEarned) được lưu trên Order và chỉ cộng vào AppUser.MembershipPoints
             // khi đơn chuyển sang trạng thái Delivered (chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy).
 
+            // ISSUE-ORDER-008: mọi đơn tạo từ Checkout phải có log khởi tạo Pending trong cùng
+            // transaction với Order/OrderItems/StockLog, cùng contract với DemoDataSeeder.AddOrderLogs.
+            var performedBy = NormalizeShortText(user.FullName, OrderLog.PerformedByMaxLength)
+                ?? NormalizeShortText(user.Email, OrderLog.PerformedByMaxLength)
+                ?? "customer";
+            order.OrderLogs.Add(new OrderLog
+            {
+                Timestamp = order.OrderDate,
+                PerformedBy = performedBy,
+                UserId = user.Id,
+                OldStatus = null,
+                NewStatus = OrderStatus.Pending,
+                Note = "Đơn hàng được tạo."
+            });
+
             await _orderRepo.AddAsync(order);
             await _db.SaveChangesAsync();
             // Gán lại ReferenceId cho các StockLog vừa tạo (lúc trừ kho chưa có OrderId)

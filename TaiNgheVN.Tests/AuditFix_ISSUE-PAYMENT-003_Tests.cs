@@ -615,10 +615,13 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         var other = afterTxs.Single(t => t.Id == current.Id);
         Assert.Equal("Superseded", other.Status);
 
-        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
-        var paymentLog = Assert.Single(logs);
+        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).OrderBy(l => l.Id).ToListAsync();
+        Assert.Equal(2, logs.Count);
+        var initialLog = Assert.Single(logs, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        var paymentLog = Assert.Single(logs, l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Confirmed);
         Assert.Contains("770001", paymentLog.Note ?? "");
-        Assert.Equal(OrderStatus.Confirmed, paymentLog.NewStatus);
+        Assert.NotEqual(initialLog.Id, paymentLog.Id);
     }
 
     // ---------------------------------------------------------------------
@@ -676,8 +679,13 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         Assert.Equal("880001", paidTx.TransId);
 
         var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).OrderBy(l => l.Id).ToListAsync();
-        Assert.Equal(2, logs.Count);
+        Assert.Equal(3, logs.Count);
+        var initialLog = Assert.Single(logs, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        var confirmLog = Assert.Single(logs, l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Confirmed);
+        Assert.Contains("880001", confirmLog.Note ?? "");
         var dupLog = logs.Last();
+        Assert.NotEqual(confirmLog.Id, dupLog.Id);
         Assert.Contains("880002", dupLog.Note ?? "");
         Assert.Contains("đã thanh toán", dupLog.Note ?? "", StringComparison.OrdinalIgnoreCase);
         Assert.Contains("hoàn tiền", dupLog.Note ?? "", StringComparison.OrdinalIgnoreCase);
@@ -690,7 +698,10 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         var replay = await controller2.MoMoIpn(BuildPayload(firstTx.ProviderOrderId, order.DiscountedTotal, 880002));
         Assert.IsType<NoContentResult>(replay);
         var logsAfterReplay = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
-        Assert.Equal(2, logsAfterReplay.Count);
+        Assert.Equal(3, logsAfterReplay.Count);
+        Assert.Single(logsAfterReplay, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+        Assert.Single(logsAfterReplay, l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Confirmed);
+        Assert.Single(logsAfterReplay, l => l.Note != null && l.Note.Contains("880002"));
         var dupAfterReplay = (await ReadTransactionsAsync(env, order.Id)).Single(t => t.Id == firstTx.Id);
         Assert.Equal("Duplicate", dupAfterReplay.Status);
         Assert.Equal(duplicate.CompletedAt, dupAfterReplay.CompletedAt);
@@ -729,7 +740,13 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         Assert.Equal("Paid", secondTx.Status);
         Assert.Equal(firstTx.CompletedAt, secondTx.CompletedAt);
         Assert.Equal(firstTx.Note, secondTx.Note);
-        Assert.Single(await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync());
+        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).OrderBy(l => l.Id).ToListAsync();
+        Assert.Equal(2, logs.Count);
+        var initialLog = Assert.Single(logs, l => l.OldStatus is null && l.NewStatus == OrderStatus.Pending);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        var confirmLog = Assert.Single(logs, l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Confirmed);
+        Assert.Contains("990001", confirmLog.Note ?? "");
+        Assert.NotEqual(initialLog.Id, confirmLog.Id);
     }
 
     // ---------------------------------------------------------------------
@@ -851,7 +868,13 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         var afterTx = Assert.Single(await ReadTransactionsAsync(env, order.Id));
         Assert.Equal("Pending", afterTx.Status);
         Assert.Null(afterTx.TransId);
-        Assert.False(await env.Db.OrderLogs.AsNoTracking().AnyAsync(l => l.OrderId == order.Id));
+        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
+        var initialLog = Assert.Single(logs);
+        Assert.Null(initialLog.OldStatus);
+        Assert.Equal(OrderStatus.Pending, initialLog.NewStatus);
+        Assert.Equal("Đơn hàng được tạo.", initialLog.Note);
+        Assert.DoesNotContain(logs, l => l.PerformedBy.Contains("MoMo", StringComparison.OrdinalIgnoreCase)
+            || (l.Note ?? "").Contains("660003"));
     }
 
     // ---------------------------------------------------------------------
