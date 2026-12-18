@@ -693,6 +693,23 @@ public static class DemoDataSeeder
                 await stock.ReturnItemsAsync(
                     item.ProductId, item.VariantId ?? 0, 1, requestRef,
                     $"Duyệt đổi trả #{request.Id} (đơn #{order.Id})", adminName, adminId);
+
+                // Timeline đơn: ghi dấu RMA như ReturnsController.Approve (RMA-007) trong cùng transaction.
+                var performedBy = adminName.Length > 100 ? adminName[..100] : adminName;
+                var syncNote = OrderMath.IsFullyRefunded(order)
+                    ? $"Đổi trả #{request.Id} đã duyệt: hoàn {refundAmount:N0}₫ (lũy kế {order.RefundedAmount:N0}₫, toàn bộ giá trị hàng)."
+                    : $"Đổi trả #{request.Id} đã duyệt: hoàn {refundAmount:N0}₫ (lũy kế {order.RefundedAmount:N0}₫).";
+                if (syncNote.Length > 500) syncNote = syncNote[..500];
+                db.OrderLogs.Add(new OrderLog
+                {
+                    OrderId = order.Id,
+                    OldStatus = order.Status,
+                    NewStatus = order.Status,
+                    PerformedBy = performedBy,
+                    UserId = adminId,
+                    Timestamp = resolvedAt ?? requestedAt,
+                    Note = syncNote
+                });
             }
 
             await db.SaveChangesAsync();
