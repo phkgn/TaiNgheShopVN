@@ -151,23 +151,11 @@ public class CartController : Controller
     {
         var product = await _productRepo.GetByIdAsync(productId);
         if (product is null) return (false, "Sản phẩm không tồn tại.", 0, null, 0);
-        if (variantId > 0)
-        {
-            var variant = await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId);
-            if (variant is null) return (false, "Biến thể không tồn tại.", 0, null, 0);
-            long price = variant.PriceType switch
-            {
-                "base" => product.CurrentPrice,
-                "extra" => product.CurrentPrice + variant.ExtraPrice,
-                _ => variant.Price
-            };
-            return (true, "OK", price, $"{variant.Color} - {variant.OptionName}", variant.Stock);
-        }
         // Sản phẩm có biến thể thì bắt buộc chọn biến thể; nếu không sẽ mua nhầm
         // giá/tồn kho của sản phẩm gốc (vd. giá sale thấp hơn giá biến thể).
-        if (await _db.ProductVariants.AnyAsync(v => v.ProductId == productId))
-            return (false, "Vui lòng chọn biến thể sản phẩm.", 0, null, 0);
-        return (true, "OK", product.CurrentPrice, null, product.Stock);
+        var resolved = CartPricing.Resolve(product, variantId);
+        if (!resolved.IsValid) return (false, resolved.Error ?? "Sản phẩm không hợp lệ.", 0, null, 0);
+        return (true, "OK", resolved.UnitPrice, resolved.VariantInfo, resolved.AvailableStock);
     }
 
     // POST: Cart/AddJson (AJAX, returns JSON, keeps old Add for non-JS fallback)
@@ -311,19 +299,14 @@ public class CartController : Controller
                 return RedirectBack();
             }
 
-            // Calculate effective price based on PriceType
-            unitPrice = variant.PriceType switch
-            {
-                "base" => product.CurrentPrice,
-                "extra" => product.CurrentPrice + variant.ExtraPrice,
-                _ => variant.Price // "fixed"
-            };
+            // Calculate effective price from the shared SSOT helper
+            unitPrice = CartPricing.ResolveUnitPrice(product, variant);
             variantInfo = $"{variant.Color} - {variant.OptionName}";
             stockToCheck = variant.Stock;
         }
         else
         {
-            unitPrice = product.CurrentPrice;
+            unitPrice = CartPricing.ResolveUnitPrice(product, null);
             stockToCheck = product.Stock;
         }
 
@@ -376,18 +359,13 @@ public class CartController : Controller
                 return RedirectToAction("Details", "Products", new { id = productId });
             }
 
-            unitPrice = variant.PriceType switch
-            {
-                "base" => product.CurrentPrice,
-                "extra" => product.CurrentPrice + variant.ExtraPrice,
-                _ => variant.Price
-            };
+            unitPrice = CartPricing.ResolveUnitPrice(product, variant);
             variantInfo = $"{variant.Color} - {variant.OptionName}";
             stockToCheck = variant.Stock;
         }
         else
         {
-            unitPrice = product.CurrentPrice;
+            unitPrice = CartPricing.ResolveUnitPrice(product, null);
             stockToCheck = product.Stock;
         }
 
@@ -464,12 +442,7 @@ public class CartController : Controller
                 return RedirectToAction(nameof(Index));
             }
 
-            long unitPrice = newVariant.PriceType switch
-            {
-                "base" => product.CurrentPrice,
-                "extra" => product.CurrentPrice + newVariant.ExtraPrice,
-                _ => newVariant.Price
-            };
+            long unitPrice = CartPricing.ResolveUnitPrice(product, newVariant);
             string variantInfo = $"{newVariant.Color} - {newVariant.OptionName}";
 
             // Remove old, add new
@@ -493,7 +466,7 @@ public class CartController : Controller
             }
 
             _cart.RemoveItem(productId, oldVariantId);
-            _cart.AddItem(productId, product.Name, product.CurrentPrice, product.ImageUrl, quantity);
+            _cart.AddItem(productId, product.Name, CartPricing.ResolveUnitPrice(product, null), product.ImageUrl, quantity);
 
             TempData["Success"] = "Đã đổi về sản phẩm gốc (không có biến thể).";
         }
@@ -521,7 +494,7 @@ public class CartController : Controller
             var existingQty = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == newVariantId)?.Quantity ?? 0;
             if ((long)existingQty + qty > nv.Stock)
                 return Json(new { success = false, message = $"Không đủ hàng cho biến thể mới. Tồn kho: {nv.Stock}." });
-            long price = nv.PriceType switch { "base" => product.CurrentPrice, "extra" => product.CurrentPrice + nv.ExtraPrice, _ => nv.Price };
+            long price = CartPricing.ResolveUnitPrice(product, nv);
             _cart.RemoveItem(productId, oldVariantId);
             _cart.AddItem(productId, product.Name, price, product.ImageUrl, qty, newVariantId, $"{nv.Color} - {nv.OptionName}");
         }
@@ -532,7 +505,7 @@ public class CartController : Controller
                 return Json(new { success = false, message = "Vui lòng chọn biến thể sản phẩm." });
             if (qty > product.Stock) return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {product.Stock}." });
             _cart.RemoveItem(productId, oldVariantId);
-            _cart.AddItem(productId, product.Name, product.CurrentPrice, product.ImageUrl, qty);
+            _cart.AddItem(productId, product.Name, CartPricing.ResolveUnitPrice(product, null), product.ImageUrl, qty);
         }
         await RevalidateSessionCouponAsync(_cart.GetTotal());
         return Json(new { success = true, message = "Đã đổi biến thể.", cart = BuildCartSummary() });
