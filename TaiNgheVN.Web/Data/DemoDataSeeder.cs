@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
@@ -280,7 +281,7 @@ public static class DemoDataSeeder
         var adminId = admin?.Id;
 
         var coupons = await db.Coupons
-            .Where(c => c.IsActive && (c.ExpiryDate == null || c.ExpiryDate > DateTime.UtcNow))
+            .Where(Coupon.IsUsableAt(DateTime.UtcNow))
             .ToListAsync();
 
         var addresses = await db.UserAddresses
@@ -1154,6 +1155,7 @@ public static class DemoDataSeeder
         var pick2 = products.FirstOrDefault(p => p.Name == "Apple AirPods Pro 2") ?? products[^1];
         var pick3 = products.FirstOrDefault(p => p.Name == "Hộp Đựng Tai Nghe Chống Sốc") ?? products[Math.Min(5, products.Count - 1)];
 
+        var localToday = DateTime.UtcNow.UtcToStoreLocal().Date;
         var banners = new[]
         {
             new Banner
@@ -1164,8 +1166,8 @@ public static class DemoDataSeeder
                 LinkUrl = $"/Products/Details/{pick.Id}",
                 IsActive = true,
                 SortOrder = 10,
-                StartDate = DateTime.UtcNow.AddDays(-10),
-                EndDate = DateTime.UtcNow.AddDays(45)
+                StartDate = localToday.AddDays(-10).StoreDateStartUtc(),
+                EndDate = localToday.AddDays(45).StoreDateEndUtc()
             },
             new Banner
             {
@@ -1175,8 +1177,8 @@ public static class DemoDataSeeder
                 LinkUrl = $"/Products/Details/{pick2.Id}",
                 IsActive = true,
                 SortOrder = 11,
-                StartDate = DateTime.UtcNow.AddDays(-7),
-                EndDate = DateTime.UtcNow.AddDays(30)
+                StartDate = localToday.AddDays(-7).StoreDateStartUtc(),
+                EndDate = localToday.AddDays(30).StoreDateEndUtc()
             },
             new Banner
             {
@@ -1186,8 +1188,8 @@ public static class DemoDataSeeder
                 LinkUrl = "/Products?sort=price_asc",
                 IsActive = true,
                 SortOrder = 12,
-                StartDate = DateTime.UtcNow.AddDays(-5),
-                EndDate = DateTime.UtcNow.AddDays(60)
+                StartDate = localToday.AddDays(-5).StoreDateStartUtc(),
+                EndDate = localToday.AddDays(60).StoreDateEndUtc()
             }
         };
 
@@ -1208,6 +1210,7 @@ public static class DemoDataSeeder
             (Code: "NEWBIE5", Percent: 5, Min: 0L, MaxUsage: 0, ExpiryDays: 120, Used: 23)
         };
 
+        var localToday = DateTime.UtcNow.UtcToStoreLocal().Date;
         var added = 0;
         foreach (var plan in plans)
         {
@@ -1219,7 +1222,7 @@ public static class DemoDataSeeder
                 MinOrderAmount = plan.Min,
                 MaxUsage = plan.MaxUsage,
                 TimesUsed = plan.Used,
-                ExpiryDate = DateTime.UtcNow.AddDays(plan.ExpiryDays),
+                ExpiryDate = localToday.AddDays(plan.ExpiryDays).StoreDateEndUtc(),
                 IsActive = true
             });
             added++;

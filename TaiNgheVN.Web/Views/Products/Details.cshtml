@@ -490,7 +490,7 @@
                                     }
                                 </div>
                             </div>
-                            <span class="review-item__date">@review.CreatedDate.ToString("dd/MM/yyyy")</span>
+                            <span class="review-item__date">@review.CreatedDate.ToLocalFromUtc().ToString("dd/MM/yyyy")</span>
                         </div>
                         @if (!string.IsNullOrEmpty(review.Comment))
                         {

@@ -77,7 +77,7 @@
                         </td>
                         <td class="tnum">@c.MinOrderAmount.ToString("N0")₫</td>
                         <td class="tnum">@c.TimesUsed / @(c.MaxUsage == 0 ? "∞" : c.MaxUsage.ToString())</td>
-                        <td class="text-nowrap">@(c.ExpiryDate?.ToString("dd/MM/yyyy") ?? "—")</td>
+                        <td class="text-nowrap">@(c.ExpiryDate.HasValue ? c.ExpiryDate.Value.UtcToStoreLocal().ToString("dd/MM/yyyy") : "—")</td>
                         <td>
                             @if (c.IsValid)
                             {

@@ -65,6 +65,31 @@ public static class DateTimeExtensions
     }
 
     /// <summary>
+    /// Chuẩn hóa input date-only từ form admin (Kind=Unspecified, ngày theo múi giờ cửa hàng UTC+7)
+    /// thành mốc UTC đầu ngày (00:00 VN). Giá trị đã có Kind Utc/Local giữ nguyên nghĩa UTC instant
+    /// (Local đổi sang UTC). Dùng cho các trường date-only như Banner.StartDate.
+    /// </summary>
+    public static DateTime? StoreDateInputToStartUtc(this DateTime? value) => value switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateStartUtc(),
+        { } d => d.AsUtc()
+    };
+
+    /// <summary>
+    /// Chuẩn hóa input date-only từ form admin (Kind=Unspecified, ngày theo múi giờ cửa hàng UTC+7)
+    /// thành mốc UTC cuối ngày cửa hàng (bao gồm trọn ngày, tức 1 tick trước 00:00 VN ngày kế tiếp).
+    /// Giá trị đã có Kind Utc/Local giữ nguyên nghĩa UTC instant (Local đổi sang UTC).
+    /// Dùng cho các trường date-only inclusive như Coupon.ExpiryDate và Banner.EndDate.
+    /// </summary>
+    public static DateTime? StoreDateInputToEndUtc(this DateTime? value) => value switch
+    {
+        null => null,
+        { Kind: DateTimeKind.Unspecified } d => d.Date.StoreDateEndUtc(),
+        { } d => d.AsUtc()
+    };
+
+    /// <summary>
     /// Chuyển giá trị input <c>datetime-local</c> (Kind=Unspecified, giờ cửa hàng UTC+7)
     /// sang UTC để lưu/so sánh. Giá trị đã là UTC/Local được giữ đúng nghĩa.
     /// </summary>

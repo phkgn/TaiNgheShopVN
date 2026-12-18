@@ -62,7 +62,7 @@ public class CartController : Controller
         ViewBag.VariantsMap = variantsMap;
         var now = DateTime.UtcNow;
         ViewBag.AvailableCoupons = await _db.Coupons
-            .Where(c => c.IsActive && (!c.ExpiryDate.HasValue || c.ExpiryDate > now) && (c.MaxUsage == 0 || c.TimesUsed < c.MaxUsage))
+            .Where(Coupon.IsUsableAt(now))
             .OrderByDescending(c => c.DiscountPercent).Take(5).ToListAsync();
 
         return View(items);
@@ -128,9 +128,7 @@ public class CartController : Controller
 
         var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code);
         var valid = coupon is not null
-            && coupon.IsActive
-            && (!coupon.ExpiryDate.HasValue || coupon.ExpiryDate > DateTime.UtcNow)
-            && (coupon.MaxUsage == 0 || coupon.TimesUsed < coupon.MaxUsage)
+            && coupon.IsValidAt(DateTime.UtcNow)
             && cartTotal >= coupon.MinOrderAmount;
 
         if (valid)
@@ -241,7 +239,7 @@ public class CartController : Controller
         var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code.Trim().ToUpper());
         if (coupon is null) return Json(new { success = false, message = "Mã giảm giá không tồn tại." });
         if (!coupon.IsActive) return Json(new { success = false, message = "Mã giảm giá đã bị vô hiệu hóa." });
-        if (coupon.ExpiryDate.HasValue && coupon.ExpiryDate <= DateTime.UtcNow)
+        if (coupon.IsExpiredAt(DateTime.UtcNow))
             return Json(new { success = false, message = "Mã giảm giá đã hết hạn." });
         if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage)
             return Json(new { success = false, message = "Mã giảm giá đã hết lượt sử dụng." });
@@ -572,7 +570,7 @@ public class CartController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        if (coupon.ExpiryDate.HasValue && coupon.ExpiryDate <= DateTime.UtcNow)
+        if (coupon.IsExpiredAt(DateTime.UtcNow))
         {
             TempData["Error"] = "Mã giảm giá đã hết hạn.";
             return RedirectToAction(nameof(Index));
