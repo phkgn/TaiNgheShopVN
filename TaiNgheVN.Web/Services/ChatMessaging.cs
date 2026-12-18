@@ -12,6 +12,8 @@ namespace TaiNgheVN.Web.Services;
 public static class ChatMessaging
 {
     public const int MaxMessageLength = 2000;
+    /// <summary>Matches the ChatMessage.RoomId column contract (100 characters).</summary>
+    public const int MaxRoomIdLength = 100;
     public const string StaffGroup = "Staff";
 
     /// <summary>Hard upper bound for a single chat message page (initial load, polling and load-more).</summary>
@@ -63,6 +65,31 @@ public static class ChatMessaging
         error = string.Empty;
         return true;
     }
+
+    /// <summary>
+    /// Normalizes a required chat room id (customer user id) and enforces the DB length
+    /// contract so SQLite (which does not enforce HasMaxLength) cannot store junk rooms.
+    /// </summary>
+    public static bool TryNormalizeRoomId(string? raw, out string roomId, out string error)
+    {
+        roomId = (raw ?? string.Empty).Trim();
+        if (roomId.Length == 0)
+        {
+            error = "Phòng chat là bắt buộc.";
+            return false;
+        }
+        if (roomId.Length > MaxRoomIdLength)
+        {
+            error = $"Phòng chat không hợp lệ (tối đa {MaxRoomIdLength} ký tự).";
+            roomId = string.Empty;
+            return false;
+        }
+        error = string.Empty;
+        return true;
+    }
+
+    public static Task<bool> UserExistsAsync(AppDbContext db, string userId)
+        => db.Users.AsNoTracking().AnyAsync(u => u.Id == userId);
 
     /// <summary>
     /// Staff read path: marks only customer-originated messages in the room as read

@@ -318,10 +318,24 @@ public class AuditFix_ISSUE_MSG_012_Tests
         {
             for (var i = 1; i <= 5; i++)
             {
+                // FK-valid users for the unrelated rooms (ISSUE-MSG-011).
+                var email = $"external{i}@msg012.test.local";
+                db.Users.Add(new AppUser
+                {
+                    Id = $"external-room-{i}",
+                    UserName = email,
+                    NormalizedUserName = email.ToUpperInvariant(),
+                    Email = email,
+                    NormalizedEmail = email.ToUpperInvariant(),
+                    EmailConfirmed = true,
+                    FullName = $"Khách ngoài demo {i}",
+                    SecurityStamp = Guid.NewGuid().ToString("N"),
+                    ConcurrencyStamp = Guid.NewGuid().ToString("N")
+                });
                 db.ChatMessages.Add(new AppChatMessage
                 {
                     RoomId = $"external-room-{i}",
-                    SenderId = "external-customer",
+                    SenderId = $"external-room-{i}",
                     SenderName = "Khách ngoài demo",
                     IsFromAdmin = false,
                     Message = $"Tin nhắn phòng ngoài {i}",

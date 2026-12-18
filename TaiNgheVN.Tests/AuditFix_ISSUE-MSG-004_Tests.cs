@@ -93,6 +93,24 @@ public class AuditFix_ISSUE_MSG_004_Tests
         var db = sp.GetRequiredService<AppDbContext>();
         await db.Database.MigrateAsync();
 
+        // FK-valid sender used by seeded admin chat messages (ISSUE-MSG-011).
+        if (!await db.Users.AnyAsync(u => u.Id == "admin-1"))
+        {
+            db.Users.Add(new AppUser
+            {
+                Id = "admin-1",
+                UserName = "admin-1@msg004.test.local",
+                NormalizedUserName = "ADMIN-1@MSG004.TEST.LOCAL",
+                Email = "admin-1@msg004.test.local",
+                NormalizedEmail = "ADMIN-1@MSG004.TEST.LOCAL",
+                EmailConfirmed = true,
+                FullName = "Admin",
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                ConcurrencyStamp = Guid.NewGuid().ToString("N")
+            });
+            await db.SaveChangesAsync();
+        }
+
         return new TestEnv
         {
             Connection = connection,

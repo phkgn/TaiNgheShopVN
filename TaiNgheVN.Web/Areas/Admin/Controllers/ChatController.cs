@@ -195,22 +195,26 @@ public class ChatController : Controller
     public async Task<IActionResult> Send(string? room, string? message)
     {
         if (!IsStaff) return Forbid();
-        var roomId = (room ?? string.Empty).Trim();
-        if (roomId.Length == 0)
-            return BadRequest(new { error = "Room is required." });
+        if (!ChatMessaging.TryNormalizeRoomId(room, out var roomId, out var roomError))
+            return BadRequest(new { error = roomError });
         if (!ChatMessaging.TryNormalizeMessage(message, out var normalized, out var error))
             return BadRequest(new { error });
+        if (!await ChatMessaging.UserExistsAsync(_db, roomId))
+            return BadRequest(new { error = "Không tìm thấy phòng chat của khách hàng." });
 
         var senderId = User?.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(senderId))
             return Unauthorized();
 
         var sender = await _db.Users.FindAsync(senderId);
+        if (sender is null) return Unauthorized();
         var entity = new ChatMessage
         {
             RoomId = roomId,
             SenderId = senderId,
-            SenderName = sender?.FullName ?? User?.Identity?.Name ?? "Admin",
+            SenderName = string.IsNullOrWhiteSpace(sender.FullName)
+                ? User?.Identity?.Name ?? "Admin"
+                : sender.FullName,
             IsFromAdmin = true,
             Message = normalized
         };

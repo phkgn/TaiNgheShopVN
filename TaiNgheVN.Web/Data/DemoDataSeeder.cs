@@ -992,8 +992,10 @@ public static class DemoDataSeeder
     private static async Task EnsureChatAsync(AppDbContext db, List<AppUser> users)
     {
         var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
-        var adminName = admin?.FullName ?? "Quản Trị Viên";
-        var adminId = admin?.Id ?? "";
+        if (admin is null)
+            throw new InvalidOperationException("DemoDataSeeder.EnsureChatAsync requires the seeded admin@tainghe.vn account so admin chat replies satisfy ChatMessages.SenderId FK.");
+        var adminName = admin.FullName;
+        var adminId = admin.Id;
         var roomUsers = users.Take(4).ToList();
         if (roomUsers.Count == 0) return;
         var now = DateTime.UtcNow;

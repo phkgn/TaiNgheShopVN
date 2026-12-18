@@ -113,6 +113,26 @@ public class AuditFix_ISSUE_MSG_001_Tests
 
     private static async Task SeedMessagesAsync(AppDbContext db)
     {
+        // FK-valid fixture users for ChatMessage.RoomId/SenderId (ISSUE-MSG-011).
+        foreach (var (id, name) in new[] { ("cust-1", "Khách 1"), ("cust-2", "Khách 2"), ("admin-1", "Admin") })
+        {
+            if (await db.Users.AnyAsync(u => u.Id == id)) continue;
+            var email = id + "@msg001.test.local";
+            db.Users.Add(new AppUser
+            {
+                Id = id,
+                UserName = email,
+                NormalizedUserName = email.ToUpperInvariant(),
+                Email = email,
+                NormalizedEmail = email.ToUpperInvariant(),
+                EmailConfirmed = true,
+                FullName = name,
+                SecurityStamp = Guid.NewGuid().ToString("N"),
+                ConcurrencyStamp = Guid.NewGuid().ToString("N")
+            });
+        }
+        await db.SaveChangesAsync();
+
         db.ChatMessages.AddRange(
             new ChatMessage
             {

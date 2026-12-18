@@ -440,6 +440,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasIndex("RoomId");
 
+                    b.HasIndex("SenderId");
+
                     b.ToTable("ChatMessages");
                 });
 
@@ -1638,6 +1640,21 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasOne("TaiNgheVN.Core.Entities.AppUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.ChatMessage", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TaiNgheVN.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("SenderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
