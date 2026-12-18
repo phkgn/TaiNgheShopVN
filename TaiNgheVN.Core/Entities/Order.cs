@@ -100,6 +100,13 @@ public class Order
     /// </summary>
     public DateTime? PaymentExpiresAtUtc { get; set; }
 
+    /// <summary>
+    /// Durable UTC timestamp when the customer reported a VietQR bank transfer for this order.
+    /// SSOT for the "customer notified transfer" flag (OrderLog "Customer VietQR" is only audit).
+    /// Written atomically once; never overwritten by repeated POST/retry.
+    /// </summary>
+    public DateTime? TransferNotifiedAtUtc { get; set; }
+
     /// <summary>Gateway/bank transaction reference code (MoMo transId or bank transaction code). Unique when present.</summary>
     public string? ProviderTransactionId { get; set; }
 

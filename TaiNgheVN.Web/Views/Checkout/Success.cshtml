@@ -22,7 +22,7 @@
     var vietQrBankName = ViewBag.VietQrBankName as string ?? "MBBank";
     var vietQrAccountNo = ViewBag.VietQrAccountNo as string ?? "";
     var vietQrAccountName = ViewBag.VietQrAccountName as string ?? "";
-    var bankTransferNotified = Model.PaymentStatus == PaymentStatus.PendingConfirmation;
+    var bankTransferNotified = Model.TransferNotifiedAtUtc.HasValue;
     var showPaidSuccess = isPaid && Model.PaymentMethod != PaymentMethod.COD;
     var confirmIconClass =
         isCancelled ? "bi-x-circle"

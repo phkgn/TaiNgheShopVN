@@ -2309,21 +2309,32 @@ public class CheckoutController : Controller
         return RedirectToAction(nameof(Success), new { orderId });
     }
 
+    /// <summary>
+    /// Shared SignalR NewOrder contract for both order-created and VietQR transfer-notice
+    /// notifications so payload fields (itemCount, paymentMethod, totals, time) never drift.
+    /// </summary>
+    private object BuildAdminNewOrderPayload(Order order, string? customerNameSuffix = null)
+    {
+        var customerName = string.IsNullOrWhiteSpace(customerNameSuffix)
+            ? order.ShippingName
+            : order.ShippingName + customerNameSuffix;
+        return new
+        {
+            orderId = order.Id,
+            customerName,
+            total = order.DiscountedTotal,
+            totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
+            itemCount = order.OrderItems.Count,
+            paymentMethod = order.PaymentMethod.ToString(),
+            time = _timeProvider.GetUtcNow().UtcDateTime.UtcToStoreLocal().ToString("HH:mm dd/MM")
+        };
+    }
+
     private async Task NotifyAdminNewOrderAsync(Order order)
     {
         try
         {
-            var notification = new
-            {
-                orderId = order.Id,
-                customerName = order.ShippingName,
-                total = order.DiscountedTotal,
-                totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
-                itemCount = order.OrderItems.Count,
-                paymentMethod = order.PaymentMethod.ToString(),
-                time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
-            };
-
+            var notification = BuildAdminNewOrderPayload(order);
             await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, notification);
         }
         catch (Exception ex)
@@ -2793,7 +2804,7 @@ public class CheckoutController : Controller
             ViewBag.VietQrBankName = _vietQrOptions.BankName;
             ViewBag.VietQrAccountNo = _vietQrOptions.AccountNo;
             ViewBag.VietQrAccountName = _vietQrOptions.AccountName.Trim().ToUpperInvariant();
-            ViewBag.BankTransferNotified = order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation;
+            ViewBag.BankTransferNotified = order.TransferNotifiedAtUtc.HasValue;
         }
 
         return View(order);
@@ -2803,7 +2814,9 @@ public class CheckoutController : Controller
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout")]
     public async Task<IActionResult> ConfirmBankTransferNotice(int orderId)
     {
-        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        var order = await _db.Orders
+            .Include(o => o.OrderItems)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
         if (order is null) return NotFound();
 
         var user = await _userManager.GetUserAsync(User);
@@ -2814,59 +2827,74 @@ public class CheckoutController : Controller
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
-        if (order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Paid)
+        if (order.PaymentStatus == PaymentState.Paid)
         {
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
-        // Ghi nhận báo chuyển khoản vào payment state (SSOT) thay vì chỉ dựa vào OrderLog string.
-        // Transition nguyên tử Pending/Unpaid → PendingConfirmation để 2 POST đồng thời không sinh log trùng.
+        // Durable SSOT flag: atomically claim TransferNotifiedAtUtc == null once, together with
+        // PaymentStatus Pending/Unpaid → PendingConfirmation. Only the single affected caller adds
+        // the audit log and emits the admin SignalR notification; repeats stay idempotent.
+        var notifiedAtUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var notifiedNow = false;
-        if (_db.Database.IsRelational())
+        await using var tx = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+        try
         {
-            var updated = await _db.Orders
-                .Where(o => o.Id == orderId
-                    && o.PaymentMethod == PaymentMethod.BankTransfer
-                    && o.Status == OrderStatus.Pending
-                    && (o.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Unpaid || o.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Pending))
-                .ExecuteUpdateAsync(s => s.SetProperty(o => o.PaymentStatus, TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation));
+            if (_db.Database.IsRelational())
+            {
+                var updated = await _db.Orders
+                    .Where(o => o.Id == orderId
+                        && o.UserId == user.Id
+                        && o.PaymentMethod == PaymentMethod.BankTransfer
+                        && o.Status == OrderStatus.Pending
+                        && o.TransferNotifiedAtUtc == null
+                        && (o.PaymentStatus == PaymentState.Unpaid || o.PaymentStatus == PaymentState.Pending))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.TransferNotifiedAtUtc, notifiedAtUtc)
+                        .SetProperty(o => o.PaymentStatus, PaymentState.PendingConfirmation));
 
-            if (updated > 0)
+                if (updated > 0)
+                    notifiedNow = true;
+                await _db.Entry(order).ReloadAsync();
+            }
+            else if (order.TransferNotifiedAtUtc == null
+                && (order.PaymentStatus == PaymentState.Unpaid || order.PaymentStatus == PaymentState.Pending))
+            {
+                order.TransferNotifiedAtUtc = notifiedAtUtc;
+                order.PaymentStatus = PaymentState.PendingConfirmation;
                 notifiedNow = true;
-            await _db.Entry(order).ReloadAsync();
+            }
+
+            if (notifiedNow)
+            {
+                var transferContent = _vietQrOptions.BuildTransferContent(order.Id);
+                _db.OrderLogs.Add(new OrderLog
+                {
+                    OrderId = order.Id,
+                    PerformedBy = "Customer VietQR",
+                    OldStatus = order.Status,
+                    NewStatus = order.Status,
+                    Note = $"Khách báo đã chuyển khoản VietQR ({_vietQrOptions.BankName} · {order.DiscountedTotal:N0}₫ · ND: {transferContent}). Chờ Admin đối soát.",
+                    Timestamp = notifiedAtUtc
+                });
+                await _db.SaveChangesAsync();
+            }
+
+            if (tx is not null) await tx.CommitAsync();
         }
-        else if (order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Unpaid || order.PaymentStatus == TaiNgheVN.Core.Entities.PaymentStatus.Pending)
+        catch
         {
-            order.PaymentStatus = TaiNgheVN.Core.Entities.PaymentStatus.PendingConfirmation;
-            notifiedNow = true;
+            if (tx is not null) await tx.RollbackAsync();
+            throw;
         }
 
         if (notifiedNow)
         {
-            var transferContent = _vietQrOptions.BuildTransferContent(order.Id);
-            _db.OrderLogs.Add(new OrderLog
-            {
-                OrderId = order.Id,
-                PerformedBy = "Customer VietQR",
-                OldStatus = order.Status,
-                NewStatus = order.Status,
-                Note = $"Khách báo đã chuyển khoản VietQR ({_vietQrOptions.BankName} · {order.DiscountedTotal:N0}₫ · ND: {transferContent}). Chờ Admin đối soát.",
-                Timestamp = DateTime.UtcNow
-            });
-            await _db.SaveChangesAsync();
-
             try
             {
-                await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, new
-                {
-                    orderId = order.Id,
-                    customerName = $"{order.ShippingName} (đã CK VietQR)",
-                    total = order.DiscountedTotal,
-                    totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
-                    itemCount = 0,
-                    paymentMethod = "VietQR",
-                    time = DateTime.UtcNow.UtcToStoreLocal().ToString("HH:mm dd/MM")
-                });
+                await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, BuildAdminNewOrderPayload(order, " (đã CK VietQR)"));
             }
             catch (Exception ex)
             {

@@ -650,7 +650,8 @@ public class AccountController : Controller
         var updated = await _db.Orders
             .Where(o => o.Id == id && o.UserId == user.Id && o.Status == OrderStatus.Pending
                 && o.PaymentMethod == PaymentMethod.COD
-                && o.PaymentStatus == PaymentStatus.Unpaid)
+                && o.PaymentStatus == PaymentStatus.Unpaid
+                && o.TransferNotifiedAtUtc == null)
             .ExecuteUpdateAsync(s => s.SetProperty(o => o.Status, OrderStatus.Cancelled));
 
         if (updated == 0)
@@ -659,14 +660,18 @@ public class AccountController : Controller
             var existing = await _db.Orders
                 .AsNoTracking()
                 .Where(o => o.Id == id && o.UserId == user.Id)
-                .Select(o => new { o.Status, o.PaymentMethod, o.PaymentStatus })
+                .Select(o => new { o.Status, o.PaymentMethod, o.PaymentStatus, o.TransferNotifiedAtUtc })
                 .FirstOrDefaultAsync();
             if (existing is null) return NotFound();
-            var paymentBlocked = OrderCancellationPolicy.IsPendingOnlinePayment(existing.Status, existing.PaymentMethod)
+            var transferNotified = existing.TransferNotifiedAtUtc.HasValue;
+            var paymentBlocked = transferNotified
+                || OrderCancellationPolicy.IsPendingOnlinePayment(existing.Status, existing.PaymentMethod)
                 || (existing.Status == OrderStatus.Pending && existing.PaymentStatus != PaymentStatus.Unpaid);
-            TempData["Error"] = paymentBlocked
-                ? "Đơn thanh toán trực tuyến/đã ghi nhận thanh toán nên chưa thể tự hủy. Vui lòng liên hệ bộ phận hỗ trợ để được đối soát/hoàn tiền."
-                : "Chỉ hủy được đơn COD đang chờ xác nhận.";
+            TempData["Error"] = transferNotified
+                ? "Khách đã báo chuyển khoản cho đơn này nên chưa thể tự hủy. Vui lòng liên hệ bộ phận hỗ trợ để được đối soát/hoàn tiền."
+                : paymentBlocked
+                    ? "Đơn thanh toán trực tuyến/đã ghi nhận thanh toán nên chưa thể tự hủy. Vui lòng liên hệ bộ phận hỗ trợ để được đối soát/hoàn tiền."
+                    : "Chỉ hủy được đơn COD đang chờ xác nhận.";
             return RedirectToAction(nameof(OrderDetails), new { id });
         }
 
