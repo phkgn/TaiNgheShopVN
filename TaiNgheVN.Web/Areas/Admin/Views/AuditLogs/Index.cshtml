@@ -9,6 +9,8 @@
     int currentPage = ViewBag.Page is int pageNumber ? pageNumber : 1;
     int totalPages = ViewBag.TotalPages is int pages ? pages : 1;
     int totalRows = ViewBag.Total is int total ? total : 0;
+    var prevPage = Math.Max(1, currentPage - 1);
+    var nextPage = Math.Min(totalPages, currentPage + 1);
 }
 
 <div class="admin-page-head">
@@ -106,7 +108,7 @@
             <span class="text-muted small">Trang @currentPage / @totalPages — @totalRows dòng</span>
             <ul class="pagination">
                 <li class="page-item @(currentPage <= 1 ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-entity="@entityFilter" asp-route-q="@keyword" asp-route-page="@(currentPage - 1)" aria-label="Trang trước">
+                    <a class="page-link" asp-action="Index" asp-route-entity="@entityFilter" asp-route-q="@keyword" asp-route-page="@prevPage" aria-label="Trang trước">
                         <i class="bi bi-chevron-left"></i>
                     </a>
                 </li>
@@ -117,7 +119,7 @@
                     </li>
                 }
                 <li class="page-item @(currentPage >= totalPages ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index" asp-route-entity="@entityFilter" asp-route-q="@keyword" asp-route-page="@(currentPage + 1)" aria-label="Trang sau">
+                    <a class="page-link" asp-action="Index" asp-route-entity="@entityFilter" asp-route-q="@keyword" asp-route-page="@nextPage" aria-label="Trang sau">
                         <i class="bi bi-chevron-right"></i>
                     </a>
                 </li>
@@ -129,10 +131,18 @@ else
 {
     <div class="admin-table-wrap">
         <div class="admin-empty">
-            <p class="mb-2">Chưa có nhật ký nào.</p>
-            @if (!string.IsNullOrWhiteSpace(entityFilter) || !string.IsNullOrWhiteSpace(keyword))
+            @if (totalRows > 0)
             {
-                <a asp-action="Index" class="btn btn-secondary btn-sm">Xóa bộ lọc</a>
+                <p class="mb-2">Không có nhật ký nào trên trang @currentPage (@totalRows dòng trong hệ thống).</p>
+                <a asp-action="Index" asp-route-entity="@entityFilter" asp-route-q="@keyword" asp-route-page="1" class="btn btn-secondary btn-sm">Về trang đầu</a>
+            }
+            else
+            {
+                <p class="mb-2">Chưa có nhật ký nào.</p>
+                @if (!string.IsNullOrWhiteSpace(entityFilter) || !string.IsNullOrWhiteSpace(keyword))
+                {
+                    <a asp-action="Index" class="btn btn-secondary btn-sm">Xóa bộ lọc</a>
+                }
             }
         </div>
     </div>
