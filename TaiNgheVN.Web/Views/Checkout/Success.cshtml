@@ -352,8 +352,23 @@
             @if (pointsEarned > 0)
             {
                 <div class="alert alert-success mt-4 mb-0">
-                    Bạn sẽ nhận <strong>@pointsEarned điểm tích lũy</strong> sau khi đơn hàng được giao thành công. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.
-                    @if (pointsDebt > 0)
+                    @if (OrderPointsPresentation.IsCancelled(Model))
+                    {
+                        <span>Đơn hàng đã hủy nên bạn không nhận <strong>@pointsEarned điểm tích lũy</strong>. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.</span>
+                    }
+                    else if (OrderPointsPresentation.IsCredited(Model))
+                    {
+                        <span>Bạn đã nhận <strong>@pointsEarned điểm tích lũy</strong> khi đơn hàng được giao thành công (đổi trả có thể thu hồi). Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.</span>
+                    }
+                    else if (OrderPointsPresentation.IsUncreditableDelivered(Model))
+                    {
+                        <span>Đơn hàng không gắn tài khoản nên không tích điểm. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.</span>
+                    }
+                    else
+                    {
+                        <span>Bạn sẽ nhận <strong>@pointsEarned điểm tích lũy</strong> sau khi đơn hàng được giao thành công. Hạng hiện tại: <strong>@newMembershipLevel</strong> — Tổng: <strong>@totalPoints.ToString("N0")</strong> điểm.</span>
+                    }
+                    @if (pointsDebt > 0 && OrderPointsPresentation.IsProjected(Model))
                     {
                         <span class="d-block mt-1">Hiện đang nợ <strong>@pointsDebt.ToString("N0") điểm</strong>; điểm của đơn này sẽ được ưu tiên trừ nợ trước.</span>
                     }

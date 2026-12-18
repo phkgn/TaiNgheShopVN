@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -71,6 +72,9 @@ public class OrdersApiController : ControllerBase
             o.CouponCode, o.CouponDiscountPercent,
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             o.PointsEarned,
+            // ISSUE-PRICING-006: true chỉ khi đơn đã Delivered có buyer + PointsEarned > 0
+            // (đúng guard cộng điểm của Admin UpdateStatus); đơn chưa giao/hủy là dự kiến/0.
+            pointsCredited = OrderPointsPresentation.IsCredited(o),
             o.RefundedAmount,
             netRevenue = TaiNgheVN.Core.Pricing.OrderMath.NetRevenue(o),
             status = o.Status.ToString(), payment = o.PaymentMethod.ToString(),

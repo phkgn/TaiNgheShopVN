@@ -352,10 +352,28 @@
                         </button>
                     </form>
                 }
-                @if (Model.PointsEarned > 0)
+                @if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCredited(Model))
+                {
+                    <div class="text-muted small" title="Điểm được cộng khi giao hàng thành công; nếu đổi trả sau đó, điểm có thể bị thu hồi một phần hoặc toàn bộ.">
+                        <i class="bi bi-star"></i> +@Model.PointsEarned điểm đã cộng khi giao hàng (đổi trả có thể thu hồi)
+                    </div>
+                }
+                else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsProjected(Model))
+                {
+                    <div class="text-muted small" title="Điểm dự kiến sẽ được cộng khi đơn hàng được giao thành công.">
+                        <i class="bi bi-star"></i> Dự kiến +@Model.PointsEarned điểm sau khi giao thành công
+                    </div>
+                }
+                else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCancelled(Model))
                 {
                     <div class="text-muted small">
-                        <i class="bi bi-star"></i> +@Model.PointsEarned điểm tích luỹ
+                        <i class="bi bi-star"></i> Không cộng điểm (đơn đã hủy)
+                    </div>
+                }
+                else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsUncreditableDelivered(Model))
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-star"></i> Không tích điểm (đơn không gắn tài khoản)
                     </div>
                 }
             </div>

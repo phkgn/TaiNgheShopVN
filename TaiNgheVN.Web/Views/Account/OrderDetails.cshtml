@@ -58,9 +58,21 @@
                     <h1 class="page-title">Đơn hàng <span class="mono">#@Model.Id</span></h1>
                     <div class="d-flex flex-wrap align-items-center gap-3 text-muted small">
                         <span class="mono tnum"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>@Model.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
-                        @if (Model.PointsEarned > 0)
+                        @if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCredited(Model))
                         {
-                            <span class="mono tnum"><i class="bi bi-star me-1" aria-hidden="true"></i>+@Model.PointsEarned điểm</span>
+                            <span class="mono tnum" title="Điểm được cộng khi giao hàng thành công; nếu đổi trả sau đó, điểm có thể bị thu hồi một phần hoặc toàn bộ."><i class="bi bi-star me-1" aria-hidden="true"></i>+@Model.PointsEarned điểm đã cộng khi giao hàng (đổi trả có thể thu hồi)</span>
+                        }
+                        else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsProjected(Model))
+                        {
+                            <span class="mono tnum" title="Điểm dự kiến sẽ được cộng khi đơn hàng được giao thành công."><i class="bi bi-star me-1" aria-hidden="true"></i>Dự kiến +@Model.PointsEarned điểm sau khi giao thành công</span>
+                        }
+                        else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCancelled(Model))
+                        {
+                            <span class="text-muted small"><i class="bi bi-star me-1" aria-hidden="true"></i>Không cộng điểm (đơn đã hủy)</span>
+                        }
+                        else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsUncreditableDelivered(Model))
+                        {
+                            <span class="text-muted small"><i class="bi bi-star me-1" aria-hidden="true"></i>Không tích điểm (đơn không gắn tài khoản)</span>
                         }
                     </div>
                 </div>
