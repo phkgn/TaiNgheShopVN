@@ -1853,6 +1853,16 @@ public class CheckoutController : Controller
                 return $"<tr><td>{E(productName)}{variantLabel}</td><td align='center'>{oi.Quantity}</td><td align='right'>{oi.UnitPrice:N0} ₫</td></tr>";
             }));
             var shipLine = order.ShippingFee == 0 ? "Miễn phí" : $"{order.ShippingFee:N0} ₫";
+            var memberDiscount = OrderMath.EffectiveMembershipDiscount(order);
+            var couponDiscount = OrderMath.EffectiveCouponDiscount(order);
+            var memberDiscountLine = order.DiscountPercent > 0 || memberDiscount > 0
+                ? $"<p><strong>Giảm giá thành viên ({order.DiscountPercent}%):</strong> -{memberDiscount:N0} ₫</p>"
+                : string.Empty;
+            var couponDiscountLine = order.CouponDiscountPercent > 0
+                || !string.IsNullOrWhiteSpace(order.CouponCode)
+                || couponDiscount > 0
+                ? $"<p><strong>Mã giảm giá {E(order.CouponCode)} ({order.CouponDiscountPercent}%):</strong> -{couponDiscount:N0} ₫</p>"
+                : string.Empty;
             var emailHtml = $"""
             <h2>Xác nhận đơn hàng #{order.Id}</h2>
             <p>Xin chào <strong>{E(order.ShippingName)}</strong>,</p>
@@ -1862,6 +1872,8 @@ public class CheckoutController : Controller
                 {itemsHtml}
             </table>
             <p><strong>Tạm tính:</strong> {order.Total:N0} ₫</p>
+            {memberDiscountLine}
+            {couponDiscountLine}
             <p><strong>Phí vận chuyển:</strong> {shipLine}</p>
             <p><strong>Tổng thanh toán:</strong> {order.DiscountedTotal:N0} ₫</p>
             <p><strong>Thanh toán:</strong> {E(PaymentMethodHelper.GetDisplayName(order.PaymentMethod))}</p>
