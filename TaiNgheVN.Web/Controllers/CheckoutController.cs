@@ -876,6 +876,7 @@ public class CheckoutController : Controller
         Replay,
         Duplicate,
         Orphan,
+        Refunded,
         Error
     }
 
@@ -1166,18 +1167,31 @@ public class CheckoutController : Controller
         }
     }
 
+    private static string BuildMoMoFailureNote(string? source, int resultCode, string? transId, string? message)
+    {
+        var prefix = string.IsNullOrWhiteSpace(source) ? "MoMo" : source.Trim();
+        var reason = string.IsNullOrWhiteSpace(message) ? "không rõ nguyên nhân" : message.Trim();
+        var transPart = string.IsNullOrWhiteSpace(transId) ? string.Empty : $", Mã GD: {transId.Trim()}";
+        return NormalizeShortText($"{prefix}: resultCode={resultCode}{transPart}: {reason}", 500)
+            ?? $"{prefix}: resultCode={resultCode}";
+    }
+
     private async Task MarkMoMoTransactionFailedAsync(
         PaymentTransaction tx,
         int resultCode,
         string? message,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? transId = null,
+        string? source = null)
     {
         if (tx.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate or PaymentTransactionStatus.Superseded or PaymentTransactionStatus.Failed)
             return;
         tx.Status = PaymentTransactionStatus.Failed;
         tx.ResultCode = resultCode;
         tx.CompletedAt = DateTime.UtcNow;
-        tx.Note = NormalizeShortText(message, 500);
+        if (!string.IsNullOrWhiteSpace(transId) && transId != "0" && string.IsNullOrWhiteSpace(tx.TransId))
+            tx.TransId = NormalizeShortText(transId, 100);
+        tx.Note = BuildMoMoFailureNote(source, resultCode, transId, message);
         try
         {
             await _db.SaveChangesAsync(cancellationToken);
@@ -1185,6 +1199,135 @@ public class CheckoutController : Controller
         catch (DbUpdateException ex)
         {
             _logger.LogWarning(ex, "Failed to mark MoMo transaction {ProviderOrderId} as Failed", tx.ProviderOrderId);
+        }
+    }
+
+    /// <summary>
+    /// Keeps terminal transaction state intact (Paid/Duplicate/Superseded) when a contradictory
+    /// non-zero callback arrives while still persisting an idempotent OrderLog warning.
+    /// </summary>
+    private async Task RecordTerminalMoMoFailureAsync(
+        Order order,
+        MoMoCallbackPayload payload,
+        string source,
+        string reason,
+        string transIdText,
+        CancellationToken cancellationToken)
+    {
+        var hasTransId = payload.TransId > 0;
+        var marker = source + ": resultCode=" + payload.ResultCode;
+        var exists = await _db.OrderLogs.AsNoTracking().AnyAsync(
+            l => l.OrderId == order.Id
+                && l.Note != null
+                && l.Note.Contains(marker)
+                && (!hasTransId || l.Note.Contains(transIdText)),
+            cancellationToken);
+        if (exists) return;
+
+        var note = NormalizeShortText(
+            BuildMoMoFailureNote(source, payload.ResultCode, hasTransId ? transIdText : null, reason)
+            + " - giao dịch đã ở trạng thái cuối, không ghi đè.",
+            500);
+        _db.OrderLogs.Add(new OrderLog
+        {
+            OrderId = order.Id,
+            PerformedBy = NormalizeShortText(source + " (failed callback)", 100) ?? "MoMo (failed callback)",
+            OldStatus = order.Status,
+            NewStatus = order.Status,
+            Note = note,
+            Timestamp = DateTime.UtcNow
+        });
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            _logger.LogWarning(ex, "Failed to persist MoMo failure warning log for order #{OrderId}", order.Id);
+        }
+    }
+    /// <summary>
+    /// Persists a failed MoMo callback attempt even when no PaymentTransaction row was
+    /// resolved yet (legacy order/session): creates a Failed row carrying resultCode, message,
+    /// transId and callback source, or updates the resolved pending transaction. Idempotent
+    /// because repeated callbacks either find the Failed row (no-op) or the existing tx.
+    /// </summary>
+    private async Task RecordMoMoFailureAsync(
+        Order order,
+        PaymentTransaction? tx,
+        MoMoCallbackPayload payload,
+        string providerOrderId,
+        string source,
+        CancellationToken cancellationToken)
+    {
+        var reason = string.IsNullOrWhiteSpace(payload.Message)
+            ? $"mã lỗi {payload.ResultCode}"
+            : payload.Message.Trim();
+        var transIdText = payload.TransId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if (tx is not null)
+        {
+            if (tx.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate or PaymentTransactionStatus.Superseded)
+            {
+                await RecordTerminalMoMoFailureAsync(
+                    order, payload, source, reason, transIdText, cancellationToken);
+                return;
+            }
+            await MarkMoMoTransactionFailedAsync(
+                tx, payload.ResultCode, reason, cancellationToken, transIdText, source);
+            return;
+        }
+
+        var existing = await _db.PaymentTransactions.FirstOrDefaultAsync(
+            t => t.Provider == MoMoProvider && t.ProviderOrderId == providerOrderId,
+            cancellationToken);
+        if (existing is not null)
+        {
+            if (existing.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate or PaymentTransactionStatus.Superseded)
+            {
+                await RecordTerminalMoMoFailureAsync(
+                    order, payload, source, reason, transIdText, cancellationToken);
+                return;
+            }
+            await MarkMoMoTransactionFailedAsync(
+                existing, payload.ResultCode, reason, cancellationToken, transIdText, source);
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var hasTransId = payload.TransId > 0;
+        var failed = new PaymentTransaction
+        {
+            OrderId = order.Id,
+            Provider = MoMoProvider,
+            ProviderOrderId = providerOrderId,
+            RequestId = NormalizeShortText(payload.RequestId, 128),
+            Amount = payload.Amount,
+            Status = PaymentTransactionStatus.Failed,
+            TransId = hasTransId ? NormalizeShortText(transIdText, 100) : null,
+            ResultCode = payload.ResultCode,
+            CompletedAt = now,
+            Note = BuildMoMoFailureNote(source, payload.ResultCode, hasTransId ? transIdText : null, reason),
+            CreatedAt = now
+        };
+        _db.PaymentTransactions.Add(failed);
+        try
+        {
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex)
+        {
+            _db.Entry(failed).State = EntityState.Detached;
+            _logger.LogWarning(ex,
+                "Failed to persist failed MoMo transaction for order #{OrderId} providerOrderId={ProviderOrderId}",
+                order.Id, providerOrderId);
+            var raced = await _db.PaymentTransactions.FirstOrDefaultAsync(
+                t => t.Provider == MoMoProvider && t.ProviderOrderId == providerOrderId,
+                cancellationToken);
+            if (raced is not null)
+            {
+                await MarkMoMoTransactionFailedAsync(
+                    raced, payload.ResultCode, reason, cancellationToken, transIdText, source);
+            }
         }
     }
 
@@ -1536,11 +1679,35 @@ public class CheckoutController : Controller
                     cancellationToken);
         }
 
-        // Legacy order already paid with this same transId and no transaction row yet → replay.
+        // Fully refunded orders are terminal for payment: record late/extra MoMo success for
+        // reconciliation without resurrecting Refunded -> Paid or flashing a paid-success message.
+        if (dbOrder.PaymentStatus == PaymentState.Refunded)
+        {
+            if (txRow is not null
+                && string.Equals(txRow.TransId, transIdText, StringComparison.Ordinal)
+                && txRow.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate)
+            {
+                _logger.LogWarning(
+                    "MoMo callback replay for already refunded order #{OrderId}: transId={TransId}, txStatus={TxStatus}, source={Source}",
+                    dbOrder.Id, transIdText, txRow.Status, ev.Source);
+                return new MoMoProcessResult(MoMoPaymentOutcome.Refunded, dbOrder, txRow);
+            }
+            var refundedDuplicate = await PersistDuplicateMoMoPaymentAsync(
+                dbOrder, txRow, ev, now, "đơn hàng đã được hoàn tiền", cancellationToken);
+            return new MoMoProcessResult(MoMoPaymentOutcome.Refunded, dbOrder, refundedDuplicate);
+        }
+
+        // Legacy order already paid with this same transId and no transaction row yet → replay,
+        // except Cancelled orders which still need an orphan warning + non-success response.
         if (txRow is null
             && dbOrder.PaymentStatus == PaymentState.Paid
             && string.Equals(dbOrder.ProviderTransactionId, transIdText, StringComparison.Ordinal))
         {
+            if (dbOrder.Status == OrderStatus.Cancelled)
+            {
+                var orphanLegacyTx = await RecordOrphanMoMoPaymentAsync(dbOrder, txRow, ev, now, cancellationToken);
+                return new MoMoProcessResult(MoMoPaymentOutcome.Orphan, dbOrder, orphanLegacyTx);
+            }
             return new MoMoProcessResult(MoMoPaymentOutcome.Replay, dbOrder, null);
         }
 
@@ -1560,7 +1727,14 @@ public class CheckoutController : Controller
         if (dbOrder.PaymentStatus == PaymentState.Paid)
         {
             if (string.Equals(dbOrder.ProviderTransactionId, transIdText, StringComparison.Ordinal))
+            {
+                if (dbOrder.Status == OrderStatus.Cancelled)
+                {
+                    var orphanPaidTx = await RecordOrphanMoMoPaymentAsync(dbOrder, txRow, ev, now, cancellationToken);
+                    return new MoMoProcessResult(MoMoPaymentOutcome.Orphan, dbOrder, orphanPaidTx);
+                }
                 return new MoMoProcessResult(MoMoPaymentOutcome.Replay, dbOrder, txRow);
+            }
 
             var duplicateTx = await PersistDuplicateMoMoPaymentAsync(
                 dbOrder, txRow, ev, now, "đơn hàng đã thanh toán bằng giao dịch khác", cancellationToken);
@@ -1990,7 +2164,12 @@ public class CheckoutController : Controller
                 case MoMoPaymentOutcome.Duplicate:
                     TempData["Success"] = null;
                     TempData["Error"] = $"MoMo ghi nhận thêm giao dịch (Mã GD: {payload.TransId}) cho đơn hàng #{orderId} " +
-                        "đã thanh toán trước đó. Chúng tôi đã lưu để đối soát/hoàn tiền; vui lòng liên hệ bộ phận hỗ trợ.";
+                        "đã thanh toán hoặc đã hoàn tiền trước đó. Chúng tôi đã lưu để đối soát/hoàn tiền; vui lòng liên hệ bộ phận hỗ trợ.";
+                    break;
+                case MoMoPaymentOutcome.Refunded:
+                    TempData["Success"] = null;
+                    TempData["Error"] = $"MoMo báo giao dịch (Mã GD: {payload.TransId}) cho đơn hàng #{orderId} đã được hoàn tiền. " +
+                        "Chúng tôi đã lưu để đối soát; vui lòng liên hệ bộ phận hỗ trợ nếu cần.";
                     break;
                 default:
                     TempData["Error"] = $"Không thể xác nhận thanh toán MoMo cho đơn hàng #{orderId}. Vui lòng liên hệ bộ phận hỗ trợ.";
@@ -2000,10 +2179,13 @@ public class CheckoutController : Controller
         }
 
         var reason = string.IsNullOrWhiteSpace(payload.Message) ? $"mã lỗi {payload.ResultCode}" : payload.Message;
-        if (tx is not null)
-            await MarkMoMoTransactionFailedAsync(tx, payload.ResultCode, reason, HttpContext.RequestAborted);
+        var failedProviderOrderId = NormalizeProviderOrderId(payload.OrderId) ?? string.Empty;
+        await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo Return", HttpContext.RequestAborted);
         HttpContext.Session.Remove($"MoMoPay_{orderId}");
-        TempData["Error"] = $"Thanh toán MoMo chưa hoàn tất ({reason}). Đơn hàng #{orderId} vẫn đang chờ thanh toán, bạn có thể thử lại.";
+        TempData["Success"] = null;
+        TempData["Error"] = order.Status == OrderStatus.Pending
+            ? $"Thanh toán MoMo chưa hoàn tất ({reason}). Đơn hàng #{orderId} vẫn đang chờ thanh toán, bạn có thể thử lại."
+            : $"Thanh toán MoMo chưa hoàn tất ({reason}) cho đơn hàng #{orderId}. Vui lòng liên hệ bộ phận hỗ trợ để được đối soát.";
         return RedirectToAction(nameof(Success), new { orderId });
     }
 
@@ -2059,13 +2241,9 @@ public class CheckoutController : Controller
         {
             _logger.LogInformation("MoMoIpn non-zero resultCode={ResultCode} for order #{OrderId}: {Message}",
                 payload.ResultCode, order.Id, payload.Message);
-            if (tx is not null)
-            {
-                var reason = string.IsNullOrWhiteSpace(payload.Message)
-                    ? $"MoMo resultCode {payload.ResultCode}"
-                    : payload.Message;
-                await MarkMoMoTransactionFailedAsync(tx, payload.ResultCode, reason, HttpContext.RequestAborted);
-            }
+            var failedProviderOrderId = NormalizeProviderOrderId(payload.OrderId) ?? string.Empty;
+            await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo IPN", HttpContext.RequestAborted);
+            HttpContext?.Session?.Remove($"MoMoPay_{order.Id}");
         }
 
         // MoMo v2 IPN expects HTTP 204 No Content on acknowledgement
@@ -2586,6 +2764,25 @@ public class CheckoutController : Controller
                 ViewBag.MoMoDeeplink = momo.DeepLink;
                 var qrTarget = !string.IsNullOrWhiteSpace(momo.QrCodeUrl) ? momo.QrCodeUrl : momo.PayUrl;
                 ViewBag.MoMoQrDataUri = BuildQrDataUri(qrTarget);
+            }
+            else
+            {
+                // No active QR left (failed/superseded): surface the latest failed attempt so the
+                // Success page can show why payment did not complete while still offering a retry.
+                var failedAttempt = await _db.PaymentTransactions.AsNoTracking()
+                    .Where(t => t.OrderId == order.Id
+                        && t.Provider == MoMoProvider
+                        && (t.Status == PaymentTransactionStatus.Failed || t.Status == PaymentTransactionStatus.Superseded))
+                    .OrderByDescending(t => t.CreatedAt)
+                    .ThenByDescending(t => t.Id)
+                    .Select(t => new { t.ResultCode, t.Note, t.TransId })
+                    .FirstOrDefaultAsync(HttpContext.RequestAborted);
+                if (failedAttempt is not null)
+                {
+                    ViewBag.MoMoLastFailureCode = failedAttempt.ResultCode;
+                    ViewBag.MoMoLastFailureNote = failedAttempt.Note;
+                    ViewBag.MoMoLastFailureTransId = failedAttempt.TransId;
+                }
             }
         }
 
