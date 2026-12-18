@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -17,13 +18,30 @@ public class BannersController : Controller
     private readonly AppDbContext _db;
     private readonly IFileStorageService _fileStorage;
     private readonly IMemoryCache _cache;
+    private readonly AuditLogger _audit;
 
-    public BannersController(AppDbContext db, IFileStorageService fileStorage, IMemoryCache cache)
+    public BannersController(AppDbContext db, IFileStorageService fileStorage, IMemoryCache cache, AuditLogger audit)
     {
         _db = db;
         _fileStorage = fileStorage;
         _cache = cache;
+        _audit = audit;
     }
+
+    private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserName => User?.Identity?.Name;
+
+    private static object Snapshot(Banner b) => new
+    {
+        b.Title,
+        b.Subtitle,
+        b.LinkUrl,
+        b.ImageUrl,
+        b.IsActive,
+        b.SortOrder,
+        b.StartDate,
+        b.EndDate
+    };
 
     private void InvalidateHomeCache() => HomeCache.Invalidate(_cache);
 
@@ -69,8 +87,14 @@ public class BannersController : Controller
             banner.ImageUrl = url;
         }
 
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
         _db.Banners.Add(banner);
         await _db.SaveChangesAsync();
+        _audit.AddLog("Create", "Banner", banner.Id.ToString(), null,
+            Snapshot(banner), CurrentUserId, CurrentUserName);
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         InvalidateHomeCache();
         TempData["Success"] = "Thêm banner thành công!";
         return RedirectToAction(nameof(Index));
@@ -92,6 +116,7 @@ public class BannersController : Controller
         var existing = await _db.Banners.FindAsync(id);
         if (existing is null) return NotFound();
 
+        var oldSnap = Snapshot(existing);
         existing.Title = banner.Title;
         existing.Subtitle = banner.Subtitle;
         existing.LinkUrl = banner.LinkUrl;
@@ -113,6 +138,8 @@ public class BannersController : Controller
             existing.ImageUrl = newUrl;
         }
 
+        _audit.AddLog("Update", "Banner", existing.Id.ToString(), oldSnap,
+            Snapshot(existing), CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         InvalidateHomeCache();
         TempData["Success"] = "Cập nhật banner thành công!";
@@ -125,10 +152,13 @@ public class BannersController : Controller
         var banner = await _db.Banners.FindAsync(id);
         if (banner is null) return NotFound();
 
+        var oldSnap = Snapshot(banner);
         if (!string.IsNullOrEmpty(banner.ImageUrl))
             await _fileStorage.DeleteFileAsync(banner.ImageUrl);
 
         _db.Banners.Remove(banner);
+        _audit.AddLog("Delete", "Banner", banner.Id.ToString(), oldSnap, null,
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         InvalidateHomeCache();
         TempData["Success"] = "Xóa banner thành công!";
@@ -141,7 +171,12 @@ public class BannersController : Controller
         var banner = await _db.Banners.FindAsync(id);
         if (banner is null) return NotFound();
 
+        var oldActive = banner.IsActive;
         banner.IsActive = !banner.IsActive;
+        _audit.AddLog("Update", "Banner", banner.Id.ToString(),
+            new { banner.Title, IsActive = oldActive },
+            new { banner.Title, IsActive = banner.IsActive },
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         InvalidateHomeCache();
         return RedirectToAction(nameof(Index));

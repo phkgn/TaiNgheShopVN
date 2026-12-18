@@ -8,6 +8,7 @@ using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Controllers;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
 
@@ -414,7 +415,7 @@ public class AuditFix_ISSUE_ADMIN_010_Tests
     private static CouponsController CreateController(AppDbContext db)
     {
         var http = new DefaultHttpContext();
-        var controller = new CouponsController(db)
+        var controller = new CouponsController(db, new AuditLogger(db, new HttpContextAccessor { HttpContext = http }))
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -11,7 +13,15 @@ namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 public class SubscribersController : Controller
 {
     private readonly AppDbContext _db;
-    public SubscribersController(AppDbContext db) => _db = db;
+    private readonly AuditLogger _audit;
+    public SubscribersController(AppDbContext db, AuditLogger audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserName => User?.Identity?.Name;
 
     public async Task<IActionResult> Index()
     {
@@ -24,7 +34,12 @@ public class SubscribersController : Controller
     {
         var s = await _db.Subscribers.FindAsync(id);
         if (s is null) return NotFound();
+        var oldActive = s.IsActive;
         s.IsActive = !s.IsActive;
+        _audit.AddLog("Update", "Subscriber", s.Id.ToString(),
+            new { IsActive = oldActive },
+            new { IsActive = s.IsActive },
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
     }
@@ -34,7 +49,10 @@ public class SubscribersController : Controller
     {
         var s = await _db.Subscribers.FindAsync(id);
         if (s is null) return NotFound();
+        var oldSnap = new { s.Email, s.IsActive };
         _db.Subscribers.Remove(s);
+        _audit.AddLog("Delete", "Subscriber", s.Id.ToString(), oldSnap, null,
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
     }

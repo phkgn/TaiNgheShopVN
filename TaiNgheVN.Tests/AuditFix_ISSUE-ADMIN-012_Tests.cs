@@ -12,6 +12,7 @@ using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Controllers;
 using TaiNgheVN.Web.Areas.Admin.Models;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
 
@@ -520,7 +521,8 @@ public class AuditFix_ISSUE_ADMIN_012_Tests
             }, "TestAuth"))
         };
 
-        var controller = new UsersController(userManager, roleManager, db)
+        var controller = new UsersController(userManager, roleManager, db,
+            new AuditLogger(db, new HttpContextAccessor { HttpContext = http }))
         {
             ControllerContext = new ControllerContext { HttpContext = http }
         };

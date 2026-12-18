@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -6,6 +7,7 @@ using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Utilities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -14,7 +16,27 @@ namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 public class CouponsController : Controller
 {
     private readonly AppDbContext _db;
-    public CouponsController(AppDbContext db) => _db = db;
+    private readonly AuditLogger _audit;
+    public CouponsController(AppDbContext db, AuditLogger audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserName => User?.Identity?.Name;
+
+    private static object Snapshot(Coupon c) => new
+    {
+        c.Code,
+        c.DiscountPercent,
+        c.MaxDiscountAmount,
+        c.MinOrderAmount,
+        c.MaxUsage,
+        c.TimesUsed,
+        c.ExpiryDate,
+        c.IsActive
+    };
 
     public async Task<IActionResult> Index(string? q)
     {
@@ -42,8 +64,14 @@ public class CouponsController : Controller
             && await _db.Coupons.AnyAsync(c => c.Code == coupon.Code))
             AddModelErrorIfMissing(nameof(Coupon.Code), "Mã đã tồn tại.");
         if (!ModelState.IsValid) return View(coupon);
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
         _db.Coupons.Add(coupon);
         await _db.SaveChangesAsync();
+        _audit.AddLog("Create", "Coupon", coupon.Id.ToString(), null,
+            Snapshot(coupon), CurrentUserId, CurrentUserName);
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         TempData["Success"] = $"Tạo mã {coupon.Code} thành công!";
         return RedirectToAction(nameof(Index));
     }
@@ -70,12 +98,15 @@ public class CouponsController : Controller
         ValidateCoupon(coupon, existingTimesUsed: existing.TimesUsed, isEdit: true);
         if (!ModelState.IsValid) return View(coupon);
 
+        var oldSnap = Snapshot(existing);
         existing.DiscountPercent = coupon.DiscountPercent;
         existing.MaxDiscountAmount = coupon.MaxDiscountAmount;
         existing.MinOrderAmount = coupon.MinOrderAmount;
         existing.MaxUsage = coupon.MaxUsage;
         existing.ExpiryDate = coupon.ExpiryDate;
         existing.IsActive = coupon.IsActive;
+        _audit.AddLog("Update", "Coupon", existing.Id.ToString(), oldSnap,
+            Snapshot(existing), CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Cập nhật mã thành công!";
         return RedirectToAction(nameof(Index));
@@ -91,7 +122,12 @@ public class CouponsController : Controller
             TempData["Error"] = "Không thể kích hoạt mã đã hết hạn. Vui lòng cập nhật hạn dùng.";
             return RedirectToAction(nameof(Index));
         }
+        var oldActive = c.IsActive;
         c.IsActive = !c.IsActive;
+        _audit.AddLog("Update", "Coupon", c.Id.ToString(),
+            new { c.Code, IsActive = oldActive },
+            new { c.Code, IsActive = c.IsActive },
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         return RedirectToAction(nameof(Index));
     }
@@ -106,7 +142,10 @@ public class CouponsController : Controller
             TempData["Error"] = "Mã đã được dùng, chỉ nên tắt thay vì xóa.";
             return RedirectToAction(nameof(Index));
         }
+        var oldSnap = Snapshot(c);
         _db.Coupons.Remove(c);
+        _audit.AddLog("Delete", "Coupon", c.Id.ToString(), oldSnap, null,
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Xóa mã thành công!";
         return RedirectToAction(nameof(Index));

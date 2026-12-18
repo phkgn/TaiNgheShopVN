@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Areas.Admin.Models;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -15,21 +16,24 @@ public class UsersController : Controller
     private readonly UserManager<AppUser> _userManager;
     private readonly RoleManager<IdentityRole> _roleManager;
     private readonly AppDbContext _db;
+    private readonly AuditLogger _audit;
     private const int PageSize = 10;
 
     // Serializes all user/role/lock/delete mutations in this process so the
     // last-admin check and the resulting write cannot interleave.
     private static readonly SemaphoreSlim UserMutationGate = new(1, 1);
 
-    public UsersController(UserManager<AppUser> userManager, RoleManager<IdentityRole> roleManager, AppDbContext db)
+    public UsersController(UserManager<AppUser> userManager, RoleManager<IdentityRole> roleManager, AppDbContext db, AuditLogger audit)
     {
         _userManager = userManager;
         _roleManager = roleManager;
         _db = db;
+        _audit = audit;
     }
 
     // Helper: get current admin's user ID
     private string CurrentUserId => _userManager.GetUserId(User)!;
+    private string? CurrentUserName => User.Identity?.Name;
 
     // Helper: check if this is the last admin account
     private async Task<bool> IsLastAdminAsync(string userId)
@@ -216,6 +220,10 @@ public class UsersController : Controller
                 return View(model);
             }
 
+            _audit.AddLog("Create", "User", user.Id, null,
+                new { Email = user.Email, Role = canonicalRole, FullName = user.FullName },
+                CurrentUserId, CurrentUserName);
+            await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
 
             TempData["Success"] = $"Đã tạo tài khoản {user.Email} thành công.";
@@ -405,6 +413,11 @@ public class UsersController : Controller
                 return View(await BuildEditRoleViewModelAsync(user.Id, email, fullName, originalRoles));
             }
 
+            _audit.AddLog("Update", "User", user.Id,
+                new { Roles = originalRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToList() },
+                new { Roles = selectedRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToList() },
+                CurrentUserId, CurrentUserName);
+            await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
 
             TempData["Success"] = $"Đã cập nhật vai trò cho {user.Email}.";
@@ -424,6 +437,10 @@ public class UsersController : Controller
         await UserMutationGate.WaitAsync();
         try
         {
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+                : null;
+
             var user = await _userManager.FindByIdAsync(userId);
             if (user is null) return NotFound();
 
@@ -456,7 +473,6 @@ public class UsersController : Controller
                     TempData["Error"] = $"Không thể mở khoá tài khoản: {string.Join(", ", unlockResult.Errors.Select(e => e.Description))}";
                     return RedirectToAction(nameof(Index));
                 }
-                TempData["Success"] = $"Đã mở khoá tài khoản {user.Email}.";
             }
             else
             {
@@ -481,10 +497,18 @@ public class UsersController : Controller
                     TempData["Error"] = $"Đã khoá tài khoản nhưng không thể thu hồi phiên cũ: {string.Join(", ", stampResult.Errors.Select(e => e.Description))}";
                     return RedirectToAction(nameof(Index));
                 }
-
-                TempData["Success"] = $"Đã khoá tài khoản {user.Email}.";
             }
 
+            _audit.AddLog("Update", "User", user.Id,
+                new { IsLocked = isCurrentlyLocked },
+                new { IsLocked = !isCurrentlyLocked },
+                CurrentUserId, CurrentUserName);
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+
+            TempData["Success"] = isCurrentlyLocked
+                ? $"Đã mở khoá tài khoản {user.Email}."
+                : $"Đã khoá tài khoản {user.Email}.";
             return RedirectToAction(nameof(Index));
         }
         finally
@@ -501,6 +525,10 @@ public class UsersController : Controller
         await UserMutationGate.WaitAsync();
         try
         {
+            await using var tx = _db.Database.IsRelational()
+                ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+                : null;
+
             var user = await _userManager.FindByIdAsync(userId);
             if (user is null) return NotFound();
 
@@ -526,6 +554,12 @@ public class UsersController : Controller
             var result = await _userManager.DeleteAsync(user);
             if (result.Succeeded)
             {
+                _audit.AddLog("Delete", "User", user.Id,
+                    new { Email = email, Roles = userRoles.OrderBy(r => r, StringComparer.OrdinalIgnoreCase).ToList() },
+                    null,
+                    CurrentUserId, CurrentUserName);
+                await _db.SaveChangesAsync();
+                if (tx is not null) await tx.CommitAsync();
                 TempData["Success"] = $"Đã xoá tài khoản {email}.";
             }
             else
