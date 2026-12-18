@@ -15,7 +15,7 @@
         <p class="auth-card__sub">Dùng ứng dụng Authenticator để bảo vệ tài khoản khi đăng nhập.</p>
 
         <div class="account-panel rounded-4 mb-0">
-            <div class="d-flex justify-content-between align-items-center pb-3 mb-3" style="border-bottom: 1px solid var(--line);">
+            <div class="d-flex justify-content-between align-items-center pb-3 mb-3 line-bottom">
                 <span class="text-muted small">Trạng thái</span>
                 <span class="badge @(isEnabled ? "badge--success" : "badge--neutral")">
                     @(isEnabled ? "Đang bật" : "Đang tắt")
@@ -30,7 +30,7 @@
             @if (isEnabled)
             {
                 <div class="mt-4">
-                    <form asp-action="ResetRecoveryCodes" method="post" class="mb-3" onsubmit="return confirm('Tạo lại mã recovery? Các mã cũ sẽ không còn dùng được.')">
+                    <form asp-action="ResetRecoveryCodes" method="post" class="mb-3" data-confirm="Tạo lại mã recovery? Các mã cũ sẽ không còn dùng được.">
                         @Html.AntiForgeryToken()
                         <label for="reset2faPassword" class="form-label small text-muted">Nhập mật khẩu hiện tại để tạo lại mã recovery</label>
                         <div class="d-flex gap-2">
@@ -38,7 +38,7 @@
                             <button type="submit" class="btn btn-secondary btn-sm text-nowrap">Tạo lại mã recovery</button>
                         </div>
                     </form>
-                    <form asp-action="DisableTwoFactor" method="post" class="pt-3" style="border-top: 1px solid var(--line);" onsubmit="return confirm('Tắt xác thực 2 bước?')">
+                    <form asp-action="DisableTwoFactor" method="post" class="pt-3 line-top" data-confirm="Tắt xác thực 2 bước?">
                         @Html.AntiForgeryToken()
                         <label for="disable2faPassword" class="form-label small text-muted">Nhập mật khẩu hiện tại để tắt 2FA</label>
                         <div class="d-flex gap-2">

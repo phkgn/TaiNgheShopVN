@@ -847,3 +847,11 @@
     .admin-detail-side { grid-template-columns: 1fr; }
     .admin-toolbar > .form-control, .admin-toolbar > .form-select { flex: 1 1 100%; width: 100%; }
 }
+
+/* ISSUE-AUTH-006: staggered stat card animation index without inline style attributes. */
+.admin-stat-grid > .admin-stat:nth-child(1) { --si: 0; }
+.admin-stat-grid > .admin-stat:nth-child(2) { --si: 1; }
+.admin-stat-grid > .admin-stat:nth-child(3) { --si: 2; }
+.admin-stat-grid > .admin-stat:nth-child(4) { --si: 3; }
+.admin-stat-grid > .admin-stat:nth-child(5) { --si: 4; }
+.admin-stat-grid > .admin-stat:nth-child(6) { --si: 5; }

@@ -28,7 +28,7 @@
     {
         <link rel="canonical" href="@canonical" />
     }
-    <script type="application/ld+json">{"@@context":"https://schema.org","@@type":"Organization","name":"@store.Name","url":"https://tainghe.vn","logo":"/images/logo.png","address":{"@@type":"PostalAddress","streetAddress":"@store.Street, @store.District","addressLocality":"@store.Province","addressCountry":"VN"},"contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
+    <script type="application/ld+json" nonce="@Context.GetCspNonce()">{"@@context":"https://schema.org","@@type":"Organization","name":"@store.Name","url":"https://tainghe.vn","logo":"/images/logo.png","address":{"@@type":"PostalAddress","streetAddress":"@store.Street, @store.District","addressLocality":"@store.Province","addressCountry":"VN"},"contactPoint":{"@@type":"ContactPoint","telephone":"+84-1900-6789","contactType":"customer service"}}</script>
     <link rel="icon" type="image/png" href="~/images/logo-mark.png" asp-append-version="true" />
     <link rel="icon" type="image/x-icon" href="~/favicon.ico" asp-append-version="true" />
     <link rel="manifest" href="~/manifest.webmanifest" />
@@ -53,10 +53,10 @@
     <div class="page-outro" id="pageOutro" aria-hidden="true">
         <div class="page-outro__prism" aria-hidden="true"></div>
         <div class="page-outro__brand">
-            <span class="po-char" style="--i:0">T</span><span class="po-char" style="--i:1">a</span><span class="po-char" style="--i:2">i</span><span class="po-char" style="--i:3">N</span><span class="po-char" style="--i:4">g</span><span class="po-char" style="--i:5">h</span><span class="po-char" style="--i:6">e</span><span class="po-char" style="--i:7">V</span><span class="po-char" style="--i:8">N</span>
+            <span class="po-char">T</span><span class="po-char">a</span><span class="po-char">i</span><span class="po-char">N</span><span class="po-char">g</span><span class="po-char">h</span><span class="po-char">e</span><span class="po-char">V</span><span class="po-char">N</span>
         </div>
     </div>
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             try {
                 if (sessionStorage.getItem('tnvn_page_outro') === '1') {
@@ -235,7 +235,7 @@
             </div>
             <div class="footer-wordmark-wrap" id="footerWordWrap" aria-hidden="true">
                 <div class="footer-wordmark" id="footerWord">
-                    <span class="fs-char" style="--ci:0">T</span><span class="fs-char" style="--ci:1">a</span><span class="fs-char" style="--ci:2">i</span><span class="fs-char" style="--ci:3">N</span><span class="fs-char" style="--ci:4">g</span><span class="fs-char" style="--ci:5">h</span><span class="fs-char" style="--ci:6">e</span><span class="fs-char" style="--ci:7">V</span><span class="fs-char" style="--ci:8">N</span>
+                    <span class="fs-char">T</span><span class="fs-char">a</span><span class="fs-char">i</span><span class="fs-char">N</span><span class="fs-char">g</span><span class="fs-char">h</span><span class="fs-char">e</span><span class="fs-char">V</span><span class="fs-char">N</span>
                 </div>
             </div>
         </div>
@@ -309,9 +309,9 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/chat.js" asp-append-version="true"></script>
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var toggle = document.querySelector('[data-menu-toggle]');
             var menu = document.getElementById('mainNav');

@@ -485,7 +485,8 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
     public void SuccessView_Polling_OnlyMarksPaidForPaidPayment_AndStopsOnTerminalStates()
     {
         var view = ReadSuccessView();
-        var script = ExtractBetween(view, "<script>", "</script>");
+        // ISSUE-AUTH-006: the inline script now carries the per-request CSP nonce attribute.
+        var script = ExtractBetween(view, "<script", "</script>");
 
         // Root cause: any status !== Pending was treated as paid success.
         Assert.DoesNotContain("status !== 'Pending'", script);

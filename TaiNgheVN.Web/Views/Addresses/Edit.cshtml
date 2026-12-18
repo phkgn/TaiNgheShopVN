@@ -79,7 +79,7 @@
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
     <script src="~/js/vn-location-picker.js" asp-append-version="true"></script>
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         if (window.VnLocationPicker) {
             window.VnLocationPicker.init({
                 provinceEl: '#addrProvince',

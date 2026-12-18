@@ -159,7 +159,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         document.querySelectorAll('.js-ret-check').forEach(function (checkbox) {
             checkbox.addEventListener('change', function () {
                 var quantity = this.closest('tr').querySelector('.js-ret-qty');

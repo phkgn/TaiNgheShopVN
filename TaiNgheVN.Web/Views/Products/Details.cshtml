@@ -104,7 +104,7 @@
         </ol>
     </nav>
 
-    <script type="application/ld+json">
+    <script type="application/ld+json" nonce="@Context.GetCspNonce()">
     {
         "@@context": "https://schema.org",
         "@@type": "Product",
@@ -126,15 +126,15 @@
                         <span class="stock-inline">@(displayStock > 0 ? $"Còn {displayStock}" : "Hết hàng")</span>
                     </div>
                     <div class="gallery-canvas position-relative">
-                        <button type="button" class="detail-gallery__main" onclick="openLightbox(this.querySelector('img').src)" aria-label="Phóng to ảnh @product.Name">
+                        <button type="button" class="detail-gallery__main js-open-lightbox" aria-label="Phóng to ảnh @product.Name">
                             <img src="@mainImage" alt="@product.Name" id="mainImage" />
                         </button>
                         @if (galleryUrls.Count > 1)
                         {
-                            <button type="button" class="gallery-control-prev opacity-100" onclick="navigateGallery(-1)" aria-label="Ảnh trước">
+                            <button type="button" class="gallery-control-prev opacity-100" aria-label="Ảnh trước">
                                 <i class="bi bi-chevron-left" aria-hidden="true"></i>
                             </button>
-                            <button type="button" class="gallery-control-next opacity-100" onclick="navigateGallery(1)" aria-label="Ảnh sau">
+                            <button type="button" class="gallery-control-next opacity-100" aria-label="Ảnh sau">
                                 <i class="bi bi-chevron-right" aria-hidden="true"></i>
                             </button>
                         }
@@ -147,7 +147,7 @@
                         @for (var i = 0; i < galleryUrls.Count; i++)
                         {
                             <button type="button" class="detail-gallery__thumb js-gallery-thumb @(i == 0 ? "active" : "")"
-                                    data-src="@galleryUrls[i]" onclick="changeMainImage(this.dataset.src)"
+                                    data-src="@galleryUrls[i]"
                                     aria-label="Xem ảnh @(i + 1)" aria-pressed="@(i == 0 ? "true" : "false")">
                                 <img src="@galleryUrls[i]" alt="" loading="lazy" />
                             </button>
@@ -535,15 +535,15 @@
         <div class="product-grid product-grid--4" id="recentlyViewedGrid"></div>
     </section>
 
-    <div class="lightbox-overlay" id="lightboxOverlay" onclick="closeLightbox()">
-        <button type="button" class="lightbox-close" onclick="closeLightbox()" aria-label="Đóng">
+    <div class="lightbox-overlay" id="lightboxOverlay">
+        <button type="button" class="lightbox-close" aria-label="Đóng">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
-        <button type="button" class="lightbox-nav lightbox-prev" onclick="event.stopPropagation(); navigateLightbox(-1)" aria-label="Ảnh trước">
+        <button type="button" class="lightbox-nav lightbox-prev" aria-label="Ảnh trước">
             <i class="bi bi-chevron-left" aria-hidden="true"></i>
         </button>
-        <img id="lightboxImg" class="lightbox-img" onclick="event.stopPropagation()" alt="Ảnh phóng to" />
-        <button type="button" class="lightbox-nav lightbox-next" onclick="event.stopPropagation(); navigateLightbox(1)" aria-label="Ảnh sau">
+        <img id="lightboxImg" class="lightbox-img" alt="Ảnh phóng to" />
+        <button type="button" class="lightbox-nav lightbox-next" aria-label="Ảnh sau">
             <i class="bi bi-chevron-right" aria-hidden="true"></i>
         </button>
         <div class="lightbox-counter" id="lightboxCounter"></div>
@@ -581,7 +581,7 @@
 </div>
 
 @section Scripts {
-<script>
+<script nonce="@Context.GetCspNonce()">
 // ===== Variant selection =====
 (function () {
     var productId = @product.Id;
@@ -803,6 +803,33 @@ function showLightboxImage() {
     document.getElementById('lightboxImg').src = galleryImages[lightboxIndex];
     document.getElementById('lightboxCounter').textContent = (lightboxIndex + 1) + ' / ' + galleryImages.length;
 }
+
+(function () {
+    var openBtn = document.querySelector('.js-open-lightbox');
+    if (openBtn) openBtn.addEventListener('click', function () {
+        var img = this.querySelector('img');
+        if (img) openLightbox(img.src);
+    });
+    document.querySelectorAll('.gallery-control-prev').forEach(function (btn) {
+        btn.addEventListener('click', function () { navigateGallery(-1); });
+    });
+    document.querySelectorAll('.gallery-control-next').forEach(function (btn) {
+        btn.addEventListener('click', function () { navigateGallery(1); });
+    });
+    document.querySelectorAll('.js-gallery-thumb').forEach(function (thumb) {
+        thumb.addEventListener('click', function () { changeMainImage(this.dataset.src); });
+    });
+    var overlay = document.getElementById('lightboxOverlay');
+    if (overlay) overlay.addEventListener('click', function (e) {
+        if (e.target === overlay) closeLightbox();
+    });
+    var closeBtn = document.querySelector('.lightbox-close');
+    if (closeBtn) closeBtn.addEventListener('click', function () { closeLightbox(); });
+    var prevBtn = document.querySelector('.lightbox-prev');
+    if (prevBtn) prevBtn.addEventListener('click', function () { navigateLightbox(-1); });
+    var nextBtn = document.querySelector('.lightbox-next');
+    if (nextBtn) nextBtn.addEventListener('click', function () { navigateLightbox(1); });
+})();
 
 document.addEventListener('keydown', function (e) {
     var overlay = document.getElementById('lightboxOverlay');

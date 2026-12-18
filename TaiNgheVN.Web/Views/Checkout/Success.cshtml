@@ -87,7 +87,7 @@
 
                 <div class="d-flex flex-column flex-md-row align-items-center gap-4 py-2">
                     <div class="p-2 bg-white rounded-3 border flex-shrink-0 text-center">
-                        <img src="@vietQrImageUrl" alt="Mã VietQR thanh toán đơn #@Model.Id" width="220" height="220" style="display:block;object-fit:contain;" />
+                        <img src="@vietQrImageUrl" alt="Mã VietQR thanh toán đơn #@Model.Id" width="220" height="220" class="checkout-qr checkout-qr--contain" />
                         <div class="small text-muted mt-1">Quét bằng app ngân hàng VN</div>
                     </div>
                     <div class="flex-grow-1 w-100">
@@ -163,7 +163,7 @@
                         @if (!string.IsNullOrEmpty(momoQrDataUri))
                         {
                             <div class="p-2 bg-white rounded-3 border flex-shrink-0 text-center">
-                                <img src="@momoQrDataUri" alt="Mã QR thanh toán MoMo đơn #@Model.Id" width="176" height="176" style="display:block;" />
+                                <img src="@momoQrDataUri" alt="Mã QR thanh toán MoMo đơn #@Model.Id" width="176" height="176" class="checkout-qr" />
                                 <div class="small text-muted mt-1">Quét bằng MoMo Test App</div>
                             </div>
                         }
@@ -344,7 +344,7 @@
 @if (isPendingOnline)
 {
 @section Scripts {
-<script>
+<script nonce="@Context.GetCspNonce()">
 (function () {
     const orderId = @Model.Id;
     const statusUrl = '@Url.Action("PaymentStatus", "Checkout")?orderId=' + orderId;

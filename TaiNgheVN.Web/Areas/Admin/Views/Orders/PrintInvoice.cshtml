@@ -24,7 +24,7 @@
 <body>
     <main class="invoice-page">
         <div class="invoice-actions no-print">
-            <button type="button" class="btn btn-secondary" onclick="window.print()">
+            <button type="button" class="btn btn-secondary" id="btnPrintInvoice">
                 <i class="bi bi-printer"></i> In hoá đơn
             </button>
             <a class="btn btn-secondary" href="@Url.Action("Details", "Orders", new { area = "Admin", id = Model.Id })">
@@ -37,7 +37,7 @@
 
         <header class="invoice-head">
             <div>
-                <img src="~/images/logo.png" asp-append-version="true" alt="@store.Name" style="height: 46px; width: auto; display: block; margin-bottom: 6px;" />
+                <img src="~/images/logo.png" asp-append-version="true" alt="@store.Name" class="invoice-logo" />
                 <div>Chuyên tai nghe chính hãng</div>
                 <div>@store.FullAddress</div>
                 <div>Hotline: @store.Hotline — @store.Email</div>
@@ -176,5 +176,8 @@
             <p>Hoá đơn được tạo tự động bởi hệ thống TaiNgheVN &copy; 2026</p>
         </footer>
     </main>
+    <script nonce="@Context.GetCspNonce()">
+        document.getElementById('btnPrintInvoice')?.addEventListener('click', function () { window.print(); });
+    </script>
 </body>
 </html>

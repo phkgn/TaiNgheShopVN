@@ -147,7 +147,7 @@
                                 </form>
                                 @if (TaiNgheVN.Core.Entities.OrderCancellationPolicy.CanCancelPending(order))
                                 {
-                                    <form asp-action="CancelOrder" asp-route-id="@order.Id" method="post" onsubmit="return confirm('Hủy đơn #@order.Id?');">
+                                    <form asp-action="CancelOrder" asp-route-id="@order.Id" method="post" data-confirm="Hủy đơn #@order.Id?">
                                         @Html.AntiForgeryToken()
                                         <button type="submit" class="btn btn-outline-danger btn-sm btn-icon">
                                             <i class="bi bi-x-circle" aria-hidden="true"></i> Hủy

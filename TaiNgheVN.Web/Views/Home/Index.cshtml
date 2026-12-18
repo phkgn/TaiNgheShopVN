@@ -106,13 +106,13 @@
     <div class="home-hero-band__wrap">
         <a class="hero-kicker-pill" href="#showcase">Sản phẩm chính hãng — Bảo hành điện tử &amp; đổi mới 7 ngày</a>
         <h1 id="home-hero-title" aria-label="Chọn đúng tai nghe trong vài giây">
-            <span class="hero-word"><span style="--i:0">Chọn</span></span>
-            <span class="hero-word"><span style="--i:1">đúng</span></span>
-            <span class="hero-word"><span style="--i:2">tai</span></span>
-            <span class="hero-word"><span style="--i:3">nghe</span></span><br />
-            <span class="hero-word"><span style="--i:4">trong</span></span>
-            <span class="hero-word"><span style="--i:5">vài</span></span>
-            <span class="hero-word"><span style="--i:6">giây</span></span>
+            <span class="hero-word"><span>Chọn</span></span>
+            <span class="hero-word"><span>đúng</span></span>
+            <span class="hero-word"><span>tai</span></span>
+            <span class="hero-word"><span>nghe</span></span><br />
+            <span class="hero-word"><span>trong</span></span>
+            <span class="hero-word"><span>vài</span></span>
+            <span class="hero-word"><span>giây</span></span>
         </h1>
         <p class="home-hero-band__dek">
             Lọc theo thời lượng pin, chống ồn ANC, so sánh song song 3 mẫu và đặt giao nhanh toàn quốc.
@@ -134,13 +134,13 @@
         @foreach (var banner in banners)
         {
             var href = HomeViewModel.SafeBannerLink(banner.LinkUrl);
-            <article class="banner-slide" style="gap:2rem; flex-wrap:wrap;">
+            <article class="banner-slide banner-slide--rich">
                 @if (!string.IsNullOrWhiteSpace(banner.ImageUrl))
                 {
                     <img src="@banner.ImageUrl" alt="@banner.Title" width="720" height="360" loading="lazy" decoding="async"
-                         style="flex:1 1 420px; width:50%; max-height:420px; object-fit:cover; align-self:stretch;" />
+                         class="banner-slide__media" />
                 }
-                <div class="banner-content" style="flex:1 1 320px;">
+                <div class="banner-content banner-content--rich">
                     <h2 class="banner-title">@banner.Title</h2>
                     @if (!string.IsNullOrWhiteSpace(banner.Subtitle))
                     {

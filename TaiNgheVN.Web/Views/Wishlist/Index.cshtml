@@ -49,7 +49,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         document.getElementById('btnMoveAll')?.addEventListener('click', async () => {
             const forms = document.querySelectorAll('.js-add-cart-form');
             const skipped = parseInt(document.getElementById('btnMoveAll').dataset.variantCount || '0', 10);

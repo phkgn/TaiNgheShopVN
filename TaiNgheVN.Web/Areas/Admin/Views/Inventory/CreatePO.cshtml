@@ -46,7 +46,7 @@
             <h2>Dòng hàng</h2>
             @if (products.Any())
             {
-                <button type="button" class="btn btn-secondary btn-sm" onclick="addRow()">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnAddRow">
                     <i class="bi bi-plus-lg"></i> Thêm dòng
                 </button>
             }
@@ -80,7 +80,7 @@
     </div>
 </form>
 
-<script>
+<script nonce="@Context.GetCspNonce()">
     const products = [
     @foreach (var o in lineOptions)
     {
@@ -94,14 +94,14 @@
         const tr = document.createElement('tr');
         const opts = products.map(o => `<option value="${o.pid}|${o.vid}">${o.label}</option>`).join('');
         tr.innerHTML = `<td>
-                <select name="pv" class="form-select form-select-sm" onchange="splitRow(this)">${opts}</select>
+                <select name="pv" class="form-select form-select-sm">${opts}</select>
                 <input type="hidden" name="productIds" value="${products[0].pid}">
                 <input type="hidden" name="variantIds" value="${products[0].vid}">
             </td>
             <td><input name="quantities" type="number" min="1" value="10" class="form-control form-control-sm"></td>
             <td><input name="costPrices" type="number" min="0" value="0" class="form-control form-control-sm"></td>
             <td class="text-end">
-                <button type="button" class="btn btn-ghost btn-sm text-danger" onclick="this.closest('tr').remove()" title="Xóa dòng">
+                <button type="button" class="btn btn-ghost btn-sm text-danger js-remove-row" title="Xóa dòng">
                     <i class="bi bi-trash"></i>
                 </button>
             </td>`;
@@ -114,6 +114,19 @@
         tr.querySelector('input[name=productIds]').value = p;
         tr.querySelector('input[name=variantIds]').value = v;
     }
+
+    const rowsBody = document.querySelector('#rows tbody');
+    const addRowBtn = document.getElementById('btnAddRow');
+    if (addRowBtn) addRowBtn.addEventListener('click', addRow);
+    rowsBody.addEventListener('change', function (e) {
+        if (e.target && e.target.matches && e.target.matches('select[name="pv"]')) {
+            splitRow(e.target);
+        }
+    });
+    rowsBody.addEventListener('click', function (e) {
+        const removeBtn = e.target && e.target.closest ? e.target.closest('.js-remove-row') : null;
+        if (removeBtn) removeBtn.closest('tr').remove();
+    });
 
     addRow();
 </script>

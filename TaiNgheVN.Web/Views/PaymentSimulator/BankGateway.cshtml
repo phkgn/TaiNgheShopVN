@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
-    <style>
+    <style nonce="@Context.GetCspNonce()">
         .bank-page {
             display: flex;
             align-items: center;
@@ -130,10 +130,10 @@
             <div class="text-center mt-4">
                 <p class="text-muted small mb-0" id="countdownText">Chọn kết quả mô phỏng bên dưới (không tự động xác nhận).</p>
                 <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
-                    <button type="button" class="btn btn-primary" onclick="complete('Success')">
+                    <button type="button" class="btn btn-primary" data-bank-result="Success">
                         <i class="bi bi-check2" aria-hidden="true"></i> Mô phỏng: khách đã chuyển khoản
                     </button>
-                    <button type="button" class="btn btn-secondary" onclick="complete('Failed')">
+                    <button type="button" class="btn btn-secondary" data-bank-result="Failed">
                         <i class="bi bi-x-lg" aria-hidden="true"></i> Huỷ giao dịch
                     </button>
                 </div>
@@ -142,7 +142,7 @@
         </div>
     </main>
 
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         // QR placeholder: monochrome random grid.
         const grid = document.getElementById('qrGrid');
         for (let i = 0; i < 81; i++) {
@@ -173,6 +173,12 @@
                 window.location.href = returnUrl + separator + 'status=' + status + '&txnId=' + encodeURIComponent(transactionId);
             }, 800);
         }
+
+        document.querySelectorAll('[data-bank-result]').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                complete(this.dataset.bankResult);
+            });
+        });
     </script>
 </body>
 </html>

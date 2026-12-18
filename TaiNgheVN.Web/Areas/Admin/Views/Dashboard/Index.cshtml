@@ -67,7 +67,7 @@
 </div>
 
 <div class="admin-stat-grid">
-    <div class="admin-stat admin-stat--hero" style="--si:0">
+    <div class="admin-stat admin-stat--hero">
         <div class="admin-stat__label">Tổng doanh thu</div>
         <div class="admin-stat__value">@Model.TotalRevenue.ToString("N0") ₫</div>
         <div class="admin-stat__meta">Hôm nay: @Model.TodayRevenue.ToString("N0") ₫</div>
@@ -76,12 +76,12 @@
             @Math.Abs(revenueDelta).ToString("N0") ₫ so với hôm qua
         </div>
     </div>
-    <div class="admin-stat" style="--si:1">
+    <div class="admin-stat">
         <div class="admin-stat__label">Tổng đơn tính doanh thu</div>
         <div class="admin-stat__value">@Model.TotalOrders</div>
         <div class="admin-stat__meta">@Model.PendingOrders chờ xử lý · @Model.CancelledOrders đã hủy (không tính)</div>
     </div>
-    <div class="admin-stat" style="--si:2">
+    <div class="admin-stat">
         <div class="admin-stat__label">Đơn hợp lệ hôm nay</div>
         <div class="admin-stat__value">@Model.TodayOrders</div>
         <div class="admin-stat__meta">Doanh thu: @Model.TodayRevenue.ToString("N0") ₫</div>
@@ -90,7 +90,7 @@
             @Math.Abs(orderDelta) đơn so với hôm qua
         </div>
     </div>
-    <div class="admin-stat" style="--si:3">
+    <div class="admin-stat">
         <div class="admin-stat__label" title="Khách hàng đăng ký đang hoạt động (không gồm Admin/Manager, tài khoản bị khóa)">Khách hàng đăng ký</div>
         <div class="admin-stat__value">@Model.TotalCustomers</div>
         <div class="admin-stat__meta">@Model.TotalProducts sản phẩm trong cửa hàng</div>
@@ -325,8 +325,8 @@
 </section>
 
 @section Scripts {
-    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
-    <script>
+    <script src="~/lib/chart.js/chart.umd.min.js" asp-append-version="true"></script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var canvas = document.getElementById('revenueChart');
             if (!canvas) return;

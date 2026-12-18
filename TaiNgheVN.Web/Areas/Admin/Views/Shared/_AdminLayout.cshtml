@@ -6,7 +6,7 @@
     <title>@ViewData["Title"] - Quản trị TaiNgheVN</title>
     <meta name="robots" content="noindex,nofollow" />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         // Admin defaults to the unified Porcelain Light + Midnight Sidebar design; optional dark console toggle preserved.
         (function () {
             try {
@@ -179,9 +179,9 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var sidebar = document.getElementById('adminSidebar');
             var overlay = document.getElementById('adminOverlay');
@@ -260,11 +260,11 @@
                     dropdown.innerHTML += '<li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>';
                     return;
                 }
-                dropdown.innerHTML += '<li><a class="dropdown-item text-center small py-1" href="#" onclick="event.preventDefault(); window.markAllAsRead()">Đánh dấu tất cả đã đọc</a></li>';
+                dropdown.innerHTML += '<li><a class="dropdown-item text-center small py-1 js-notif-mark-all" href="#">Đánh dấu tất cả đã đọc</a></li>';
                 data.forEach(function (item) {
                     var orderId = Number(item.orderId);
                     if (!isFinite(orderId) || orderId <= 0) return;
-                    dropdown.innerHTML += '<li><a class="dropdown-item admin-notif__item" href="/Admin/Orders/Details/' + orderId + '" onclick="window.markAsRead(' + orderId + ');">'
+                    dropdown.innerHTML += '<li><a class="dropdown-item admin-notif__item js-notif-item" data-order-id="' + orderId + '" href="/Admin/Orders/Details/' + orderId + '">'
                         + '<strong>Đơn hàng mới #' + orderId + '</strong>'
                         + '<span>' + escapeHtml(item.customerName) + ' — ' + escapeHtml(item.totalFormatted) + '</span>'
                         + '</a></li>';
@@ -313,6 +313,21 @@
                     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); refreshNotifications(); })
                     .catch(function () { });
             };
+
+            var notifDropdownEl = document.getElementById('notifDropdown');
+            if (notifDropdownEl) {
+                notifDropdownEl.addEventListener('click', function (e) {
+                    if (!e.target || !e.target.closest) return;
+                    var markAll = e.target.closest('.js-notif-mark-all');
+                    if (markAll) {
+                        e.preventDefault();
+                        window.markAllAsRead();
+                        return;
+                    }
+                    var item = e.target.closest('.js-notif-item');
+                    if (item) window.markAsRead(Number(item.dataset.orderId));
+                });
+            }
 
             function isHubConnected() {
                 return !!(connection && connection.state === CONNECTED_STATE);

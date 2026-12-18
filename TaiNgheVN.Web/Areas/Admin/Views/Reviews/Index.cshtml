@@ -98,7 +98,7 @@
                                     </button>
                                 </form>
                                 <form asp-action="Delete" asp-route-id="@r.Id" method="post" class="d-inline"
-                                      onsubmit="return confirm('Xóa đánh giá này?');">
+                                      data-confirm="Xóa đánh giá này?">
                                     @Html.AntiForgeryToken()
                                     <button type="submit" class="btn btn-ghost btn-sm text-danger" title="Xóa đánh giá">
                                         <i class="bi bi-trash"></i>

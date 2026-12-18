@@ -116,7 +116,7 @@
 
         <div class="col-md-6">
             <label class="form-label" for="imageFile">Ảnh sản phẩm</label>
-            <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" onchange="previewImage(this)" />
+            <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" />
             <div class="form-text">JPG, PNG, GIF, WebP. Tối đa 5MB.</div>
             <div id="imagePreview" class="mt-2 d-none">
                 <img id="previewImg" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" alt="Xem trước ảnh" class="img-thumbnail" width="180" />
@@ -124,7 +124,7 @@
         </div>
         <div class="col-md-6">
             <label class="form-label" for="galleryFiles">Ảnh bộ sưu tập</label>
-            <input type="file" name="galleryFiles" id="galleryFiles" class="form-control" accept="image/*" multiple onchange="previewGalleryFiles(this)" />
+            <input type="file" name="galleryFiles" id="galleryFiles" class="form-control" accept="image/*" multiple />
             <div class="form-text">Chọn nhiều ảnh cùng lúc cho bộ sưu tập.</div>
             <div id="galleryPreview" class="mt-2 d-flex flex-wrap gap-2"></div>
         </div>
@@ -140,8 +140,13 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
-    <script>
+    <script nonce="@Context.GetCspNonce()">
     (function () {
+        var imageInput = document.getElementById('imageFile');
+        if (imageInput) imageInput.addEventListener('change', function () { previewImage(this); });
+        var galleryInput = document.getElementById('galleryFiles');
+        if (galleryInput) galleryInput.addEventListener('change', function () { previewGalleryFiles(this); });
+
         var priceEl = document.getElementById('priceInput');
         var saleEl = document.getElementById('salePriceInput');
         var preview = document.getElementById('discountPreview');

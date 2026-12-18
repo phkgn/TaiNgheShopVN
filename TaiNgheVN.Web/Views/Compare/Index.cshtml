@@ -82,17 +82,17 @@
     {
         <section class="cmp-empty-stage" data-ts-reveal>
             <div class="cmp-empty-slots" aria-hidden="true">
-                <div class="cmp-empty-slot" style="--si:0">
+                <div class="cmp-empty-slot">
                     <span class="mono">01</span>
                     <i class="bi bi-headphones"></i>
                     <small>Mẫu thứ nhất</small>
                 </div>
-                <div class="cmp-empty-slot" style="--si:1">
+                <div class="cmp-empty-slot">
                     <span class="mono">02</span>
                     <i class="bi bi-arrow-left-right"></i>
                     <small>Mẫu thứ hai</small>
                 </div>
-                <div class="cmp-empty-slot" style="--si:2">
+                <div class="cmp-empty-slot">
                     <span class="mono">03</span>
                     <i class="bi bi-headphones"></i>
                     <small>Mẫu thứ ba</small>
@@ -129,7 +129,7 @@
                             var pStock = p.EffectiveStock;
                             var isLowest = p.DisplayPrice == minPrice && prices.Count(x => x == minPrice) < Model.Count;
 
-                            <th class="compare-product" data-col="@colIdx" style="--ci:@colIdx">
+                            <th class="compare-product" data-col="@colIdx">
                                 <form asp-action="Remove" method="post" class="cmp-remove-form">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="id" value="@p.Id" />
@@ -203,7 +203,7 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr class="cmp-row @(prices.Distinct().Count() > 1 ? "compare-diff" : "cmp-same")" style="--ri:0">
+                    <tr class="cmp-row @(prices.Distinct().Count() > 1 ? "compare-diff" : "cmp-same")">
                         <td class="compare-label"><i class="bi bi-tag" aria-hidden="true"></i> Giá bán</td>
                         @for (int colIdx = 0; colIdx < Model.Count; colIdx++)
                         {
@@ -222,7 +222,7 @@
                     @{
                         var stockVals = Model.Select(p => p.EffectiveStock).ToList();
                     }
-                    <tr class="cmp-row @(stockVals.Distinct().Count() > 1 ? "compare-diff" : "cmp-same")" style="--ri:1">
+                    <tr class="cmp-row @(stockVals.Distinct().Count() > 1 ? "compare-diff" : "cmp-same")">
                         <td class="compare-label"><i class="bi bi-box-seam" aria-hidden="true"></i> Tình trạng</td>
                         @for (int colIdx = 0; colIdx < Model.Count; colIdx++)
                         {
@@ -272,7 +272,7 @@
                         }
 
                         var isDifferent = values.Distinct().Count() > 1 && values.Count > 1;
-                        <tr class="cmp-row @(isDifferent ? "compare-diff" : "cmp-same")" style="--ri:@rowIndex">
+                        <tr class="cmp-row @(isDifferent ? "compare-diff" : "cmp-same")">
                             <td class="compare-label"><i class="bi @icon" aria-hidden="true"></i> @label</td>
                             @for (int colIdx = 0; colIdx < values.Count; colIdx++)
                             {
@@ -337,7 +337,7 @@
 </div>
 
 @section Scripts {
-    <script>
+    <script nonce="@Context.GetCspNonce()">
         (function () {
             var toggle = document.getElementById('toggleDiffOnly');
             var table = document.getElementById('compareTable');
