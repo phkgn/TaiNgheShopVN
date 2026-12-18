@@ -605,9 +605,9 @@ public class AuditFix_ISSUE_MSG_009_Tests
         // Backward cursor in the middle keeps ascending order and reports remaining older rows.
         var mid = JsonOf(await CallMessagesAsync(0, allA[120], 50));
         Assert.True(mid.GetProperty("hasMore").GetBoolean());
-        Assert.Equal(allA.Skip(69).Take(50).ToList(), MessageIds(mid.GetProperty("messages")));
-        Assert.Equal(allA[69], mid.GetProperty("oldestId").GetInt32());
-        Assert.Equal(allA[118], mid.GetProperty("newestId").GetInt32());
+        Assert.Equal(allA.Skip(70).Take(50).ToList(), MessageIds(mid.GetProperty("messages")));
+        Assert.Equal(allA[70], mid.GetProperty("oldestId").GetInt32());
+        Assert.Equal(allA[119], mid.GetProperty("newestId").GetInt32());
 
         // Forward polling: afterId returns only newer messages in ascending order with bounded page.
         var forward = JsonOf(await CallMessagesAsync(allA[239], null, 5));
@@ -665,10 +665,10 @@ public class AuditFix_ISSUE_MSG_009_Tests
         Assert.Contains("name=\"q\"", adminView);
         Assert.Contains("asp-route-page", adminView);
         Assert.Contains("asp-route-q", adminView);
-        Assert.Contains("TotalRooms", adminView);
-        Assert.Contains("TotalUnread", adminView);
-        Assert.Contains("HasMoreRooms", adminView);
-        Assert.Contains("Page", adminView);
+        Assert.Contains("totalRooms", adminView);
+        Assert.Contains("totalUnread", adminView);
+        Assert.Contains("hasMoreRooms", adminView);
+        Assert.Contains("totalPages", adminView);
         Assert.Contains("adminChatLoadMore", adminView);
         Assert.Contains("beforeId=", adminView);
         Assert.Contains("hasMore", adminView);

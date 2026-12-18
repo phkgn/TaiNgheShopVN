@@ -26,10 +26,34 @@ public class ChatController : Controller
 
     private bool IsStaff => User?.IsInRole("Admin") == true || User?.IsInRole("Manager") == true;
 
-    // GET: /Admin/Chat?room=
-    public async Task<IActionResult> Index(string? room)
+    // GET: /Admin/Chat?room=&q=&page=
+    public async Task<IActionResult> Index(string? room, string? q = null, int page = 1)
     {
-        var rooms = await _db.ChatMessages
+        var search = (q ?? string.Empty).Trim();
+        var term = search.ToLowerInvariant();
+        var pageSize = ChatMessaging.DefaultRoomPageSize;
+
+        var messagesQuery = _db.ChatMessages.AsNoTracking();
+        if (search.Length > 0)
+        {
+            var matchedUserIds = _db.Users
+                .Where(u => u.FullName.ToLower().Contains(term)
+                    || (u.Email != null && u.Email.ToLower().Contains(term))
+                    || (u.PhoneNumber != null && u.PhoneNumber.Contains(search)))
+                .Select(u => u.Id);
+            messagesQuery = messagesQuery.Where(m =>
+                m.RoomId.ToLower().Contains(term)
+                || m.SenderName.ToLower().Contains(term)
+                || matchedUserIds.Contains(m.RoomId));
+        }
+
+        var totalRooms = await messagesQuery.Select(m => m.RoomId).Distinct().CountAsync();
+        var totalUnread = await _db.ChatMessages.CountAsync(m => !m.IsRead && !m.IsFromAdmin);
+        var totalPages = Math.Max(1, (int)Math.Ceiling(totalRooms / (double)pageSize));
+        if (page < 1) page = 1;
+        if (page > totalPages) page = totalPages;
+
+        var rooms = await messagesQuery
             .GroupBy(m => m.RoomId)
             .Select(g => new
             {
@@ -40,33 +64,100 @@ public class ChatController : Controller
                 Name = g.Where(m => !m.IsFromAdmin).OrderByDescending(m => m.Id).Select(m => m.SenderName).FirstOrDefault() ?? "Khách"
             })
             .OrderByDescending(x => x.LastAt)
-            .Take(50)
+            .ThenByDescending(x => x.RoomId)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
             .ToListAsync();
         ViewBag.Rooms = rooms;
         ViewBag.ActiveRoom = room;
-        // Lấy 200 tin MỚI NHẤT (trước đây Take(200) lấy 200 tin cũ nhất → mất tin mới khi >200)
-        var recent = string.IsNullOrEmpty(room)
-            ? new List<TaiNgheVN.Core.Entities.ChatMessage>()
-            : await _db.ChatMessages.Where(m => m.RoomId == room).OrderByDescending(m => m.Id).Take(200).ToListAsync();
-        recent.Reverse();
+        ViewBag.Query = search;
+        ViewBag.Page = page;
+        ViewBag.PageSize = pageSize;
+        ViewBag.TotalPages = totalPages;
+        ViewBag.TotalRooms = totalRooms;
+        ViewBag.TotalUnread = totalUnread;
+        ViewBag.HasMoreRooms = page * pageSize < totalRooms;
+
+        // Trang mới nhất (mặc định/tối đa 200 tin) + metadata để UI tải tin cũ hơn qua beforeId.
+        var recent = new List<TaiNgheVN.Core.Entities.ChatMessage>();
+        var messagesHasMore = false;
+        if (!string.IsNullOrEmpty(room))
+        {
+            var latest = await _db.ChatMessages.AsNoTracking()
+                .Where(m => m.RoomId == room)
+                .OrderByDescending(m => m.Id)
+                .Take(ChatMessaging.DefaultMessagePageSize + 1)
+                .ToListAsync();
+            messagesHasMore = latest.Count > ChatMessaging.DefaultMessagePageSize;
+            if (messagesHasMore) latest.RemoveAt(latest.Count - 1);
+            latest.Reverse();
+            recent = latest;
+        }
         ViewBag.Messages = recent;
+        ViewBag.MessagesHasMore = messagesHasMore;
+        ViewBag.MessagesOldestId = recent.Count > 0 ? recent[0].Id : (int?)null;
         return View();
     }
 
+    /// <summary>
+    /// Trang tin nhắn của một phòng, luôn trả object có metadata phân trang:
+    /// - <paramref name="afterId"/> &gt; 0: polling tiến (<c>Id &gt; afterId</c>), order tăng dần.
+    /// - Ngược lại: trang mới nhất (hoặc cũ hơn <paramref name="beforeId"/> nếu có), order tăng dần.
+    /// <paramref name="limit"/> bị chặn trong [1, 200] và giá trị hiệu lực được echo lại.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> Messages(string room, int afterId = 0)
+    public async Task<IActionResult> Messages(string room, int afterId = 0, int? beforeId = null, int? limit = null)
     {
-        var list = await _db.ChatMessages
-            .Where(m => m.RoomId == room && m.Id > afterId)
-            .OrderBy(m => m.Id).Take(200).ToListAsync();
-        return Json(list.Select(m => new
+        var roomId = (room ?? string.Empty).Trim();
+        if (roomId.Length == 0)
+            return BadRequest(new { error = "Room is required." });
+        if (!ChatMessaging.TryNormalizeMessagePageLimit(limit, out var take, out var error))
+            return BadRequest(new { error });
+
+        var query = _db.ChatMessages.AsNoTracking().Where(m => m.RoomId == roomId);
+        List<ChatMessage> list;
+        bool hasMore;
+        if (afterId > 0)
         {
-            m.Id,
-            m.SenderName,
-            m.IsFromAdmin,
-            m.Message,
-            time = m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
-        }));
+            var fetched = await query
+                .Where(m => m.Id > afterId)
+                .OrderBy(m => m.Id)
+                .Take(take + 1)
+                .ToListAsync();
+            hasMore = fetched.Count > take;
+            if (hasMore) fetched.RemoveAt(fetched.Count - 1);
+            list = fetched;
+        }
+        else
+        {
+            if (beforeId is not null)
+                query = query.Where(m => m.Id < beforeId.Value);
+            var fetched = await query
+                .OrderByDescending(m => m.Id)
+                .Take(take + 1)
+                .ToListAsync();
+            hasMore = fetched.Count > take;
+            if (hasMore) fetched.RemoveAt(fetched.Count - 1);
+            fetched.Reverse();
+            list = fetched;
+        }
+
+        return Json(new
+        {
+            roomId,
+            limit = take,
+            hasMore,
+            oldestId = list.Count > 0 ? list[0].Id : (int?)null,
+            newestId = list.Count > 0 ? list[^1].Id : (int?)null,
+            messages = list.Select(m => new
+            {
+                m.Id,
+                m.SenderName,
+                m.IsFromAdmin,
+                m.Message,
+                time = m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM")
+            })
+        });
     }
 
     [HttpGet]

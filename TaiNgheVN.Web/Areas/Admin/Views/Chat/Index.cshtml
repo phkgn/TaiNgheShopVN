@@ -5,6 +5,16 @@
     var rooms = (IEnumerable<dynamic>)ViewBag.Rooms;
     string? active = ViewBag.ActiveRoom as string;
     var msgs = (List<ChatMessage>)ViewBag.Messages;
+    var roomsList = rooms.ToList();
+    var searchQuery = ViewBag.Query as string ?? string.Empty;
+    var page = ViewBag.Page is int p ? p : 1;
+    var pageSize = ViewBag.PageSize is int ps ? ps : 50;
+    var totalPages = ViewBag.TotalPages is int tp ? tp : 1;
+    var totalRooms = ViewBag.TotalRooms is int tr ? tr : roomsList.Count;
+    var totalUnread = ViewBag.TotalUnread is int tu ? tu : 0;
+    var hasMoreRooms = ViewBag.HasMoreRooms is bool hm && hm;
+    var messagesHasMore = ViewBag.MessagesHasMore is bool mm && mm;
+    var messagesOldestId = ViewBag.MessagesOldestId is int mid ? mid : 0;
 }
 
 <div class="admin-page-head">
@@ -15,21 +25,67 @@
 </div>
 
 <div class="admin-chat">
-    <div class="admin-chat__rooms" id="chatRoomList" aria-label="Danh sách hội thoại">
-        @foreach (var r in rooms)
+    <div class="admin-chat__rooms">
+        <form method="get" asp-action="Index" class="admin-chat__search mb-2" role="search">
+            @if (!string.IsNullOrEmpty(active))
+            {
+                <input type="hidden" name="room" value="@active" />
+            }
+            <div class="input-group input-group-sm">
+                <input type="search" name="q" value="@searchQuery" class="form-control"
+                       placeholder="Tìm theo tên, SĐT hoặc mã phòng..." aria-label="Tìm hội thoại" />
+                <button type="submit" class="btn btn-outline-secondary">Tìm</button>
+            </div>
+        </form>
+        <div class="admin-chat__summary small text-muted mb-2">
+            <span>@totalRooms hội thoại · trang @(page)/@totalPages</span>
+            <span class="ms-2">Chưa đọc toàn hệ thống: <strong>@totalUnread</strong></span>
+        </div>
+        <div class="admin-chat__room-list" id="chatRoomList" aria-label="Danh sách hội thoại">
+            @foreach (var r in roomsList)
+            {
+                <a asp-action="Index" asp-route-room="@r.RoomId"
+                   asp-route-q="@(searchQuery.Length > 0 ? searchQuery : null)"
+                   asp-route-page="@(page > 1 ? page : null)"
+                   data-room-id="@r.RoomId"
+                   class="admin-chat__room @(active == r.RoomId ? "active" : "")">
+                    <div class="d-flex justify-content-between align-items-start gap-2">
+                        <strong>@r.Name</strong>
+                        <span class="badge bg-danger js-room-unread @((int)r.Unread > 0 ? "" : "d-none")">@r.Unread</span>
+                    </div>
+                    <span>@(((DateTime)r.LastAt).ToLocalFromUtc().ToString("HH:mm dd/MM/yyyy"))</span>
+                </a>
+            }
+            @if (!roomsList.Any())
+            {
+                <div class="admin-empty">Chưa có hội thoại nào.</div>
+            }
+        </div>
+        @if (totalPages > 1)
         {
-            <a asp-action="Index" asp-route-room="@r.RoomId" data-room-id="@r.RoomId"
-               class="admin-chat__room @(active == r.RoomId ? "active" : "")">
-                <div class="d-flex justify-content-between align-items-start gap-2">
-                    <strong>@r.Name</strong>
-                    <span class="badge bg-danger js-room-unread @((int)r.Unread > 0 ? "" : "d-none")">@r.Unread</span>
-                </div>
-                <span>@(((DateTime)r.LastAt).ToLocalFromUtc().ToString("HH:mm dd/MM/yyyy"))</span>
-            </a>
-        }
-        @if (!rooms.Any())
-        {
-            <div class="admin-empty">Chưa có hội thoại nào.</div>
+            <nav class="admin-chat__pager d-flex align-items-center justify-content-between gap-2 mt-2" aria-label="Phân trang hội thoại">
+                @if (page > 1)
+                {
+                    <a asp-action="Index" asp-route-room="@active"
+                       asp-route-q="@(searchQuery.Length > 0 ? searchQuery : null)"
+                       asp-route-page="@(page - 1)" class="btn btn-sm btn-outline-secondary">← Trang trước</a>
+                }
+                else
+                {
+                    <span></span>
+                }
+                <span class="small text-muted">Trang @(page) / @totalPages</span>
+                @if (hasMoreRooms && page < totalPages)
+                {
+                    <a asp-action="Index" asp-route-room="@active"
+                       asp-route-q="@(searchQuery.Length > 0 ? searchQuery : null)"
+                       asp-route-page="@(page + 1)" class="btn btn-sm btn-outline-secondary">Trang sau →</a>
+                }
+                else
+                {
+                    <span></span>
+                }
+            </nav>
         }
     </div>
 
@@ -40,10 +96,13 @@
         }
         else
         {
-            <div class="admin-chat__messages" id="adminChatBox" data-room="@active">
+            <div class="admin-chat__messages" id="adminChatBox" data-room="@active"
+                 data-has-more="@(messagesHasMore ? "true" : "false")" data-oldest-id="@messagesOldestId">
+                <button id="adminChatLoadMore" type="button"
+                        class="btn btn-link btn-sm w-100 @(messagesHasMore ? "" : "d-none")">Tải tin cũ hơn</button>
                 @foreach (var m in msgs)
                 {
-                    <div class="admin-chat__msg @(m.IsFromAdmin ? "mine" : "")">
+                    <div class="admin-chat__msg @(m.IsFromAdmin ? "mine" : "")" data-id="@m.Id">
                         @m.Message
                         <span class="meta">@m.SenderName — @m.SentAt.ToLocalFromUtc().ToString("HH:mm dd/MM/yyyy")</span>
                     </div>
@@ -65,7 +124,11 @@
             if (!box) return;
             var room = box.dataset.room;
             var sendBtn = document.getElementById('adminChatSend');
+            var loadMoreBtn = document.getElementById('adminChatLoadMore');
             var lastId = @(msgs.LastOrDefault()?.Id ?? 0);
+            var oldestId = @messagesOldestId;
+            var hasMore = @(messagesHasMore ? "true" : "false");
+            var loadingOlder = false;
 
             function scroll() { box.scrollTop = box.scrollHeight; }
             scroll();
@@ -76,15 +139,39 @@
                 });
             }
 
-            function addMsg(m) {
-                if (m.id && m.id <= lastId) return;
+            function buildMsg(m) {
                 var wrap = document.createElement('div');
                 wrap.className = 'admin-chat__msg' + (m.isFromAdmin ? ' mine' : '');
+                if (m.id) wrap.setAttribute('data-id', m.id);
                 wrap.innerHTML = esc(m.message)
                     + '<span class="meta">' + esc(m.senderName) + ' — ' + esc(m.time) + '</span>';
+                return wrap;
+            }
+
+            function addMsg(m) {
+                if (m.id && m.id <= lastId) return;
+                var wrap = buildMsg(m);
                 box.appendChild(wrap);
                 if (m.id) lastId = Math.max(lastId, m.id);
                 scroll();
+            }
+
+            function updateLoadMore() {
+                if (!loadMoreBtn) return;
+                loadMoreBtn.classList.toggle('d-none', !(hasMore && oldestId > 0));
+            }
+
+            function prependOlder(items) {
+                if (!items || !items.length) return;
+                var anchor = box.querySelector('.admin-chat__msg');
+                var prevHeight = box.scrollHeight;
+                var prevTop = box.scrollTop;
+                // Items are ascending by Id; insert before the fixed anchor to keep ascending order.
+                items.forEach(function (m) {
+                    var wrap = buildMsg(m);
+                    if (anchor) box.insertBefore(wrap, anchor); else box.appendChild(wrap);
+                });
+                box.scrollTop = prevTop + (box.scrollHeight - prevHeight);
             }
 
             function setRoomUnread(roomId, count) {
@@ -233,13 +320,41 @@
                 if (!conn || conn.state !== CONNECTED_STATE) {
                     fetch('/Admin/Chat/Messages?room=' + encodeURIComponent(room) + '&afterId=' + lastId, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
                         .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-                        .then(function (items) {
+                        .then(function (data) {
+                            var items = (data && Array.isArray(data.messages)) ? data.messages : (Array.isArray(data) ? data : []);
                             items.forEach(function (m) { addMsg(m); });
                             if (items.length > 0) markRoomRead();
                         })
                         .catch(function () { });
                 }
             }, 5000);
+
+            function loadOlderMessages() {
+                if (loadingOlder || !hasMore || oldestId <= 0) return;
+                loadingOlder = true;
+                if (loadMoreBtn) loadMoreBtn.disabled = true;
+                fetch('/Admin/Chat/Messages?room=' + encodeURIComponent(room) + '&beforeId=' + oldestId + '&limit=50', { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(function (data) {
+                        var items = (data && Array.isArray(data.messages)) ? data.messages : [];
+                        prependOlder(items);
+                        if (items.length) {
+                            oldestId = (data && typeof data.oldestId === 'number' && data.oldestId > 0)
+                                ? data.oldestId : items[0].id;
+                        }
+                        hasMore = !!(data && data.hasMore);
+                    })
+                    .catch(function () {
+                        if (window.showToast) showToast('Không tải được tin cũ hơn, thử lại.', 'error');
+                    })
+                    .then(function () {
+                        loadingOlder = false;
+                        if (loadMoreBtn) loadMoreBtn.disabled = false;
+                        updateLoadMore();
+                    });
+            }
+            if (loadMoreBtn) loadMoreBtn.addEventListener('click', loadOlderMessages);
+            updateLoadMore();
         })();
     </script>
 }
