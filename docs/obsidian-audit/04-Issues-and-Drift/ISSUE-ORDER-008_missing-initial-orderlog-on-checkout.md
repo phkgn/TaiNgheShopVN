@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-008
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 27cd49a
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
@@ -58,3 +60,15 @@ Low: không làm hỏng giao dịch/tiền; là thiếu sót audit trail + drift
 - [[FLOW-ORDER-02_order-status-state-machine]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 25) · **fix_commit:** `27cd49a` · **red_commit:** `e87ebec` · **baseline:** `f354e86` (branch `fix/order-log-init`) · **integrator HEAD:** `df682c6`.
+- **Root cause:** `CheckoutController.CreateOrderAsync` tạo Order/OrderItems/StockLog nhưng không ghi `OrderLog` khởi tạo `Pending` → lịch sử đơn thiếu mốc đầu tiên (chỉ có log sau confirm/cancel/expiry), audit/timeline thiếu ngữ cảnh tạo đơn.
+- **Fix tóm tắt:** trong `CreateOrderAsync` stage đúng 1 `OrderLog` bên trong transaction `Serializable` hiện có, ngay trước `_orderRepo.AddAsync(order)` + `SaveChangesAsync` + commit: `OldStatus = null`, `NewStatus = Pending`, `Timestamp = order.OrderDate` (TimeProvider UTC), `UserId = user.Id`, `PerformedBy = NormalizeShortText(user.FullName, OrderLog.PerformedByMaxLength) ?? NormalizeShortText(user.Email, 100) ?? "customer"` (trim, blank fallback email, name dài truncate 100), `Note = "Đơn hàng được tạo."`; EF add graph cascade `OrderLogs`; replay idempotent (form/JSON early return + in-tx existing-key check) không thêm log thứ 2; mọi runtime order creation chỉ qua `CreateOrderAsync`; seed giữ nguyên/idempotent; legacy không backfill; cập nhật assertion PAYMENT-002/003/007 sang semantics initial-log chặt hơn (không weaken).
+- **Files changed (5):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ORDER-008_Tests.cs` (mới), assertion updates `AuditFix_ISSUE-PAYMENT-002_Tests.cs`, `AuditFix_ISSUE-PAYMENT-003_Tests.cs`, `AuditFix_ISSUE-PAYMENT-007_Tests.cs`.
+- **Commands + raw result:**
+  - Red `e87ebec` (chỉ thêm test file) — red rerun độc lập seq 975 → **7 failed / 2 passed** trên baseline (form/JSON initial log, blank FullName email fallback + truncate 100, admin confirm append/count, admin cancel append/…); HEAD → 9/9 pass.
+  - Targeted `AuditFix_ISSUE_ORDER_008` (worktree, real temp SQLite `MigrateAsync` + trigger rollback) → Total 9, Passed 9, Failed 0, Skipped 0; related 427/427 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1396, Failed 0, Skipped 0, Total 1396; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 25 (seq 978, HEAD `df682c6`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1396, Failed: 0, Skipped: 0, Total: 1396` (+9 từ batch 24); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 971; prover-med-a 973) · critic-8 PASS (seq 975) · integrator-4 batch wave 25 PASS (seq 978) · coordinator duyệt (seq 980).
+- **Residual (non-blocking):** đơn legacy không được backfill log khởi tạo (chỉ đơn mới); `PerformedBy` truncate 100 theo `OrderLog.PerformedByMaxLength`; assertion PAYMENT-002/003/007 cập nhật (chặt hơn — exact initial-log semantics; không weaken); rollback trigger test (audit/order fail → không orphan order/log/stock); `OrderLog` initial nằm cùng transaction → atomic; test 9 fact real file SQLite.
