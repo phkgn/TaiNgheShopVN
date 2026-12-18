@@ -33,7 +33,7 @@
                 <option value="">Chọn danh mục</option>
                 @foreach (var c in categories)
                 {
-                    <option value="@c.Id" selected="@(Model.CategoryId == c.Id)">@c.Name</option>
+                    <option value="@c.Id" selected="@(Model?.CategoryId == c.Id)">@c.Name</option>
                 }
             </select>
             <span asp-validation-for="CategoryId" class="text-danger small"></span>
