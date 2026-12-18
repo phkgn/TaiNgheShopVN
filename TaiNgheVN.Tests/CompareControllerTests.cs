@@ -32,6 +32,7 @@ public class CompareControllerTests
         public Task<int> SaveChangesAsync() => Task.FromResult(0);
         public Task<IEnumerable<Product>> GetInStockAsync() => Task.FromResult<IEnumerable<Product>>(_products.Values.Where(p => p.Stock > 0).ToList());
         public Task<bool> HasOrdersAsync(int productId) => Task.FromResult(false);
+        public Task<bool> HasReferencesAsync(int productId) => Task.FromResult(false);
         public Task<IEnumerable<Product>> SearchAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort, int page, int pageSize)
             => Task.FromResult<IEnumerable<Product>>(Array.Empty<Product>());
         public Task<int> CountAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort = null)

@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
@@ -764,9 +765,11 @@ public class ProductsController : Controller
         var product = await _repo.GetByIdAsync(id);
         if (product is null) return NotFound();
 
-        if (await _repo.HasOrdersAsync(id))
+        // ISSUE-CATALOG-010 / ISSUE-DB-008: chặn mọi tham chiếu FK Restrict (OrderItems +
+        // PurchaseOrderItems, kể cả VariantId) trước khi xóa để trả thông báo thân thiện.
+        if (await _repo.HasReferencesAsync(id))
         {
-            TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng.";
+            TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng hoặc phiếu nhập kho.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
 
@@ -783,11 +786,37 @@ public class ProductsController : Controller
         }
 
         _repo.Delete(product);
-        await _repo.SaveChangesAsync();
+        try
+        {
+            await _repo.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsForeignKeyConstraintViolation(ex))
+        {
+            // Race: tham chiếu Restrict được tạo sau bước kiểm tra guard. Không xóa file,
+            // không invalidate cache và trả thông báo nghiệp vụ thay vì 500.
+            _db.ChangeTracker.Clear();
+            _logger?.LogWarning(ex, "Không thể xóa sản phẩm {ProductId} do tham chiếu FK Restrict.", id);
+            TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng hoặc phiếu nhập kho.";
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
+        }
         CatalogSuggestCache.Invalidate(HttpContext);
         await DeleteFilesBestEffortAsync(filesToDelete);
         TempData["Success"] = "Xóa sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
+    }
+
+    private static bool IsForeignKeyConstraintViolation(DbUpdateException ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SqliteException sqlite
+                && sqlite.SqliteErrorCode == 19
+                && sqlite.Message.Contains("FOREIGN KEY constraint failed", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     // GET: Products/SearchSuggest?q=sony&limit=8 (JSON for live-search)

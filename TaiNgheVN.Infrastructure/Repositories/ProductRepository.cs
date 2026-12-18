@@ -22,6 +22,38 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<bool> HasOrdersAsync(int productId)
         => await _context.OrderItems.AnyAsync(oi => oi.ProductId == productId);
 
+    // ISSUE-CATALOG-010 / ISSUE-DB-008: mọi FK Restrict tham chiếu Product (hoặc variant của nó)
+    // phải được kiểm tra trước khi xóa để trả thông báo nghiệp vụ thay vì DbUpdateException 500.
+    // - OrderItems.ProductId / PurchaseOrderItems.ProductId: Restrict trực tiếp tới Product.
+    // - OrderItems.VariantId / PurchaseOrderItems.VariantId: Restrict tới ProductVariant;
+    //   xóa Product sẽ cascade ProductVariants nên variant bị tham chiếu (kể cả dòng lệch
+    //   ProductId legacy) cũng phải chặn.
+    // Các bảng còn lại (ProductImage/Review/WishlistItem/UserCartItem/ProductVariant) Cascade,
+    // StockLog SetNull — không chặn xóa.
+    public async Task<bool> HasReferencesAsync(int productId)
+    {
+        if (await _context.OrderItems.AnyAsync(oi => oi.ProductId == productId))
+            return true;
+        if (await _context.PurchaseOrderItems.AnyAsync(pi => pi.ProductId == productId))
+            return true;
+
+        var variantIds = await _context.ProductVariants
+            .Where(v => v.ProductId == productId)
+            .Select(v => v.Id)
+            .ToListAsync();
+        if (variantIds.Count == 0)
+            return false;
+
+        if (await _context.OrderItems.AnyAsync(oi =>
+                oi.VariantId.HasValue && variantIds.Contains(oi.VariantId.Value)))
+            return true;
+        if (await _context.PurchaseOrderItems.AnyAsync(pi =>
+                pi.VariantId.HasValue && variantIds.Contains(pi.VariantId.Value)))
+            return true;
+
+        return false;
+    }
+
     // Giá hiển thị (variant-aware) dùng trong LINQ-to-SQL:
     // có variant => MIN(giá hiệu lực từng variant); không có => CurrentPrice của sản phẩm.
     // Variant "base"/"extra" theo giá sale sản phẩm, "fixed" giữ nguyên Price.
