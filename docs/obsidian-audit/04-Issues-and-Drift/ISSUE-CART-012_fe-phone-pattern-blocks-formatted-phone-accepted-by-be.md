@@ -2,7 +2,9 @@
 id: ISSUE-CART-012
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 48bb787
 source_files:
   - TaiNgheVN.Web/Views/Checkout/Index.cshtml
   - TaiNgheVN.Web/Models/VnPhoneAttribute.cs
@@ -63,3 +65,15 @@ Low: không gây dữ liệu sai hay lỗ hổng; là drift UX/FE–BE khiến m
 - [[BR-CART-08_checkout-request-validation-and-abuse-guards]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `48bb787` · **red_commit:** `8efee47` · **baseline:** `b5054b5` (branch `fix/phone-pattern`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** input `ShippingPhone` có `pattern="0[0-9]{9,10}"` native HTML chạy TRƯỚC jQuery validator adapter → chặn submit với số có khoảng trắng/gạch/chấm mà backend `VnPhone` vẫn chấp nhận (strip non-digit); message/rule FE–BE lệch nhau.
+- **Fix tóm tắt:** bỏ hẳn attribute `pattern` trên `ShippingPhone` (giữ `asp-for`, `data-val-*`, `inputmode="tel"`, `autocomplete="tel"`, `asp-validation-for`), để adapter `vnphone` strip `\D` accept 10/11 số bắt đầu 0; thêm `VnPhone.ValidationMessage` SSOT dùng chung cho `VnPhoneAttribute`, message JSON `PlaceOrderJson` (1 dòng) và JS toast; helper text cập nhật ví dụ có khoảng cách; giữ server validation VnPhone + các validation khác.
+- **Files changed (5):** `TaiNgheVN.Core/Validation/VnPhone.cs`, `TaiNgheVN.Web/Models/VnPhoneAttribute.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Views/Checkout/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_CART_012_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `8efee47` (chỉ thêm test file) — red proof bởi code inspection: baseline còn `pattern` trên input + message không share constant → test fail plausibly; HEAD → 8/8 pass.
+  - Targeted `AuditFix_ISSUE_CART_012` (worktree) → Total 8, Passed 8, Failed 0, Skipped 0; related 45/45 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 858, Failed 0, Skipped 0, Total 858; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 644) · critic-7 PASS (seq 646) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** validate client dựa jQuery unobtrusive adapter `vnphone` (nếu JS lỗi/disabled thì submit lên server vẫn được `VnPhone` validate); pattern native đã bỏ nên browser không chặn trước — trải nghiệm không-js phụ thuộc server message; `VnPhone.ValidationMessage` là chuỗi tiếng Việt chung, không có biến thể theo ngữ cảnh; test view source/model, không browser E2E; không đổi format số lưu DB/normalize (vẫn strip `\D` ở server).

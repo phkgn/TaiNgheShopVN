@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-009
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 17bee27
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Views/Orders/PrintInvoice.cshtml
   - TaiNgheVN.Core/Entities/Order.cs
@@ -61,3 +63,16 @@ Low: không thay đổi số tiền thu của khách (tổng vẫn đúng `Disco
 - [[FLOW-ORDER-01_checkout-order-finalization]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `17bee27` · **red_commit:** `6283407` · **baseline:** `7b034ba` (branch `fix/invoice-tax`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** `PrintInvoice.cshtml` hardcode VAT 10% (`0.10m`) tính/mô tả sai trên tổng tiền (gồm cả ship/giảm giá không đúng base) và nhãn gây hiểu nhầm VAT là khoản cộng thêm; không có config rate.
+- **Fix tóm tắt:** thêm `StoreOptions.VatRatePercent` (default 10, bind từ config `Store:VatRatePercent` trong `appsettings.json`); `OrderMath` thêm `NormalizeVatRatePercent` (clamp 0..100), `IncludedVatAmount(gross, rate)` = round AwayFromZero(gross − gross/(1+rate/100)), `VatBreakdown` dùng `GoodsPaidTotal = max(0, DiscountedTotal − max(0, ShippingFee))` (VAT gồm trong tiền hàng, loại ship, đã phản ánh giảm giá), `InvoiceVatBreakdown`; `PrintInvoice.cshtml` bỏ hardcode, hiển thị dòng Tạm tính → giảm giá → "Tổng hàng hoá sau giảm" (`GoodsPaidTotal`) → Phí vận chuyển → Tổng thanh toán (`DiscountedTotal`) → dòng thông tin "Đã bao gồm VAT (x%) trong tiền hàng" (ẩn nếu rate 0/goods 0); giữ refund/NetRevenue block.
+- **Files changed (5):** `TaiNgheVN.Web/Options/StoreOptions.cs`, `TaiNgheVN.Core/Pricing/OrderMath.cs`, `TaiNgheVN.Web/appsettings.json`, `TaiNgheVN.Web/Areas/Admin/Views/Orders/PrintInvoice.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_ORDER-009_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `6283407` (chỉ thêm test file) — red rerun độc lập seq 610 → **15 failed / 1 passed** (chỉ action auth/view guard pass; 15 test VAT math/view/config fail); HEAD → 16/16 pass.
+  - Targeted `AuditFix_ISSUE_ORDER_009` (worktree) → Total 16, Passed 16, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 814, Failed 0, Skipped 0, Total 814.
+  - `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 607) · critic-8 PASS (seq 610) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** `appsettings.Production.json` không override `Store:VatRatePercent` (dùng default/config base 10; nếu cần khác phải set env/config); VAT chỉ hiển thị thông tin trên hoá đơn, không thay đổi tính tiền thanh toán/refund; views test source/model + `OrderMath` unit theory; hoá đơn lớn không đổi layout; nhãn ASCII không dấu theo style PDF hiện hữu (nếu có).

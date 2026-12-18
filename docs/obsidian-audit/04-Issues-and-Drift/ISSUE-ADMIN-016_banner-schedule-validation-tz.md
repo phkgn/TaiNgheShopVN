@@ -2,7 +2,7 @@
 id: ISSUE-ADMIN-016
 type: issue
 severity: Low
-status: open
+status: audited
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/BannersController.cs
   - TaiNgheVN.Core/Entities/Banner.cs
@@ -58,3 +58,11 @@ Cross-layer validation/timezone (UI date-only | BE UTC compare | DB Unspecified)
 - Source rule: [[BR-ADMIN-08_banner-management-and-display]]
 - Related: [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]], [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Partial Fix Verification (alias of DB-012 — partial)
+- **Status:** partial (alias; canonical cluster DB-012 vẫn open — không mark fixed).
+- **Fix đã merge (batch wave 12-14):** `d1be4e3` (red `61e19d7`, branch `fix/banner-schedule`) — `DateTimeExtensions.StoreDateEndUtc` (inclusive end-of-store-day VN UTC+7, guard MaxValue) + `FormatStoreDateInput`; `BannersController.NormalizeAndValidateSchedule` cho Create/Edit: date-only `StartDate` → 00:00 VN UTC, `EndDate` → 23:59:59.9999999 VN UTC (inclusive), explicit Utc/Local giữ nguyên, `Start > End` thêm ModelState error trên EndDate, invalid range trả view + round-trip VN date, không upload/DB write/audit; `HomeController` dùng inclusive window + optional `TimeProvider`; Banners Create/Edit/Index views hiển thị VN date; giữ auth/CSRF/atomic-audit/cache/toggle.
+- **Files:** `Core/Utils/DateTimeExtensions.cs`, `Areas/Admin/Controllers/BannersController.cs`, `Views/Banners/Create.cshtml`, `Edit.cshtml`, `Index.cshtml`, `Controllers/HomeController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_ADMIN_016_Tests.cs` (mới).
+- **Commands + raw result:** red `61e19d7` rerun độc lập seq 643 → 6/6 fail; targeted `AuditFix_ISSUE_ADMIN_016` → 6/6 pass; related 115/115; branch full 856/856; integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0.
+- **Gates:** prover-med-a PASS seq 639 · critic-8 PASS seq 643 · integrator-4 batch PASS seq 656 · coordinator seq 657.
+- **Còn lại (thuộc canonical DB-012 / cluster khác):** các phần khác của DB-012 chưa đóng → giữ canonical cluster open; không tính file alias này vào unique canonical fixed; residual banner schedule: cache hiển thị schedule mới trễ tối đa 5 phút TTL (trừ khi admin mutation invalidate) — [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]]; file banner delete-before-commit vẫn [[ISSUE-ADMIN-017_banner-file-deleted-before-commit]] (worker fix-banner-file-safety đang xử lý riêng); test view source-contract.

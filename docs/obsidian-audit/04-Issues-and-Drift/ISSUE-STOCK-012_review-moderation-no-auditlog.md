@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-012
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 5af9f1b
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReviewsController.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/InventoryController.cs
@@ -48,3 +50,6 @@ Architecture/SSOT (audit trail không áp dụng đồng nhất) + authorization
 ## Links
 - [[BR-STOCK-07_review-moderation-and-visibility]]
 - [[BR-STOCK-06_review-eligibility-and-submission]]
+- Resolved by: [[ISSUE-ADMIN-014_audit-coverage-gaps]]
+
+> **Resolved by [[ISSUE-ADMIN-014_audit-coverage-gaps]]** — cùng fix `5af9f1b` (batch wave 12-14): `ReviewsController` ToggleApprove/Delete stage `AuditLog` atomic trong transaction qua `AuditLogger.AddLog`; xem `## Fix Verification` trong canonical.

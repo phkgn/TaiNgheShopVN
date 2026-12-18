@@ -2,7 +2,9 @@
 id: ISSUE-STOCK-006
 type: issue
 severity: Medium
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 198ccc7
 source_files:
   - TaiNgheVN.Web/Services/StockService.cs
   - TaiNgheVN.Tests/SwarmHardeningTests.cs
@@ -57,3 +59,13 @@ Edge cases/data integrity + SSOT (invariant product vs variant) + audit trail (l
 - [[BR-STOCK-01_stock-deduction-and-availability]]
 - [[ISSUE-STOCK-001_product-stock-vs-variant-stock-invariant-drift]]
 - [[ISSUE-STOCK-004_product-edit-bypasses-stocklog-and-race]]
+- Resolved by: [[ISSUE-DB-007_variantid-no-fk-orphan-refs]], [[ISSUE-DB-002_stock-dual-source-of-truth-drift]]
+
+## Fix Verification (resolved by DB-007 + DB-002)
+- **Status:** fixed (alias resolved; batch wave 12-14) · **fixed_commit:** `198ccc7` · resolved cùng [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] (fix `a8d578c` → `f4d2bb4` → `198ccc7`, batch wave 12-14) và [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] (wave 7D, `a7717b1`).
+- **Cách đóng root:**
+  - DB-007 biến `OrderItem.VariantId`/`PurchaseOrderItem.VariantId` thành `int?` + 2 migration `20261218092037_MakeVariantIdsNullable` (cleanup ref `<=0`/dangling/mismatched → NULL, giữ rows/`VariantInfo`) + `20261218092059_AddVariantForeignKeys` (FK `Restrict`); `ProductsController.Edit` chặn xóa variant đang được đơn/PO tham chiếu trước mọi mutation (validation error) → không còn đường xóa cứng variant đang có đơn mở/RMA; variant đã xóa legacy được chuẩn hóa NULL thay vì trỏ id mồ côi (prover seq 597/611/629, critic seq 620/635, targeted 13/13, branch full 785/785).
+  - DB-002 (`a7717b1`): `ReturnOnCancelAsync`/`ReturnItemsAsync` khi variant không còn tồn tại mà sản phẩm còn variant khác thì **không** cộng `p.Stock` nữa; giữ invariant `Product.Stock == SUM(variants)` và ghi `StockLog` ChangeQty=0 kèm note "không áp dụng restock" (thay vì cộng rồi bị sync ghi đè); variant product không còn add product-level (deduct/Adjust product-level bị reject).
+- **Commands + raw result:** xem chi tiết `## Fix Verification` của [[ISSUE-DB-007_variantid-no-fk-orphan-refs]] (targeted 13/13, branch full 785/785, integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0) và [[ISSUE-DB-002_stock-dual-source-of-truth-drift]] (targeted 9/9, related 64/64, integrator wave 7D seq 400).
+- **Gate confirmations (canonical liên quan):** DB-007 prover-med-a final recheck seq 629, critic-7 final pass seq 635, integrator batch seq 656, coordinator seq 657; DB-002 prover-dbssot recheck seq 396, critic-8 seq 398, integrator wave 7D seq 400, coordinator seq 401.
+- **Residual (non-blocking):** deleted-variant return/cancel khi sản phẩm còn variant giờ **không restock** số lượng (log ChangeQty=0, cần Admin Adjust nếu muốn nhập lại — business choice fail-safe); `OrderItem` legacy `VariantId=null` + `VariantInfo` snapshot không reorder tự động (skip); FK `Restrict` yêu cầu cleanup/xóa tham chiếu trước khi xóa cứng variant (Edit guard chặn sớm UI); cleanup migration không khôi phục được variant đã xóa (chỉ giữ snapshot `VariantInfo`).

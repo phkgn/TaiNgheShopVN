@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-006
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 2b26ac0
 source_files:
   - TaiNgheVN.Web/Services/SemanticSuggestService.cs
 tags:
@@ -47,3 +49,15 @@ Edge cases / scalability + state determinism (ranking không xác định).
 ## Links
 - Source rules: [[BR-CATALOG-04_semantic-suggest-live-search]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `2b26ac0` · **red_commit:** `e1efbe3` · **baseline:** `27117e9` (branch `fix-suggest-order`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** `SemanticSuggestService` lấy candidate bằng `_db.Products.Include(...).Take(500)` không `OrderBy` → chỉ xét 500 sản phẩm đầu tiên theo thứ tự DB bất định (sản phẩm sau bị bỏ), tie score phụ thuộc DB order, load thừa cột/navigation.
+- **Fix tóm tắt:** bỏ `Take(500)`/tracked Include; dùng `AsNoTracking().OrderBy(p => p.Id).Select(projection)` chỉ các field scoring/giá/stock + variants subquery ordered `Id` (`Id, PriceType, Price, ExtraPrice, Stock`) → không LIMIT (bao phủ toàn bộ sản phẩm), deterministic; ranking `OrderByDescending(Score).ThenBy(Id)`; giữ `MaxLimit=12`/cache slice/cache key CATALOG-004, weighted TF CATALOG-005, price/stock/sale multipliers, DB-002 `EffectiveStock`.
+- **Files changed (2):** `TaiNgheVN.Web/Services/SemanticSuggestService.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG-006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `e1efbe3` (chỉ thêm test file) — red proof bởi code inspection: baseline `Take(500)` unordered → 505-product test/SQL capture/tie order fail plausibly.
+  - Targeted `AuditFix_ISSUE_CATALOG_006 + 005 + 004 + DB_002` (worktree) → 28/28 pass (5 test mới); catalog regression 73/73 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 777, Failed 0, Skipped 0, Total 777.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 571) · critic-7 PASS (seq 575) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** bỏ cap 500 → query Products load toàn bộ sản phẩm mỗi lần cache fill (bounded bởi catalog size; cần theo dõi khi catalog lớn); projection reconstructed `Product` set default `ConcurrencyStamp`/`CreatedDate` in-memory (không persist; ChangeTracker rỗng có test); cache TTL 10 phút stale sau admin edit ([[ISSUE-CATALOG-016_suggest-cache-stale-after-admin-edit]] vẫn open); candidate variants vẫn load subquery ordered; score ties giờ Id ascending (đổi nhẹ so với DB order cũ, deterministic).

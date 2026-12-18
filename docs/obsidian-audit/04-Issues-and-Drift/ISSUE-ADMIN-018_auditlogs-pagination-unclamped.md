@@ -2,7 +2,7 @@
 id: ISSUE-ADMIN-018
 type: issue
 severity: Low
-status: open
+status: audited
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/AuditLogsController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/AuditLogs/Index.cshtml
@@ -64,3 +64,11 @@ Cross-layer contract (UI pager/placeholder vs BE query/clamp) + edge cases (page
 - Source rule: [[BR-ADMIN-09_admin-list-pagination-and-search]], [[BR-ADMIN-07_audit-log-contract]]
 - Related: [[ISSUE-ADMIN-003_dashboard-unbounded-orders-load]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Partial Fix Verification (alias of DB-020 — partial)
+- **Status:** partial (alias; canonical cluster DB-020 vẫn open — không mark fixed).
+- **Fix đã merge (batch wave 12-14):** `a5a0032` (red `457390e`, branch `fix/auditlogs-page`) — `AuditLogsController.Index`: clamp page sau `Count` trước `Skip/Take` (`totalPages=Max(1, Ceil(total/25))`, `page=Max(1, Min(page, totalPages))`), xử lý 0/negative/`int.MinValue`/`int.MaxValue`/huge/empty → page 1; filtered total governs clamp; search `EntityId` thêm vào `UserName/Action` `ToLower().Contains` (partial + case-insensitive); view pager prev/next dùng page đã clamp (không link 0/totalPages+1), empty state phân biệt `totalRows>0` vs `0` + "Về trang đầu" giữ filter.
+- **Files:** `Areas/Admin/Controllers/AuditLogsController.cs`, `Views/AuditLogs/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_ADMIN_018_Tests.cs` (mới).
+- **Commands + raw result:** red `457390e` rerun độc lập seq 632 → 10 failed / 1 passed; targeted `AuditFix_ISSUE_ADMIN_018` → 11/11 pass; branch full 861/861; integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0.
+- **Gates:** prover-med-b PASS seq 626 · critic-8 PASS seq 632 · integrator-4 batch PASS seq 656 · coordinator seq 657.
+- **Còn lại (thuộc canonical DB-020 / cluster khác):** các phần khác của DB-020 chưa đóng → canonical cluster giữ open; không tính file alias này vào unique canonical fixed; residual: SQLite `lower()` chỉ fold ASCII (EntityId numeric/GUID nên thực tế OK), page size cố định 25, view test source/controller.

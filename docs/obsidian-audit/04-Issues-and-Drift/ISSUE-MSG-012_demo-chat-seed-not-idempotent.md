@@ -2,7 +2,7 @@
 id: ISSUE-MSG-012
 type: issue
 severity: Low
-status: open
+status: audited
 source_files:
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
   - TaiNgheVN.Web/Program.cs
@@ -54,3 +54,11 @@ Data integrity/idempotency (seed guard sai điều kiện) + edge cases.
 - Source rule: [[BR-MSG-01_chat-room-ownership-and-xss]], [[BR-MSG-06_chat-message-validation-persistence]]
 - Related: [[ISSUE-MSG-009_chat-history-caps-unpaginated]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Partial Fix Verification (partial alias of DB-013)
+- **Status:** partial (alias; canonical cluster DB-013 vẫn open — không mark fixed).
+- **Fix đã merge (batch wave 12-14):** `eb6f083` (red `d6b1158`, branch `fix/chat-seed`) — `DemoDataSeeder.EnsureChatAsync`: bỏ guard bất khả thi `existingRooms >= 5` (chỉ 4 script/room) và block last-unread sai; thay bằng idempotency theo room: `roomsWithHistory` = distinct `RoomId` trong `ChatMessages` thuộc 4 demo room user ids; skip từng demo room đã có bất kỳ message nào, chỉ seed script cho room thiếu; guard `roomUsers.Count==0`; chỉ `SaveChanges` nếu `added>0`; first-run giữ 18 messages (5/5/3/5), sender/IsFromAdmin/IsRead từ rule cũ, `SentAt = now.AddDays(-room-1).AddMinutes(m*4)`.
+- **Files:** `TaiNgheVN.Web/Data/DemoDataSeeder.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_MSG-012_Tests.cs` (mới).
+- **Commands + raw result:** red `d6b1158` rerun độc lập seq 606 → red proof bởi code inspection (baseline guard sai + block flush DB trước save); targeted `AuditFix_ISSUE_MSG_012` → 3/3 pass; branch full 801/801; integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0.
+- **Gates:** prover-med-c PASS seq 602 · critic-7 PASS seq 606 · integrator-4 batch PASS seq 656 · coordinator seq 657.
+- **Còn lại (thuộc canonical DB-013 / cluster khác):** các phần khác của DB-013 (demo seed coherence khác) chưa đóng → canonical cluster giữ open; không tính file alias này vào unique canonical fixed; residual: idempotency theo "room đã có message" nghĩa là nếu admin/customer chat thật vào room demo trước lần seed đầu thì room đó không được seed script demo (hợp lý, tránh chèn vào hội thoại thật); test dùng `MigrateAsync` real DB; `DemoDataSeeder` các phần khác không đổi.

@@ -2,7 +2,9 @@
 id: ISSUE-MSG-013
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 5af9f1b
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/SubscribersController.cs
   - TaiNgheVN.Web/Services/AuditLogger.cs
@@ -57,3 +59,6 @@ Architecture/SSOT (audit pattern áp dụng không đồng nhất giữa các ad
 - Source rule: [[BR-MSG-05_newsletter-subscribers]]
 - Related: [[ISSUE-MSG-015_subscribers-admin-list-truncated-500]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-ADMIN-014_audit-coverage-gaps]]
+
+> **Resolved by [[ISSUE-ADMIN-014_audit-coverage-gaps]]** — cùng fix `5af9f1b` (batch wave 12-14): `SubscribersController` Toggle/Delete stage `AuditLog` atomic trong transaction qua `AuditLogger.AddLog`; xem `## Fix Verification` trong canonical.

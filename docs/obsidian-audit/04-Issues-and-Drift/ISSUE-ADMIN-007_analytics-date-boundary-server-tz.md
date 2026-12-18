@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-007
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 66a914c
 source_files:
   - TaiNgheVN.Core/Utils/DateTimeExtensions.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs
@@ -56,3 +58,15 @@ Cross-layer/timezone determinism + architecture (business timezone không đư�
 - Source rule: [[BR-ADMIN-01_revenue-order-metric-definition]], [[BR-ADMIN-03_report-export-integrity]]
 - Related: [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]], [[ISSUE-ADMIN-004_report-range-only-to-swap-bug]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `66a914c` · **red_commit:** `a353b79` · **baseline:** `7b034ba` (branch `fix/admin-tz`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** `DashboardController`/`ReportsController`/`DateTimeExtensions` dùng `TimeZoneInfo.Local`/`DateTimeKind.Local` (TZ server) → boundary ngày hôm nay/30d/90d/12m và cửa sổ báo cáo lệch nếu server không ở VN UTC+7; `ToLocalFromUtc` không cố định store TZ; Dockerfile không pin TZ.
+- **Fix tóm tắt:** `DateTimeExtensions` thêm `StoreDateStartUtc` + `ResolveStoreTimeZone` (thử `Asia/Ho_Chi_Minh` → `SE Asia Standard Time` → fallback custom UTC+7), `ToLocalFromUtc` delegate `UtcToStoreLocal`; `DashboardController` today/window boundaries dùng `StoreDateStartUtc` (bỏ `LocalDateStartUtc`/`TimeZoneInfo.Local`), `ReportsController.BuildAsync` from/to dùng `StoreDateStartUtc`, header Dashboard + PDF export time dùng `UtcToStoreLocal`, test notification time VN; `Dockerfile` `ENV TZ=Asia/Ho_Chi_Minh`; cập nhật expectations `DashboardRevenueTests`/`Phase2FixTests` sang instant VN UTC+7 tường minh (assertions mạnh hơn, không weaken).
+- **Files changed (9):** `TaiNgheVN.Core/Utils/DateTimeExtensions.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/DashboardController.cs`, `ReportsController.cs`, `Views/Dashboard/Index.cshtml`, `TaiNgheVN.Web/Services/ReportExporter.cs`, `Dockerfile`, `TaiNgheVN.Tests/DashboardRevenueTests.cs`, `Phase2FixTests.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-007_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `a353b79` (chỉ thêm test file) — red rerun độc lập seq 605 trên host VN → **2 failed / 3 passed** (fail: source scan không dùng server-local + Dockerfile pin TZ; 3 runtime pass trên host VN vì local đã UTC+7; trên host UTC sẽ fail thêm); HEAD → 5/5 pass, deterministic theo store TZ.
+  - Targeted `AuditFix_ISSUE_ADMIN_007` (worktree) → Total 5, Passed 5, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 803, Failed 0, Skipped 0, Total 803.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 599) · critic-8 PASS (seq 605) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** `ResolveStoreTimeZone` fallback custom UTC+7 nếu host thiếu cả 2 TZ id (deterministic); `UtcToStoreLocal`/`ToLocalFromUtc` giờ dùng fixed store TZ (thay đổi hiển thị trên host non-VN theo hướng đúng VN); Dockerfile ENV TZ chỉ ảnh hưởng container rebuild; các nơi khác còn dùng `DateTime.Now`/local (ngoài scope) có thể còn lệch; revenue grouping/boundaries giờ VN UTC+7 đồng bộ với debt date ADMIN-005; test red phụ thuộc host TZ nên 2 runtime test không fail trên host VN (source scan + Dockerfile test vẫn red) — implementation host-TZ independent by construction.

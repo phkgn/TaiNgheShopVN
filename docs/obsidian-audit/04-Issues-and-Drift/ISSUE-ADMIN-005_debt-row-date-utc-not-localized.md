@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-005
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 92f3978
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Reports/Index.cshtml
@@ -54,3 +56,15 @@ Cross-layer/timezone data presentation; consistency giữa các sheet trong cùn
 - Source rule: [[BR-ADMIN-01_revenue-order-metric-definition]], [[BR-ADMIN-03_report-export-integrity]]
 - Related: [[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `92f3978` · **red_commit:** `84ee2c8` · **baseline:** `27117e9` (branch `fix/admin-date`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** `ReportsController.BuildAsync` tạo `DebtRow.Date` từ `OrderDate` UTC raw, không convert store-local → Excel/PDF/view hiển thị ngày công nợ lệch (UTC thay vì VN UTC+7), view bảng công nợ còn thiếu cột Ngày.
+- **Fix tóm tắt:** `DebtRow.Date = o.OrderDate.UtcToStoreLocal()` (fixed store timezone VN UTC+7 từ `DateTimeExtensions`, `AsUtc` cho Kind Unspecified) — một điểm convert duy nhất, consumer chỉ format `dd/MM/yyyy`; filter/sort/`DaysOverdue` vẫn tính trên UTC gốc; `Reports/Index.cshtml` thêm cột "Ngày" + cell ngày khớp header 7 cột; `ReportExporter.DebtRow` doc comment ghi rõ Date là store-local; giữ Excel sheet `Cong no` col 2 `dd/MM/yyyy`, PDF không in ngày debt.
+- **Files changed (4):** `TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Reports/Index.cshtml`, `TaiNgheVN.Web/Services/ReportExporter.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `84ee2c8` (chỉ thêm test file) — red rerun độc lập seq 578 → **4/4 targeted tests fail** trên baseline (UTC raw `18:30` → Excel `17/12/2026`; view thiếu cột Ngày); HEAD → 4/4 pass.
+  - Targeted `AuditFix_ISSUE_ADMIN_005` (worktree) → Total 4, Passed 4, Failed 0, Skipped 0; related Report/Admin → 55/55 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 776, Failed 0, Skipped 0, Total 776.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 573) · critic-8 PASS (seq 578) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** `DebtRow.Date` là store-local Kind Unspecified còn `RevenueRow.Date` là server-local `.Date` (cùng format `dd/MM/yyyy`); server-TZ filter/grouping boundary trong `BuildAsync` vẫn dùng server-local pre-existing ([[ISSUE-ADMIN-007_analytics-date-boundary-server-tz]] xử lý riêng); PDF không in ngày công nợ (không đổi); test Excel đọc real workbook qua ClosedXML; view test source-contract.

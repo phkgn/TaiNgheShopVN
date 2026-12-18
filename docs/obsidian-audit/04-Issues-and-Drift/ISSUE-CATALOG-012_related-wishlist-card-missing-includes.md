@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-012
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: c1e5cc9
 source_files:
   - TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs
   - TaiNgheVN.Web/Controllers/WishlistController.cs
@@ -56,3 +58,15 @@ Cross-layer query-shape/UI contract drift (in-memory computed card vs persisted 
 ## Links
 - Source rules: [[BR-CATALOG-02_stock-availability]], [[BR-CATALOG-06_wishlist-compare-ownership]], [[BR-CATALOG-07_product-detail-variant-display]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `c1e5cc9` · **red_commit:** `715d707` · **baseline:** `4f26962` (branch `fix/wishlist-includes`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** `ProductRepository.GetRelatedAsync` không Include `Reviews` (approved) / `Variants`/`Category` đầy đủ và `WishlistController.Index` không Include `Category` + approved `Reviews` → `_ProductCard` ở related/wishlist mất category, rating/count review, effective stock/giá variant; `SearchAsync` Include cả review chưa duyệt (overbroad).
+- **Fix tóm tắt:** `GetRelatedAsync` Include `Category` + filtered `Reviews.Where(IsApproved)` + `Variants`; `WishlistController.Index` `Include(Product).ThenInclude(Variants/Category/Reviews.Where(IsApproved))` giữ ownership `UserId == current` + `OrderByDescending(AddedDate)`; `SearchAsync` chỉ Include approved Reviews (mọi consumer chỉ dùng approved); giữ DB-002 `EffectiveStock`/`DisplayPrice`/`DisplayIsOnSale`, null Category safe.
+- **Files changed (3):** `TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs`, `TaiNgheVN.Web/Controllers/WishlistController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_CATALOG_012_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `715d707` (chỉ thêm test file) — red proof bởi code inspection: baseline thiếu includes/category/reviews, `EffectiveStock` variant không load → test fail plausibly; HEAD → 3/3 pass.
+  - Targeted `AuditFix_ISSUE_CATALOG_012` (worktree, real SQLite `MigrateAsync`) → Total 3, Passed 3, Failed 0, Skipped 0; branch full `dotnet test TaiNgheVN.sln` → Passed 775, Failed 0, Skipped 0, Total 775.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 589) · critic-7 PASS (seq 593) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** `GetRelatedAsync` vẫn lấy `count*3` rồi random `Take(count)` (pre-existing); filtered Include `Reviews` chỉ approved — nếu consumer tương lai cần review chưa duyệt phải query riêng; `WishlistController.Index` vẫn load toàn bộ wishlist user không phân trang (ngoài scope); test card rating/count dựa model assertions + view source.

@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-005
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 51034da
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/Orders/Details.cshtml
@@ -56,3 +58,15 @@ Low: hiện không gây lỗi runtime (đã đối chiếu 3 nơi khớp), là n
 - [[FLOW-ORDER-03_order-views-and-api]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 12-14) · **fix_commit:** `51034da` · **red_commit:** `3079d9b` · **baseline:** `b5054b5` (branch `fix/order-state-ssot`) · **integrator HEAD:** `04abf31`.
+- **Root cause:** logic chuyển trạng thái đơn (structural transitions + guard payment-aware) bị copy/lặp trong nhiều view/controller (Admin Orders Details/Index/PrintInvoice, Dashboard/Reports, Account MyOrders/OrderDetails/Profile, Checkout Confirmation/Success, legacy Orders Index) → nút/trạng thái hiển thị lệch với backend `UpdateStatus` và giữa các màn hình.
+- **Fix tóm tắt:** thêm `OrderStateMachine` (Core/Entities) SSOT: map structural `Pending→[Confirmed,Cancelled]`, `Confirmed→[Processing,Cancelled]`, `Processing→[Shipped,Cancelled]`, `Shipped→[Delivered]`, `Delivered/Cancelled→[]`; `IsValidTransition` derive từ map; `NextStatuses(Order)` payment/cancel-aware tái hiện đúng guard cũ (chặn MoMo Pending chưa thanh toán khỏi Confirmed; online Pending chặn Cancel; online Confirmed/Processing/Shipped chưa Paid chặn fulfillment nhưng Confirmed/Processing vẫn Cancel được; COD không đổi; BankTransfer Pending confirm vẫn cần code; Delivered+Refunded = không nút; RMA Refunded độc lập OrderStatus); refactor Admin OrdersController + 14 view/controller dùng SSOT (bỏ map lặp), giữ auth/ownership/antiforgery/UpdateStatus atomic/audit ADMIN-013.
+- **Files changed (14):** `TaiNgheVN.Core/Entities/OrderStateMachine.cs` (mới), `Areas/Admin/Controllers/OrdersController.cs`, views `Areas/Admin/Views/Orders/Details.cshtml`, `Index.cshtml`, `PrintInvoice.cshtml`, `Areas/Admin/Views/Dashboard/Index.cshtml`, `Areas/Admin/Views/Reports/Index.cshtml`, `Views/Account/MyOrders.cshtml`, `OrderDetails.cshtml`, `Profile.cshtml`, `Views/Checkout/Confirmation.cshtml`, `Success.cshtml`, `Views/Orders/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_ORDER_005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `3079d9b` (chỉ thêm test file) — red proof bởi code inspection: baseline rải map/guard trong view/controller, thiếu `OrderStateMachine` → test fail plausibly; HEAD → pass.
+  - Targeted `AuditFix_ISSUE_ORDER_005` (worktree) → Total 28, Passed 28, Failed 0, Skipped 0; related 304/304 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 878, Failed 0, Skipped 0, Total 878; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 12-14 (seq 656, HEAD `04abf31`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 923, Failed: 0, Skipped: 0, Total: 923`; 21 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 10 pending deploy migrations.
+- **Gate confirmations:** prover-rma7 PASS (seq 636) · critic-7 PASS (seq 641) · integrator-4 batch wave 12-14 PASS (seq 656) · coordinator duyệt (seq 657).
+- **Residual (non-blocking):** `OrderStateMachine` mô tả structural + payment guard cho UI/validate hiển thị; backend `UpdateStatus` vẫn có validator/conditional update riêng (không thay bằng state machine hoàn toàn — tránh rủi ro regression); view test source/model + controller, không browser E2E; một số badge/format phụ vẫn ở view; `NextStatuses` phụ thuộc `PaymentStatus` SSOT; test 6×6 transition table đầy đủ.
