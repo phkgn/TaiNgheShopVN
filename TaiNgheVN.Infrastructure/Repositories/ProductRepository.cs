@@ -95,7 +95,11 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task<IEnumerable<Product>> SearchAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort, int page, int pageSize)
     {
-        var query = _dbSet.Include(p => p.Category).Include(p => p.Reviews).Include(p => p.Variants).AsQueryable();
+        // Card chỉ hiển thị review đã duyệt → chỉ nạp approved để tránh kéo toàn bộ review.
+        var query = _dbSet.Include(p => p.Category)
+            .Include(p => p.Reviews.Where(r => r.IsApproved))
+            .Include(p => p.Variants)
+            .AsQueryable();
         var now = DateTime.UtcNow;
         query = ApplyCommonFilters(query, keyword, categoryId, minPrice, maxPrice, brand, now);
 
@@ -127,6 +131,8 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)
+            // _ProductCard cần rating từ review đã duyệt trên card "Sản phẩm liên quan".
+            .Include(p => p.Reviews.Where(r => r.IsApproved))
             .Take(count * 3)
             .ToListAsync();
 
