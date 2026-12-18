@@ -2,7 +2,9 @@
 id: ISSUE-MSG-011
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 3607178
 source_files:
   - TaiNgheVN.Core/Entities/ChatMessage.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -56,3 +58,15 @@ Data integrity (referential integrity + DB contract max length không được e
 - Source rule: [[BR-MSG-01_chat-room-ownership-and-xss]], [[BR-MSG-06_chat-message-validation-persistence]]
 - Related: [[ISSUE-MSG-005_chat-send-silent-failure-and-drop]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 18) · **fix_commit:** `3607178` · **red_commit:** `753eef2` · **baseline:** `33939b9` (branch `fix/chat-fk-room`, base `e81cc12` merge clean) · **integrator HEAD:** `d9229ad`.
+- **Root cause:** `ChatMessages` không có FK cho `RoomId`/`SenderId` (chat với user không tồn tại vẫn ghi được) và `RoomId` không giới hạn độ dài → dữ liệu mồ côi/room string tùy ý, không cascade khi xóa user.
+- **Fix tóm tắt:** `AppDbContext.ChatMessages` thêm quan hệ FK `RoomId`/`SenderId` → `AspNetUsers` `OnDelete Cascade` + index `SenderId` + `IsRequired`; migration `20261218121817_AddChatMessageUserForeignKeys`: cleanup xóa row `length(RoomId)>100` hoặc thiếu user RoomId/SenderId trước, sau đó thêm index + 2 FK (`Down` drop); `ChatMessaging` thêm `MaxRoomIdLength=100`, `TryNormalizeRoomId`, `UserExistsAsync`; `ChatHub.Send/Join` + Admin `ChatController.Send` validate room tồn tại/≤100 trước persist/broadcast; `DemoDataSeeder.EnsureChatAsync` FK-valid; fixture MSG-001/004/009/012 chỉ cập nhật seed user hợp lệ (không weaken assertion).
+- **Files changed (13):** `AppDbContext.cs`, migration `20261218121817_AddChatMessageUserForeignKeys.cs` + `.Designer.cs` (mới), `AppDbContextModelSnapshot.cs`, `ChatHub.cs`, Admin `ChatController.cs`, `ChatMessaging.cs`, `DemoDataSeeder.cs`, fixture updates các test MSG-001/004/009/012, `TaiNgheVN.Tests/AuditFix_ISSUE_MSG-011_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `753eef2` (chỉ thêm test file) — red rerun độc lập seq 782 → **8 failed / 2 passed** (2 pass = customer own-room join/send preserved); HEAD → 10/10 pass.
+  - Targeted `AuditFix_ISSUE_MSG_011` (worktree) → Total 10, Passed 10, Failed 0, Skipped 0; related MSG-001/004/009/012 → 20/20 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1063, Failed 0, Skipped 0, Total 1063; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 18 (seq 791, HEAD `d9229ad`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), **1120/1120 passed** (run #1 có 4 transient SQLite "no such table" khi parallel MigrateAsync — targeted 4/4 + clean rerun 1120/1120); 23 migrations coherent incl `20261218121817_AddChatMessageUserForeignKeys`; `has-pending-model-changes` EXIT 0; fresh DB migrate 23/23, no-op, down tới `20261218103223`, re-up; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 777) · critic-8 PASS (seq 782) · integrator-4 batch wave 18 PASS (seq 791) · coordinator duyệt (seq 792).
+- **Residual (non-blocking):** cascade delete policy: xóa customer xóa toàn bộ message trong room đó (gồm reply admin); xóa admin xóa message admin gửi ở mọi room nhưng giữ message customer (SenderName snapshot) — policy cần biết khi xóa account; migration cleanup xóa vĩnh viễn row orphan/overlong (không backup trong migration); `ChatMessaging.UserExistsAsync` thêm query mỗi send/join; fixture test cũ đổi seed user (hợp lệ, không weaken); branch base sớm hơn mainline nhưng merge sạch (critic verify); `RoomId` vẫn TEXT 100.

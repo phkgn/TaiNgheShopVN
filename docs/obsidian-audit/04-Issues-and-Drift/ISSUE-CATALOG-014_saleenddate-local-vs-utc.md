@@ -2,7 +2,7 @@
 id: ISSUE-CATALOG-014
 type: issue
 severity: Medium
-status: open
+status: audited
 source_files:
   - TaiNgheVN.Web/Views/Products/Edit.cshtml
   - TaiNgheVN.Web/Views/Products/Create.cshtml
@@ -59,3 +59,11 @@ Edge cases/data integrity (timezone) + cross-layer UI (datetime-local) ↔ BE/DB
 - Related: [[ISSUE-ORDER-007_order-date-utc-contract-api-csv]]
 - Canonical duplicate cluster: [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (QA dedupe)
 - [[00-Audit-Dashboard]]
+
+## Partial Fix Verification (alias of DB-012 — partial)
+- **Status:** partial (alias; canonical cluster [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] vẫn open — không mark fixed).
+- **Fix đã merge (batch wave 18):** `9d40a7b` (red `ae87024`, branch `fix/sale-end-tz`) — base đã có fix chính UTC conversion (CATALOG-001/ADMIN-007: views `FormatStoreLocalInput`, `StoreLocalToUtc`, predicates UTC); fix này chỉ xử lý residual sub-minute UTC tick loss trên minute-precision Edit/future validation: `ProductsController.NormalizeAndValidateSale` capture posted `SaleEndDate`/Kind trước `StoreLocalToUtc`; chỉ khi posted `Kind=Unspecified`, minute-aligned (`Ticks % TicksPerMinute == 0`), có `existing.SaleEndDate`, và UTC đã chuẩn hóa render cùng minute store-local với stored minute thì restore `storedSaleEnd.AsUtc()` (giữ sub-minute ticks, `saleEndDateChanged=false`); input khác phút / có giây / Kind Utc/Local / Create mới / null-clear → không restore.
+- **Files:** `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_CATALOG_014_Tests.cs` (mới). Không đổi view/entity/repository/migration/model/config.
+- **Commands + raw result:** red `ae87024` rerun độc lập seq 787 → **2 failed / 9 passed** (Edit round-trip mất sub-minute ticks; expired sub-minute UTC end bị coi changed → future validation chặn edit không liên quan); targeted `AuditFix_ISSUE_CATALOG_014` → 11/11 pass; CATALOG/DB 224/224; branch full 1076/1076; integrator batch wave 18 seq 791 HEAD `d9229ad`: 1120/1120 passed (transient flake note), 23 migrations coherent, has-pending EXIT 0.
+- **Gates:** prover-med-c PASS seq 783 · critic-8 PASS seq 787 · integrator-4 batch wave 18 PASS seq 791 · coordinator seq 792.
+- **Còn lại (thuộc canonical DB-012 / cluster khác):** các phần khác của DB-012 (coupon expiry, CSV, các field thời gian khác) vẫn open → canonical cluster giữ open; file alias này không tính vào unique canonical fixed; residual: sub-minute ticks chỉ preserve cho minute-aligned input Kind Unspecified; explicit seconds/Kind Utc-Local vẫn normalize như cũ; test controller trực tiếp.

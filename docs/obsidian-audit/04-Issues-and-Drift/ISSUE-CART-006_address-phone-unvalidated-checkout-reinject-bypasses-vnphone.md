@@ -2,7 +2,9 @@
 id: ISSUE-CART-006
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 69ef551
 source_files:
   - TaiNgheVN.Core/Entities/UserAddress.cs
   - TaiNgheVN.Web/Controllers/AddressesController.cs
@@ -72,3 +74,15 @@ Medium: lách được rule validate SĐT dùng chung (`VnPhone`) ở đường 
 - [[BR-CART-04_address-book-ownership-and-default]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 18) · **fix_commit:** `69ef551` · **red_commit:** `fa17c9b` · **baseline:** `33939b9` (branch `fix/address-phone`) · **integrator HEAD:** `d9229ad`.
+- **Root cause:** `UserAddress.Phone` không có validation `VnPhone`; `AddressesController` không trim/validate; Checkout `InjectAddressField`/`EnsureShippingPhoneValid`/`PlaceOrderJson` reinjection có thể bypass VnPhone (số đã lưu legacy không hợp lệ vẫn lọt) → địa chỉ/điện thoại rác vào DB và đơn hàng.
+- **Fix tóm tắt:** chuyển `VnPhone` rule/`ValidationMessage` thành SSOT Core, thêm `Core/Validation/VnPhoneAttribute` (không phụ thuộc ASP.NET) gắn `[VnPhone]` + `[Required]`/`[StringLength(20)]` trên `UserAddress.Phone`; Web `VnPhoneAttribute` kế thừa Core (server rule) + `IClientModelValidator` (`data-val-vnphone`); `AddressesController` Create/Edit trim `ReceiverName`/`Phone`, validate Required (rỗng → "Số điện thoại là bắt buộc.") / VnPhone (sai → shared message) trước save; `CheckoutController` `InjectAddressField`/`EnsureShippingPhoneValid`/trim sau valid/`PlaceOrderJson` trim + validate trước side effect (đóng bypass reinjection); `Program` legacy migration skip address phone không hợp lệ; `DemoDataSeeder` fallback phone hợp lệ; Addresses Create/Edit inputs dùng `inputmode`/`autocomplete` + `data-val-vnphone` + shared `vn-phone-validation.js` (adapter strip `\D`, 10/11 số bắt đầu 0); giữ DB-015 ownership/default/transaction flow.
+- **Files changed (11):** `TaiNgheVN.Core/Entities/UserAddress.cs`, `TaiNgheVN.Core/Validation/VnPhoneAttribute.cs` (mới), `TaiNgheVN.Web/Models/VnPhoneAttribute.cs`, `AddressesController.cs`, `CheckoutController.cs`, `Program.cs`, `DemoDataSeeder.cs`, `Views/Addresses/Create.cshtml`, `Edit.cshtml`, `wwwroot/js/vn-phone-validation.js` (mới), `TaiNgheVN.Tests/AuditFix_ISSUE_CART_006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `fa17c9b` (chỉ thêm test file) — red proof bởi code inspection: baseline thiếu validation/reinjection bypass; fix commit tách test empty-required vs invalid VnPhone (justified, không weaken); HEAD → 34/34 pass.
+  - Targeted `AuditFix_ISSUE_CART_006` (worktree) → Total 34, Passed 34, Failed 0, Skipped 0; related 125/125 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1099, Failed 0, Skipped 0, Total 1099; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 18 (seq 791, HEAD `d9229ad`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), **1120/1120 passed** (run #1 có 4 transient flake MigrateAsync, rerun sạch 1120/1120); 23 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 23/23, no-op, down tới `20261218103223`, re-up; Web DB 11 applied + 12 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 780) · critic-7 PASS (seq 786) · integrator-4 batch wave 18 PASS (seq 791) · coordinator duyệt (seq 792).
+- **Residual (non-blocking):** địa chỉ legacy có phone không hợp lệ bị reject cho tới khi user sửa (fail-closed; `Program` legacy migration skip phone invalid thay vì tự sửa); `AddressesController` trim `ReceiverName`/`Phone` trước validate; client adapter JS `vn-phone-validation.js` mới (test source/controller, không browser E2E); `StringLength(20)` cho phone (số có separator dài hơn 20 ký tự có thể bị reject dù digits hợp lệ — cần lưu ý); Web `VnPhoneAttribute` vẫn cần cho CheckoutViewModel; `VnPhone.ValidationMessage` chung; DemoDataSeeder fallback `0900000000`-style? (valid 10 số bắt đầu 0); không migration/model change.
