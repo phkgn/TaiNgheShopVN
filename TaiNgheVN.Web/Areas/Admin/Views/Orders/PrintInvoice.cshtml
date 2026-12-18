@@ -88,10 +88,25 @@
                         <dt>Giảm giá thành viên</dt>
                         <dd>@Model.DiscountPercent%</dd>
                     }
-                    @if (Model.PointsEarned > 0)
+                    @if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCredited(Model))
                     {
                         <dt>Điểm tích luỹ</dt>
-                        <dd>+@Model.PointsEarned điểm</dd>
+                        <dd>+@Model.PointsEarned điểm đã cộng khi giao hàng (đổi trả có thể thu hồi)</dd>
+                    }
+                    else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsProjected(Model))
+                    {
+                        <dt>Điểm tích luỹ (dự kiến)</dt>
+                        <dd>Dự kiến +@Model.PointsEarned điểm sau khi giao thành công</dd>
+                    }
+                    else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsCancelled(Model))
+                    {
+                        <dt>Điểm tích luỹ</dt>
+                        <dd>Không cộng điểm (đơn đã hủy)</dd>
+                    }
+                    else if (TaiNgheVN.Core.Entities.OrderPointsPresentation.IsUncreditableDelivered(Model))
+                    {
+                        <dt>Điểm tích luỹ</dt>
+                        <dd>Không tích điểm (đơn không gắn tài khoản)</dd>
                     }
                 </dl>
             </div>

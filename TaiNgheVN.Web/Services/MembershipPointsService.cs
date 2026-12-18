@@ -44,7 +44,7 @@ public class MembershipPointsService
         var requested = Math.Max(0, order.PointsEarned);
         if (requested == 0) return null;
 
-        var reference = $"Order#{order.Id}:Earned";
+        var reference = OrderPointsPresentation.EarnedReference(order.Id);
         return await ApplyMutationAsync(
             buyer,
             order,
