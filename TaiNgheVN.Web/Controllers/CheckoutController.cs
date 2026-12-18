@@ -123,11 +123,56 @@ public class CheckoutController : Controller
             .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
 
     private static string ComposeShippingAddress(string? detail, string? ward, string? district, string? province)
+        => CheckoutShippingValidation.ComposeAddress(detail, ward, district, province);
+
+    /// <summary>
+    /// ISSUE-CART-010: map form/dto fields to the shared shipping validation pipeline.
+    /// </summary>
+    private static CheckoutShippingInput ToShippingInput(CheckoutViewModel vm) => new(
+        vm.ShippingName,
+        vm.ShippingProvince,
+        vm.ShippingDistrict,
+        vm.ShippingWard,
+        vm.ShippingDetail,
+        vm.ShippingAddress,
+        vm.ShippingPhone);
+
+    private static CheckoutShippingInput ToShippingInput(PlaceOrderJsonDto dto) => new(
+        dto.ShippingName,
+        dto.ShippingProvince,
+        dto.ShippingDistrict,
+        dto.ShippingWard,
+        dto.ShippingDetail,
+        dto.ShippingAddress,
+        dto.ShippingPhone);
+
+    private void ApplyShippingErrors(IEnumerable<CheckoutShippingFieldError> errors)
     {
-        var parts = new[] { detail, ward, district, province }
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s!.Trim());
-        return string.Join(", ", parts);
+        foreach (var error in errors)
+            AddModelErrorIfNone(error.Field, error.Message);
+    }
+
+    /// <summary>
+    /// ISSUE-CART-010: clear stale/binding ModelState entries for shipping fields so the shared
+    /// pipeline validates the trimmed values (trim before length) with the same rules as JSON.
+    /// </summary>
+    private void ClearShippingFieldModelState()
+    {
+        var fields = new[]
+        {
+            nameof(CheckoutViewModel.ShippingName),
+            nameof(CheckoutViewModel.ShippingProvince),
+            nameof(CheckoutViewModel.ShippingDistrict),
+            nameof(CheckoutViewModel.ShippingWard),
+            nameof(CheckoutViewModel.ShippingDetail),
+            nameof(CheckoutViewModel.ShippingAddress),
+            nameof(CheckoutViewModel.ShippingPhone)
+        };
+        foreach (var key in ModelState.Keys.ToList())
+        {
+            if (fields.Any(f => key == f || key.EndsWith("." + f, StringComparison.Ordinal)))
+                ModelState.Remove(key);
+        }
     }
 
     /// <summary>
@@ -154,18 +199,6 @@ public class CheckoutController : Controller
                 ModelState.AddModelError(propertyName, message!);
             }
         }
-    }
-
-    /// <summary>
-    /// ISSUE-CART-006: không cho giá trị SĐT (kể cả lấy từ sổ địa chỉ cũ hoặc tự nhập) lọt qua
-    /// chỉ vì ModelState chưa có lỗi; luôn áp rule VnPhone dùng chung trước khi tạo đơn/lưu địa chỉ.
-    /// </summary>
-    private void EnsureShippingPhoneValid(CheckoutViewModel vm)
-    {
-        if (VnPhone.IsValid(vm.ShippingPhone)) return;
-        var hasError = ModelState.TryGetValue(nameof(vm.ShippingPhone), out var entry) && entry.Errors.Count > 0;
-        if (!hasError)
-            ModelState.AddModelError(nameof(vm.ShippingPhone), VnPhone.ValidationMessage);
     }
 
     private void AddModelErrorIfNone(string key, string message)
@@ -602,10 +635,9 @@ public class CheckoutController : Controller
 
         ViewBag.Addresses = await _db.UserAddresses.Where(a => a.UserId == user.Id).OrderByDescending(a => a.IsDefault).ToListAsync();
 
-        // Xóa lỗi location còn sót từ một action GET trước đó trên cùng controller instance
-        // (Index có thể đã báo thiếu Tỉnh/Quận khi chưa có sổ địa chỉ); action này tự xác thực lại.
-        ModelState.Remove(nameof(CheckoutViewModel.ShippingProvince));
-        ModelState.Remove(nameof(CheckoutViewModel.ShippingDistrict));
+        // ISSUE-CART-010: clear stale/binding shipping errors and run the same shared validation
+        // pipeline as PlaceOrderJson (trim before length, entity/ViewModel bounds, VnPhone).
+        ClearShippingFieldModelState();
 
         // Sổ địa chỉ chỉ dùng để điền các trường bị bỏ trống; KHÔNG ghi đè giá trị khách đã sửa.
         // Giá trị vừa điền được validate lại theo attribute của CheckoutViewModel thay vì xoá ModelState mù
@@ -635,70 +667,23 @@ public class CheckoutController : Controller
             }
         }
 
+        var shippingText = CheckoutShippingValidation.NormalizeAndValidateText(ToShippingInput(vm));
+        ApplyShippingErrors(shippingText.Errors);
+        vm.ShippingName = shippingText.ShippingName;
+        vm.ShippingProvince = shippingText.ShippingProvince;
+        vm.ShippingDistrict = shippingText.ShippingDistrict;
+        vm.ShippingWard = shippingText.ShippingWard;
+        vm.ShippingDetail = shippingText.ShippingDetail;
+        vm.ShippingAddress = shippingText.ShippingAddress;
+        vm.ShippingPhone = shippingText.ShippingPhone;
+
         // ISSUE-PRICING-001: xác thực Tỉnh/Quận theo danh mục + quan hệ cha-con và đối chiếu
         // địa chỉ giao trước khi tính phí/ký snapshot; không tin chuỗi text client gửi.
-        var shippingLocation = _locations.ResolveProvinceDistrict(vm.ShippingProvince, vm.ShippingDistrict);
-        var shippingLocationConsistent = shippingLocation.IsValid
-            && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingAddress)
-            && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingDetail);
-        var shippingWardConflict = false;
-        if (shippingLocation.IsValid)
-        {
-            if (shippingLocationConsistent)
-            {
-                vm.ShippingProvince = shippingLocation.Province!.Name;
-                vm.ShippingDistrict = shippingLocation.District!.Name;
-                if (string.IsNullOrWhiteSpace(vm.ShippingWard))
-                {
-                    vm.ShippingWard = null;
-                }
-                else
-                {
-                    var matchedWard = _locations.MatchWard(shippingLocation.District, vm.ShippingWard);
-                    if (matchedWard is not null)
-                    {
-                        vm.ShippingWard = matchedWard.Name;
-                    }
-                    else if (!IsAddressConsistentWithLocation(shippingLocation, vm.ShippingWard))
-                    {
-                        // Ward chứa Tỉnh/Quận khác (vd "Tỉnh Hà Giang", "Quận 1") → mismatch sau khi ghép địa chỉ.
-                        shippingWardConflict = true;
-                    }
-                    else
-                    {
-                        AddModelErrorIfNone(nameof(vm.ShippingWard), ShippingLocationMessages.WardInvalid);
-                    }
-                }
-            }
-            else
-            {
-                AddModelErrorIfNone(nameof(vm.ShippingAddress), ShippingLocationMessages.AddressMismatch);
-            }
-        }
-        else
-        {
-            AddShippingLocationErrors(shippingLocation, includeBothWhenAllMissing: true);
-        }
-
-        // Nếu client gửi địa chỉ theo cấu trúc Tỉnh/Quận/Phường/Chi tiết mà chưa gộp ShippingAddress
-        var composedAddress = ComposeShippingAddress(vm.ShippingDetail, vm.ShippingWard, vm.ShippingDistrict, vm.ShippingProvince);
-        if (string.IsNullOrWhiteSpace(vm.ShippingAddress) && !string.IsNullOrWhiteSpace(composedAddress))
-        {
-            InjectAddressField(vm, nameof(vm.ShippingAddress), composedAddress);
-        }
-        if (shippingLocation.IsValid)
-        {
-            // Luôn kiểm tra lại SAU khi ghép ShippingAddress: nếu vừa ghép ra địa chỉ chứa thành phần
-            // mâu thuẫn (vd ShippingWard="Tỉnh Hà Giang"/"Quận 1") thì phải chặn trước khi tạo đơn,
-            // không được để lọt đơn phí 0₫ với snapshot địa chỉ mâu thuẫn.
-            shippingLocationConsistent = IsAddressConsistentWithLocation(shippingLocation, vm.ShippingAddress)
-                && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingDetail);
-            if (!shippingLocationConsistent)
-                AddModelErrorIfNone(nameof(vm.ShippingAddress), ShippingLocationMessages.AddressMismatch);
-        }
-        if (shippingWardConflict)
-            AddModelErrorIfNone(nameof(vm.ShippingAddress), ShippingLocationMessages.AddressMismatch);
-        EnsureShippingPhoneValid(vm);
+        var shippingLocation = CheckoutShippingValidation.ValidateLocation(_locations, shippingText);
+        ApplyShippingErrors(shippingLocation.Errors);
+        vm.ShippingProvince = shippingLocation.ShippingProvince;
+        vm.ShippingDistrict = shippingLocation.ShippingDistrict;
+        vm.ShippingWard = shippingLocation.ShippingWard;
 
         var paymentAvailability = BuildPaymentAvailability();
         vm.PaymentAvailability = paymentAvailability;
@@ -733,9 +718,9 @@ public class CheckoutController : Controller
             summaryService.ClearSessionCoupon();
             ModelState.AddModelError(string.Empty, couponError + " Vui lòng kiểm tra lại đơn hàng.");
         }
-        var shipQuote = shippingLocation.IsValid && shippingLocationConsistent
+        var shipQuote = shippingLocation.IsValidForQuote
             ? ShippingFeeCalculator.Calculate(
-                shippingLocation.Province!.Name, shippingLocation.District!.Name, subtotal, user.MembershipLevel)
+                shippingLocation.Resolution.Province!.Name, shippingLocation.Resolution.District!.Name, subtotal, user.MembershipLevel)
             : new ShippingQuote(0, string.Empty, string.Empty, false);
         var pricedSummary = CartPricingSummary.Calculate(
             subtotal,
@@ -2354,16 +2339,34 @@ public class CheckoutController : Controller
         }
     }
 
-    // DTO cho PlaceOrder JSON
+    // DTO cho PlaceOrder JSON (ISSUE-CART-010: mirror CheckoutViewModel/UserAddress bounds)
     public class PlaceOrderJsonDto
     {
+        [Required(ErrorMessage = CheckoutViewModel.ShippingNameRequiredMessage)]
+        [StringLength(CheckoutViewModel.ShippingNameMaxLength, ErrorMessage = CheckoutViewModel.ShippingNameMaxLengthMessage)]
         public string ShippingName { get; set; } = string.Empty;
+
+        [StringLength(CheckoutViewModel.ShippingProvinceMaxLength, ErrorMessage = CheckoutViewModel.ShippingProvinceMaxLengthMessage)]
         public string? ShippingProvince { get; set; }
+
+        [StringLength(CheckoutViewModel.ShippingDistrictMaxLength, ErrorMessage = CheckoutViewModel.ShippingDistrictMaxLengthMessage)]
         public string? ShippingDistrict { get; set; }
+
+        [StringLength(CheckoutViewModel.ShippingWardMaxLength, ErrorMessage = CheckoutViewModel.ShippingWardMaxLengthMessage)]
         public string? ShippingWard { get; set; }
+
+        [StringLength(CheckoutViewModel.ShippingDetailMaxLength, ErrorMessage = CheckoutViewModel.ShippingDetailMaxLengthMessage)]
         public string? ShippingDetail { get; set; }
+
+        [Required(ErrorMessage = CheckoutViewModel.ShippingAddressRequiredMessage)]
+        [StringLength(CheckoutViewModel.ShippingAddressMaxLength, ErrorMessage = CheckoutViewModel.ShippingAddressMaxLengthMessage)]
         public string ShippingAddress { get; set; } = string.Empty;
+
+        [Required(ErrorMessage = CheckoutViewModel.ShippingPhoneRequiredMessage)]
+        [StringLength(CheckoutViewModel.ShippingPhoneMaxLength, ErrorMessage = CheckoutViewModel.ShippingPhoneMaxLengthMessage)]
+        [TaiNgheVN.Web.Models.VnPhone]
         public string ShippingPhone { get; set; } = string.Empty;
+
         public string PaymentMethod { get; set; } = "COD";
         public int? AddressId { get; set; }
         public bool SaveAddress { get; set; }
@@ -2581,20 +2584,18 @@ public class CheckoutController : Controller
             }
         }
 
-        // ISSUE-CART-006: chuẩn hoá khoảng trắng SĐT trước khi validate/lưu (parity với PlaceOrder).
-        dto.ShippingPhone = (dto.ShippingPhone ?? string.Empty).Trim();
-
-        if (string.IsNullOrWhiteSpace(dto.ShippingAddress))
-        {
-            dto.ShippingAddress = ComposeShippingAddress(dto.ShippingDetail, dto.ShippingWard, dto.ShippingDistrict, dto.ShippingProvince);
-        }
-
-        if (string.IsNullOrWhiteSpace(dto.ShippingName) || string.IsNullOrWhiteSpace(dto.ShippingAddress) || string.IsNullOrWhiteSpace(dto.ShippingPhone))
-            return Json(new { success = false, message = "Vui lòng nhập đầy đủ họ tên, địa chỉ, SĐT." });
-        if (dto.ShippingName.Length > 100 || dto.ShippingAddress.Length > 300 || dto.ShippingPhone.Length > 20)
-            return Json(new { success = false, message = "Thông tin giao hàng quá dài." });
-        if (!VnPhone.IsValid(dto.ShippingPhone))
-            return Json(new { success = false, message = VnPhone.ValidationMessage });
+        // ISSUE-CART-010: normalize/validate through the same shared pipeline as form PlaceOrder
+        // (trim before length, ViewModel/UserAddress bounds, VnPhone message, address composition).
+        var shippingText = CheckoutShippingValidation.NormalizeAndValidateText(ToShippingInput(dto));
+        if (!shippingText.IsValid)
+            return Json(new { success = false, message = shippingText.Errors[0].Message });
+        dto.ShippingName = shippingText.ShippingName;
+        dto.ShippingProvince = shippingText.ShippingProvince;
+        dto.ShippingDistrict = shippingText.ShippingDistrict;
+        dto.ShippingWard = shippingText.ShippingWard;
+        dto.ShippingDetail = shippingText.ShippingDetail;
+        dto.ShippingAddress = shippingText.ShippingAddress;
+        dto.ShippingPhone = shippingText.ShippingPhone;
 
         if (!Enum.TryParse<PaymentMethod>(dto.PaymentMethod, true, out var payMethod) || !Enum.IsDefined(typeof(PaymentMethod), payMethod))
             return Json(new { success = false, message = "Phương thức thanh toán không hợp lệ." });
@@ -2622,37 +2623,20 @@ public class CheckoutController : Controller
             return Json(new { success = false, message = couponError });
         }
 
-        // ISSUE-PRICING-001: xác thực Tỉnh/Quận theo danh mục + quan hệ cha-con; chặn client
-        // gửi vùng phí rẻ hơn trong khi địa chỉ giao trỏ nơi khác.
-        var shippingLocation = _locations.ResolveProvinceDistrict(dto.ShippingProvince, dto.ShippingDistrict);
+        // ISSUE-CART-010 + ISSUE-PRICING-001: shared catalog location/ward validation and
+        // address consistency, identical to the form PlaceOrder pipeline.
+        var shippingLocation = CheckoutShippingValidation.ValidateLocation(_locations, shippingText);
         if (!shippingLocation.IsValid)
-            return Json(new { success = false, message = shippingLocation.ErrorMessage ?? ShippingLocationMessages.ProvinceInvalid });
-        if (!IsAddressConsistentWithLocation(shippingLocation, dto.ShippingAddress)
-            || !IsAddressConsistentWithLocation(shippingLocation, dto.ShippingDetail))
-        {
-            return Json(new { success = false, message = ShippingLocationMessages.AddressMismatch });
-        }
-        dto.ShippingProvince = shippingLocation.Province!.Name;
-        dto.ShippingDistrict = shippingLocation.District!.Name;
-        if (string.IsNullOrWhiteSpace(dto.ShippingWard))
-        {
-            dto.ShippingWard = null;
-        }
-        else
-        {
-            var matchedWard = _locations.MatchWard(shippingLocation.District, dto.ShippingWard);
-            if (matchedWard is null)
-            {
-                var message = IsAddressConsistentWithLocation(shippingLocation, dto.ShippingWard)
-                    ? ShippingLocationMessages.WardInvalid
-                    : ShippingLocationMessages.AddressMismatch;
-                return Json(new { success = false, message });
-            }
-            dto.ShippingWard = matchedWard.Name;
-        }
+            return Json(new { success = false, message = shippingLocation.Errors[0].Message });
+        dto.ShippingProvince = shippingLocation.ShippingProvince;
+        dto.ShippingDistrict = shippingLocation.ShippingDistrict;
+        dto.ShippingWard = shippingLocation.ShippingWard;
 
         var shipQuoteJson = ShippingFeeCalculator.Calculate(
-            shippingLocation.Province!.Name, shippingLocation.District!.Name, subtotal, user.MembershipLevel);
+            shippingLocation.Resolution.Province!.Name,
+            shippingLocation.Resolution.District!.Name,
+            subtotal,
+            user.MembershipLevel);
         var pricedSummary = CartPricingSummary.Calculate(
             subtotal,
             user.MembershipLevel,
