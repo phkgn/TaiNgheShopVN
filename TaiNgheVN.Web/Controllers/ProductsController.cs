@@ -793,7 +793,8 @@ public class ProductsController : Controller
     [HttpGet]
     public async Task<IActionResult> SearchSuggest(string? q, int limit = 8, [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache cache = null!)
     {
-        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < 2)
+        // Dùng chung ngưỡng tối thiểu với semantic suggest/FE (SSOT: SemanticSuggestService.MinQueryLength).
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < SemanticSuggestService.MinQueryLength)
             return Json(new List<object>());
         if (limit <= 0 || limit > 20) limit = 8;
 

@@ -10,6 +10,10 @@ public class SuggestController : Controller
     private readonly SemanticSuggestService _suggest;
     public SuggestController(SemanticSuggestService suggest) => _suggest = suggest;
 
+    /// <summary>
+    /// Query tối thiểu <see cref="SemanticSuggestService.MinQueryLength"/> ký tự (sau trim);
+    /// dưới ngưỡng trả danh sách rỗng, không chạm DB/cache.
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string q, [FromQuery] int limit = 8)
     {

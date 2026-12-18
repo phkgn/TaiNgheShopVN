@@ -76,7 +76,10 @@ public class ProductsApiController : ControllerBase
         });
     }
 
-    /// <summary>Gợi ý ngữ nghĩa (dùng chung service với web).</summary>
+    /// <summary>
+    /// Gợi ý ngữ nghĩa (dùng chung service với web); query tối thiểu
+    /// <see cref="SemanticSuggestService.MinQueryLength"/> ký tự, dưới ngưỡng trả rỗng.
+    /// </summary>
     [HttpGet("suggest")]
     public async Task<IActionResult> Suggest([FromQuery] string q, [FromQuery] int limit = 8)
     {

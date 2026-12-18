@@ -254,16 +254,31 @@ document.addEventListener('DOMContentLoaded', function () {
     const searchHint = searchBox ? searchBox.querySelector('.site-search__hint') : null;
     let searchTimeout, searchAbort, activeIdx = -1;
     const quickQueries = ['Sony', 'Bose', 'Sennheiser', 'AirPods', 'IEM', 'FiiO'];
+    // SSOT với BE (SemanticSuggestService.MinQueryLength = 2): chỉ gọi live-search API khi đủ 2 ký tự.
+    const minSearchQueryLength = 2;
 
     function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     if (searchInput && searchDropdown) {
+        function quickChipsMarkup() {
+            return `<div class="live-search-chips">
+                    ${quickQueries.map(q => `<button type="button" class="live-search-chip" data-quick-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
+                </div>`;
+        }
+
         function renderQuickChips() {
             searchDropdown.innerHTML = `
                 <div class="live-search-section-label">Tìm nhanh phổ biến</div>
-                <div class="live-search-chips">
-                    ${quickQueries.map(q => `<button type="button" class="live-search-chip" data-quick-q="${escapeHtml(q)}">${escapeHtml(q)}</button>`).join('')}
-                </div>`;
+                ${quickChipsMarkup()}`;
+            searchDropdown.classList.add('show');
+            searchInput.setAttribute('aria-expanded', 'true');
+        }
+
+        function renderMinLengthState() {
+            searchDropdown.innerHTML = `
+                <div class="live-search-empty">Nhập thêm ký tự để tìm kiếm…</div>
+                <div class="live-search-section-label">Tìm nhanh phổ biến</div>
+                ${quickChipsMarkup()}`;
             searchDropdown.classList.add('show');
             searchInput.setAttribute('aria-expanded', 'true');
         }
@@ -273,13 +288,15 @@ document.addEventListener('DOMContentLoaded', function () {
             if (navMenu) navMenu.classList.add('is-search-open');
             if (searchHint) searchHint.textContent = 'ESC';
             const q = searchInput.value.trim();
-            if (q.length >= 1) {
+            if (q.length >= minSearchQueryLength) {
                 if (searchDropdown.children.length > 0) {
                     searchDropdown.classList.add('show');
                     searchInput.setAttribute('aria-expanded', 'true');
                 } else {
                     triggerSearch(q);
                 }
+            } else if (q.length > 0) {
+                triggerSearch(q);
             } else {
                 renderQuickChips();
             }
@@ -298,8 +315,12 @@ document.addEventListener('DOMContentLoaded', function () {
             clearTimeout(searchTimeout);
             if (searchAbort) searchAbort.abort();
             activeIdx = -1;
-            if (query.length < 1) {
+            if (query.length === 0) {
                 renderQuickChips();
+                return;
+            }
+            if (query.length < minSearchQueryLength) {
+                renderMinLengthState();
                 return;
             }
             searchTimeout = setTimeout(async () => {
