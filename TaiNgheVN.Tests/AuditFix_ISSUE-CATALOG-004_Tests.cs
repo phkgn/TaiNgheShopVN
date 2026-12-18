@@ -409,6 +409,100 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         }
     }
 
+    private static readonly string[] WhitespaceEquivalentQueries =
+    {
+        "ZZSuggest Model",
+        "ZZSuggest\tModel",
+        "ZZSuggest\nModel",
+        "ZZSuggest\u00A0Model",
+        "ZZSuggest  Model",
+        "  ZZSuggest!!  Model  "
+    };
+
+    [Fact]
+    public void CanonicalKey_AndTokens_AgreeAcrossWhitespaceVariants()
+    {
+        var expectedKey = VietnameseText.CanonicalKey(WhitespaceEquivalentQueries[0]);
+        var expectedTokens = VietnameseText.Tokens(WhitespaceEquivalentQueries[0]);
+        Assert.Equal("zzsuggest model", expectedKey);
+        Assert.Equal(new[] { "zzsuggest", "model" }, expectedTokens);
+
+        foreach (var q in WhitespaceEquivalentQueries)
+        {
+            Assert.Equal(expectedKey, VietnameseText.CanonicalKey(q));
+            Assert.Equal(expectedTokens, VietnameseText.Tokens(q));
+            Assert.Equal(expectedTokens, VietnameseText.CanonicalKey(q).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        foreach (var (plain, variant) in new[]
+                 {
+                     ("sony anc", "sony\tanc"),
+                     ("chong on", "chong\non"),
+                     ("tai nghe", "tai\u00A0nghe")
+                 })
+        {
+            Assert.Equal(VietnameseText.CanonicalKey(plain), VietnameseText.CanonicalKey(variant));
+            Assert.Equal(VietnameseText.Tokens(plain), VietnameseText.Tokens(variant));
+        }
+    }
+
+    [Theory]
+    [InlineData("\t")]
+    [InlineData("\n")]
+    [InlineData("\u00A0")]
+    [InlineData("  ")]
+    public async Task SuggestAsync_WhitespaceVariantFirst_DoesNotPoisonNormalSpaceQuery(string separator)
+    {
+        var dbPath = await CreateMigratedDbAsync();
+        try
+        {
+            await using var db = new AppDbContext(Options(dbPath));
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var service = new SemanticSuggestService(db, cache);
+
+            var whitespaceQuery = "ZZSuggest" + separator + "Model";
+            var first = await service.SuggestAsync(whitespaceQuery, 1);
+            Assert.Single(first);
+
+            var second = await service.SuggestAsync("ZZSuggest Model", 6);
+            Assert.Equal(6, second.Count);
+            Assert.Equal(first[0].Id, second[0].Id);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task SuggestAsync_AllWhitespaceVariants_ShareOneCacheEntryAndResults()
+    {
+        var dbPath = await CreateMigratedDbAsync();
+        try
+        {
+            var counter = new ReaderCounter();
+            await using var db = new AppDbContext(Options(dbPath, counter));
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var service = new SemanticSuggestService(db, cache);
+
+            var baseline = await service.SuggestAsync("ZZSuggest Model", 8);
+            Assert.Equal(8, baseline.Count);
+            var readsAfterFirst = counter.Count;
+            Assert.True(readsAfterFirst > 0);
+
+            foreach (var query in WhitespaceEquivalentQueries.Skip(1))
+            {
+                var items = await service.SuggestAsync(query, 4);
+                Assert.Equal(4, items.Count);
+                Assert.Equal(baseline.Take(4).Select(x => x.Id), items.Select(x => x.Id));
+                Assert.Equal(readsAfterFirst, counter.Count);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
     [Fact]
     public void FrontendLiveSearch_ConsumesSemanticSuggestContract()
     {
