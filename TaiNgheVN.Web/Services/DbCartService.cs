@@ -120,7 +120,9 @@ public class DbCartService : ICartService
             .Include(p => p.Variants)
             .ToDictionary(p => p.Id);
 
-        var validItems = new List<CartItem>();
+        // ISSUE-CART-003: merge phải tôn trọng tồn kho hiện tại (variant hoặc product level),
+        // bỏ qua dòng hết hàng và cap tổng quantity (existing + session) theo stock.
+        var validItems = new List<(CartItem Item, int AvailableStock, int CappedQuantity)>();
         foreach (var sessionItem in sessionItems)
         {
             if (sessionItem.Quantity <= 0) continue;
@@ -133,7 +135,11 @@ public class DbCartService : ICartService
             {
                 continue; // sản phẩm có biến thể nhưng dòng giỏ không chọn biến thể
             }
-            validItems.Add(sessionItem);
+
+            var availableStock = CartPricing.AvailableStock(product, sessionItem.VariantId);
+            var cappedQuantity = CartPricing.ClampToStock(sessionItem.Quantity, availableStock);
+            if (cappedQuantity <= 0) continue; // hết hàng: không merge dòng này
+            validItems.Add((sessionItem, availableStock, cappedQuantity));
         }
 
         if (validItems.Count == 0)
@@ -142,13 +148,13 @@ public class DbCartService : ICartService
             return;
         }
 
-        foreach (var sessionItem in validItems)
+        foreach (var (sessionItem, availableStock, cappedQuantity) in validItems)
         {
             // Unique index DB là (UserCartId, ProductId, VariantId) — cho phép nhiều biến thể cùng sản phẩm.
             var existing = cart.Items.FirstOrDefault(i => i.ProductId == sessionItem.ProductId && i.VariantId == sessionItem.VariantId);
             if (existing is not null)
             {
-                existing.Quantity = SafeAdd(existing.Quantity, sessionItem.Quantity);
+                existing.Quantity = CartPricing.ClampToStock(SafeAdd(existing.Quantity, cappedQuantity), availableStock);
             }
             else
             {
@@ -156,7 +162,7 @@ public class DbCartService : ICartService
                 {
                     ProductId = sessionItem.ProductId,
                     VariantId = sessionItem.VariantId,
-                    Quantity = sessionItem.Quantity,
+                    Quantity = cappedQuantity,
                     AddedDate = DateTime.UtcNow
                 });
             }

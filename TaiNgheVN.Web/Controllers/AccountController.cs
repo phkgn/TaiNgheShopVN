@@ -737,7 +737,7 @@ public class AccountController : Controller
             if (stock <= 0) continue;
             long price = CartPricing.ResolveUnitPrice(p, variant);
             if (price <= 0) continue;
-            var qty = Math.Min(oi.Quantity, stock);
+            var qty = CartPricing.ClampToStock(oi.Quantity, stock);
             // DbCartService.AddItem đã tự xử lý trùng sản phẩm/biến thể (unique index UserCartId+ProductId)
             _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oiVariantId, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
             added++;
