@@ -34,6 +34,12 @@ public class Order
     /// <summary>Membership points earned from this order.</summary>
     public int PointsEarned { get; set; }
 
+    /// <summary>
+    /// Client-supplied checkout idempotency key, persisted so replay works after the cart is
+    /// cleared, across sessions/restarts/multiple instances. Unique per user (null allowed).
+    /// </summary>
+    public string? IdempotencyKey { get; set; }
+
     public OrderStatus Status { get; set; } = OrderStatus.Pending;
 
     /// <summary>Indicates if any admin or manager has viewed/read this new order notification.</summary>

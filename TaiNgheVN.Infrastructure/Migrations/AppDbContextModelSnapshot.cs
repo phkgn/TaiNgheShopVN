@@ -540,6 +540,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<long>("DiscountedTotal")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
                     b.Property<bool>("IsReadByAdmin")
                         .HasColumnType("INTEGER");
 
@@ -615,7 +619,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("ProviderTransactionId")
                         .IsUnique();
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "IdempotencyKey")
+                        .IsUnique();
 
                     b.ToTable("Orders");
                 });
