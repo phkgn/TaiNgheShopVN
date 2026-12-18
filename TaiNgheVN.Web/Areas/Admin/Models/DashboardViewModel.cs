@@ -58,5 +58,10 @@ public class BestSellerItem
     public string ProductName { get; set; } = string.Empty;
     public string? ImageUrl { get; set; }
     public int TotalQuantity { get; set; }
+    /// <summary>
+    /// Net goods revenue allocated to this product: order GoodsPaidTotal (after membership/coupon
+    /// discounts, excluding shipping) proportional to remaining sold line gross value, net of returned quantity.
+    /// Mirrors OrderMath.AllocatedGoodsRevenue / OrderMath.RefundAmount allocation basis.
+    /// </summary>
     public long TotalRevenue { get; set; }
 }
