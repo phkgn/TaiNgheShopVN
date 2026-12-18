@@ -64,6 +64,11 @@
     var fulfillmentStatusesJson = System.Text.Json.JsonSerializer.Serialize(
         OrderStateMachine.FulfillmentStatuses.Select(s => s.ToString()).ToArray());
     var isPendingOnline = isPendingMoMo || isPendingVietQr;
+    var successMessage = TempData["Success"] as string;
+    var errorMessage = TempData["Error"] as string;
+    var momoLastFailureNote = ViewBag.MoMoLastFailureNote as string;
+    var momoLastFailureCode = ViewBag.MoMoLastFailureCode as int?;
+    var momoLastFailureTransId = ViewBag.MoMoLastFailureTransId as string;
 }
 
 <div class="container-narrow page-section--tight">
@@ -74,6 +79,19 @@
 
         <h1 id="confirmHeading">@confirmHeadingText</h1>
         <p class="page-subtitle" id="confirmSubtitle">@confirmSubtitleText</p>
+
+        @if (!string.IsNullOrWhiteSpace(successMessage))
+        {
+            <div class="alert alert-success mt-3" id="checkoutSuccessFeedback" role="status">
+                <i class="bi bi-check-circle" aria-hidden="true"></i> @successMessage
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(errorMessage))
+        {
+            <div class="alert alert-danger mt-3" id="checkoutErrorFeedback" role="alert">
+                <i class="bi bi-exclamation-circle" aria-hidden="true"></i> @errorMessage
+            </div>
+        }
 
         @if (isPendingVietQr)
         {
@@ -191,6 +209,22 @@
                 }
                 else
                 {
+                    @if (!string.IsNullOrWhiteSpace(momoLastFailureNote))
+                    {
+                        <div class="alert alert-warning" id="momoLastFailure" role="status">
+                            <strong>Giao dịch MoMo gần nhất chưa hoàn tất.</strong>
+                            @if (momoLastFailureCode.HasValue)
+                            {
+                                <span class="badge bg-warning text-dark">Mã lỗi @momoLastFailureCode</span>
+                            }
+                            <div>@momoLastFailureNote</div>
+                            @if (!string.IsNullOrWhiteSpace(momoLastFailureTransId))
+                            {
+                                <div class="small">Mã giao dịch MoMo: <span class="mono">@momoLastFailureTransId</span></div>
+                            }
+                            <div class="small text-muted">Bạn có thể tạo mã thanh toán mới bên dưới.</div>
+                        </div>
+                    }
                     <p class="text-muted small mb-3">Phiên mã QR MoMo đã hết hạn hoặc chưa được tạo. Bấm bên dưới để tạo mã thanh toán mới.</p>
                     <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="d-inline">
                         @Html.AntiForgeryToken()

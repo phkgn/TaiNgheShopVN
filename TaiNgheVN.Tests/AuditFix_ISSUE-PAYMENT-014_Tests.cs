@@ -320,8 +320,8 @@ public class AuditFix_ISSUE_PAYMENT_014_Tests
             OrderDate = now,
             ProviderTransactionId = providerTransactionId,
             ProviderOrderId = providerOrderId,
-            PaidAmount = paymentStatus == PaymentStatus.Paid ? 450_000 : null,
-            PaidAtUtc = paymentStatus == PaymentStatus.Paid ? now : null
+            PaidAmount = paymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded ? 450_000 : null,
+            PaidAtUtc = paymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded ? now : null
         };
         env.Db.Orders.Add(order);
         await env.Db.SaveChangesAsync();
