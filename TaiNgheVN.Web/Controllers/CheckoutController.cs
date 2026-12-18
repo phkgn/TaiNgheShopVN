@@ -296,7 +296,9 @@ public class CheckoutController : Controller
     private async Task<(Coupon? coupon, string? error)> ResolveCouponAsync(string? code, long subtotal)
     {
         if (string.IsNullOrWhiteSpace(code)) return (null, null);
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code);
+        var normalizedCode = Coupon.NormalizeCode(code);
+        var coupon = await _db.Coupons.FirstOrDefaultAsync(
+            c => c.Code.Trim().ToUpper() == normalizedCode);
         if (coupon is null) return (null, "Mã giảm giá không tồn tại.");
         if (!coupon.IsActive) return (null, "Mã giảm giá đã bị vô hiệu hóa.");
         var nowUtc = DateTime.UtcNow;

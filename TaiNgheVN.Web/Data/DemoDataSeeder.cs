@@ -123,6 +123,9 @@ public static class DemoDataSeeder
         var users = await EnsureDemoUsersAsync(userManager, db);
         await EnsureAddressesAsync(db, users);
         await EnsureOrdersAsync(db, userManager, users);
+        // ISSUE-DB-018: TimesUsed là counter dẫn xuất từ Orders chưa hủy (không hardcode
+        // trong plan coupon), nên đối soát lại sau khi tạo đơn demo — idempotent mỗi lần seed.
+        await CouponUsageReconciler.ReconcileAsync(db);
         await EnsureReturnsAsync(db);
         await EnsureReviewsAsync(db, users);
         await EnsureReviewCoverageAsync(db, users);
@@ -324,7 +327,6 @@ public static class DemoDataSeeder
         }
 
         var orders = new List<Order>(100);
-        var couponUse = new Dictionary<int, int>();
         var stock = new StockService(db);
         var relational = db.Database.IsRelational();
         await using var tx = relational
@@ -453,9 +455,6 @@ public static class DemoDataSeeder
                     order.ProviderTransactionId = $"DEMO-BANK-{i + 1:D4}";
                 }
 
-                if (coupon is not null)
-                    couponUse[coupon.Id] = couponUse.GetValueOrDefault(coupon.Id) + 1;
-
                 AddOrderLogs(order, adminName, adminId, rng);
                 orders.Add(order);
             }
@@ -492,12 +491,6 @@ public static class DemoDataSeeder
                 await db.SaveChangesAsync();
             }
 
-            foreach (var (couponId, used) in couponUse)
-            {
-                var coupon = coupons.First(c => c.Id == couponId);
-                coupon.TimesUsed += used;
-            }
-            await db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
         catch
@@ -1204,10 +1197,10 @@ public static class DemoDataSeeder
 
         var plans = new[]
         {
-            (Code: "AUDIO15", Percent: 15, Min: 2_000_000L, MaxUsage: 100, ExpiryDays: 60, Used: 12),
-            (Code: "GAMING10", Percent: 10, Min: 1_500_000L, MaxUsage: 50, ExpiryDays: 45, Used: 7),
-            (Code: "COMBO20", Percent: 20, Min: 5_000_000L, MaxUsage: 30, ExpiryDays: 90, Used: 4),
-            (Code: "NEWBIE5", Percent: 5, Min: 0L, MaxUsage: 0, ExpiryDays: 120, Used: 23)
+            (Code: "AUDIO15", Percent: 15, Min: 2_000_000L, MaxUsage: 100, ExpiryDays: 60),
+            (Code: "GAMING10", Percent: 10, Min: 1_500_000L, MaxUsage: 50, ExpiryDays: 45),
+            (Code: "COMBO20", Percent: 20, Min: 5_000_000L, MaxUsage: 30, ExpiryDays: 90),
+            (Code: "NEWBIE5", Percent: 5, Min: 0L, MaxUsage: 0, ExpiryDays: 120)
         };
 
         var localToday = DateTime.UtcNow.UtcToStoreLocal().Date;
@@ -1221,7 +1214,8 @@ public static class DemoDataSeeder
                 DiscountPercent = plan.Percent,
                 MinOrderAmount = plan.Min,
                 MaxUsage = plan.MaxUsage,
-                TimesUsed = plan.Used,
+                // ISSUE-DB-018: bắt đầu 0; TimesUsed được derive từ orders demo sau khi tạo.
+                TimesUsed = 0,
                 ExpiryDate = localToday.AddDays(plan.ExpiryDays).StoreDateEndUtc(),
                 IsActive = true
             });
