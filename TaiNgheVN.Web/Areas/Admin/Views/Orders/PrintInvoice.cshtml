@@ -4,9 +4,8 @@
 @{
     Layout = null; // Trang in độc lập
     var store = StoreOpts.Value;
-    var taxRate = 0.10m; // VAT 10%
-    var subtotalBeforeTax = Model.DiscountedTotal / (1 + taxRate);
-    var taxAmount = Model.DiscountedTotal - subtotalBeforeTax;
+    var goodsPaidTotal = TaiNgheVN.Core.Pricing.OrderMath.GoodsPaidTotal(Model);
+    var vat = TaiNgheVN.Core.Pricing.OrderMath.VatBreakdown(Model, store.VatRatePercent);
     var payLabel = TaiNgheVN.Core.Entities.PaymentMethodHelper.GetDisplayName(Model.PaymentMethod);
 }
 <!DOCTYPE html>
@@ -140,21 +139,24 @@
                 </div>
             }
             <div>
+                <span>Tổng hàng hoá sau giảm</span>
+                <span>@goodsPaidTotal.ToString("N0") ₫</span>
+            </div>
+            <div>
                 <span>Phí vận chuyển</span>
                 <span>@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫")</span>
-            </div>
-            <div>
-                <span>Sau giảm giá</span>
-                <span>@Model.DiscountedTotal.ToString("N0") ₫</span>
-            </div>
-            <div>
-                <span>Thuế VAT (10%)</span>
-                <span>@taxAmount.ToString("N0") ₫</span>
             </div>
             <div class="grand">
                 <span>Tổng thanh toán</span>
                 <span>@Model.DiscountedTotal.ToString("N0") ₫</span>
             </div>
+            @if (vat.IsApplicable)
+            {
+                <div>
+                    <span>@vat.Label</span>
+                    <span>@vat.VatAmount.ToString("N0") ₫</span>
+                </div>
+            }
             @if (Model.RefundedAmount > 0)
             {
                 <div>
