@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
+using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Infrastructure.Data;
 
 namespace TaiNgheVN.Web.Services;
@@ -98,7 +99,7 @@ public class DbCartService : ICartService
         var userId = GetUserId();
         if (string.IsNullOrEmpty(userId)) return;
 
-        var sessionItems = GetSessionCart();
+        var sessionItems = LoadRawSessionCart();
         if (sessionItems.Count == 0) return;
 
         var cart = _db.UserCarts
@@ -211,26 +212,16 @@ public class DbCartService : ICartService
 
         return cart.Items.Select(i =>
         {
-            var variant = i.VariantId > 0 ? i.Product?.Variants?.FirstOrDefault(v => v.Id == i.VariantId) : null;
-            var effectivePrice = variant != null
-                ? (variant.PriceType switch
-                {
-                    "base" => i.Product?.CurrentPrice ?? 0,
-                    "extra" => (i.Product?.CurrentPrice ?? 0) + variant.ExtraPrice,
-                    _ => variant.Price
-                })
-                : i.Product?.CurrentPrice ?? 0;
-            var variantInfo = variant != null ? $"{variant.Color} - {variant.OptionName}" : null;
-
+            var resolved = CartPricing.Resolve(i.Product, i.VariantId);
             return new CartItem
             {
                 ProductId = i.ProductId,
                 VariantId = i.VariantId,
-                ProductName = i.Product?.Name ?? "Sản phẩm không tồn tại",
-                VariantInfo = variantInfo,
-                UnitPrice = effectivePrice,
+                ProductName = resolved.ProductName,
+                VariantInfo = resolved.VariantInfo,
+                UnitPrice = resolved.UnitPrice,
                 Quantity = i.Quantity,
-                ImageUrl = i.Product?.ImageUrl
+                ImageUrl = resolved.ImageUrl
             };
         }).ToList();
     }
@@ -316,11 +307,44 @@ public class DbCartService : ICartService
 
     // ───────────── Session-backed methods (anonymous) ─────────────
 
-    private List<CartItem> GetSessionCart()
+    private List<CartItem> LoadRawSessionCart()
     {
         var json = Session.GetString(SessionCartKey);
         if (string.IsNullOrEmpty(json)) return new List<CartItem>();
         return JsonSerializer.Deserialize<List<CartItem>>(json) ?? new List<CartItem>();
+    }
+
+    /// <summary>
+    /// Session only stores identifiers/quantity; names/price/image are resolved live from
+    /// the current DB Product/Variant on every read so guest totals never go stale.
+    /// </summary>
+    private List<CartItem> GetSessionCart()
+    {
+        var stored = LoadRawSessionCart();
+        if (stored.Count == 0) return stored;
+
+        var productIds = stored.Select(i => i.ProductId).Distinct().ToList();
+        var products = _db.Products
+            .AsNoTracking()
+            .Include(p => p.Variants)
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionary(p => p.Id);
+
+        return stored.Select(i =>
+        {
+            products.TryGetValue(i.ProductId, out var product);
+            var resolved = CartPricing.Resolve(product, i.VariantId);
+            return new CartItem
+            {
+                ProductId = i.ProductId,
+                VariantId = i.VariantId,
+                ProductName = resolved.ProductName,
+                VariantInfo = resolved.VariantInfo,
+                UnitPrice = resolved.UnitPrice,
+                Quantity = i.Quantity,
+                ImageUrl = resolved.ImageUrl
+            };
+        }).ToList();
     }
 
     private void SaveSessionCart(List<CartItem> cart)
@@ -331,7 +355,7 @@ public class DbCartService : ICartService
     private void AddItemSession(int productId, string productName, long unitPrice, string? imageUrl, int quantity, int variantId = 0, string? variantInfo = null)
     {
         if (quantity <= 0) return;
-        var cart = GetSessionCart();
+        var cart = LoadRawSessionCart();
         var existing = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId);
 
         if (existing is not null)
@@ -340,14 +364,11 @@ public class DbCartService : ICartService
         }
         else
         {
+            // Chỉ lưu định danh + số lượng; giá/tên/ảnh là dữ liệu sống đọc từ DB.
             cart.Add(new CartItem
             {
                 ProductId = productId,
                 VariantId = variantId,
-                ProductName = productName,
-                VariantInfo = variantInfo,
-                UnitPrice = unitPrice,
-                ImageUrl = imageUrl,
                 Quantity = quantity
             });
         }
@@ -357,14 +378,14 @@ public class DbCartService : ICartService
 
     private void RemoveItemSession(int productId, int variantId = 0)
     {
-        var cart = GetSessionCart();
+        var cart = LoadRawSessionCart();
         cart.RemoveAll(c => c.ProductId == productId && c.VariantId == variantId);
         SaveSessionCart(cart);
     }
 
     private void UpdateQuantitySession(int productId, int quantity, int variantId = 0)
     {
-        var cart = GetSessionCart();
+        var cart = LoadRawSessionCart();
         var item = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId);
         if (item is not null)
         {

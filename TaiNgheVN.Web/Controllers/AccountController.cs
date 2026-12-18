@@ -692,9 +692,7 @@ public class AccountController : Controller
             var variant = oiVariantId > 0 ? p.Variants.FirstOrDefault(v => v.Id == oiVariantId) : null;
             int stock = oiVariantId > 0 ? (variant?.Stock ?? 0) : p.Stock;
             if (stock <= 0) continue;
-            long price = variant is not null
-                ? (variant.PriceType switch { "base" => p.CurrentPrice, "extra" => p.CurrentPrice + variant.ExtraPrice, _ => variant.Price })
-                : p.CurrentPrice;
+            long price = CartPricing.ResolveUnitPrice(p, variant);
             if (price <= 0) continue;
             var qty = Math.Min(oi.Quantity, stock);
             // DbCartService.AddItem đã tự xử lý trùng sản phẩm/biến thể (unique index UserCartId+ProductId)

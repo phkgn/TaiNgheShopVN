@@ -222,34 +222,33 @@ public class CheckoutController : Controller
     {
         var lines = new List<PricedLine>();
         long subtotal = 0;
+
+        var productIds = items.Select(i => i.ProductId).Distinct().ToList();
+        var products = productIds.Count == 0
+            ? new Dictionary<int, Product>()
+            : await _db.Products
+                .Include(p => p.Variants)
+                .Where(p => productIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id);
+
         foreach (var ci in items)
         {
             if (ci.Quantity <= 0) return (null, 0, "Số lượng sản phẩm trong giỏ không hợp lệ.");
-            var product = await _db.Products.Include(p => p.Variants).FirstOrDefaultAsync(p => p.Id == ci.ProductId);
+            products.TryGetValue(ci.ProductId, out var product);
             if (product is null) return (null, 0, $"Sản phẩm \"{ci.ProductName}\" không còn tồn tại.");
 
-            if (ci.VariantId > 0)
+            var resolved = CartPricing.Resolve(product, ci.VariantId);
+            if (!resolved.IsValid)
             {
-                var variant = product.Variants.FirstOrDefault(v => v.Id == ci.VariantId);
-                if (variant is null) return (null, 0, $"Biến thể của \"{product.Name}\" không còn tồn tại.");
-                long price = variant.PriceType switch
-                {
-                    "base" => product.CurrentPrice,
-                    "extra" => product.CurrentPrice + variant.ExtraPrice,
-                    _ => variant.Price
-                };
-                if (price <= 0) return (null, 0, $"Giá sản phẩm \"{product.Name}\" không hợp lệ.");
-                lines.Add(new PricedLine(product, variant.Id, $"{variant.Color} - {variant.OptionName}", ci.Quantity, price));
-                subtotal += price * ci.Quantity;
-            }
-            else
-            {
-                if (product.Variants.Count > 0)
+                if (ci.VariantId > 0 && resolved.VariantInfo == CartPricing.MissingVariantInfo)
+                    return (null, 0, $"Biến thể của \"{product.Name}\" không còn tồn tại.");
+                if (ci.VariantId == 0 && product.Variants.Count > 0)
                     return (null, 0, $"Vui lòng chọn biến thể cho \"{product.Name}\".");
-                if (product.Price <= 0) return (null, 0, $"Giá sản phẩm \"{product.Name}\" không hợp lệ.");
-                lines.Add(new PricedLine(product, 0, null, ci.Quantity, product.CurrentPrice));
-                subtotal += product.CurrentPrice * ci.Quantity;
+                return (null, 0, resolved.Error ?? "Giỏ hàng không hợp lệ.");
             }
+
+            lines.Add(new PricedLine(product, ci.VariantId, resolved.VariantInfo, ci.Quantity, resolved.UnitPrice));
+            subtotal += resolved.UnitPrice * ci.Quantity;
         }
         return (lines, subtotal, null);
     }
