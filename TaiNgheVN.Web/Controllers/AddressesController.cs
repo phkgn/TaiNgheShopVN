@@ -1,3 +1,4 @@
+using System.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -48,15 +49,21 @@ public class AddressesController : Controller
         addr.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
         addr.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();
         addr.Detail = addr.Detail.Trim();
+
+        // ISSUE-DB-015: serialize the read-check-write on UserAddresses and clear the old default
+        // before inserting the new one, so the filtered unique index never sees a transient duplicate.
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         var hasAny = await _db.UserAddresses.AnyAsync(a => a.UserId == user.Id);
         if (!hasAny) addr.IsDefault = true;
         if (addr.IsDefault)
         {
-            var others = await _db.UserAddresses.Where(a => a.UserId == user.Id && a.IsDefault).ToListAsync();
-            foreach (var o in others) o.IsDefault = false;
+            await _db.UserAddresses
+                .Where(a => a.UserId == user.Id && a.IsDefault)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, false));
         }
         _db.UserAddresses.Add(addr);
         await _db.SaveChangesAsync();
+        await tx.CommitAsync();
         TempData["Success"] = "Đã thêm địa chỉ!";
         return RedirectToAction(nameof(Index));
     }
@@ -73,23 +80,60 @@ public class AddressesController : Controller
     public async Task<IActionResult> Edit(int id, UserAddress addr)
     {
         var user = await _userManager.GetUserAsync(User);
-        var existing = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == id && a.UserId == user!.Id);
+        if (user is null) return RedirectToAction("Login", "Account");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var existing = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == id && a.UserId == user.Id);
         if (existing is null) return NotFound();
         ModelState.Remove(nameof(addr.UserId)); ModelState.Remove(nameof(addr.User));
         ModelState.Remove(nameof(addr.Id)); ModelState.Remove(nameof(addr.CreatedAt));
-        if (!ModelState.IsValid) return View(addr);
+        if (!ModelState.IsValid)
+        {
+            addr.Id = id;
+            return View(addr);
+        }
+
+        int? replacementDefaultId = null;
+        if (!addr.IsDefault && existing.IsDefault)
+        {
+            // Unchecking "default" on the current default: move default to another address
+            // deterministically, or block clearly when this is the only address.
+            replacementDefaultId = await _db.UserAddresses
+                .Where(a => a.UserId == user.Id && a.Id != existing.Id)
+                .OrderBy(a => a.Id)
+                .Select(a => (int?)a.Id)
+                .FirstOrDefaultAsync();
+            if (replacementDefaultId is null)
+            {
+                addr.Id = id;
+                ModelState.AddModelError(nameof(addr.IsDefault),
+                    "Không thể bỏ địa chỉ mặc định khi đây là địa chỉ duy nhất.");
+                return View(addr);
+            }
+            existing.IsDefault = false;
+        }
+        else if (addr.IsDefault && !existing.IsDefault)
+        {
+            // Clear the current default before promoting this row (no transient 2-default state).
+            await _db.UserAddresses
+                .Where(a => a.UserId == user.Id && a.IsDefault)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, false));
+            existing.IsDefault = true;
+        }
+
         existing.ReceiverName = addr.ReceiverName; existing.Phone = addr.Phone;
         existing.Province = _locations.CanonicalizeProvince(addr.Province);
         existing.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
         existing.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();
         existing.Detail = addr.Detail.Trim();
-        if (addr.IsDefault && !existing.IsDefault)
-        {
-            var others = await _db.UserAddresses.Where(a => a.UserId == user!.Id && a.IsDefault).ToListAsync();
-            foreach (var o in others) o.IsDefault = false;
-            existing.IsDefault = true;
-        }
+
         await _db.SaveChangesAsync();
+        if (replacementDefaultId.HasValue)
+        {
+            await _db.UserAddresses
+                .Where(a => a.Id == replacementDefaultId.Value && a.UserId == user.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, true));
+        }
+        await tx.CommitAsync();
         TempData["Success"] = "Đã cập nhật địa chỉ!";
         return RedirectToAction(nameof(Index));
     }
@@ -98,11 +142,18 @@ public class AddressesController : Controller
     public async Task<IActionResult> SetDefault(int id)
     {
         var user = await _userManager.GetUserAsync(User);
-        var addr = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == id && a.UserId == user!.Id);
+        if (user is null) return RedirectToAction("Login", "Account");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var addr = await _db.UserAddresses.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id && a.UserId == user.Id);
         if (addr is null) return NotFound();
-        var all = await _db.UserAddresses.Where(a => a.UserId == user!.Id).ToListAsync();
-        foreach (var a in all) a.IsDefault = a.Id == id;
-        await _db.SaveChangesAsync();
+        await _db.UserAddresses
+            .Where(a => a.UserId == user.Id && a.IsDefault)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, false));
+        await _db.UserAddresses
+            .Where(a => a.Id == id && a.UserId == user.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, true));
+        await tx.CommitAsync();
         TempData["Success"] = "Đã đặt địa chỉ mặc định!";
         return RedirectToAction(nameof(Index));
     }
@@ -111,16 +162,30 @@ public class AddressesController : Controller
     public async Task<IActionResult> Delete(int id)
     {
         var user = await _userManager.GetUserAsync(User);
-        var addr = await _db.UserAddresses.FirstOrDefaultAsync(a => a.Id == id && a.UserId == user!.Id);
+        if (user is null) return RedirectToAction("Login", "Account");
+        await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        var addr = await _db.UserAddresses.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.Id == id && a.UserId == user.Id);
         if (addr is null) return NotFound();
-        bool wasDefault = addr.IsDefault;
-        _db.UserAddresses.Remove(addr);
-        await _db.SaveChangesAsync();
-        if (wasDefault)
+        var deleted = await _db.UserAddresses
+            .Where(a => a.Id == id && a.UserId == user.Id)
+            .ExecuteDeleteAsync();
+        if (deleted == 0) return NotFound();
+        if (addr.IsDefault)
         {
-            var first = await _db.UserAddresses.Where(a => a.UserId == user!.Id).FirstOrDefaultAsync();
-            if (first is not null) { first.IsDefault = true; await _db.SaveChangesAsync(); }
+            var replacementId = await _db.UserAddresses
+                .Where(a => a.UserId == user.Id)
+                .OrderBy(a => a.Id)
+                .Select(a => (int?)a.Id)
+                .FirstOrDefaultAsync();
+            if (replacementId.HasValue)
+            {
+                await _db.UserAddresses
+                    .Where(a => a.Id == replacementId.Value && a.UserId == user.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(a => a.IsDefault, true));
+            }
         }
+        await tx.CommitAsync();
         TempData["Success"] = "Đã xóa địa chỉ!";
         return RedirectToAction(nameof(Index));
     }

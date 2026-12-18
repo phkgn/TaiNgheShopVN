@@ -326,6 +326,31 @@ public class CheckoutController : Controller
                 }
             }
 
+            // ISSUE-DB-015: địa chỉ tự lưu khi checkout được chuẩn bị trước transaction nên
+            // cờ IsDefault có thể đã cũ. Đánh giá lại bên trong write transaction để không tạo
+            // 2 default / không vi phạm filtered unique index khi 2 checkout đồng thời.
+            var pendingAddresses = _db.ChangeTracker.Entries<UserAddress>()
+                .Where(e => e.State == EntityState.Added)
+                .Select(e => e.Entity)
+                .ToList();
+            foreach (var group in pendingAddresses.GroupBy(a => a.UserId))
+            {
+                var hasDefault = await _db.UserAddresses
+                    .AnyAsync(a => a.UserId == group.Key && a.IsDefault);
+                foreach (var pending in group)
+                {
+                    if (!hasDefault)
+                    {
+                        pending.IsDefault = true;
+                        hasDefault = true;
+                    }
+                    else
+                    {
+                        pending.IsDefault = false;
+                    }
+                }
+            }
+
             // Trừ kho nguyên tử trong transaction (tránh oversell khi đặt hàng đồng thời)
             foreach (var line in lines)
             {
