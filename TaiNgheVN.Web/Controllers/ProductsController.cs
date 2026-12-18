@@ -27,6 +27,7 @@ public class ProductsController : Controller
     private readonly StockService _stock;
     private readonly ILogger<ProductsController>? _logger;
     private const string CategoryNotFoundMessage = "Danh mục không tồn tại hoặc đã bị xóa. Vui lòng chọn danh mục khác.";
+    private const string DuplicateReviewMessage = "Bạn đã đánh giá sản phẩm này rồi.";
 
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit)
         : this(repo, fileStorage, db, userManager, audit, new StockService(db), null)
@@ -171,7 +172,7 @@ public class ProductsController : Controller
         var existing = await _db.Reviews.AnyAsync(r => r.UserId == userId && r.ProductId == productId);
         if (existing)
         {
-            TempData["Error"] = "Bạn đã đánh giá sản phẩm này rồi.";
+            TempData["Error"] = DuplicateReviewMessage;
             return RedirectToAction(nameof(Details), new { id = productId });
         }
         var purchased = await _db.Orders.AnyAsync(o => o.UserId == userId && o.Status != Core.Entities.OrderStatus.Pending && o.Status != Core.Entities.OrderStatus.Cancelled && o.OrderItems.Any(oi => oi.ProductId == productId));
@@ -197,7 +198,20 @@ public class ProductsController : Controller
         };
 
         _db.Reviews.Add(review);
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsReviewUniqueConstraintViolation(ex))
+        {
+            // ISSUE-STOCK-008: hai request đồng thời có thể cùng vượt qua check AnyAsync;
+            // unique index Reviews(UserId, ProductId) chặn bản ghi thứ hai. Map về thông báo
+            // nghiệp vụ thay vì HTTP 500, đồng thời dọn tracked entity sau khi SaveChanges lỗi.
+            _db.ChangeTracker.Clear();
+            _logger?.LogWarning(ex, "Bỏ qua đánh giá trùng cho sản phẩm {ProductId} của người dùng {UserId}.", productId, userId);
+            TempData["Error"] = DuplicateReviewMessage;
+            return RedirectToAction(nameof(Details), new { id = productId });
+        }
         TempData["Success"] = "Cảm ơn bạn đã đánh giá! Đánh giá sẽ hiển thị sau khi được duyệt.";
         return RedirectToAction(nameof(Details), new { id = productId });
     }
@@ -918,6 +932,26 @@ public class ProductsController : Controller
             if (current is SqliteException sqlite
                 && sqlite.SqliteErrorCode == 19
                 && sqlite.Message.Contains("FOREIGN KEY constraint failed", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// ISSUE-STOCK-008: chỉ nhận đúng vi phạm unique index Reviews(UserId, ProductId) của SQLite
+    /// (error 19 + UNIQUE constraint failed + đúng bảng/cột). Không nuốt FK hay lỗi DB khác.
+    /// </summary>
+    private static bool IsReviewUniqueConstraintViolation(DbUpdateException ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SqliteException sqlite
+                && sqlite.SqliteErrorCode == 19
+                && sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
+                && sqlite.Message.Contains("Reviews.UserId", StringComparison.OrdinalIgnoreCase)
+                && sqlite.Message.Contains("Reviews.ProductId", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }
