@@ -547,4 +547,61 @@ public class AuditFix_ISSUE_CATALOG_016_Tests
             await env.DisposeAsync();
         }
     }
+
+    [Fact]
+    public void CatalogSuggestCache_StaleSnapshotAfterInvalidate_CannotRepopulateCache()
+    {
+        var cache = new MemoryCache(new MemoryCacheOptions());
+        var staleSnapshot = CatalogSuggestCache.Capture(cache);
+
+        CatalogSuggestCache.Invalidate(cache);
+
+        var wroteStale = CatalogSuggestCache.SetIfCurrent(
+            cache, staleSnapshot, $"suggest:{Keyword}:6", new List<object> { "stale" }, TimeSpan.FromMinutes(2));
+        Assert.False(wroteStale);
+        Assert.False(cache.TryGetValue($"suggest:{Keyword}:6", out _));
+
+        var currentSnapshot = CatalogSuggestCache.Capture(cache);
+        var wroteFresh = CatalogSuggestCache.SetIfCurrent(
+            cache, currentSnapshot, $"suggest:{Keyword}:6", new List<object> { "fresh" }, TimeSpan.FromMinutes(2));
+        Assert.True(wroteFresh);
+        Assert.True(cache.TryGetValue($"suggest:{Keyword}:6", out _));
+
+        CatalogSuggestCache.Invalidate(cache);
+        Assert.False(cache.TryGetValue($"suggest:{Keyword}:6", out _));
+    }
+
+    [Fact]
+    public async Task StockServiceWithSharedCache_WarmCaches_InvalidatesBothSuggestEntries()
+    {
+        var env = await CreateEnvAsync();
+        try
+        {
+            var productId = await SeedProductAsync(env, "ZCAT016 StockService Watch", 1_000_000, 5);
+
+            var warmSql = await QuerySqlSuggestAsync(env, Keyword, 6);
+            var warmSemantic = await QuerySemanticSuggestAsync(env, Keyword, 6);
+            Assert.Contains(warmSql, x => x.Id == productId && x.Stock == 5);
+            Assert.Contains(warmSemantic, x => x.Id == productId && x.Stock == 5);
+
+            await using (var db = env.NewDb())
+            {
+                var stock = new StockService(db, env.Cache);
+                await stock.AdjustAsync(productId, 0, 0, "admin", "admin-id", "test stock service invalidate");
+                await db.SaveChangesAsync();
+            }
+
+            Assert.False(env.Cache.TryGetValue($"suggest:{Keyword}:6", out _));
+            Assert.False(env.Cache.TryGetValue($"semantic-suggest:{Keyword}", out _));
+
+            var sqlAfter = await QuerySqlSuggestAsync(env, Keyword, 6);
+            Assert.Contains(sqlAfter, x => x.Id == productId && x.Stock == 0);
+            var semanticAfter = await QuerySemanticSuggestAsync(env, Keyword, 6);
+            Assert.Contains(semanticAfter, x => x.Id == productId && x.Stock == 0);
+        }
+        finally
+        {
+            await env.DisposeAsync();
+        }
+    }
 }

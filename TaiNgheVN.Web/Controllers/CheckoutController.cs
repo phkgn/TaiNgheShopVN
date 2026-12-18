@@ -405,6 +405,8 @@ public class CheckoutController : Controller
                 log.ReferenceId = $"Order#{order.Id}";
             await _db.SaveChangesAsync();
             await transaction.CommitAsync();
+            // ISSUE-CATALOG-016: đơn đã trừ kho (StockService.DeductForSaleAsync) → invalidate suggest sau commit.
+            TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext);
         }
         catch (DbUpdateException ex) when (idempotencyKey is not null)
         {

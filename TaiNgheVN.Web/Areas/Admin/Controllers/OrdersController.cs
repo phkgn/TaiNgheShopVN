@@ -273,6 +273,9 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
+        // ISSUE-CATALOG-016: hủy đơn hoàn kho (StockService) → invalidate suggest sau commit.
+        if (newStatus == OrderStatus.Cancelled && oldStatus != OrderStatus.Cancelled)
+            TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
     }

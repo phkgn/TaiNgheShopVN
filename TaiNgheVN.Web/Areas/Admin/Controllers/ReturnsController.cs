@@ -308,6 +308,8 @@ public class ReturnsController : Controller
                 new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked, PointsCollected = pointsCollected, PointsDebtAdded = pointsDebtAdded, PointsBalanceAfter = pointsBalanceAfter, PointsDebtAfter = pointsDebtAfter }, Uid(), resolvedBy);
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
+            // ISSUE-CATALOG-016: duyệt đổi trả hoàn kho (StockService.ReturnItemsAsync) → invalidate suggest sau commit.
+            CatalogSuggestCache.Invalidate(HttpContext);
             TempData["Success"] = $"Đã duyệt đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
         }
         catch

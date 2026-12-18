@@ -45,6 +45,10 @@ public class SemanticSuggestService
         if (_cache.TryGetValue(cacheKey, out List<SuggestItem>? cached) && cached is not null)
             return cached.Take(limit).ToList();
 
+        // ISSUE-CATALOG-016: chụp generation trước khi đọc DB; nếu catalog đổi giữa chừng,
+        // SetIfCurrent từ chối ghi kết quả cũ vào cache (tránh repopulate stale sau invalidate).
+        var catalogSnapshot = CatalogSuggestCache.Capture(_cache);
+
         var queryTokens = new HashSet<string>(VietnameseText.Tokens(q));
         queryTokens = VietnameseText.Expand(queryTokens);
         var (minPrice, maxPrice) = VietnameseText.ParsePriceRange(q);
@@ -130,7 +134,7 @@ public class SemanticSuggestService
         // Cache toàn bộ top MaxLimit theo query đã chuẩn hóa; mỗi request tự cắt theo limit.
         // Tie-break theo Id để thứ hạng luôn xác định dù điểm bằng nhau.
         var top = result.OrderByDescending(x => x.Score).ThenBy(x => x.Id).Take(MaxLimit).ToList();
-        _cache.Set(cacheKey, top, CacheDuration);
+        CatalogSuggestCache.SetIfCurrent(_cache, catalogSnapshot, cacheKey, top, CacheDuration);
         return top.Take(limit).ToList();
     }
 

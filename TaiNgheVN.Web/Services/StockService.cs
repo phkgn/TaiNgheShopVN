@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -15,8 +16,20 @@ public class StockService
     public const int LowStockThreshold = 5;
 
     private readonly AppDbContext _db;
+    private readonly IMemoryCache? _cache;
 
-    public StockService(AppDbContext db) => _db = db;
+    public StockService(AppDbContext db, IMemoryCache? cache = null)
+    {
+        _db = db;
+        _cache = cache;
+    }
+
+    /// <summary>
+    /// ISSUE-CATALOG-016: mọi thay đổi tồn kho làm EffectiveStock trong suggest đổi giá trị;
+    /// invalidate cache suggest (nếu có IMemoryCache được DI inject). Caller ghi DB sau đó
+    /// cũng invalidate lại sau commit để đóng cửa sổ stale-repopulation.
+    /// </summary>
+    private void InvalidateSuggestCache() => CatalogSuggestCache.Invalidate(_cache);
 
     public static bool IsLowStock(int stock) => stock < LowStockThreshold;
 
@@ -150,6 +163,7 @@ public class StockService
                 var oldP = newP + qty;
                 AddLog(product.Id, null, -qty, oldP, newP, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
             }
+            InvalidateSuggestCache();
             return (true, null);
         }
 
@@ -174,6 +188,7 @@ public class StockService
             product.ConcurrencyStamp = NewConcurrencyStamp();
             AddLog(product.Id, null, -qty, old, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
         }
+        InvalidateSuggestCache();
         return (true, null);
     }
 
@@ -230,6 +245,7 @@ public class StockService
             }
             p.ConcurrencyStamp = NewConcurrencyStamp();
         }
+        InvalidateSuggestCache();
     }
 
     /// <summary>
@@ -304,6 +320,7 @@ public class StockService
             }
             p.ConcurrencyStamp = NewConcurrencyStamp();
         }
+        InvalidateSuggestCache();
     }
 
     /// <summary>Hoàn kho 1 dòng hàng (đổi trả duyệt). Ghi StockLog Type=CancelReturn.</summary>
@@ -391,6 +408,7 @@ public class StockService
             }
         }
         p.ConcurrencyStamp = NewConcurrencyStamp();
+        InvalidateSuggestCache();
     }
 
     /// <summary>Điều chỉnh thủ công (kiểm kê). Ghi StockLog Type=Adjust.</summary>
@@ -427,5 +445,6 @@ public class StockService
             p.Stock = newStock;
             p.ConcurrencyStamp = NewConcurrencyStamp();
         }
+        InvalidateSuggestCache();
     }
 }
