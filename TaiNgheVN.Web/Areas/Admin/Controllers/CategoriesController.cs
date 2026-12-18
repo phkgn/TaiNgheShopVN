@@ -1,8 +1,10 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -11,8 +13,24 @@ namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 public class CategoriesController : Controller
 {
     private readonly AppDbContext _db;
+    private readonly AuditLogger _audit;
 
-    public CategoriesController(AppDbContext db) => _db = db;
+    public CategoriesController(AppDbContext db, AuditLogger audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserName => User?.Identity?.Name;
+
+    private static object Snapshot(Category c) => new
+    {
+        c.Name,
+        c.Description,
+        c.ImageUrl,
+        c.SortOrder
+    };
 
     public async Task<IActionResult> Index()
     {
@@ -30,8 +48,14 @@ public class CategoriesController : Controller
     public async Task<IActionResult> Create(Category category)
     {
         if (!ModelState.IsValid) return View(category);
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
         _db.Categories.Add(category);
         await _db.SaveChangesAsync();
+        _audit.AddLog("Create", "Category", category.Id.ToString(), null,
+            Snapshot(category), CurrentUserId, CurrentUserName);
+        await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         TempData["Success"] = "Thêm danh mục thành công!";
         return RedirectToAction(nameof(Index));
     }
@@ -52,10 +76,13 @@ public class CategoriesController : Controller
         var existing = await _db.Categories.FindAsync(id);
         if (existing is null) return NotFound();
 
+        var oldSnap = Snapshot(existing);
         existing.Name = category.Name;
         existing.Description = category.Description;
         existing.SortOrder = category.SortOrder;
 
+        _audit.AddLog("Update", "Category", existing.Id.ToString(), oldSnap,
+            Snapshot(existing), CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Cập nhật danh mục thành công!";
         return RedirectToAction(nameof(Index));
@@ -73,7 +100,10 @@ public class CategoriesController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var oldSnap = Snapshot(category);
         _db.Categories.Remove(category);
+        _audit.AddLog("Delete", "Category", category.Id.ToString(), oldSnap, null,
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Xóa danh mục thành công!";
         return RedirectToAction(nameof(Index));

@@ -16,6 +16,7 @@ using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Web.Areas.Admin.Controllers;
 using TaiNgheVN.Web.Controllers;
 using TaiNgheVN.Web.Models;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Tests;
 
@@ -225,6 +226,8 @@ public class AuditFix_ISSUE_ADMIN_015_Tests
             services.AddControllersWithViews();
             services.AddDbContext<AppDbContext>(o => o.UseSqlite(connection));
             services.AddMemoryCache();
+            services.AddHttpContextAccessor();
+            services.AddScoped<AuditLogger>();
             services.AddSingleton<IFileStorageService, FakeFileStorage>();
             services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
 

@@ -1,7 +1,9 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 
@@ -10,8 +12,19 @@ namespace TaiNgheVN.Web.Areas.Admin.Controllers;
 public class ReviewsController : Controller
 {
     private readonly AppDbContext _db;
+    private readonly AuditLogger _audit;
 
-    public ReviewsController(AppDbContext db) => _db = db;
+    public ReviewsController(AppDbContext db, AuditLogger audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
+
+    private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+    private string? CurrentUserName => User?.Identity?.Name;
+
+    private static string? TruncateComment(string? comment, int max = 200)
+        => comment is null || comment.Length <= max ? comment : comment[..max];
 
     public async Task<IActionResult> Index(string? search, int page = 1)
     {
@@ -50,7 +63,12 @@ public class ReviewsController : Controller
         var review = await _db.Reviews.FindAsync(id);
         if (review is null) return NotFound();
 
+        var oldApproved = review.IsApproved;
         review.IsApproved = !review.IsApproved;
+        _audit.AddLog("Update", "Review", review.Id.ToString(),
+            new { IsApproved = oldApproved },
+            new { IsApproved = review.IsApproved },
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = review.IsApproved ? "Đã duyệt đánh giá." : "Đã ẩn đánh giá.";
         return RedirectToAction(nameof(Index));
@@ -62,7 +80,17 @@ public class ReviewsController : Controller
         var review = await _db.Reviews.FindAsync(id);
         if (review is null) return NotFound();
 
+        var oldSnap = new
+        {
+            review.ProductId,
+            review.UserId,
+            review.Rating,
+            review.IsApproved,
+            Comment = TruncateComment(review.Comment)
+        };
         _db.Reviews.Remove(review);
+        _audit.AddLog("Delete", "Review", review.Id.ToString(), oldSnap, null,
+            CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
         TempData["Success"] = "Đã xóa đánh giá.";
         return RedirectToAction(nameof(Index));
