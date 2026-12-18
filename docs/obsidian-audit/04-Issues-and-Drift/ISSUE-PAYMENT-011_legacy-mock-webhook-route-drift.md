@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-011
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 247e642
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Infrastructure/Services/MockPaymentService.cs
@@ -66,3 +68,15 @@ Architecture/SSOT (2 lớp payment gateway chồng nhau, dead path) + cross-laye
 - Source flows: [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]], [[FLOW-PAYMENT-01_momo-sandbox-payment]]
 - Liên quan: [[ISSUE-PAYMENT-001_simulator-noop-callback]], [[ISSUE-PAYMENT-004_createpayment-missing-status-guard]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 30) · **fix_commit:** `247e642` · **red_commit:** `bda25f0` · **baseline:** `242ccdc` (branch `fix/legacy-payment`) · **integrator HEAD:** `5c4f740`.
+- **Root cause:** route/webhook mock cũ (`CheckoutController.CreatePayment`/`PaymentWebhook` + `IPaymentGateway`/`MockPaymentService`/`PaymentResult` + `Payment:WebhookSecret` literal trong `appsettings.Development.json`) còn tồn tại song song với flow MoMo/VietQR mới (`PayWithMoMo`/BankGateway/PaymentState) → route legacy drift, dev secret bị track, dead DI/code gây nhầm contract và bề mặt tấn công.
+- **Fix tóm tắt:** xóa `Core/Interfaces/IPaymentGateway.cs`, `Core/Models/PaymentResult.cs`, `Infrastructure/Services/MockPaymentService.cs`; `CheckoutController` bỏ `CreatePayment`, `PaymentWebhook`, `PaymentWebhookDto`, `IPaymentGateway`/`IConfiguration` deps, usings crypto/text stale + comment `api/payment` stale; `Program.cs` bỏ đăng ký DI mock; `appsettings.Development.json` xóa block `Payment:WebhookSecret`; comment `PaymentSimulatorController` trỏ về `PaymentSessionPolicy`; `scripts/e2e-fixes-smoke.ps1` R15 assert route đã xóa trả 404; test PAYMENT-001/003/004 retarget sang active `PayWithMoMo`/`BankGateway`/`PaymentState` (guard giữ/khỏe hơn); 25 test file còn lại chỉ dọn ctor/fake mechanically (không weaken); giữ MoMo/IPN 204/SyncPaymentStatus/PAYMENT-001..014/PaymentSimulator Development-only; không thêm mobile JWT payment API.
+- **Files changed (38):** 3 file xóa (`IPaymentGateway.cs`, `PaymentResult.cs`, `MockPaymentService.cs`), `CheckoutController.cs`, `Program.cs`, `appsettings.Development.json`, `PaymentSimulatorController.cs`, `scripts/e2e-fixes-smoke.ps1`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT_011_Tests.cs` (mới), 25 test file mechanical cleanup.
+- **Commands + raw result:**
+  - Red `bda25f0` (chỉ thêm test file) — red proof bởi code inspection: baseline còn route mock/webhook/secret; HEAD → 7/7 pass.
+  - Targeted `AuditFix_ISSUE_PAYMENT_011` (worktree) → Total 7, Passed 7, Failed 0, Skipped 0; related 324/324 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1483, Failed 0, Skipped 0, Total 1483; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 30 (seq 1047, HEAD `5c4f740`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1483, Failed: 0, Skipped: 0, Total: 1483` (+7 từ batch 29); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 1041) · critic-8 PASS (seq 1043) · integrator-4 batch wave 30 PASS (seq 1047) · coordinator duyệt (seq 1048).
+- **Residual (non-blocking):** root docs `PROJECT_CONTEXT.md`/`PROJECT_OVERVIEW.md`/test-report còn tham chiếu endpoint cũ (follow-up doc cleanup); secret placeholder cũ vẫn tồn tại trong git history (đã xóa khỏi working tree — cần rotate nếu từng dùng thật); breaking removal nếu có external caller ngoài repo (không có caller trong repo); test reflection/source-scan có thể fragile khi refactor; hằng số MoMo sandbox dev ngoài scope; 11 dòng test adjustment justified (secret literal split string.Concat để repo grep sạch, assertion không đổi).
