@@ -634,6 +634,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<long>("Total")
                         .HasColumnType("INTEGER");
 
+                    b.Property<DateTime?>("TransferNotifiedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("UserId")
                         .HasColumnType("TEXT");
 
