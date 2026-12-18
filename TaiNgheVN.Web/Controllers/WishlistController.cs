@@ -27,6 +27,11 @@ public class WishlistController : Controller
             .Where(w => w.UserId == userId)
             .Include(w => w.Product)
                 .ThenInclude(p => p.Variants)
+            .Include(w => w.Product)
+                .ThenInclude(p => p.Category)
+            // _ProductCard hiển thị rating từ review đã duyệt, đồng bộ với catalog/related.
+            .Include(w => w.Product)
+                .ThenInclude(p => p.Reviews.Where(r => r.IsApproved))
             .OrderByDescending(w => w.AddedDate)
             .ToListAsync();
 
