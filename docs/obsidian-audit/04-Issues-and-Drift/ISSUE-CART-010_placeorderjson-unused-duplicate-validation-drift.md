@@ -2,7 +2,9 @@
 id: ISSUE-CART-010
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 8451cff
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Models/CheckoutViewModel.cs
@@ -69,3 +71,15 @@ Low: endpoint còn hoạt động nhưng không được UI dùng; khai thác đ
 - [[ISSUE-CART-007_location-inputs-unvalidated-shipping-fee-trust]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 27) · **fix_commit:** `8451cff` · **red_commit:** `1dbdcca` · **baseline:** `a252a46` (branch `fix/checkout-json-val`) · **integrator HEAD:** `5546e5d`.
+- **Root cause:** `PlaceOrder` (form) và `PlaceOrderJson` (JSON) có 2 pipeline validation shipping/address khác nhau: `PlaceOrderJson` không chạy đủ validate text/length/VnPhone/location/ward/address consistency (duplicate/partial/unused validation drift) → JSON có thể tạo đơn/stock/coupon/SaveAddress với dữ liệu shipping không hợp lệ hoặc lệch so với form; bounds/messages không đồng bộ DB-016.
+- **Fix tóm tắt:** thêm `CheckoutShippingValidation` (Web/Services) pipeline dùng chung: `ComposeAddress` (ghép từ structured parts khi Address trống), `NormalizeAndValidateText` trim trước → required/length theo `UserAddress` DB-016 (Name 100, Province/District/Ward 100, Detail 200, Address 300, Phone 20) + VnPhone message chung; `ValidateLocation`: resolve catalog/ward canonicalize/conflict/`IsAddressConsistent` (PRICING-001) + length recheck sau canonical; `CheckoutViewModel` dùng shared MaxLength constants/messages; `CheckoutController.PlaceOrder` clear stale shipping `ModelState` keys rồi chạy shared text+location pipeline, normalize vm, compose address khi trống, `AddModelErrorIfNone`, chỉ quote khi valid; `PlaceOrderJson` DTO thêm DataAnnotations khớp bounds + chạy cùng pipeline, trả `success=false` message đầu tiên trước payment/coupon/stock/SaveAddress/order (không side effect); `SaveAddress` chỉ persist `UserAddress` đã validate/trim trong bounds; bỏ `EnsureShippingPhoneValid`/check text ad-hoc trùng.
+- **Files changed (4):** `TaiNgheVN.Web/Services/CheckoutShippingValidation.cs` (mới), `TaiNgheVN.Web/Models/CheckoutViewModel.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_CART-010_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `1dbdcca` (chỉ thêm test file) — red proof: **22/27 test fail genuine** trên baseline (JSON bypass validation/location/ward/address consistency, SaveAddress invalid, message drift); HEAD → 27/27 pass.
+  - Targeted `AuditFix_ISSUE_CART_010` (worktree, real SQLite `MigrateAsync`) → Total 27, Passed 27, Failed 0, Skipped 0; related 547/547 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1433, Failed 0, Skipped 0, Total 1433; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 27 (seq 1013, HEAD `5546e5d`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1437, Failed: 0, Skipped: 0, Total: 1437` (+31); 25 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 1004) · critic-7 PASS (seq 1008) · integrator-4 batch wave 27 PASS (seq 1013) · coordinator duyệt (seq 1014).
+- **Residual (non-blocking):** orchestration order giữa form/JSON vẫn khác nhau phần validation payment/coupon (accepted — pipeline shipping/address shared); form flat composed address dùng ward đã trim/pre-canonical cho crafted shorthand (JSON dùng canonical); JSON blank message text thay đổi ở endpoint orphan (message cụ thể hơn); `CheckoutShippingValidation` dùng constants từ `CheckoutViewModel`/`UserAddress` (single source DB-016); place-order JSON trả `success=false` message đầu tiên (không aggregate tất cả lỗi); test 27 fact real DB; không migration/model.

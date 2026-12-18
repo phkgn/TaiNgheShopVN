@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-006
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: c3d750e
 source_files:
   - TaiNgheVN.Web/Views/Account/OrderDetails.cshtml
   - TaiNgheVN.Web/Views/Orders/Details.cshtml
@@ -67,3 +69,15 @@ Theo rule tích điểm (BR-PRICING-04), `Order.PointsEarned` chỉ là **số �
 ## Links
 - Source rule: [[BR-PRICING-04_membership-points-and-tier-perks]]
 - Related: [[ISSUE-ORDER-006_legacy-orders-controller-broken-hidden-repo-method]], [[ISSUE-RMA-006_points-clawback-silent-cap]], [[FLOW-ORDER-03_order-views-and-api]], [[01-System-Design-Map]], [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 27) · **fix_commit:** `c3d750e` · **red_commit:** `f8f3fd3` · **baseline:** `a252a46` (branch `fix/pricing-points`) · **integrator HEAD:** `5546e5d`.
+- **Root cause:** view/hoá đơn/API hiển thị điểm `PointsEarned` như điểm đã cộng ngay khi tạo đơn (Pending/Confirmed/Processing/Shipped) hoặc cho đơn đã Cancelled/guest Delivered, trong khi điểm chỉ được credit khi `Delivered` (Admin `UpdateStatus`) → khách hiểu nhầm đã có điểm; wording Checkout/Confirmation chết còn "sẽ nhận".
+- **Fix tóm tắt:** thêm `OrderPointsPresentation` (Core/Entities) SSOT: `IsCredited = PointsEarned>0 && Status==Delivered && UserId non-empty`, `IsProjected` (Pending/Confirmed/Processing/Shipped), `IsCancelled` (Cancelled + PointsEarned>0), `IsUncreditableDelivered` (Delivered guest), `GetLabel`, `EarnedReference(orderId)` = `Order#{id}:Earned` (MembershipPointsService dùng lại, giữ nguyên credit/ledger/revoke); `OrdersApiController.Details` thêm `pointsCredited` additive giữ `pointsEarned`; view Account/OrderDetails, Admin Orders/Details, Admin PrintInvoice, Checkout/Success hiển thị nhãn theo trạng thái (dự kiến sau giao / đã cộng khi giao hàng (đổi trả có thể thu hồi) / không cộng điểm (đơn đã hủy) / guest); sửa wording Checkout/Confirmation; `Views/Orders/Details` dead đã xóa; Admin credit rule giữ nguyên.
+- **Files changed (9):** `TaiNgheVN.Core/Entities/OrderPointsPresentation.cs` (mới), `TaiNgheVN.Web/Services/MembershipPointsService.cs`, `TaiNgheVN.Web/Controllers/Api/OrdersApiController.cs`, views `Account/OrderDetails.cshtml`, `Areas/Admin/Views/Orders/Details.cshtml`, `PrintInvoice.cshtml`, `Checkout/Success.cshtml`, `Checkout/Confirmation.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_PRICING-006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `f8f3fd3` (chỉ thêm test file) — red proof bởi code inspection: baseline hiển thị points ngay/cho cancelled; HEAD → 4/4 pass.
+  - Targeted `AuditFix_ISSUE_PRICING_006` (worktree, real SQLite `MigrateAsync` + Admin transition) → Total 4, Passed 4, Failed 0, Skipped 0; related 516/516 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1410, Failed 0, Skipped 0, Total 1410; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 27 (seq 1013, HEAD `5546e5d`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1437, Failed: 0, Skipped: 0, Total: 1437` (+31 từ batch 26: 4 PRICING-006 + 27 CART-010); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 1002) · critic-8 PASS (seq 1006) · integrator-4 batch wave 27 PASS (seq 1013) · coordinator duyệt (seq 1014).
+- **Residual (non-blocking):** presentation dựa trên `Status` (không truy vấn ledger) — đơn demo/legacy Delivered được suy luận `credited` dù chưa chắc có ledger row (RMA-006 Opening/seed); đơn Delivered đã full refund (RMA-007) vẫn hiển thị "đã cộng khi giao hàng" kèm caveat đổi trả có thể thu hồi; predicate view lặp inline không gọi `GetLabel`; guest Delivered hiển thị không cộng; API field additive; test 4 fact real DB; không migration/model.
