@@ -694,7 +694,7 @@ public class AccountController : Controller
             if (price <= 0) continue;
             var qty = Math.Min(oi.Quantity, stock);
             // DbCartService.AddItem đã tự xử lý trùng sản phẩm/biến thể (unique index UserCartId+ProductId)
-            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oi.VariantId, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
+            _cartService.AddItem(p.Id, p.Name, price, p.ImageUrl, qty, oi.VariantId ?? 0, variant != null ? $"{variant.Color} - {variant.OptionName}" : oi.VariantInfo);
             added++;
         }
         TempData["Success"] = added > 0 ? $"Đã thêm {added} món từ đơn #{id} vào giỏ." : "Sản phẩm trong đơn đã hết hàng.";

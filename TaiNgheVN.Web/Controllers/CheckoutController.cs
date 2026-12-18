@@ -267,7 +267,7 @@ public class CheckoutController : Controller
         var orderItems = lines.Select(l => new OrderItem
         {
             ProductId = l.Product.Id,
-            VariantId = l.VariantId,
+            VariantId = l.VariantId > 0 ? l.VariantId : null,
             VariantInfo = l.VariantInfo,
             Quantity = l.Quantity,
             UnitPrice = l.UnitPrice

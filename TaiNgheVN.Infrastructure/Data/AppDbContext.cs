@@ -154,6 +154,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .HasForeignKey(oi => oi.ProductId)
              .OnDelete(DeleteBehavior.Restrict);
 
+            // ISSUE-DB-007: VariantId is nullable (null = base product). Restrict prevents deleting
+            // a variant still referenced by an order line (and protects history/RMA/restock paths).
+            e.HasOne<ProductVariant>()
+             .WithMany()
+             .HasForeignKey(oi => oi.VariantId)
+             .OnDelete(DeleteBehavior.Restrict);
+
             e.Property(oi => oi.ReturnedQuantity).HasDefaultValue(0);
         });
 
@@ -317,6 +324,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(i => i.Id);
             e.HasOne(i => i.PurchaseOrder).WithMany(p => p.Items).HasForeignKey(i => i.PurchaseOrderId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(i => i.Product).WithMany().HasForeignKey(i => i.ProductId).OnDelete(DeleteBehavior.Restrict);
+            // ISSUE-DB-007: variant reference must be a real ProductVariant; Restrict blocks deleting
+            // a variant that is still on a purchase order line.
+            e.HasOne<ProductVariant>().WithMany().HasForeignKey(i => i.VariantId).OnDelete(DeleteBehavior.Restrict);
             e.Property(i => i.Note).HasMaxLength(300);
         });
 

@@ -615,12 +615,14 @@ public class AuditFix_ISSUE_DB_002_Tests
                 // Admin deletes the only variant of zeroProduct; no remaining variants on that product.
                 db.ProductVariants.Remove(only);
 
+                // ISSUE-DB-007: legacy orphan VariantId is normalized to NULL by migration;
+                // the historical VariantInfo snapshot stays for display/audit.
                 var order = new Order
                 {
                     ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
                     OrderItems = new List<OrderItem>
                     {
-                        new() { ProductId = productId, VariantId = deletedVariantId, Quantity = 2, UnitPrice = 1_000_000 }
+                        new() { ProductId = productId, VariantId = null, VariantInfo = "Đen - Mặc định", Quantity = 2, UnitPrice = 1_000_000 }
                     }
                 };
                 db.Orders.Add(order);
@@ -647,6 +649,10 @@ public class AuditFix_ISSUE_DB_002_Tests
                 Assert.Equal(10, product.EffectiveStock);
                 Assert.Equal(10, product.Variants.Single(v => v.Id == remainingVariantId).Stock);
 
+                var orderItem = await verify.OrderItems.AsNoTracking().SingleAsync(i => i.OrderId == orderId);
+                Assert.Null(orderItem.VariantId);
+                Assert.Equal("Đen - Mặc định", orderItem.VariantInfo);
+
                 var log = await verify.StockLogs.AsNoTracking()
                     .Where(l => l.ProductId == productId && l.ReferenceId == $"Order#{orderId}")
                     .SingleAsync();
@@ -654,7 +660,7 @@ public class AuditFix_ISSUE_DB_002_Tests
                 Assert.Equal(10, log.OldStock);
                 Assert.Equal(10, log.NewStock);
                 Assert.Equal(StockChangeType.CancelReturn, log.Type);
-                Assert.Contains($"variant #{deletedVariantId} đã xóa", log.Note);
+                Assert.Contains("không có VariantId", log.Note);
             }
 
             await using (var db = new AppDbContext(Options(dbPath)))

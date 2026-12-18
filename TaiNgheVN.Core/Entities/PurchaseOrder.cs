@@ -42,8 +42,8 @@ public class PurchaseOrderItem
     public int ProductId { get; set; }
     public Product? Product { get; set; }
 
-    /// <summary>0 = nhập kho chung của Product, >0 = nhập cho variant cụ thể.</summary>
-    public int VariantId { get; set; }
+    /// <summary>null = nhập kho chung của Product, khác null = nhập cho variant cụ thể (FK Restrict).</summary>
+    public int? VariantId { get; set; }
 
     public int Quantity { get; set; }
 

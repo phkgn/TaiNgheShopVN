@@ -340,13 +340,12 @@ public static class DemoDataSeeder
                     .FirstOrDefault();
 
                 var unitPrice = variant is null ? product.CurrentPrice : variant.EffectivePrice;
-                var variantId = variant?.Id ?? 0;
                 var variantInfo = variant is null ? null : $"{variant.Color} - {variant.OptionName}";
 
                 order.OrderItems.Add(new OrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = variantId,
+                    VariantId = variant?.Id,
                     VariantInfo = variantInfo,
                     Quantity = quantity,
                     UnitPrice = unitPrice
@@ -738,7 +737,7 @@ public static class DemoDataSeeder
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = variant?.Id ?? 0,
+                    VariantId = variant?.Id,
                     Quantity = qty,
                     CostPrice = cost
                 });
@@ -786,7 +785,7 @@ public static class DemoDataSeeder
                 db.StockLogs.Add(new StockLog
                 {
                     ProductId = product.Id,
-                    VariantId = item.VariantId > 0 ? item.VariantId : null,
+                    VariantId = item.VariantId is > 0 ? item.VariantId : null,
                     ChangeQty = -item.Quantity,
                     OldStock = product.Stock + item.Quantity,
                     NewStock = product.Stock,

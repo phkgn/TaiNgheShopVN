@@ -263,14 +263,14 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = 5,
                     CostPrice = 100_000
                 });
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = invalidQty,
                     CostPrice = 100_000
                 });
@@ -327,7 +327,7 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = 0,
                     CostPrice = 100_000
                 });
@@ -426,7 +426,7 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = 4,
                     CostPrice = 100_000
                 });
@@ -486,7 +486,7 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = -1,
                     CostPrice = 100_000
                 });
@@ -539,7 +539,7 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = 3,
                     CostPrice = 100_000
                 });
@@ -600,7 +600,7 @@ public class AuditFix_ISSUE_DB_006_Tests
                 po.Items.Add(new PurchaseOrderItem
                 {
                     ProductId = product.Id,
-                    VariantId = 0,
+                    VariantId = null,
                     Quantity = 5,
                     CostPrice = 100_000
                 });

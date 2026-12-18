@@ -653,7 +653,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<long>("UnitPrice")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("VariantId")
+                    b.Property<int?>("VariantId")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("VariantInfo")
@@ -664,6 +664,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("OrderId");
 
                     b.HasIndex("ProductId");
+
+                    b.HasIndex("VariantId");
 
                     b.ToTable("OrderItems");
                 });
@@ -1264,7 +1266,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<int>("Quantity")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("VariantId")
+                    b.Property<int?>("VariantId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
@@ -1272,6 +1274,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("ProductId");
 
                     b.HasIndex("PurchaseOrderId");
+
+                    b.HasIndex("VariantId");
 
                     b.ToTable("PurchaseOrderItems");
                 });
@@ -1658,6 +1662,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TaiNgheVN.Core.Entities.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Order");
 
                     b.Navigation("Product");
@@ -1755,6 +1764,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasForeignKey("PurchaseOrderId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("TaiNgheVN.Core.Entities.ProductVariant", null)
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Product");
 

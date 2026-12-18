@@ -513,6 +513,92 @@ public class AuditFix_ISSUE_DB_007_Tests
     }
 
     // =========================================================================
+    // 4b. Down/up migration round-trip with NULL variant references
+    // =========================================================================
+
+    [Fact]
+    public async Task Migrations_DownToPreFixAndBackUp_WithNullVariantRefs_RoundTripsCleanly()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            int nullOrderItemId, validOrderItemId, nullPoItemId, validPoItemId, variantAId;
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+                var (productAId, variantA, _, _) = await SeedTwoVariantProductsAsync(db);
+                variantAId = variantA;
+
+                var order = new Order
+                {
+                    ShippingName = "Roundtrip", ShippingAddress = "Addr", ShippingPhone = "0901234567",
+                    OrderItems = new List<OrderItem>
+                    {
+                        new() { ProductId = productAId, VariantId = null, Quantity = 1, UnitPrice = 1_000_000 },
+                        new() { ProductId = productAId, VariantId = variantAId, Quantity = 1, UnitPrice = 1_000_000 }
+                    }
+                };
+                db.Orders.Add(order);
+
+                var po = new PurchaseOrder
+                {
+                    SupplierName = "Roundtrip Supplier", CreatedBy = "tester", TotalQty = 2, TotalCost = 2_000_000,
+                    Items = new List<PurchaseOrderItem>
+                    {
+                        new() { ProductId = productAId, VariantId = null, Quantity = 1, CostPrice = 1_000_000 },
+                        new() { ProductId = productAId, VariantId = variantAId, Quantity = 1, CostPrice = 1_000_000 }
+                    }
+                };
+                db.PurchaseOrders.Add(po);
+                await db.SaveChangesAsync();
+
+                nullOrderItemId = order.OrderItems.First().Id;
+                validOrderItemId = order.OrderItems.Last().Id;
+                nullPoItemId = po.Items.First().Id;
+                validPoItemId = po.Items.Last().Id;
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var migrator = db.GetService<IMigrator>();
+                await migrator.MigrateAsync(PreFixMigration);
+
+                Assert.False(await IsColumnNullableAsync(db, "OrderItems", "VariantId"));
+                Assert.False(await IsColumnNullableAsync(db, "PurchaseOrderItems", "VariantId"));
+                Assert.Equal<int?>(0, await ReadNullableVariantIdAsync(db, "OrderItems", nullOrderItemId));
+                Assert.Equal<int?>(0, await ReadNullableVariantIdAsync(db, "PurchaseOrderItems", nullPoItemId));
+                Assert.Equal<int?>(variantAId, await ReadNullableVariantIdAsync(db, "OrderItems", validOrderItemId));
+                Assert.Equal<int?>(variantAId, await ReadNullableVariantIdAsync(db, "PurchaseOrderItems", validPoItemId));
+                Assert.DoesNotContain(await GetForeignKeysAsync(db, "OrderItems"), fk => fk.Table == "ProductVariants");
+                Assert.DoesNotContain(await GetForeignKeysAsync(db, "PurchaseOrderItems"), fk => fk.Table == "ProductVariants");
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                await db.Database.MigrateAsync();
+
+                Assert.True(await IsColumnNullableAsync(db, "OrderItems", "VariantId"));
+                Assert.True(await IsColumnNullableAsync(db, "PurchaseOrderItems", "VariantId"));
+                Assert.Null(await ReadNullableVariantIdAsync(db, "OrderItems", nullOrderItemId));
+                Assert.Null(await ReadNullableVariantIdAsync(db, "PurchaseOrderItems", nullPoItemId));
+                Assert.Equal<int?>(variantAId, await ReadNullableVariantIdAsync(db, "OrderItems", validOrderItemId));
+                Assert.Equal<int?>(variantAId, await ReadNullableVariantIdAsync(db, "PurchaseOrderItems", validPoItemId));
+                Assert.Contains(await GetForeignKeysAsync(db, "OrderItems"), fk =>
+                    fk.Table == "ProductVariants" && fk.From == "VariantId" && fk.To == "Id" &&
+                    string.Equals(fk.OnDelete, "RESTRICT", StringComparison.OrdinalIgnoreCase));
+                Assert.Contains(await GetForeignKeysAsync(db, "PurchaseOrderItems"), fk =>
+                    fk.Table == "ProductVariants" && fk.From == "VariantId" && fk.To == "Id" &&
+                    string.Equals(fk.OnDelete, "RESTRICT", StringComparison.OrdinalIgnoreCase));
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    // =========================================================================
     // 5. ProductsController.Edit blocks deleting referenced variants
     // =========================================================================
 

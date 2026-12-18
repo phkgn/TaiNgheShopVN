@@ -14,7 +14,7 @@ namespace TaiNgheVN.Tests;
 
 /// <summary>
 /// Regression tests for ISSUE-STOCK-002: PurchaseOrder import must not allow a
-/// product-level ("kho chung", VariantId = 0) line for a product that has variants.
+/// product-level ("kho chung", VariantId = null) line for a product that has variants.
 /// Invalid lines must be rejected at CreatePO and defensively at CompletePO /
 /// ImportFromPOAsync, and valid variant imports must land in the right variant stock
 /// and StockLog entries.
@@ -303,7 +303,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         Assert.Equal(variant.Id, variantItem.VariantId);
         Assert.Equal(3, variantItem.Quantity);
         var plainItem = Assert.Single(po.Items, i => i.ProductId == plainProduct.Id);
-        Assert.Equal(0, plainItem.VariantId);
+        Assert.Null(plainItem.VariantId);
         Assert.Equal(4, plainItem.Quantity);
     }
 
@@ -320,7 +320,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
 
         var product = await AddVariantProductAsync(db, "Sony WH-1000XM5", ("XM5-BLK", 5), ("XM5-SLV", 10));
         var po = await AddDraftPoAsync(db,
-            new PurchaseOrderItem { ProductId = product.Id, VariantId = 0, Quantity = 20, CostPrice = 1_000_000 });
+            new PurchaseOrderItem { ProductId = product.Id, VariantId = null, Quantity = 20, CostPrice = 1_000_000 });
         db.ChangeTracker.Clear();
 
         var service = new StockService(db);
@@ -348,7 +348,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         var variantA = productA.Variants.Single();
         var po = await AddDraftPoAsync(db,
             new PurchaseOrderItem { ProductId = productA.Id, VariantId = variantA.Id, Quantity = 3, CostPrice = 100_000 },
-            new PurchaseOrderItem { ProductId = productB.Id, VariantId = 0, Quantity = 9, CostPrice = 100_000 });
+            new PurchaseOrderItem { ProductId = productB.Id, VariantId = null, Quantity = 9, CostPrice = 100_000 });
         db.ChangeTracker.Clear();
 
         var service = new StockService(db);
@@ -377,7 +377,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
 
         var product = await AddVariantProductAsync(db, "Sony WH-1000XM5", ("XM5-BLK", 5), ("XM5-SLV", 10));
         var po = await AddDraftPoAsync(db,
-            new PurchaseOrderItem { ProductId = product.Id, VariantId = 0, Quantity = 20, CostPrice = 5_000_000 });
+            new PurchaseOrderItem { ProductId = product.Id, VariantId = null, Quantity = 20, CostPrice = 5_000_000 });
         var controller = BuildController(db);
 
         var result = await controller.CompletePO(po.Id);
@@ -399,7 +399,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
     }
 
     [Fact]
-    public async Task CompletePO_DeletedVariant_IsRejected_PoStaysDraft_NoStockChange()
+    public async Task CompletePO_LegacyCleanedDeletedVariant_IsRejected_PoStaysDraft_NoStockChange()
     {
         var (connection, db) = CreateSqliteDb();
         await using var _ = db;
@@ -408,8 +408,11 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         var product = await AddVariantProductAsync(db, "Sony WH-1000XM5", ("XM5-BLK", 5), ("XM5-SLV", 10));
         var deletedVariant = product.Variants.Single(v => v.SKU == "XM5-BLK");
         var remainingVariant = product.Variants.Single(v => v.SKU == "XM5-SLV");
+        // Legacy row: after ISSUE-DB-007 cleanup, a PO line whose variant was deleted has
+        // VariantId = NULL (previously 0 sentinel). Product still has another variant, so
+        // product-level import must be explicitly rejected.
         var po = await AddDraftPoAsync(db,
-            new PurchaseOrderItem { ProductId = product.Id, VariantId = deletedVariant.Id, Quantity = 4, CostPrice = 5_000_000 });
+            new PurchaseOrderItem { ProductId = product.Id, VariantId = null, Quantity = 4, CostPrice = 5_000_000 });
 
         db.ProductVariants.Remove(deletedVariant);
         product.Stock = remainingVariant.Stock;
@@ -524,7 +527,7 @@ public class AuditFix_ISSUE_STOCK_002_Tests
 
         var product = await AddPlainProductAsync(db, "Hộp đựng tai nghe", 7);
         var po = await AddDraftPoAsync(db,
-            new PurchaseOrderItem { ProductId = product.Id, VariantId = 0, Quantity = 5, CostPrice = 100_000 });
+            new PurchaseOrderItem { ProductId = product.Id, VariantId = null, Quantity = 5, CostPrice = 100_000 });
         var controller = BuildController(db);
 
         var result = await controller.CompletePO(po.Id);

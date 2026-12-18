@@ -316,7 +316,7 @@ public class AuditFix_ISSUE_ORDER_001_Tests
             OrderDate = DateTime.UtcNow,
             OrderItems = new List<OrderItem>
             {
-                new() { ProductId = product.Id, VariantId = 0, Quantity = orderedQty, UnitPrice = 100_000 }
+                new() { ProductId = product.Id, VariantId = null, Quantity = orderedQty, UnitPrice = 100_000 }
             }
         };
         env.Db.Orders.Add(order);

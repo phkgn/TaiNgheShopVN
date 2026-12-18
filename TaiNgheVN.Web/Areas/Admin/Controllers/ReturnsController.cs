@@ -236,7 +236,7 @@ public class ReturnsController : Controller
                 foreach (var group in stockLines.GroupBy(x => new { x.Item.ProductId, x.Item.VariantId }))
                 {
                     var qty = group.Sum(x => x.Qty);
-                    await _stock.ReturnItemsAsync(group.Key.ProductId, group.Key.VariantId, qty,
+                    await _stock.ReturnItemsAsync(group.Key.ProductId, group.Key.VariantId ?? 0, qty,
                         reference, $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", resolvedBy, Uid());
                 }
             }
