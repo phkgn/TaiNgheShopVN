@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-004
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: dd26c38
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Controllers/Api/OrdersApiController.cs
@@ -58,3 +60,16 @@ Authorization/business guard inconsistency (hai endpoint cùng chức năng, m�
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]], [[FLOW-PAYMENT-04_payment-polling-legacy-gateway]]
 - Liên quan: [[ISSUE-PAYMENT-003_momo-multiple-transactions-double-pay]], [[ISSUE-PAYMENT-009_static-session-momo-state]], [[ISSUE-PAYMENT-011_legacy-mock-webhook-route-drift]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 10) · **fix_commit:** `dd26c38` · **red_commit:** `ad42ea9` · **baseline:** `e81a3ea` (branch `fix/payment-create`, worktree `fix-payment-create`) · **merge HEAD:** `6725c96`.
+- **Root cause:** `CreatePayment`/`PayWithMoMo`/`EnsureMoMoPaymentAsync`/`PaymentSimulatorController.BankGateway` không kiểm tra trạng thái đơn/payment trước khi tạo session/call gateway → đơn đã Cancelled/Paid/Refunded/PendingConfirmation hoặc đã có `PaymentTransaction` Paid vẫn có thể mở session/QR mới; thiếu rate-limit `checkout` cho `CreatePayment`.
+- **Fix tóm tắt:** thêm `PaymentSessionPolicy` (Core/`PaymentStatus.cs`) SSOT: `CanStart = OrderStatus.Pending && PaymentStatus in {Unpaid, Pending, Failed}`, `BlockedReason` phân biệt non-Pending/Paid/Refunded/PendingConfirmation + fail-closed default; dùng ở `CreatePayment` pre-check + `HasPaidPaymentTransactionAsync` (Paid tx cross-check) → trả 409 JSON `{success=false,message}` trước mọi gateway call, nhánh unsupported method/environment/VietQR trả 400 JSON, thêm `[EnableRateLimiting("checkout")]`; `EnsureMoMoPaymentAsync` pre-check + re-check trên `dbOrder`/Paid tx bên trong transaction `Serializable` (bao phủ `PlaceOrder/PlaceOrderJson`, `PayWithMoMo`, `CreatePayment`); `PayWithMoMo` guard dùng `BlockedReason` + Paid-tx; `PaymentSimulatorController.BankGateway` yêu cầu `BankTransfer && CanStart && !Paid tx` (ngược lại NotFound), constructor thêm `AppDbContext` (DI scoped). Giữ ownership/[Authorize]/Development-only gate/MoMo reservation logic/PaymentSimulator callback.
+- **Files changed (4):** `TaiNgheVN.Core/Entities/PaymentStatus.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Controllers/PaymentSimulatorController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-PAYMENT-004_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `ad42ea9` (chỉ thêm test file) — red proof bởi code inspection: baseline không có state guard/Paid-tx check/409/400/rate-limit → test 409/NotFound/gateway count 0 fail plausibly.
+  - Targeted `AuditFix_ISSUE_PAYMENT_004` (worktree, real in-memory SQLite `Migrate()`, real controllers/EF) → Total 27, Passed 27, Failed 0, Skipped 0.
+  - Regression (`Payment|AuditFix_ISSUE_ORDER|ProductionHardening`) → 143/143 pass; pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 700, Failed 0, Skipped 0, Total 700; `has-pending-model-changes` EXIT 0.
+  - Integrator wave 10 (seq 521, HEAD `6725c96`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 736, Failed: 0, Skipped: 0, Total: 736` (+63 từ wave 9); 19 migrations coherent (mới `20261218075209_AddOrderRefundState`); `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 509) · critic-7 PASS (seq 512) · integrator-4 wave 10 PASS (seq 521) · coordinator duyệt (seq 522).
+- **Residual (non-blocking):** race-time rejection trong `EnsureMoMoPaymentAsync` (order đổi giữa pre-check và serializable tx) trả JSON 200 `success=false` thay vì 409 (gateway/tx vẫn bị chặn); `CreatePayment` thiếu order/unauthorized vẫn trả 200 JSON `success=false` (pre-existing contract, giữ ownership); BankTransfer dev simulator path không tx vẫn chạy mock gateway sau pre-check ngoài tx (Development-only; production trả 400/404); test gọi controller trực tiếp + reflection rate-limit attribute, không HTTP pipeline 429/409 integration; comment trên `CreatePayment` còn ghi route cũ `api/payment/create` (stale comment); MoMo Ensure failures (in-flight/duplicate) vẫn 200 `success=false` còn policy/Paid guards trả 409 (mixed status contract legacy); `PaymentSessionPolicy` cho retry `Failed`; COD non-pending trả 409 trước unsupported-method 400; chưa có test concurrent CreatePayment vs confirm (dựa tx serialization review).

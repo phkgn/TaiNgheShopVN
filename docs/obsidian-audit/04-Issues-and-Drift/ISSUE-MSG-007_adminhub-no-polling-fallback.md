@@ -2,7 +2,9 @@
 id: ISSUE-MSG-007
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 5b6a178
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Views/Shared/_AdminLayout.cshtml
   - TaiNgheVN.Web/Hubs/AdminHub.cs
@@ -56,3 +58,16 @@ State sync/realtime reliability + edge cases (external CDN dependency, hub unava
 - Source rule: [[BR-MSG-03_admin-realtime-notifications]]
 - Related: [[ISSUE-MSG-008_admin-chat-markread-signalr-only]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 10) · **fix_commit:** `5b6a178` · **red_commit:** `6020454` · **baseline:** `e81a3ea` (branch `fix/adminhub-poll`, worktree `fix-adminhub-poll`) · **merge HEAD:** `6725c96`.
+- **Root cause:** Script trong `_AdminLayout.cshtml` `return` sớm khi `typeof signalR === 'undefined'` (CDN fail/offline) và không có polling/visibility refresh → admin bell không cập nhật khi SignalR unavailable; mark-read không refresh lại bell; `orderId` chưa validate trước khi nội suy.
+- **Fix tóm tắt:** bỏ early return; `refreshNotifications()` chạy ngay + `setInterval` 12s (skip khi `document.hidden`, chỉ refresh khi `!isHubConnected()`) + `visibilitychange` refresh; polling tiếp tục khi SignalR vắng hoặc state != Connected; `startConnection` chỉ start khi connection tồn tại & `Disconnected`, retry 5s có guard; `onreconnected`/start-resolved refresh; `refreshNotifications` dùng `cache:no-store`, check `r.ok` + JSON + `Array.isArray`, catch giữ UI cũ, `refreshInFlight`/`refreshQueued` coalescing; `renderNotifications` giữ `escapeHtml` + coerces `orderId` thành finite positive Number trước khi nội suy `href/onclick`, badge qua `textContent`; `MarkAsRead`/`MarkAllAsRead` check `r.ok`, refresh bell sau success, giữ CSRF header + POST; server `AdminHub`/`OrdersController` giữ nguyên (đã đúng, test guard).
+- **Files changed (2):** `TaiNgheVN.Web/Areas/Admin/Views/Shared/_AdminLayout.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_MSG-007_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `6020454` (chỉ thêm test file) — red proof bởi code inspection: baseline early-return khi signalR undefined, thiếu setInterval/visibility/onreconnected/coalescing/orderId validation/mark-read refresh → JS contract tests fail; 3 server tests pass baseline như guards.
+  - Targeted `AuditFix_ISSUE_MSG_007` (worktree, real controller/hub SQLite `MigrateAsync` + fake clients + JS source contract) → Total 10, Passed 10, Failed 0, Skipped 0; `node --check` inline script EXIT 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 683, Failed 0, Skipped 0, Total 683; không migration/model change.
+  - Integrator wave 10 (seq 521, HEAD `6725c96`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 736, Failed: 0, Skipped: 0, Total: 736` (+63 từ wave 9); 19 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 500) · critic-7 PASS (seq 503) · integrator-4 wave 10 PASS (seq 521) · coordinator duyệt (seq 522).
+- **Residual (non-blocking):** JS DOM behavior verify static + `node --check`, không browser/Playwright; khi hub báo Connected không poll định kỳ (dựa SignalR reconnect events — by design); badge vẫn cap theo `data.length` (API latest 15 pending unread, tổng unread thật chưa implement — pre-existing contract); click notification chạy async `markAsRead` rồi navigate nên POST có thể bị ngắt (pre-existing); retry 5s cố định không backoff; `startConnection` guard `state !== Disconnected` không retry khi Connecting (dựa start() rejection, giữ behavior cũ); polling pause khi `document.hidden` (by design; `visibilitychange` bắt kịp khi quay lại tab); mark-read/refresh lỗi giữ UI cũ im lặng (poll sau retry); visibility refresh chạy cả khi hub connected (1 request thêm khi focus tab, không đáng kể).

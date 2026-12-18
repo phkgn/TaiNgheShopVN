@@ -2,7 +2,9 @@
 id: ISSUE-MSG-008
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 2aeaaaa
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml
   - TaiNgheVN.Web/Areas/Admin/Controllers/ChatController.cs
@@ -55,3 +57,16 @@ State sync (unread read-state không đồng bộ giữa polling và DB) + edge 
 - Source rule: [[BR-MSG-02_chat-unread-read-state]]
 - Related: [[ISSUE-MSG-001_chat-read-broadcast-clears-admin-unread]], [[ISSUE-MSG-007_adminhub-no-polling-fallback]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 10) · **fix_commit:** `2aeaaaa` · **red_commit:** `f248dc9` · **baseline:** `e81a3ea` (branch `fix/chat-markread`, worktree `fix-chat-markread`) · **merge HEAD:** `6725c96`.
+- **Root cause:** Admin chat chỉ mark-read qua SignalR `ChatHub.MarkRead`; khi SignalR chưa connect/không khả dụng, mở room chỉ xóa badge local còn DB `IsRead` vẫn false → badge quay lại sau reload/poll; admin send cũng không có HTTP fallback khi disconnected.
+- **Fix tóm tắt:** thêm `ChatMessaging` (mới) SSOT: `MaxMessageLength=2000`, `StaffGroup="Staff"`, `RoomGroup=room:{id}`, `TryNormalizeMessage` (trim, 1..2000, cùng error string), `MarkCustomerMessagesReadAsync` (chỉ update `!IsFromAdmin` trong room, trả `(updated, remaining unread)`), `BuildPayload`; `ChatHub` refactor dùng helper/constants (giữ MSG-005 validation/`HubException`, payload, groups, customer cross-room Forbidden; `MarkRead` giờ trả `{roomId, unread, byStaff}`, broadcast `ChatRead` tới `Staff` chỉ khi `updated>0`); thêm Admin HTTP fallback `[HttpPost, ValidateAntiForgeryToken] MarkRead(room)` + `Send(room,message)` trong `Areas/Admin/Controllers/ChatController` (`[Authorize(Roles="Admin,Manager")]`, IsStaff gate → Forbid; empty room → BadRequest; Send validate message, persist admin `ChatMessage` `IsFromAdmin=true`, broadcast `ReceiveMessage`+`ChatNotify`, trả persisted payload; MarkRead broadcast `ChatRead` chỉ khi updated>0); DI thêm `IHubContext<ChatHub>`; Admin `Chat/Index.cshtml`: `csrfToken()` từ `#adminCsrf`, `markReadHttp` POST header `RequestVerificationToken`+`X-Requested-With` + `r.ok` check, `markRoomRead` dùng hub khi connected fallback HTTP khi reject/không connect, chạy page-load + polling + `ReceiveMessage`; `send()` fallback HTTP `/Admin/Chat/Send` khi disconnected (urlencoded), connected giữ `conn.invoke SendMessage`, `addMsg` dedupe id; giữ `esc()` XSS-safe + MSG-001/004/005.
+- **Files changed (5):** `TaiNgheVN.Web/Areas/Admin/Controllers/ChatController.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Chat/Index.cshtml`, `TaiNgheVN.Web/Hubs/ChatHub.cs`, `TaiNgheVN.Web/Services/ChatMessaging.cs` (mới), `TaiNgheVN.Tests/AuditFix_ISSUE_MSG-008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `f248dc9` (chỉ thêm test file) — red rerun độc lập seq 511 → 8/8 red tests fail trên baseline (chưa có action HTTP MarkRead/Send/ChatMessaging/view fallback); HEAD → 9/9 pass.
+  - Targeted `AuditFix_ISSUE_MSG_008` (worktree, real SQLite `MigrateAsync` + real controller/hub) → Total 9, Passed 9, Failed 0, Skipped 0; MSG regression filter → 54/54 pass; `node --check` Admin Chat inline script EXIT 0.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 682, Failed 0, Skipped 0, Total 682; không migration/model change.
+  - Integrator wave 10 (seq 521, HEAD `6725c96`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 736, Failed: 0, Skipped: 0, Total: 736` (+63 từ wave 9); 19 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 507) · critic-8 PASS (seq 511) · integrator-4 wave 10 PASS (seq 521) · coordinator duyệt (seq 522).
+- **Residual (non-blocking):** JS verify static + `node --check`, không browser E2E; HTTP `Send` fallback chỉ khi hub absent/disconnected (nếu connected invoke reject chỉ toast giữ input, retry tay — MSG-005); HTTP mark-read fail bị nuốt, retry bởi poll sau; `MarkCustomerMessagesReadAsync` trả updated/count bằng 2 statement (concurrent window nhỏ trên số unread, như baseline); HTTP MarkRead/Send nhận mọi `roomId` non-empty cho staff (như hub, không escalation mới); other-room unread badge/notify vẫn phụ thuộc SignalR `ChatNotify/ChatRead` hoặc reload nếu SignalR mất hoàn toàn; `addMsg` dedupe `id<=lastId` có thể bỏ qua message id thấp đến out-of-order (hiếm, reload phục hồi); page-load `markRoomRead` fire-and-forget lỗi bị nuốt (badge giữ server-rendered tới poll/join sau); HTTP fallback antiforgery header dựa `#adminCsrf` trong `_AdminLayout`; `ChatHub.MarkRead` đổi return type `Task` → `Task<object>` (JS bỏ qua result, C# caller không dùng result vẫn OK).

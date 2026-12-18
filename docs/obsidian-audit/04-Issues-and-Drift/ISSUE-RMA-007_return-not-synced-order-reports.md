@@ -2,7 +2,9 @@
 id: ISSUE-RMA-007
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 87ca121
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReturnsController.cs
   - TaiNgheVN.Core/Entities/Order.cs
@@ -59,3 +61,18 @@ Approve/Complete chỉ cập nhật `ReturnRequest` (và stock/points); không t
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-001_approve-double-refund-no-atomic-guard]], [[ISSUE-RMA-006_points-clawback-silent-cap]], [[ISSUE-RMA-011_demo-seeder-refund-invariant-drift]]
+
+## Fix Verification
+- **Status:** fixed (wave 10) · **fix_commit:** `87ca121` (rework; prior fix `b64fd13`) · **red_commit:** `879baa8` · **baseline:** `e81a3ea` (branch `fix/rma-sync`, worktree `fix-rma-sync`) · **merge HEAD:** `6725c96`.
+- **Root cause:** Approve return chỉ cập nhật `ReturnRequest.RefundAmount`/restock/points, không ghi `Order.RefundedAmount`, `OrderItem.ReturnedQuantity`, không đồng bộ `PaymentStatus → Refunded`, OrderLog hay báo cáo doanh thu; `Complete` không atomic; Dashboard/Reports/Account/API vẫn dùng gross `Total`/`UnitPrice*Qty` → doanh thu và trạng thái đơn lệch thực tế hoàn tiền, khách có thể tiếp tục tạo return cho hàng đã trả hết.
+- **Fix tóm tắt:** thêm `Order.RefundedAmount`, `OrderItem.ReturnedQuantity` (+ migration `20261218075209_AddOrderRefundState` backfill cumulative Approved/Completed refund cap `GoodsPaidTotal`, `ReturnedQuantity` từ `ItemsJson`, flip `PaymentStatus Paid→Refunded` chỉ khi fully refunded) + snapshot; `OrderMath.NetRevenue` dùng chung; Approve (transaction Serializable) cập nhật Order/OrderItem/OrderLog trong cùng tx, cap refund/qty, RMA-001/002/004/006 preserved; `Complete` atomic Approved→Completed + OrderLog; `ReturnEligibility` chặn đơn đã return/refund hết; Dashboard quick stats/series + `ReportsController`/Excel/PDF dùng net revenue + best sellers net returned qty; Admin Orders Index/Details/PrintInvoice, customer MyOrders/OrderDetails/Profile (TotalSpent net), `OrdersApiController` thêm field additive (`refundedAmount`, `netRevenue`, `returnedQuantity`); `DemoDataSeeder` cập nhật; view `Account/OrderDetails.cshtml` thêm refund alert (sibling block sau cancel if/else).
+- **Files changed (~23):** `Order.cs`, `OrderItem.cs`, `ReturnEligibility.cs`, `OrderMath.cs`, `AppDbContext.cs`, migration `20261218075209_AddOrderRefundState.cs` + `.Designer.cs`, `AppDbContextModelSnapshot.cs`, Admin `ReturnsController.cs`/`DashboardController.cs`/`ReportsController.cs`/`OrdersController.cs` + Orders views, `AccountController.cs`, `OrdersApiController.cs`, `DemoDataSeeder.cs`, views `Account/OrderDetails.cshtml`/`MyOrders.cshtml`/`Profile.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-RMA-007_Tests.cs` (mới).
+- **Reject → rework (đã đóng):** prover-rma7 REJECT seq 515 nêu blocking finding: view `Account/OrderDetails.cshtml` chèn refund alert giữa `@if (Cancelled)` và `else` → `else` bind sang `RefundedAmount`, làm đơn refunded mất timeline và đơn cancelled hiện cả alert + timeline. Rework `87ca121` (2 file: view + test) đưa refund alert thành sibling block sau `else`, giữ nguyên `if (Cancelled) { alert } else { timeline }`, thêm regression assertion cấu trúc; prover recheck PASS seq 517; critic-7 PASS seq 519.
+- **Commands + raw result:**
+  - Red `879baa8` (chỉ thêm test file) — targeted `AuditFix_ISSUE_RMA_007` → Failed 7, Passed 0, Total 7 trên baseline.
+  - Targeted (worktree, real SQLite `MigrateAsync`) → Total 7, Passed 7, Failed 0, Skipped 0; related filter (RMA/ORDER/PAYMENT/ADMIN/DB/Dashboard/Report) → 226/226 pass.
+  - Migration: `has-pending-model-changes` EXIT 0; fresh temp DB migrate 1 EXIT 0 (19 migrations incl `20261218075209_AddOrderRefundState`), migrate 2 "already up to date"; `Down` về `AddOrderIdempotencyKey` rồi `Up` EXIT 0; backfill probe khớp expected (O1 9M Refunded, O2 8M Paid, O3 5M Unpaid, O4 0 Paid, O5 5M Refunded; items 3/1/1/0/2).
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 680, Failed 0, Skipped 0, Total 680.
+  - Integrator wave 10 (seq 521, HEAD `6725c96`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 736, Failed: 0, Skipped: 0, Total: 736` (+63 từ wave 9); 19 migrations coherent; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB 11 applied + 8 pending deploy migrations.
+- **Gate confirmations:** prover-rma7 PASS recheck (seq 517; sau reject seq 515 → rework `87ca121`) · critic-7 PASS (seq 519) · integrator-4 wave 10 PASS (seq 521) · coordinator duyệt (seq 522).
+- **Residual (non-blocking):** rounding edge đa dòng (per-line `Math.Round` cộng lại < `GoodsPaidTotal` → `ReturnedQuantity==Quantity` nhưng `RefundedAmount < GoodsPaidTotal`, `IsFullyRefunded` false, `PaymentStatus` vẫn Paid, net revenue còn remainder nhỏ; cố ý không đổi semantics `ReturnRefundCalculator` RMA-004); `Complete` audit sau commit + catch rollback tx đã commit (pattern RMA-010 pre-existing); test không render Razor/verify API serialization/migration backfill/concurrent Approve-Complete (backfill/API được prover verify độc lập); view/API chỉ source/model assertions; deploy cần apply 8 pending migrations cho Web DB.
