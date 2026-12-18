@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-008
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 250be37
 source_files:
   - TaiNgheVN.Web/wwwroot/js/site.js
   - TaiNgheVN.Web/Controllers/ProductsController.cs
@@ -51,3 +53,15 @@ Cross-layer contract drift UI/FE ↔ BE validation threshold.
 ## Links
 - Source rules: [[BR-CATALOG-04_semantic-suggest-live-search]], [[BR-CATALOG-03_catalog-search-filter-pagination]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 15-16) · **fix_commit:** `250be37` · **red_commit:** `abc9e48` · **baseline:** `1c0f4e2` (branch `fix/suggest-length`) · **integrator HEAD:** `92e854a`.
+- **Root cause:** min-length live search lệch giữa FE (`site.js` debounce/fetch cho 1 ký tự) và BE (`SemanticSuggestService`/`SearchSuggest`/controllers) → request lãng phí/không nhất quán, FE không có trạng thái "nhập thêm ký tự"; các endpoint trả khác nhau với query <2 ký tự.
+- **Fix tóm tắt:** BE SSOT `SemanticSuggestService.MinQueryLength=2`: `SuggestAsync` trim rồi trả rỗng (không cache/DB query) nếu length <2 hoặc limit<=0; `ProductsController.SearchSuggest` dùng shared const và trả rỗng trước cache/DB; `SuggestController`/`ProductsApiController` delegate; FE `site.js` `minSearchQueryLength=2`: abort in-flight + clear timeout, query 0 → quick chips, query <2 → hiện "Nhập thêm ký tự để tìm kiếm…" + chips, không fetch/setTimeout; ≥2 debounce 160 fetch cả 2 endpoint; giữ cache/limit/weights CATALOG-004/005.
+- **Files changed (6):** `TaiNgheVN.Web/Services/SemanticSuggestService.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Web/Controllers/SuggestController.cs`, `TaiNgheVN.Web/Controllers/Api/ProductsApiController.cs`, `TaiNgheVN.Web/wwwroot/js/site.js`, `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG_008_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `abc9e48` (chỉ thêm test file) — red proof bởi code inspection: baseline không có `MinQueryLength`/FE state → 5 test fail plausibly; `node --check site.js` EXIT 0; HEAD → 5/5 pass.
+  - Targeted `AuditFix_ISSUE_CATALOG_008` (worktree, real SQLite `MigrateAsync` + reader counter) → Total 5, Passed 5, Failed 0, Skipped 0; related 43/43 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 952, Failed 0, Skipped 0, Total 952; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 15-16 (seq 723, HEAD `92e854a`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1003, Failed: 0, Skipped: 0, Total: 1003` (+80); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 702) · critic-7 PASS (seq 711) · integrator-4 batch wave 15-16 PASS (seq 723) · coordinator duyệt (seq 724).
+- **Residual (non-blocking):** FE test static + `node --check`, không browser E2E; ngưỡng 2 là const cả 2 phía; query <2 (vd "a") trả empty không gợi ý gần đúng; `site.js` abort/timeout logic cần QA tay trên UI; `ProductsController.SearchSuggest`/SuggestController/API docs comment cập nhật; không đổi ranking/cache TTL 10 phút (CATALOG-016 vẫn open).

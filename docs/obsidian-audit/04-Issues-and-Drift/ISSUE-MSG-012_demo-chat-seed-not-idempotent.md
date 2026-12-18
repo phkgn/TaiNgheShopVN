@@ -2,7 +2,9 @@
 id: ISSUE-MSG-012
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: f67c9ba
 source_files:
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
   - TaiNgheVN.Web/Program.cs
@@ -62,3 +64,7 @@ Data integrity/idempotency (seed guard sai điều kiện) + edge cases.
 - **Commands + raw result:** red `d6b1158` rerun độc lập seq 606 → red proof bởi code inspection (baseline guard sai + block flush DB trước save); targeted `AuditFix_ISSUE_MSG_012` → 3/3 pass; branch full 801/801; integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0.
 - **Gates:** prover-med-c PASS seq 602 · critic-7 PASS seq 606 · integrator-4 batch PASS seq 656 · coordinator seq 657.
 - **Còn lại (thuộc canonical DB-013 / cluster khác):** các phần khác của DB-013 (demo seed coherence khác) chưa đóng → canonical cluster giữ open; không tính file alias này vào unique canonical fixed; residual: idempotency theo "room đã có message" nghĩa là nếu admin/customer chat thật vào room demo trước lần seed đầu thì room đó không được seed script demo (hợp lý, tránh chèn vào hội thoại thật); test dùng `MigrateAsync` real DB; `DemoDataSeeder` các phần khác không đổi.
+
+## Fixed Upgrade (canonical DB-013 resolved — batch wave 15-16)
+- **Status:** fixed · **fixed_at:** 2026-12-18 · **fixed_commit:** `f67c9ba` (DB-013 rework; prior `92c2b62`) · resolved by [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]] (cùng fix `f67c9ba`) + giữ fix phần chat `eb6f083` (wave 12-14).
+- **Bằng chứng canonical DB-013:** red `523f4e5` + rework red `6575b93`; prover-med-a final PASS recheck seq 698 (sau REJECT seq 687 → rework `f67c9ba`), critic-7 PASS seq 704; targeted `SeedAsync_Demo` 2/2, related 153/153, branch full 925/925; integrator batch wave 15-16 seq 723 HEAD `92e854a`: 1003/1003 passed (+80), 22 migrations coherent, has-pending EXIT 0, Web DB 11 applied + 11 pending deploy migrations. `EnsureChatAsync` không bị thay đổi trong rework DB-013 (diff chỉ `EnsureOrders`/`EnsureReturns`/`EnsureStockLogs`).

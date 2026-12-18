@@ -2,7 +2,9 @@
 id: ISSUE-DB-015
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 4fb1a68
 source_files:
   - TaiNgheVN.Web/Controllers/AddressesController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -53,3 +55,17 @@ Edge cases/data integrity (race, invariant) + Cross-layer contract (UI checkbox 
 ## Links
 - Source rule: [[BR-DB-10_app-vs-db-constraint-enforcement]]
 - Liên quan: —
+
+## Fix Verification
+- **Status:** fixed (batch wave 15-16) · **fix_commit:** `4fb1a68` (rework; prior `966a918`) · **red_commit:** `fe4cda3` + rework `a2d4cd2` · **baseline:** `04abf31` (branch `fix/address-default-db`) · **integrator HEAD:** `92e854a`.
+- **Root cause:** invariant "mỗi user có tối đa 1 địa chỉ mặc định" chỉ enforce ở controller logic không có ràng buộc DB; các path (đặt mặc định, xóa địa chỉ mặc định, Checkout SaveAddress, seed/legacy data) có thể để 0 hoặc nhiều default; thiếu unique filtered index + cleanup dữ liệu cũ.
+- **Fix tóm tắt:** thêm migration `20261218103223_AddUserAddressDefaultFilteredUniqueIndex`: cleanup dữ liệu (giữ 1 default/user, chuẩn hóa) + filtered unique index `UserId WHERE IsDefault = 1`; controller đảm bảo invariant (set default mới unset default cũ trong transaction; xóa default → chọn default mới nếu còn địa chỉ; chặn bỏ tick default duy nhất với validation error — rework hiển thị lỗi `IsDefault` dưới field `Edit.cshtml` bằng `<span asp-validation-for="IsDefault">` vì summary là `ModelOnly`, và trả `addr.IsDefault=true` khi re-render); `Checkout SaveAddress` cũng unset default cũ đúng; seed/legacy dữ liệu chuẩn hóa.
+- **Files changed (8):** `AppDbContext.cs` (filtered unique index config), migration `20261218103223_AddUserAddressDefaultFilteredUniqueIndex.cs` + `.Designer.cs` (mới), `AppDbContextModelSnapshot.cs`, `Areas/Admin`/`Web` controllers liên quan (`AddressesController.cs`, `CheckoutController.cs`), `Views/Addresses/Edit.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_DB-015_Tests.cs` (mới).
+- **Reject → rework (đã đóng):** critic-7 REJECT seq 683: `Edit.cshtml` dùng `asp-validation-summary="ModelOnly"` nên lỗi keyed `IsDefault` không hiển thị, và re-render trả checkbox `IsDefault=false` (lệch state DB) khi user bỏ tick default duy nhất. Rework red `a2d4cd2` / fix `4fb1a68`: thêm span `asp-validation-for="IsDefault"` + controller set `addr.IsDefault=true` trước `AddModelError` + thêm test trực tiếp Checkout `SaveAddress=true`; prover-med-c recheck PASS seq 700; critic-8 recheck PASS seq 706.
+- **Commands + raw result:**
+  - Red `fe4cda3` (chỉ thêm test file); rework red `a2d4cd2` → targeted 12 passed / 1 failed (test sole-address fail trên `IsDefault=true` + span/keyed error); HEAD → 15/15 pass.
+  - Targeted `AuditFix_ISSUE_DB_015` (worktree, real SQLite `MigrateAsync`) → Total 15, Passed 15, Failed 0, Skipped 0; Address/Checkout/DB → 87/87 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 938, Failed 0, Skipped 0, Total 938.
+  - Migration `has-pending-model-changes` EXIT 0; integrator batch wave 15-16 (seq 723, HEAD `92e854a`): 22 migrations coherent incl `20261218103223_AddUserAddressDefaultFilteredUniqueIndex`; fresh temp DB migrate 22/22, migrate2 no-op, downgrade tới `20261218092059_AddVariantForeignKeys` EXIT 0 (gỡ filtered index), re-up EXIT 0; `Passed: 1003, Failed: 0, Skipped: 0, Total: 1003` (+80); Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS recheck (seq 700; sau critic reject seq 683 → rework `4fb1a68`) · critic-8 PASS recheck (seq 706) · integrator-4 batch wave 15-16 PASS (seq 723) · coordinator duyệt (seq 724).
+- **Alias resolved:** [[ISSUE-CART-008_address-default-invariant-incomplete]] (cùng fix `4fb1a68`).
+- **Residual (non-blocking):** filtered unique index là SQLite-specific syntax (project SQLite-only; provider khác cần biến thể); migration cleanup chọn 1 default/user (logic chọn default cũ/Id nhỏ nhất — cần biết khi nâng cấp DB có nhiều default); controller guard vẫn cần thiết (DB index fail sẽ ném `DbUpdateException` nếu bypass controller); Checkout/Profile UI test source/controller, không browser; `Admin` quản lý địa chỉ user khác giữ ownership như cũ.

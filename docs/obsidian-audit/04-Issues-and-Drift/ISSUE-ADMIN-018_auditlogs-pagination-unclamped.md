@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-018
 type: issue
 severity: Low
-status: audited
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: bf8a4b3
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/AuditLogsController.cs
   - TaiNgheVN.Web/Areas/Admin/Views/AuditLogs/Index.cshtml
@@ -71,4 +73,9 @@ Cross-layer contract (UI pager/placeholder vs BE query/clamp) + edge cases (page
 - **Files:** `Areas/Admin/Controllers/AuditLogsController.cs`, `Views/AuditLogs/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_ADMIN_018_Tests.cs` (mới).
 - **Commands + raw result:** red `457390e` rerun độc lập seq 632 → 10 failed / 1 passed; targeted `AuditFix_ISSUE_ADMIN_018` → 11/11 pass; branch full 861/861; integrator batch seq 656 HEAD `04abf31` 923/923, 21 migrations coherent, has-pending EXIT 0.
 - **Gates:** prover-med-b PASS seq 626 · critic-8 PASS seq 632 · integrator-4 batch PASS seq 656 · coordinator seq 657.
-- **Còn lại (thuộc canonical DB-020 / cluster khác):** các phần khác của DB-020 chưa đóng → canonical cluster giữ open; không tính file alias này vào unique canonical fixed; residual: SQLite `lower()` chỉ fold ASCII (EntityId numeric/GUID nên thực tế OK), page size cố định 25, view test source/controller.
+- **Còn lại (thuộc canonical DB-020 / cluster khác):** [đã đóng ở mục dưới] — canonical DB-020 đã fixed batch wave 15-16, xem `## Fixed Upgrade` bên dưới.
+
+## Fixed Upgrade (canonical DB-020 resolved — batch wave 15-16)
+- **Status:** fixed · **fixed_at:** 2026-12-18 · **fixed_commit:** `bf8a4b3` (DB-020) · resolved by [[ISSUE-DB-020_admin-pagination-unclamped-ordering]] (giữ fix ADMIN-018 `a5a0032` clamp + EntityId search; DB-020 tổng quát hóa `AdminPagination` clamp + tie-breakers cho 10 controller admin + Reviews pager clamp).
+- **Bằng chứng canonical DB-020:** red `fcd73cb`; prover-med-b PASS seq 709, critic-7 PASS seq 717; targeted `AuditFix_ISSUE_DB_020` 31/31, branch full 978/978; integrator batch wave 15-16 seq 723 HEAD `92e854a`: 1003/1003 passed (+80), 22 migrations coherent, has-pending EXIT 0, Web DB 11 applied + 11 pending deploy migrations.
+- **Residual:** SQLite `lower()` chỉ fold ASCII (EntityId numeric/GUID nên thực tế OK), page size cố định 25, view test source/controller.

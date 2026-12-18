@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-006
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 3690171
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs
   - TaiNgheVN.Core/Entities/Order.cs
@@ -58,3 +60,15 @@ Business logic consistency + cross-layer/data model gap (thiếu trạng thái t
 - Source rule: [[BR-ADMIN-01_revenue-order-metric-definition]]
 - Related: [[ISSUE-ADMIN-005_debt-row-date-utc-not-localized]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 15-16) · **fix_commit:** `3690171` · **red_commit:** `47d4794` · **baseline:** `04abf31` (branch `fix/debt-report`) · **integrator HEAD:** `92e854a`.
+- **Root cause:** báo cáo công nợ (`ReportsController`/Excel/PDF) chọn debt theo `Order.Status` (gồm cả đơn Pending/prepaid chưa giao, loại nhầm/thiếu theo payment) và `DaysOverdue` tính từ `OrderDate` thay vì mốc fulfillment → công nợ phồng/thiếu, quá hạn sai.
+- **Fix tóm tắt:** thêm `PaymentStatusHelper.IsOutstanding` (Unpaid/Pending/PendingConfirmation/Failed; loại Paid/Refunded) và `OrderMath.IsReceivable` = `OrderStateMachine.IsFulfillmentStatus(Status)` (Confirmed/Processing/Shipped/Delivered) AND `IsOutstanding` (loại Pending/Cancelled); `ReceivableGraceDays=7`, `GetReceivableDueAtUtc`/`DaysOverdue` dùng mốc fulfillment mới nhất trong `OrderLog` (fallback `OrderDate.AsUtc` khi legacy), `<=0 → 0`, floor ngày; `ReportsController` Include `OrderLogs`, debts = `IsReceivable`, dùng `OrderMath.DaysOverdue`; totals/amount giữ `DiscountedTotal`; note định nghĩa ("chưa thanh toán" + mốc + grace 7 ngày) đồng bộ Reports view/Excel/PDF; revenue cohort không đổi.
+- **Files changed (6):** `TaiNgheVN.Core/Entities/PaymentStatus.cs`, `TaiNgheVN.Core/Pricing/OrderMath.cs`, `TaiNgheVN.Web/Areas/Admin/Controllers/ReportsController.cs`, `TaiNgheVN.Web/Areas/Admin/Views/Reports/Index.cshtml`, `TaiNgheVN.Web/Services/ReportExporter.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-ADMIN-006_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `47d4794` (chỉ thêm test file) — red rerun độc lập seq 674 → **4/4 targeted tests fail** trên baseline; HEAD → 4/4 pass.
+  - Targeted `AuditFix_ISSUE_ADMIN_006` (worktree) → Total 4, Passed 4, Failed 0, Skipped 0; related 220/220 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 927, Failed 0, Skipped 0, Total 927.
+  - Integrator batch wave 15-16 (seq 723, HEAD `92e854a`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1003, Failed: 0, Skipped: 0, Total: 1003` (+80 từ batch trước); 22 migrations coherent incl `20261218103223_AddUserAddressDefaultFilteredUniqueIndex`; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 22/22, migrate2 no-op, down to `20261218092059_AddVariantForeignKeys`, re-up clean; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 668) · critic-8 PASS (seq 674) · integrator-4 batch wave 15-16 PASS (seq 723) · coordinator duyệt (seq 724).
+- **Residual (non-blocking):** `DaysOverdue` dùng OrderLog fulfillment mới nhất, fallback `OrderDate` cho legacy không log (có thể lệch nếu log bị thiếu); COD Delivered chưa Paid (legacy/manual) vẫn vào receivable theo `IsOutstanding`; grace 7 ngày hardcode const; view/Excel/PDF note là text tĩnh; test dùng SQLite real `MigrateAsync`.

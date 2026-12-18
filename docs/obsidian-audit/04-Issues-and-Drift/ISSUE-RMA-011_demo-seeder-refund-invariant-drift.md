@@ -2,7 +2,9 @@
 id: ISSUE-RMA-011
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: f67c9ba
 source_files:
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
   - TaiNgheVN.Core/Pricing/OrderMath.cs
@@ -53,3 +55,6 @@ tags:
 ## Links
 - Source flow: [[FLOW-RMA-02_admin-return-processing]]
 - Related: [[ISSUE-RMA-004_admin-refund-preview-gross-drift]], [[ISSUE-RMA-007_return-not-synced-order-reports]]
+- Resolved by: [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]]
+
+> **Resolved by [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]]** — cùng fix `f67c9ba` (batch wave 15-16): `DemoDataSeeder.EnsureReturnsAsync` tính refund tỷ lệ theo `OrderMath`/`ReturnRefundCalculator` (loại ship, phân bổ giảm giá), trừ điểm/restock qua `StockService` + `StockLog` idempotent, cập nhật `Order.RefundedAmount`/`OrderItem.ReturnedQuantity`/`PaymentStatus` + `OrderLog` timeline; xem `## Fix Verification` trong canonical.

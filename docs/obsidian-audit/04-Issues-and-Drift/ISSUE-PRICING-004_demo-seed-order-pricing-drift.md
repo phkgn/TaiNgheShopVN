@@ -2,7 +2,9 @@
 id: ISSUE-PRICING-004
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: f67c9ba
 source_files:
   - TaiNgheVN.Web/Data/DemoDataSeeder.cs
   - TaiNgheVN.Core/Pricing/OrderMath.cs
@@ -86,3 +88,6 @@ tags:
   - [[BR-ADMIN-01_revenue-order-metric-definition]]
   - [[01-System-Design-Map]]
   - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]]
+
+> **Resolved by [[ISSUE-DB-013_demo-seed-stock-log-inconsistency]]** — cùng fix `f67c9ba` (batch wave 15-16): `DemoDataSeeder.EnsureOrders` seed đơn demo với pricing/giảm giá/snapshot khớp `OrderMath`/checkout, trừ kho qua `StockService` + `StockLog`/Sale log trong transaction; xem `## Fix Verification` trong canonical.

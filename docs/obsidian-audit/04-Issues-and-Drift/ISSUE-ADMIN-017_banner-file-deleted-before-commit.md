@@ -2,7 +2,9 @@
 id: ISSUE-ADMIN-017
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 28144c3
 source_files:
   - TaiNgheVN.Web/Areas/Admin/Controllers/BannersController.cs
   - TaiNgheVN.Infrastructure/Services/LocalFileStorageService.cs
@@ -60,3 +62,15 @@ Data integrity/transaction boundary (file system ngoài DB) + edge-case failure 
 - Source rule: [[BR-ADMIN-08_banner-management-and-display]]
 - Related: [[ISSUE-ADMIN-015_banners-never-rendered-stale-cache]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 15-16) · **fix_commit:** `28144c3` · **red_commit:** `95f5aa5` · **baseline:** `04abf31` (branch `fix/banner-file-safety`) · **integrator HEAD:** `92e854a`.
+- **Root cause:** `BannersController` lưu/xóa file banner trước khi DB commit, không transaction/compensation → DB fail để lại file orphan hoặc mất ảnh banner cũ; cùng class drift với CATALOG-011 (Products) đã sửa.
+- **Fix tóm tắt:** Create: transaction relational bọc upload + Banner + audit, lỗi rollback + best-effort xóa file mới; Edit: giữ `oldImageUrl` tới sau commit (chỉ xóa sau `Commit` thành công), compensate xóa file mới khi upload/DB/audit fail, giữ file cũ + DB row; Delete: xóa row + audit (1 `SaveChanges`) TRƯỚC rồi mới xóa file best-effort (file delete lỗi chỉ log, action vẫn thành công); helper `DeleteFilesBestEffortAsync`/`RollbackQuietlyAsync` + optional `ILogger<BannersController>?` (DI resolve, 4-arg ctor giữ backward-compatible); giữ schedule validation ADMIN-016, auth/CSRF/atomic audit/cache invalidation.
+- **Files changed (2):** `TaiNgheVN.Web/Areas/Admin/Controllers/BannersController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_ADMIN-017_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `95f5aa5` (chỉ thêm test file) — red proof bởi code inspection + test dùng SQLite trigger; fix chỉnh 1 assertion `Edit_Success` từ `"new-edit-ok.jpg"` → `Path.GetFileName(newUrl)` (đúng vì `LocalFileStorageService` sinh `Guid:N` + ext; vẫn assert 1 file + khớp URL) — không weaken.
+  - Targeted `AuditFix_ISSUE_ADMIN_017` (worktree) → Total 10, Passed 10, Failed 0, Skipped 0; related 111/111 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 933, Failed 0, Skipped 0, Total 933.
+  - Integrator batch wave 15-16 (seq 723, HEAD `92e854a`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1003, Failed: 0, Skipped: 0, Total: 1003` (+80); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 670) · critic-7 PASS (seq 679) · integrator-4 batch wave 15-16 PASS (seq 723) · coordinator duyệt (seq 724).
+- **Residual (non-blocking):** cleanup file best-effort log-only (có thể còn orphan file nếu xóa lỗi; legacy ctor logger null → silent); commit ambiguity (commit throw sau khi DB commit có thể xóa file mới trong catch — rare); file IO nằm trong transaction `Serializable` (upload chậm giữ write lock); non-relational fallback không atomic; Delete row DB trước file sau → nếu file xóa lỗi, banner row mất nhưng file còn (orphan, logged); test view/controller, không browser.

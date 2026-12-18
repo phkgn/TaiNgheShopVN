@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-009
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 845cb08
 source_files:
   - TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs
   - TaiNgheVN.Web/Controllers/Api/ProductsApiController.cs
@@ -54,3 +56,16 @@ Cross-layer contract/validation drift (sort normalization) + business logic cons
 - Source rules: [[BR-CATALOG-03_catalog-search-filter-pagination]]
 - Related: [[ISSUE-CATALOG-002_fixed-variant-sale-ignored-vs-admin-filter]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 15-16) · **fix_commit:** `845cb08` (rework; prior `72b2527`) · **red_commit:** `d96d4f3` + rework `de44e95` · **baseline:** `04abf31` (branch `fix/catalog-sort`) · **integrator HEAD:** `92e854a`.
+- **Root cause:** sort `sale` so sánh chuỗi phân biệt hoa/thường rải rác giữa repository (`SearchAsync`/`CountAsync`), API/controller và view (`isSaleTab`, `_Layout` navbar) → `sort=SALE`/`Sale` cho kết quả/count/nút active lệch nhau; sort lạ không fallback nhất quán.
+- **Fix tóm tắt:** thêm `ProductSort` (Core/Models) SSOT: `Normalize` trim + `ToLowerInvariant` → whitelist `price_asc/price_desc/name/newest/sale`, null/empty/unknown → null (default Id desc); `IsSale = Normalize == "sale"`; `ProductRepository` normalize trong `SearchAsync`/`CountAsync` (defense in depth), `ProductsApiController`/`ProductsController` normalize tại boundary, `Views/Products/Index.cshtml` `isSaleTab = ProductSort.IsSale(sort)`, `Views/Shared/_Layout.cshtml` dùng `ProductSort.Normalize`/`IsSale` cho navbar active (rework đóng residual same-root do critic-7 phát hiện).
+- **Files changed (7):** `TaiNgheVN.Core/Models/ProductSort.cs` (mới), `TaiNgheVN.Infrastructure/Repositories/ProductRepository.cs`, `TaiNgheVN.Web/Controllers/Api/ProductsApiController.cs`, `TaiNgheVN.Web/Controllers/ProductsController.cs`, `TaiNgheVN.Web/Views/Products/Index.cshtml`, `TaiNgheVN.Web/Views/Shared/_Layout.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-CATALOG_009_Tests.cs` (mới).
+- **Rework note:** critic-7 PASS seq 671 (HEAD `72b2527`) nhưng chỉ ra residual cùng root ở `_Layout.cshtml` so sánh raw `sort` cho navbar active; rework red `de44e95` + fix `845cb08` chỉ sửa `_Layout.cshtml` (dùng `ProductSort.Normalize`/`IsSale`) + test; prover-med-c recheck PASS seq 685; critic-7 recheck PASS seq 689.
+- **Commands + raw result:**
+  - Red `d96d4f3` (chỉ thêm test file) — red proof bởi code inspection: baseline lệch case giữa các lớp; HEAD → 5/5; rework red `de44e95` fail assertion navbar case-insensitive → fix `845cb08` → 6/6 pass.
+  - Targeted `AuditFix_ISSUE_CATALOG_009` (worktree, real SQLite `MigrateAsync`) → Total 6, Passed 6, Failed 0, Skipped 0; related 106/106 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 929, Failed 0, Skipped 0, Total 929.
+  - Integrator batch wave 15-16 (seq 723, HEAD `92e854a`): build 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 1003, Failed: 0, Skipped: 0, Total: 1003` (+80); 22 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 11 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 665), recheck PASS (seq 685) · critic-7 PASS (seq 671), recheck PASS (seq 689) · integrator-4 batch wave 15-16 PASS (seq 723) · coordinator duyệt (seq 724).
+- **Residual (non-blocking):** `ProductSort.Normalize` chỉ whitelist 5 token (sort mới phải thêm vào đây); view test source + repository/controller tests; navbar Razor `aria-current` test source/controller; các tham số sort lạ fallback default Id desc (hành vi mới rõ ràng, pre-existing ngầm hiểu); không đổi search/filter khác.

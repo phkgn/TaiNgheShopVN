@@ -2,7 +2,9 @@
 id: ISSUE-CART-008
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 4fb1a68
 source_files:
   - TaiNgheVN.Web/Controllers/AddressesController.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -69,3 +71,6 @@ Low: không gây mất tiền/oversell hay lộ dữ liệu; ảnh hưởng ch�
 - [[BR-CART-04_address-book-ownership-and-default]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+- Resolved by: [[ISSUE-DB-015_address-default-invariant-gap]]
+
+> **Resolved by [[ISSUE-DB-015_address-default-invariant-gap]]** — cùng fix `4fb1a68` (batch wave 15-16): filtered unique index `UserId WHERE IsDefault = 1` + cleanup + controller invariant (set default transaction, xóa default chọn default mới, chặn bỏ tick default duy nhất với lỗi visible dưới field, Checkout `SaveAddress` đúng); xem `## Fix Verification` trong canonical.
