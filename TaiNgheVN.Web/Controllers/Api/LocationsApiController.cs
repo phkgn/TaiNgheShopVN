@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Mvc;
+using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Pricing;
 using TaiNgheVN.Web.Services;
 
@@ -41,14 +42,28 @@ public class LocationsApiController : ControllerBase
         return Ok(list);
     }
 
-    /// <summary>Tính phí vận chuyển dự kiến theo Tỉnh/Thành, Quận/Huyện (từ kho 31 Trịnh Đình Thảo, Q. Tân Phú) và tạm tính đơn hàng.</summary>
+    /// <summary>
+    /// Tính phí vận chuyển dự kiến theo Tỉnh/Thành, Quận/Huyện (từ kho 31 Trịnh Đình Thảo, Q. Tân Phú),
+    /// tạm tính đơn hàng và hạng thành viên (mặc định Bronze như Checkout cho khách chưa đăng nhập).
+    /// </summary>
     [HttpGet("shipping-fee")]
-    public IActionResult ShippingFee([FromQuery] string? province, [FromQuery] string? district = null, [FromQuery] long subtotal = 0)
+    public IActionResult ShippingFee(
+        [FromQuery] string? province,
+        [FromQuery] string? district = null,
+        [FromQuery] long subtotal = 0,
+        [FromQuery] MembershipLevel membershipLevel = MembershipLevel.Bronze)
     {
+        if (subtotal < 0)
+            return BadRequest(new { success = false, message = "Tạm tính đơn hàng không được âm." });
+        if (!Enum.IsDefined(typeof(MembershipLevel), membershipLevel))
+            return BadRequest(new { success = false, message = "Hạng thành viên không hợp lệ." });
+
         var location = _locations.ResolveProvinceDistrict(province, district);
         if (!location.IsValid)
             return BadRequest(new { success = false, message = location.ErrorMessage ?? ShippingLocationMessages.ProvinceInvalid });
-        var quote = ShippingFeeCalculator.Calculate(location.Province!.Name, location.District!.Name, Math.Max(0, subtotal));
+        var quote = ShippingFeeCalculator.Calculate(
+            location.Province!.Name, location.District!.Name, subtotal, membershipLevel);
+        var threshold = ShippingFeeCalculator.FreeShippingThresholdFor(membershipLevel);
         var vi = CultureInfo.GetCultureInfo("vi-VN");
         return Ok(new
         {
@@ -59,7 +74,8 @@ public class LocationsApiController : ControllerBase
             zone = quote.Zone,
             estimatedDays = quote.EstimatedDays,
             isFreeShipping = quote.IsFreeShipping,
-            freeShippingThreshold = ShippingFeeCalculator.FreeShippingThreshold
+            freeShippingThreshold = threshold,
+            membershipLevel = membershipLevel.ToString()
         });
     }
 }

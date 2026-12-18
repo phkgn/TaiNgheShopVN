@@ -13,6 +13,7 @@ public sealed record ShippingQuote(long Fee, string Zone, string EstimatedDays, 
 /// </summary>
 public static class ShippingFeeCalculator
 {
+    /// <summary>Legacy Bronze threshold constant; prefer <see cref="FreeShippingThresholdFor(MembershipLevel)"/>.</summary>
     public const long FreeShippingThreshold = MembershipHelper.BronzeFreeShippingThreshold;
     public const long NearWarehouseFee = 15_000;
     public const long InnerCityFee = 20_000;
@@ -59,7 +60,7 @@ public static class ShippingFeeCalculator
     public static ShippingQuote Calculate(string? province, string? district, long subtotal, MembershipLevel membershipLevel = MembershipLevel.Bronze)
     {
         var (baseFee, zone, eta) = ResolveZone(province, district);
-        var threshold = MembershipHelper.GetFreeShippingThreshold(membershipLevel);
+        var threshold = FreeShippingThresholdFor(membershipLevel);
         if (threshold <= 0 || subtotal >= threshold)
         {
             return new ShippingQuote(0, zone, eta, true);
@@ -67,6 +68,10 @@ public static class ShippingFeeCalculator
 
         return new ShippingQuote(baseFee, zone, eta, false);
     }
+
+    /// <summary>Ngưỡng miễn phí vận chuyển (VND) theo hạng thành viên — SSOT dùng chung cho quote và API.</summary>
+    public static long FreeShippingThresholdFor(MembershipLevel membershipLevel)
+        => MembershipHelper.GetFreeShippingThreshold(membershipLevel);
 
     private static (long fee, string zone, string eta) ResolveZone(string? province, string? district)
     {
