@@ -75,7 +75,7 @@ public class AuditFix_ISSUE_PRICING_005_Tests
             http.Session.SetString("CouponMaxDiscount", "0");
             var controller = BuildCheckoutController(scope2.ServiceProvider, db, cart, http, sender);
 
-            var result = await controller.PlaceOrderJson(NewDto(province: "Hà Nội", district: null));
+            var result = await controller.PlaceOrderJson(NewDto(province: "Hà Nội", district: "Quận Ba Đình"));
             var json = Assert.IsType<JsonResult>(result);
             Assert.NotNull(json.Value);
             Assert.True((bool)json.Value!.GetType().GetProperty("success")!.GetValue(json.Value)!,

@@ -432,10 +432,15 @@ public class AuditFix_ISSUE_DB_007_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreFixMigration);
-                // Legacy schema at PreFixMigration predates ISSUE-PAYMENT-007's PaymentExpiresAtUtc.
-                // Temporarily add the nullable column so the current model can seed legacy rows,
-                // then drop it so the real migration (add column + index) applies cleanly below.
+                // Legacy schema at PreFixMigration predates ISSUE-PAYMENT-007's PaymentExpiresAtUtc
+                // and ISSUE-PRICING-001's shipping location snapshot columns. Temporarily add the
+                // nullable columns so the current model can seed legacy rows, then drop them so the
+                // real migrations apply cleanly below.
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"PaymentExpiresAtUtc\" TEXT NULL;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingProvince\" TEXT NULL;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingDistrict\" TEXT NULL;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingZone\" TEXT NULL;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingEstimatedDays\" TEXT NULL;");
                 var (productAId, variantA, productBId, variantB) = await SeedTwoVariantProductsAsync(db);
                 variantAId = variantA;
 
@@ -481,6 +486,10 @@ public class AuditFix_ISSUE_DB_007_Tests
                 mismatchPoItemId = po.Items.ElementAt(3).Id;
 
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"PaymentExpiresAtUtc\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingProvince\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingDistrict\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingZone\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingEstimatedDays\";");
             }
 
             await using (var db = new AppDbContext(Options(dbPath)))

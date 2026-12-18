@@ -312,6 +312,8 @@ public class AuditFix_ISSUE_ORDER_003_Tests
     private static CheckoutViewModel NewVm(PaymentMethod method = PaymentMethod.COD) => new()
     {
         ShippingName = "Order 003 User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Order 003 Street",
         ShippingPhone = "0901234567",
         PaymentMethod = method,
@@ -321,6 +323,8 @@ public class AuditFix_ISSUE_ORDER_003_Tests
     private static CheckoutController.PlaceOrderJsonDto NewDto(PaymentMethod method = PaymentMethod.COD) => new()
     {
         ShippingName = "Order 003 User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Order 003 Street",
         ShippingPhone = "0901234567",
         PaymentMethod = method.ToString(),

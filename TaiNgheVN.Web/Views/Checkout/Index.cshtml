@@ -122,12 +122,14 @@
                             <select asp-for="ShippingProvince" id="shipProvince" class="form-select" data-initial="@Model.ShippingProvince">
                                 <option value="">Chọn Tỉnh / Thành phố</option>
                             </select>
+                            <span asp-validation-for="ShippingProvince" class="text-danger small"></span>
                         </div>
                         <div class="col-md-4">
                             <label asp-for="ShippingDistrict" class="form-label" for="shipDistrict">Quận / Huyện</label>
                             <select asp-for="ShippingDistrict" id="shipDistrict" class="form-select" data-initial="@Model.ShippingDistrict" disabled>
                                 <option value="">Chọn Quận / Huyện</option>
                             </select>
+                            <span asp-validation-for="ShippingDistrict" class="text-danger small"></span>
                         </div>
                         <div class="col-md-4">
                             <label asp-for="ShippingWard" class="form-label" for="shipWard">Phường / Xã</label>
@@ -136,6 +138,7 @@
                             </select>
                         </div>
                     </div>
+                    <p class="form-text mt-0">Phí vận chuyển được tính theo Tỉnh/Quận đã chọn — vui lòng chọn đúng địa chỉ giao hàng.</p>
 
                     <div class="mb-3">
                         <label asp-for="ShippingDetail" class="form-label" for="shipDetail">Số nhà, tên đường</label>
@@ -309,12 +312,16 @@
     try {
       const qs = new URLSearchParams({ province, district });
       const res = await fetch('/Checkout/SummaryJson?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
-      if (!res.ok) return;
-      const data = await res.json();
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      const note = document.getElementById('shipNote');
+      if (!res.ok || !data || data.success === false) {
+        if (note && data && data.message) note.textContent = data.message;
+        return;
+      }
       if (shipEl) shipEl.textContent = data.shipFormatted || '';
       const grandEl = document.getElementById('grandTotalEl');
       if (grandEl && data.grandWithShipFormatted) grandEl.textContent = data.grandWithShipFormatted;
-      const note = document.getElementById('shipNote');
       if (note) {
         const meta = [data.shipZone, data.estimatedDays ? 'dự kiến ' + data.estimatedDays : ''].filter(Boolean).join(' · ');
         note.textContent = province ? '(' + meta + ')' : '';

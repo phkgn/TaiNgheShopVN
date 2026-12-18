@@ -1238,6 +1238,8 @@ public class AuditFix_ISSUE_DB_015_Tests
             var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
             {
                 ShippingName = "Checkout First",
+                ShippingProvince = "Thành phố Hồ Chí Minh",
+                ShippingDistrict = "Quận Tân Phú",
                 ShippingAddress = "123 DB015 Street",
                 ShippingPhone = "0901234567",
                 PaymentMethod = "COD",
@@ -1276,6 +1278,8 @@ public class AuditFix_ISSUE_DB_015_Tests
             var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
             {
                 ShippingName = "Checkout Second",
+                ShippingProvince = "Thành phố Hồ Chí Minh",
+                ShippingDistrict = "Quận Tân Phú",
                 ShippingAddress = "456 DB015 Other Street",
                 ShippingPhone = "0912345678",
                 PaymentMethod = "COD",

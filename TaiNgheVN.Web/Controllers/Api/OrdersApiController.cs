@@ -37,6 +37,10 @@ public class OrdersApiController : ControllerBase
         return Ok(list.Select(o => new
         {
             o.Id, orderDate = o.OrderDate.AsUtc(), o.Total, o.ShippingFee, o.DiscountedTotal, o.CouponCode,
+            shippingProvince = o.ShippingProvince,
+            shippingDistrict = o.ShippingDistrict,
+            shippingZone = o.ShippingZone,
+            shippingEstimatedDays = o.ShippingEstimatedDays,
             membershipDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveMembershipDiscount(o),
             couponDiscountAmount = TaiNgheVN.Core.Pricing.OrderMath.EffectiveCouponDiscount(o),
             o.RefundedAmount,
@@ -76,6 +80,10 @@ public class OrdersApiController : ControllerBase
             providerTransactionId = o.ProviderTransactionId,
             providerOrderId = o.ProviderOrderId,
             o.ShippingName, o.ShippingAddress, o.ShippingPhone,
+            shippingProvince = o.ShippingProvince,
+            shippingDistrict = o.ShippingDistrict,
+            shippingZone = o.ShippingZone,
+            shippingEstimatedDays = o.ShippingEstimatedDays,
             items = o.OrderItems.Select(i => new
             {
                 i.ProductId, name = i.Product?.Name, variantId = i.VariantId ?? 0, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice

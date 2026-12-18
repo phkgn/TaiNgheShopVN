@@ -356,6 +356,8 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         var vm = new CheckoutViewModel
         {
             ShippingName = "Payment 003 User",
+            ShippingProvince = "Thành phố Hồ Chí Minh",
+            ShippingDistrict = "Quận Tân Phú",
             ShippingAddress = "123 MoMo Street",
             ShippingPhone = "0901234567",
             PaymentMethod = PaymentMethod.MoMo,

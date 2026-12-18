@@ -431,6 +431,7 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         AddProductToCart(env, product);
         var controller = BuildCheckoutController(env, user);
         var vm = ValidVm("TP.HCM", "Quận Tân Phú");
+        vm.ShippingDetail = "123 Form Street";
         vm.ShippingAddress = "123 Form Street, Quận Tân Phú, TP.HCM";
         vm.SaveAddress = true;
 
@@ -831,16 +832,22 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         var options = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
         var details = Assert.IsType<OkObjectResult>(await api.Details(orderId));
-        var detailsJson = JsonSerializer.Serialize(details.Value, options);
-        Assert.Contains("\"shippingProvince\":\"Thành phố Hồ Chí Minh\"", detailsJson);
-        Assert.Contains("\"shippingDistrict\":\"Quận Tân Phú\"", detailsJson);
-        Assert.Contains("\"shippingZone\":\"Lân cận kho Tân Phú (TP.HCM)\"", detailsJson);
-        Assert.Contains("\"shippingEstimatedDays\":\"2–4 giờ\"", detailsJson);
+        using (var detailsDoc = JsonDocument.Parse(JsonSerializer.Serialize(details.Value, options)))
+        {
+            var rootEl = detailsDoc.RootElement;
+            Assert.Equal("Thành phố Hồ Chí Minh", rootEl.GetProperty("shippingProvince").GetString());
+            Assert.Equal("Quận Tân Phú", rootEl.GetProperty("shippingDistrict").GetString());
+            Assert.Equal("Lân cận kho Tân Phú (TP.HCM)", rootEl.GetProperty("shippingZone").GetString());
+            Assert.Equal("2–4 giờ", rootEl.GetProperty("shippingEstimatedDays").GetString());
+        }
 
         var mine = Assert.IsType<OkObjectResult>(await api.Mine());
-        var mineJson = JsonSerializer.Serialize(mine.Value, options);
-        Assert.Contains("\"shippingZone\":\"Lân cận kho Tân Phú (TP.HCM)\"", mineJson);
-        Assert.Contains("\"shippingEstimatedDays\":\"2–4 giờ\"", mineJson);
+        using (var mineDoc = JsonDocument.Parse(JsonSerializer.Serialize(mine.Value, options)))
+        {
+            var row = mineDoc.RootElement.EnumerateArray().Single();
+            Assert.Equal("Lân cận kho Tân Phú (TP.HCM)", row.GetProperty("shippingZone").GetString());
+            Assert.Equal("2–4 giờ", row.GetProperty("shippingEstimatedDays").GetString());
+        }
 
         var adminDetails = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Orders", "Details.cshtml"));
         Assert.Contains("Model.ShippingZone", adminDetails);

@@ -359,6 +359,8 @@ public class AuditFix_ISSUE_CART_005_Tests
     private static CheckoutController.PlaceOrderJsonDto NewDto() => new()
     {
         ShippingName = "Cart Stale User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Cart Stale Street",
         ShippingPhone = "0901234567",
         PaymentMethod = "COD",
@@ -525,7 +527,7 @@ public class AuditFix_ISSUE_CART_005_Tests
 
         AssertJsonSuccess(await h.CartController.AddJson(productId, variantId: 0, quantity: 2));
 
-        var summaryBefore = ReadJson(await h.CheckoutController.SummaryJson(province: null));
+        var summaryBefore = ReadJson(await h.CheckoutController.SummaryJson(province: "Thành phố Hồ Chí Minh", district: "Quận Tân Phú"));
         Assert.Equal(16_000_000, summaryBefore.GetProperty("summary").GetProperty("subtotal").GetInt64());
         Assert.Equal(16_000_000, summaryBefore.GetProperty("summary").GetProperty("grandTotal").GetInt64());
         var indexBefore = Assert.IsType<CheckoutViewModel>(Assert.IsType<ViewResult>(await h.CheckoutController.Index()).Model);
@@ -539,7 +541,7 @@ public class AuditFix_ISSUE_CART_005_Tests
         Assert.Equal(20_000_000, mini.GetProperty("subtotal").GetInt64());
         Assert.Equal(20_000_000, mini.GetProperty("finalTotal").GetInt64());
 
-        var summaryAfter = ReadJson(await h.CheckoutController.SummaryJson(province: null));
+        var summaryAfter = ReadJson(await h.CheckoutController.SummaryJson(province: "Thành phố Hồ Chí Minh", district: "Quận Tân Phú"));
         Assert.Equal(20_000_000, summaryAfter.GetProperty("summary").GetProperty("subtotal").GetInt64());
         Assert.Equal(20_000_000, summaryAfter.GetProperty("summary").GetProperty("grandTotal").GetInt64());
 

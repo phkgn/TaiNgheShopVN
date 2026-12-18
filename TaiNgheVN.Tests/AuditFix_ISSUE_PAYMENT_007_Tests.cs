@@ -312,6 +312,8 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
     private static CheckoutViewModel NewCheckoutVm(PaymentMethod method) => new()
     {
         ShippingName = "Payment Expiry User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Expiry Street",
         ShippingPhone = "0901234567",
         PaymentMethod = method,

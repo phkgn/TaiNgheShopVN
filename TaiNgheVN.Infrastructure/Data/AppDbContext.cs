@@ -103,6 +103,11 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(o => o.ShippingName).HasMaxLength(100);
             e.Property(o => o.ShippingAddress).HasMaxLength(300);
             e.Property(o => o.ShippingPhone).HasMaxLength(20);
+            // ISSUE-PRICING-001: server-validated shipping location + fee zone snapshot.
+            e.Property(o => o.ShippingProvince).HasMaxLength(100);
+            e.Property(o => o.ShippingDistrict).HasMaxLength(100);
+            e.Property(o => o.ShippingZone).HasMaxLength(100);
+            e.Property(o => o.ShippingEstimatedDays).HasMaxLength(50);
 
             e.Property(o => o.CouponCode).HasMaxLength(50);
             e.Property(o => o.IdempotencyKey).HasMaxLength(64);

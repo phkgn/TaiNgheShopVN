@@ -506,6 +506,8 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
     private static CheckoutViewModel BuildCheckoutVm(PaymentMethod method) => new()
     {
         ShippingName = "Payment Test User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Payment Street",
         ShippingPhone = "0901234567",
         PaymentMethod = method,

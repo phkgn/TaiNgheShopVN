@@ -409,6 +409,8 @@ public class AuditFix_ISSUE_PRICING_009_Tests
     private static CheckoutViewModel ValidCheckoutVm() => new()
     {
         ShippingName = "Pricing Guard User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận 1",
         ShippingAddress = "123 Pricing Street, Quận 1, TP.HCM",
         ShippingPhone = "0901234567",
         PaymentMethod = PaymentMethod.COD,
@@ -418,6 +420,8 @@ public class AuditFix_ISSUE_PRICING_009_Tests
     private static CheckoutController.PlaceOrderJsonDto ValidDto() => new()
     {
         ShippingName = "Pricing Guard User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận 1",
         ShippingAddress = "123 Pricing Street, Quận 1, TP.HCM",
         ShippingPhone = "0901234567",
         PaymentMethod = "COD",

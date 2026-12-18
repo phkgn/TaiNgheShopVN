@@ -146,6 +146,27 @@ public static class ShippingFeeCalculator
         return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
 
+    /// <summary>
+    /// Chuẩn hóa tên phường/xã (bỏ tiền tố Phường, Xã, Thị trấn, P., X., TT.).
+    /// </summary>
+    public static string NormalizeWardKey(string? input)
+    {
+        var s = RemoveDiacriticsLower(input);
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+
+        string[] prefixes = ["phuong ", "p. ", "p.", "xa ", "x. ", "x.", "thi tran ", "tt. ", "tt "];
+        foreach (var p in prefixes)
+        {
+            if (s.StartsWith(p, StringComparison.Ordinal))
+            {
+                s = s[p.Length..].TrimStart();
+                break;
+            }
+        }
+
+        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private static string RemoveDiacriticsLower(string? input)
     {
         if (string.IsNullOrWhiteSpace(input)) return string.Empty;

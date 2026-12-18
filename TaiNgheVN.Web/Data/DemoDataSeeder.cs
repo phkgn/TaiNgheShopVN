@@ -361,6 +361,8 @@ public static class DemoDataSeeder
                         ? user.PhoneNumber!.Trim()
                         : PhoneFor(0);
                 order.ShippingAddress = address?.FullAddress ?? user.Address ?? "TP. Hồ Chí Minh";
+                order.ShippingProvince = address?.Province;
+                order.ShippingDistrict = address?.District;
 
                 var itemCount = rng.Next(1, 4);
                 var picked = new HashSet<int>();
@@ -414,8 +416,9 @@ public static class DemoDataSeeder
                 var couponPct = coupon?.DiscountPercent ?? 0;
                 var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, coupon?.MaxDiscountAmount ?? 0);
                 var goodsTotal = OrderMath.GrandTotal(subtotal, membershipAmount, couponAmount);
-                var shippingFee = ShippingFeeCalculator.Calculate(
-                    address?.Province, address?.District, subtotal, user.MembershipLevel).Fee;
+                var shippingQuote = ShippingFeeCalculator.Calculate(
+                    address?.Province, address?.District, subtotal, user.MembershipLevel);
+                var shippingFee = shippingQuote.Fee;
                 var grandTotal = OrderMath.GrandTotalWithShipping(
                     subtotal, membershipAmount, couponAmount, shippingFee);
 
@@ -427,6 +430,8 @@ public static class DemoDataSeeder
                 order.CouponDiscountPercent = couponPct;
                 order.CouponDiscountAmount = couponAmount;
                 order.ShippingFee = shippingFee;
+                order.ShippingZone = shippingQuote.Zone;
+                order.ShippingEstimatedDays = shippingQuote.EstimatedDays;
                 order.PointsEarned = (int)(goodsTotal / 10_000);
 
                 // Payment state SSOT for demo orders (consistent with fulfillment status).

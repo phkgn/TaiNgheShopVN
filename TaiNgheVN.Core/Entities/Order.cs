@@ -65,6 +65,22 @@ public class Order
     [StringLength(20)]
     public string ShippingPhone { get; set; } = string.Empty;
 
+    /// <summary>Canonical Tỉnh/Thành phố snapshot validated via VnLocationsService at checkout (ISSUE-PRICING-001).</summary>
+    [StringLength(100)]
+    public string? ShippingProvince { get; set; }
+
+    /// <summary>Canonical Quận/Huyện snapshot validated in the selected province at checkout.</summary>
+    [StringLength(100)]
+    public string? ShippingDistrict { get; set; }
+
+    /// <summary>Shipping zone label used to compute ShippingFee (audit trail for admin/invoice).</summary>
+    [StringLength(100)]
+    public string? ShippingZone { get; set; }
+
+    /// <summary>Estimated delivery window label from the shipping quote snapshot.</summary>
+    [StringLength(50)]
+    public string? ShippingEstimatedDays { get; set; }
+
     // ---- Payment ----
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.COD;
 
