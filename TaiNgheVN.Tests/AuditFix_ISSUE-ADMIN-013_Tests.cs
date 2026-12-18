@@ -189,7 +189,7 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
     // =========================================================================
 
     [Fact]
-    public async Task AuditLogger_LogAsync_StagesAuditWithoutFlushingPendingBusinessChanges()
+    public async Task AuditLogger_AddLog_StagesAuditWithoutFlushingPendingBusinessChanges()
     {
         var dbPath = NewDbPath();
         try
@@ -203,7 +203,7 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
             var product = new Product { Name = "ADMIN013 Pending", Price = 1_000_000, Stock = 1 };
             db.Products.Add(product);
 
-            await audit.LogAsync("Update", "Product", "999", new { Price = 1_000_000 },
+            audit.AddLog("Update", "Product", "999", new { Price = 1_000_000 },
                 new { Price = 1_200_000 }, "admin-admin013", "admin@admin013.test");
 
             // The audit logger must only stage the AuditLog; the shared DbContext still has

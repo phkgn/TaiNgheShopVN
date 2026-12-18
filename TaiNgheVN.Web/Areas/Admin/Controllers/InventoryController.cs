@@ -121,11 +121,21 @@ public class InventoryController : Controller
         if (po.Items.Count == 0) { TempData["Error"] = "Phiếu phải có ít nhất 1 dòng hàng SL > 0."; return RedirectToAction(nameof(CreatePO)); }
         po.TotalQty = po.Items.Sum(x => x.Quantity);
         po.TotalCost = po.Items.Sum(x => x.Quantity * x.CostPrice);
+
+        // Transaction bao trọn PO + AuditLog: SaveChanges lần 1 lấy Id sinh tự động (trong tx),
+        // rồi ghi AuditLog với EntityId = po.Id thật và SaveChanges lần 2 trước khi commit.
+        // Lỗi audit sẽ rollback cả PurchaseOrder (không có orphan business row).
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
         _db.PurchaseOrders.Add(po);
-        // Audit được thêm trước SaveChanges để cùng commit/rollback với PurchaseOrder.
+        await _db.SaveChangesAsync();
         _audit.AddLog("Create", "PurchaseOrder", po.Id.ToString(), null,
             new { po.SupplierName, po.TotalQty, po.TotalCost }, CurrentUserId(), CurrentUserName());
         await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
+
         TempData["Success"] = $"Tạo phiếu nhập #{po.Id} (nháp) thành công!";
         return RedirectToAction(nameof(PurchaseOrders));
     }

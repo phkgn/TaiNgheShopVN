@@ -41,17 +41,6 @@ public class AuditLogger
         return log;
     }
 
-    /// <summary>
-    /// Staging-only tương thích ngược: thêm audit vào DbContext, KHÔNG gọi SaveChanges.
-    /// Caller phải SaveChanges/Commit trong transaction nghiệp vụ của mình.
-    /// </summary>
-    public Task LogAsync(string action, string entity, string entityId,
-        object? oldValues, object? newValues, string? userId = null, string? userName = null)
-    {
-        AddLog(action, entity, entityId, oldValues, newValues, userId, userName);
-        return Task.CompletedTask;
-    }
-
     public AuditLog AddProductChange(int productId, object oldV, object newV, string? userId = null, string? userName = null)
         => AddLog("Update", "Product", productId.ToString(), oldV, newV, userId, userName);
 
