@@ -1,3 +1,5 @@
+using System.Collections;
+using System.Reflection;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
@@ -10,12 +12,15 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
 using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Infrastructure.Repositories;
+using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Controllers;
 using TaiNgheVN.Web.Services;
 
@@ -616,6 +621,21 @@ public class AuditFix_ISSUE_DB_007_Tests
         public Task DeleteFileAsync(string filePath) => Task.CompletedTask;
     }
 
+    private sealed class NullEmailSender : IEmailSender
+    {
+        public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
+    }
+
+    private sealed class CapturingEmailSender : IEmailSender
+    {
+        public List<(string To, string Subject, string Body)> Sent { get; } = new();
+        public Task SendEmailAsync(string toEmail, string subject, string htmlBody)
+        {
+            Sent.Add((toEmail, subject, htmlBody));
+            return Task.CompletedTask;
+        }
+    }
+
     private sealed class SimpleUrlHelper : IUrlHelper
     {
         public ActionContext ActionContext { get; }
@@ -802,5 +822,168 @@ public class AuditFix_ISSUE_DB_007_Tests
         Assert.IsType<RedirectToActionResult>(result);
         var verifyDb = env.Services.GetRequiredService<AppDbContext>();
         Assert.False(await verifyDb.ProductVariants.AsNoTracking().AnyAsync(v => v.Id == variantId));
+    }
+
+    // =========================================================================
+    // 6. Null VariantId lifted-comparison regressions (Reorder + confirmation email)
+    // =========================================================================
+
+    private static async Task<AppUser> CreateUserAsync(DisposableEnv env, string email)
+    {
+        var userManager = env.Services.GetRequiredService<UserManager<AppUser>>();
+        var user = new AppUser
+        {
+            UserName = email,
+            Email = email,
+            FullName = "DB007 Test User",
+            EmailConfirmed = true
+        };
+        var result = await userManager.CreateAsync(user, "Test@123");
+        Assert.True(result.Succeeded, string.Join("; ", result.Errors.Select(e => e.Description)));
+        return user;
+    }
+
+    private static AccountController CreateAccountController(DisposableEnv env, AppUser user)
+    {
+        var http = new DefaultHttpContext
+        {
+            User = new ClaimsPrincipal(new ClaimsIdentity(new[]
+            {
+                new Claim(ClaimTypes.NameIdentifier, user.Id),
+                new Claim(ClaimTypes.Name, user.UserName ?? user.Email ?? "user"),
+                new Claim(ClaimTypes.Email, user.Email ?? "")
+            }, "TestAuth"))
+        };
+        var accessor = new HttpContextAccessor { HttpContext = http };
+        var controller = new AccountController(
+            env.Services.GetRequiredService<UserManager<AppUser>>(),
+            env.Services.GetRequiredService<SignInManager<AppUser>>(),
+            env.Db,
+            new DbCartService(accessor, env.Db),
+            new StockService(env.Db),
+            new NullEmailSender(),
+            new ConfigurationBuilder().Build(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AccountController>.Instance);
+        controller.ControllerContext = new ControllerContext { HttpContext = http };
+        controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
+        controller.Url = new SimpleUrlHelper(new ActionContext(http, new RouteData(), new ActionDescriptor()));
+        return controller;
+    }
+
+    [Fact]
+    public async Task Reorder_LegacyDeletedVariantRow_OnVariantProduct_SkipsAndDoesNotPolluteCart()
+    {
+        using var env = CreateEnv();
+        var user = await CreateUserAsync(env, "db007-reorder@test.vn");
+        var product = new Product { Name = "DB007 Reorder Headphones", Price = 1_000_000, Stock = 5 };
+        var variant = new ProductVariant
+        {
+            Product = product, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed",
+            Price = 1_000_000, Stock = 5, SKU = "DB007-REORDER-VAR"
+        };
+        product.Variants.Add(variant);
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+
+        var order = new Order
+        {
+            UserId = user.Id,
+            ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
+            OrderItems = new List<OrderItem>
+            {
+                new()
+                {
+                    ProductId = product.Id,
+                    VariantId = null,
+                    VariantInfo = "Đen - Mặc định",
+                    Quantity = 1,
+                    UnitPrice = 1_000_000
+                }
+            }
+        };
+        env.Db.Orders.Add(order);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateAccountController(env, user);
+        var result = await controller.Reorder(order.Id);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.Empty(await env.Db.UserCartItems.AsNoTracking().ToListAsync());
+        Assert.Empty(await env.Db.UserCarts.AsNoTracking().ToListAsync());
+        Assert.Contains("hết hàng", controller.TempData["Success"] as string ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task Reorder_LegacyBaseProductRow_OnPlainProduct_StillAddsToCart()
+    {
+        using var env = CreateEnv();
+        var user = await CreateUserAsync(env, "db007-reorder-plain@test.vn");
+        var product = new Product { Name = "DB007 Plain Product", Price = 500_000, Stock = 5 };
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+
+        var order = new Order
+        {
+            UserId = user.Id,
+            ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
+            OrderItems = new List<OrderItem>
+            {
+                new() { ProductId = product.Id, VariantId = null, VariantInfo = null, Quantity = 1, UnitPrice = 500_000 }
+            }
+        };
+        env.Db.Orders.Add(order);
+        await env.Db.SaveChangesAsync();
+
+        var controller = CreateAccountController(env, user);
+        var result = await controller.Reorder(order.Id);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var cartItem = Assert.Single(await env.Db.UserCartItems.AsNoTracking().ToListAsync());
+        Assert.Equal(product.Id, cartItem.ProductId);
+        Assert.Equal(0, cartItem.VariantId);
+        Assert.Equal(1, cartItem.Quantity);
+        Assert.Contains("Đã thêm 1 món", controller.TempData["Success"] as string ?? string.Empty);
+    }
+
+    [Fact]
+    public async Task OrderConfirmationEmail_BaseProductOrderItemWithNullVariantId_UsesRealProductName()
+    {
+        var sender = new CapturingEmailSender();
+        var controller = new CheckoutController(
+            null!, null!, null!, null!, null!, sender, null!, null!, null!,
+            Microsoft.Extensions.Options.Options.Create(new MoMoOptions()), null!, new ConfigurationBuilder().Build(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
+            null!, Microsoft.Extensions.Options.Options.Create(new VietQrOptions()));
+
+        var product = new Product { Id = 501, Name = "DB007 Base Product Name", Price = 1_500_000, Stock = 10 };
+        var order = new Order
+        {
+            Id = 77,
+            ShippingName = "A", ShippingAddress = "B", ShippingPhone = "0901234567",
+            Total = 3_000_000, DiscountedTotal = 3_000_000,
+            OrderItems = new List<OrderItem>
+            {
+                new() { ProductId = 501, VariantId = null, VariantInfo = null, Quantity = 2, UnitPrice = 1_500_000 }
+            }
+        };
+
+        var pricedLineType = typeof(CheckoutController).GetNestedType("PricedLine", BindingFlags.NonPublic);
+        Assert.NotNull(pricedLineType);
+        var ctor = pricedLineType!.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Single(c => c.GetParameters().Length == 5);
+        var line = ctor.Invoke(new object?[] { product, 0, null, 2, 1_500_000L });
+        var lines = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pricedLineType))!;
+        lines.Add(line);
+
+        var method = typeof(CheckoutController).GetMethod(
+            "SendOrderConfirmationEmailAsync", BindingFlags.NonPublic | BindingFlags.Instance);
+        Assert.NotNull(method);
+        var task = (Task)method!.Invoke(controller, new object?[] { order, lines, "buyer@example.com" })!;
+        await task;
+
+        var email = Assert.Single(sender.Sent);
+        Assert.Equal("buyer@example.com", email.To);
+        Assert.Contains(product.Name, email.Body);
+        Assert.DoesNotContain("<td>SP</td>", email.Body);
     }
 }
