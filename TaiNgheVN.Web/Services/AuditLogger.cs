@@ -1,4 +1,5 @@
 using System.Text.Json;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 
@@ -27,13 +28,15 @@ public class AuditLogger
         var opts = new JsonSerializerOptions { WriteIndented = false };
         var log = new AuditLog
         {
-            Action = action,
-            EntityName = entity,
-            EntityId = entityId,
+            Action = TextLimit.Truncate(action, AuditLog.ActionMaxLength),
+            EntityName = TextLimit.Truncate(entity, AuditLog.EntityNameMaxLength),
+            EntityId = TextLimit.Truncate(entityId, AuditLog.EntityIdMaxLength),
             OldValuesJson = oldValues is null ? null : JsonSerializer.Serialize(oldValues, opts),
             NewValuesJson = newValues is null ? null : JsonSerializer.Serialize(newValues, opts),
             UserId = userId,
-            UserName = userName ?? _http.HttpContext?.User?.Identity?.Name ?? "system",
+            UserName = TextLimit.Truncate(
+                userName ?? _http.HttpContext?.User?.Identity?.Name ?? "system",
+                AuditLog.UserNameMaxLength),
             IpAddress = _http.HttpContext?.Connection?.RemoteIpAddress?.ToString(),
             Timestamp = DateTime.UtcNow
         };

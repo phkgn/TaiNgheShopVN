@@ -14,6 +14,10 @@ public enum PointTransactionType
 /// </summary>
 public class PointTransaction
 {
+    public const int ReferenceMaxLength = 100;
+    public const int NoteMaxLength = 500;
+    public const int PerformedByMaxLength = 100;
+
     public int Id { get; set; }
 
     public string UserId { get; set; } = string.Empty;

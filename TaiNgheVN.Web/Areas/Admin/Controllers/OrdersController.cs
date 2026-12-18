@@ -176,7 +176,9 @@ public class OrdersController : Controller
 
         // Get current user info for logging
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
-        var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
+        var performedBy = TextLimit.Truncate(
+            currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin",
+            OrderLog.PerformedByMaxLength);
 
         // Bọc transaction + chuyển trạng thái nguyên tử để tránh race condition khi 2 admin bấm đồng thời
         // (tránh hoàn kho 2 lần khi hủy hoặc cộng điểm 2 lần khi giao thành công).
@@ -255,7 +257,7 @@ public class OrdersController : Controller
             PerformedBy = performedBy,
             UserId = currentUser?.Id,
             Timestamp = DateTime.UtcNow,
-            Note = paymentLogNote
+            Note = paymentLogNote is null ? null : TextLimit.Truncate(paymentLogNote, OrderLog.NoteMaxLength)
         };
         _db.OrderLogs.Add(log);
 
@@ -340,7 +342,9 @@ public class OrdersController : Controller
         }
 
         var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
-        var performedBy = currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin";
+        var performedBy = TextLimit.Truncate(
+            currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin",
+            OrderLog.PerformedByMaxLength);
         var oldPaymentStatus = order.PaymentStatus.ToString();
         var paidAt = DateTime.UtcNow;
 
@@ -387,7 +391,9 @@ public class OrdersController : Controller
                 UserId = currentUser?.Id,
                 OldStatus = order.Status,
                 NewStatus = order.Status,
-                Note = $"Admin xác nhận thanh toán đơn legacy ({PaymentMethodHelper.GetShortName(order.PaymentMethod)} · Mã GD: {code}).",
+                Note = TextLimit.Truncate(
+                    $"Admin xác nhận thanh toán đơn legacy ({PaymentMethodHelper.GetShortName(order.PaymentMethod)} · Mã GD: {code}).",
+                    OrderLog.NoteMaxLength),
                 Timestamp = paidAt
             });
 

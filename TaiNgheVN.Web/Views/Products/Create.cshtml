@@ -23,7 +23,7 @@
     <div class="row">
         <div class="col-12">
             <label asp-for="Name" class="form-label">Tên sản phẩm <span class="text-danger">*</span></label>
-            <input asp-for="Name" class="form-control" placeholder="VD: Sony WH-1000XM5" />
+            <input asp-for="Name" class="form-control" placeholder="VD: Sony WH-1000XM5" maxlength="@Product.NameMaxLength" />
             <span asp-validation-for="Name" class="text-danger small"></span>
         </div>
 
@@ -39,7 +39,7 @@
         </div>
         <div class="col-md-6">
             <label asp-for="Brand" class="form-label">Thương hiệu</label>
-            <input asp-for="Brand" class="form-control" placeholder="VD: Sony, Apple, Samsung" />
+            <input asp-for="Brand" class="form-control" placeholder="VD: Sony, Apple, Samsung" maxlength="@Product.BrandMaxLength" />
         </div>
 
         <div class="col-md-6">
@@ -109,7 +109,7 @@
 
         <div class="col-12">
             <label asp-for="Description" class="form-label">Mô tả sản phẩm</label>
-            <textarea asp-for="Description" class="form-control" rows="6"
+            <textarea asp-for="Description" class="form-control" rows="6" maxlength="@Product.DescriptionMaxLength"
                       placeholder="Nhập mô tả chi tiết về sản phẩm. Hỗ trợ HTML."></textarea>
             <div class="form-text">Hỗ trợ HTML để định dạng: in đậm, danh sách, ảnh, tiêu đề...</div>
         </div>

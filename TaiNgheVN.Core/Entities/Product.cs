@@ -6,10 +6,16 @@ namespace TaiNgheVN.Core.Entities;
 
 public class Product : IValidatableObject
 {
+    public const int NameMaxLength = 200;
+    public const int BrandMaxLength = 100;
+    public const int ImageUrlMaxLength = 500;
+    public const int TechSpecsJsonMaxLength = 4000;
+    public const int DescriptionMaxLength = 20000;
+
     public int Id { get; set; }
 
     [Required(ErrorMessage = "Tên sản phẩm là bắt buộc.")]
-    [StringLength(200, ErrorMessage = "Tên sản phẩm tối đa 200 ký tự.")]
+    [StringLength(NameMaxLength, ErrorMessage = "Tên sản phẩm tối đa 200 ký tự.")]
     public string Name { get; set; } = string.Empty;
 
     /// <summary>Price in VND (stored as long for SQLite optimization).</summary>
@@ -24,7 +30,7 @@ public class Product : IValidatableObject
     public DateTime? SaleEndDate { get; set; }
 
     /// <summary>Thương hiệu</summary>
-    [StringLength(100)]
+    [StringLength(BrandMaxLength)]
     public string? Brand { get; set; }
 
     /// <summary>Mô tả sản phẩm (HTML)</summary>
@@ -37,6 +43,7 @@ public class Product : IValidatableObject
     public int Stock { get; set; }
 
     /// <summary>Relative URL to the product image.</summary>
+    [StringLength(ImageUrlMaxLength)]
     public string? ImageUrl { get; set; }
 
     public int? CategoryId { get; set; }

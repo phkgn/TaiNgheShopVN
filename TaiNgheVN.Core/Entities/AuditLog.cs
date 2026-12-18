@@ -3,6 +3,11 @@ namespace TaiNgheVN.Core.Entities;
 /// <summary>Nhật ký kiểm toán: ai đã làm gì với entity nào (giá, kho, trạng thái đơn...).</summary>
 public class AuditLog
 {
+    public const int UserNameMaxLength = 100;
+    public const int ActionMaxLength = 50;
+    public const int EntityNameMaxLength = 100;
+    public const int EntityIdMaxLength = 50;
+
     public int Id { get; set; }
 
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;

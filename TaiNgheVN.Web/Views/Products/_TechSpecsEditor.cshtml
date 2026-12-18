@@ -7,7 +7,8 @@
     </label>
 
     @* Hidden field carries the actual JSON to the server *@
-    <input type="hidden" asp-for="TechSpecsJson" id="techSpecsHidden" />
+    <input type="hidden" asp-for="TechSpecsJson" id="techSpecsHidden" maxlength="@Product.TechSpecsJsonMaxLength" />
+    <span asp-validation-for="TechSpecsJson" class="text-danger small"></span>
 
     @* Datalist for key suggestions *@
     @* Key canonical (tiếng Anh) khớp với storefront (_ProductCard, Details, Home, Compare) *@
@@ -33,7 +34,7 @@
     </button>
 
     <small class="text-muted d-block mt-1">
-        Nhập tên thông số và giá trị. Dữ liệu sẽ được tự động chuyển thành JSON.
+        Nhập tên thông số và giá trị. Dữ liệu sẽ được tự động chuyển thành JSON (tối đa @Product.TechSpecsJsonMaxLength ký tự).
     </small>
 </div>
 

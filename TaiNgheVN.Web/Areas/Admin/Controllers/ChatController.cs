@@ -212,9 +212,9 @@ public class ChatController : Controller
         {
             RoomId = roomId,
             SenderId = senderId,
-            SenderName = string.IsNullOrWhiteSpace(sender.FullName)
-                ? User?.Identity?.Name ?? "Admin"
-                : sender.FullName,
+            SenderName = ChatMessaging.NormalizeSenderName(
+                sender.FullName,
+                string.IsNullOrWhiteSpace(User?.Identity?.Name) ? "Admin" : User!.Identity!.Name!),
             IsFromAdmin = true,
             Message = normalized
         };

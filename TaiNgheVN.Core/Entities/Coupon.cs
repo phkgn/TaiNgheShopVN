@@ -5,10 +5,12 @@ namespace TaiNgheVN.Core.Entities;
 
 public class Coupon
 {
+    public const int CodeMaxLength = 50;
+
     public int Id { get; set; }
 
     [Required(ErrorMessage = "Mã giảm giá là bắt buộc.")]
-    [StringLength(50, ErrorMessage = "Mã giảm giá tối đa 50 ký tự.")]
+    [StringLength(CodeMaxLength, ErrorMessage = "Mã giảm giá tối đa 50 ký tự.")]
     public string Code { get; set; } = string.Empty;
 
     /// <summary>Discount percentage (1–100).</summary>

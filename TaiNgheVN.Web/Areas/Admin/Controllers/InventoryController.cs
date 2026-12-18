@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
@@ -62,6 +63,18 @@ public class InventoryController : Controller
     public async Task<IActionResult> CreatePO(string supplierName, string? note, List<int>? productIds, List<int>? variantIds, List<int>? quantities, List<long>? costPrices)
     {
         if (string.IsNullOrWhiteSpace(supplierName)) { TempData["Error"] = "Tên NCC là bắt buộc."; return RedirectToAction(nameof(CreatePO)); }
+        supplierName = supplierName.Trim();
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (supplierName.Length > PurchaseOrder.SupplierNameMaxLength)
+        {
+            TempData["Error"] = $"Tên nhà cung cấp tối đa {PurchaseOrder.SupplierNameMaxLength} ký tự.";
+            return RedirectToAction(nameof(CreatePO));
+        }
+        if (note is not null && note.Length > PurchaseOrder.NoteMaxLength)
+        {
+            TempData["Error"] = $"Ghi chú phiếu nhập tối đa {PurchaseOrder.NoteMaxLength} ký tự.";
+            return RedirectToAction(nameof(CreatePO));
+        }
         productIds ??= new List<int>();
         variantIds ??= new List<int>();
         quantities ??= new List<int>();
@@ -79,8 +92,9 @@ public class InventoryController : Controller
 
         var po = new PurchaseOrder
         {
-            SupplierName = supplierName.Trim(), Note = note,
-            CreatedBy = CurrentUserName(), CreatedById = CurrentUserId()
+            SupplierName = supplierName, Note = note,
+            CreatedBy = TextLimit.Truncate(CurrentUserName(), PurchaseOrder.CreatedByMaxLength),
+            CreatedById = CurrentUserId()
         };
         for (int i = 0; i < productIds.Count; i++)
         {
@@ -284,6 +298,12 @@ public class InventoryController : Controller
     public async Task<IActionResult> Adjust(int productId, int variantId, int newStock, string? note)
     {
         if (newStock < 0) { TempData["Error"] = "Tồn kho không được âm."; return RedirectToAction(nameof(Index)); }
+        note = string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+        if (note is not null && note.Length > StockLog.NoteMaxLength)
+        {
+            TempData["Error"] = $"Ghi chú điều chỉnh tối đa {StockLog.NoteMaxLength} ký tự.";
+            return RedirectToAction(nameof(Index));
+        }
         try
         {
             await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);

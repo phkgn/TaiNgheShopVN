@@ -44,9 +44,28 @@ public class CategoriesController : Controller
 
     public IActionResult Create() => View();
 
+    private void ValidateCategory(Category category)
+    {
+        category.Name = (category.Name ?? string.Empty).Trim();
+        category.Description = string.IsNullOrWhiteSpace(category.Description) ? null : category.Description.Trim();
+        if (string.IsNullOrWhiteSpace(category.Name))
+            AddModelErrorIfNone(nameof(Category.Name), "Tên danh mục là bắt buộc.");
+        else if (category.Name.Length > Category.NameMaxLength)
+            AddModelErrorIfNone(nameof(Category.Name), $"Tên danh mục tối đa {Category.NameMaxLength} ký tự.");
+        if (category.Description is not null && category.Description.Length > Category.DescriptionMaxLength)
+            AddModelErrorIfNone(nameof(Category.Description), $"Mô tả danh mục tối đa {Category.DescriptionMaxLength} ký tự.");
+    }
+
+    private void AddModelErrorIfNone(string key, string message)
+    {
+        if (ModelState.TryGetValue(key, out var entry) && entry.Errors.Count > 0) return;
+        ModelState.AddModelError(key, message);
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Category category)
     {
+        ValidateCategory(category);
         if (!ModelState.IsValid) return View(category);
         var relational = _db.Database.IsRelational();
         await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
@@ -71,6 +90,7 @@ public class CategoriesController : Controller
     public async Task<IActionResult> Edit(int id, Category category)
     {
         if (id != category.Id) return BadRequest();
+        ValidateCategory(category);
         if (!ModelState.IsValid) return View(category);
 
         var existing = await _db.Categories.FindAsync(id);

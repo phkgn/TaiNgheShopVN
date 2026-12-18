@@ -23,7 +23,7 @@
     <div class="row">
         <div class="col-md-8">
             <label asp-for="Title" class="form-label">Tiêu đề <span class="text-danger">*</span></label>
-            <input asp-for="Title" class="form-control" placeholder="VD: Tuần lễ tai nghe không dây" />
+            <input asp-for="Title" class="form-control" placeholder="VD: Tuần lễ tai nghe không dây" maxlength="@Banner.TitleMaxLength" />
             <span asp-validation-for="Title" class="text-danger small"></span>
         </div>
         <div class="col-md-4">
@@ -34,7 +34,7 @@
 
         <div class="col-12">
             <label asp-for="Subtitle" class="form-label">Phụ đề</label>
-            <input asp-for="Subtitle" class="form-control" placeholder="Mô tả ngắn kèm theo tiêu đề" />
+            <input asp-for="Subtitle" class="form-control" placeholder="Mô tả ngắn kèm theo tiêu đề" maxlength="@Banner.SubtitleMaxLength" />
         </div>
 
         <div class="col-md-6">
@@ -44,7 +44,7 @@
         </div>
         <div class="col-md-6">
             <label asp-for="LinkUrl" class="form-label">Liên kết</label>
-            <input asp-for="LinkUrl" class="form-control" placeholder="/products" />
+            <input asp-for="LinkUrl" class="form-control" placeholder="/products" maxlength="@Banner.LinkUrlMaxLength" />
             <div class="form-text">Đường dẫn khi khách nhấn vào banner.</div>
         </div>
 
