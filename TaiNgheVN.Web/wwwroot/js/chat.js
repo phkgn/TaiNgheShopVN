@@ -7,11 +7,13 @@
   var input = document.getElementById('chatInput');
   var badge = document.getElementById('chatFabBadge');
   var sendBtn = document.getElementById('chatSend');
-  var lastId = 0, opened = false, unread = 0, pendingRead = false, sending = false, conn = null;
+  var loadMoreBtn = document.getElementById('chatLoadMore');
+  var lastId = 0, oldestId = null, hasMore = false, loadingOlder = false;
+  var opened = false, unread = 0, pendingRead = false, sending = false, conn = null;
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function scroll() { box.scrollTop = box.scrollHeight; }
-  function render(m) {
+  function render(m, beforeNode) {
     var mine = !!m.isMine;
     var wrap = document.createElement('div');
     wrap.className = 'chat-msg' + (mine ? ' mine' : '') + (m.pending ? ' chat-msg--pending' : '');
@@ -22,7 +24,8 @@
     meta.textContent = m.time || '';
     wrap.appendChild(text);
     wrap.appendChild(meta);
-    box.appendChild(wrap);
+    if (beforeNode) box.insertBefore(wrap, beforeNode);
+    else box.appendChild(wrap);
     return wrap;
   }
   function setBadge() {
@@ -44,8 +47,13 @@
     conn.invoke('MarkRead', '').catch(function () { if (opened) pendingRead = true; });
   }
 
-  function fetchHistory() {
-    return fetch('/Chat/History', { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+  function fetchHistory(beforeId, limit) {
+    var url = '/Chat/History';
+    var params = [];
+    if (beforeId) params.push('beforeId=' + encodeURIComponent(beforeId));
+    if (limit) params.push('limit=' + encodeURIComponent(limit));
+    if (params.length) url += '?' + params.join('&');
+    return fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
   }
   function historyMessages(data) {
@@ -58,10 +66,44 @@
     }
     return items.filter(function (m) { return m.isFromAdmin && !m.isRead; }).length;
   }
+  function historyOldestId(data, items) {
+    if (data && typeof data.oldestId === 'number') return data.oldestId;
+    return items.length ? items[0].id : null;
+  }
+  function updateLoadMore() {
+    if (!loadMoreBtn) return;
+    loadMoreBtn.classList.toggle('d-none', !(hasMore && oldestId !== null && oldestId !== undefined));
+  }
+  function loadOlderMessages() {
+    if (loadingOlder || !hasMore || oldestId === null || oldestId === undefined) return;
+    loadingOlder = true;
+    if (loadMoreBtn) loadMoreBtn.disabled = true;
+    fetchHistory(oldestId, 50).then(function (data) {
+      var items = historyMessages(data);
+      var anchor = box.querySelector('.chat-msg');
+      var prevHeight = box.scrollHeight;
+      var prevTop = box.scrollTop;
+      // Items trả về đã tăng dần theo Id; chèn lần lượt trước anchor cố định để giữ đúng thứ tự.
+      items.forEach(function (m) { render(m, anchor); });
+      if (items.length) oldestId = historyOldestId(data, items);
+      hasMore = !!(data && data.hasMore);
+      box.scrollTop = prevTop + (box.scrollHeight - prevHeight);
+    }).catch(function () {
+      if (window.showToast) showToast('Không tải được tin cũ hơn, thử lại.', 'error');
+    }).then(function () {
+      loadingOlder = false;
+      if (loadMoreBtn) loadMoreBtn.disabled = false;
+      updateLoadMore();
+    });
+  }
+  if (loadMoreBtn) loadMoreBtn.addEventListener('click', loadOlderMessages);
 
   fetchHistory().then(function (data) {
     var items = historyMessages(data);
     items.forEach(function (m) { render(m); lastId = Math.max(lastId, m.id); });
+    if (items.length) oldestId = historyOldestId(data, items);
+    hasMore = !!(data && data.hasMore);
+    updateLoadMore();
     if (!opened) {
       unread = historyUnread(data, items);
       setBadge();
@@ -141,11 +183,17 @@
     var connectedState = (typeof signalR !== 'undefined' && signalR.HubConnectionState) ? signalR.HubConnectionState.Connected : 1;
     if (!conn || conn.state !== connectedState) {
       fetchHistory().then(function (data) {
-        historyMessages(data).filter(function (m) { return m.id > lastId; }).forEach(function (m) {
+        var items = historyMessages(data);
+        items.filter(function (m) { return m.id > lastId; }).forEach(function (m) {
           render(m); lastId = Math.max(lastId, m.id);
           if (m.isFromAdmin && !opened) { unread++; setBadge(); }
           else if (m.isFromAdmin && opened) { markRead(); }
         });
+        if (oldestId === null && items.length) {
+          oldestId = historyOldestId(data, items);
+          hasMore = !!(data && data.hasMore);
+          updateLoadMore();
+        }
         scroll();
       }).catch(function () {});
     }
