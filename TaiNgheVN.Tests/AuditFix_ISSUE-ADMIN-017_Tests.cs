@@ -226,7 +226,7 @@ public class AuditFix_ISSUE_ADMIN_017_Tests
         Assert.Equal(newUrl, observedImageUrlDuringOldDelete);
         Assert.False(UploadExists(env, oldUrl));
         Assert.True(UploadExists(env, newUrl));
-        Assert.Equal(new[] { "new-edit-ok.jpg" }, BannerUploadFiles(env));
+        Assert.Equal(new[] { Path.GetFileName(newUrl) }, BannerUploadFiles(env));
 
         var log = await env.GetSingleAuditLogAsync();
         Assert.Equal("Update", log.Action);

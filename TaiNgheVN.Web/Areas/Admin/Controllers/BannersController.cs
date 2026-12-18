@@ -2,7 +2,9 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
@@ -20,13 +22,20 @@ public class BannersController : Controller
     private readonly IFileStorageService _fileStorage;
     private readonly IMemoryCache _cache;
     private readonly AuditLogger _audit;
+    private readonly ILogger<BannersController>? _logger;
 
-    public BannersController(AppDbContext db, IFileStorageService fileStorage, IMemoryCache cache, AuditLogger audit)
+    public BannersController(
+        AppDbContext db,
+        IFileStorageService fileStorage,
+        IMemoryCache cache,
+        AuditLogger audit,
+        ILogger<BannersController>? logger = null)
     {
         _db = db;
         _fileStorage = fileStorage;
         _cache = cache;
         _audit = audit;
+        _logger = logger;
     }
 
     private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
@@ -124,27 +133,79 @@ public class BannersController : Controller
         }
     }
 
+    /// <summary>
+    /// Xóa file trên đĩa theo kiểu best-effort sau khi DB đã commit (hoặc để dọn file mới
+    /// khi DB rollback). Lỗi xóa file chỉ được log, không được che lỗi DB gốc.
+    /// </summary>
+    private async Task DeleteFilesBestEffortAsync(IEnumerable<string?> fileUrls)
+    {
+        foreach (var url in fileUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u!)
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await _fileStorage.DeleteFileAsync(url);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Không thể xóa file upload banner {FileUrl}.", url);
+            }
+        }
+    }
+
+    private async Task RollbackQuietlyAsync(IDbContextTransaction? transaction)
+    {
+        if (transaction is null) return;
+        try
+        {
+            await transaction.RollbackAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Không thể rollback transaction khi dọn file upload banner.");
+        }
+    }
+
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Create(Banner banner, IFormFile? imageFile)
     {
         NormalizeAndValidateSchedule(banner);
         if (!ModelState.IsValid) return View(banner);
 
-        if (imageFile is not null && imageFile.Length > 0)
-        {
-            var url = await TrySaveUploadAsync(imageFile);
-            if (url is null) return View(banner);
-            banner.ImageUrl = url;
-        }
-
+        string? newlySavedUrl = null;
         var relational = _db.Database.IsRelational();
         await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
-        _db.Banners.Add(banner);
-        await _db.SaveChangesAsync();
-        _audit.AddLog("Create", "Banner", banner.Id.ToString(), null,
-            Snapshot(banner), CurrentUserId, CurrentUserName);
-        await _db.SaveChangesAsync();
-        if (tx is not null) await tx.CommitAsync();
+        try
+        {
+            if (imageFile is not null && imageFile.Length > 0)
+            {
+                var url = await TrySaveUploadAsync(imageFile);
+                if (url is null)
+                {
+                    await RollbackQuietlyAsync(tx);
+                    return View(banner);
+                }
+                newlySavedUrl = url;
+                banner.ImageUrl = url;
+            }
+
+            _db.Banners.Add(banner);
+            await _db.SaveChangesAsync();
+            _audit.AddLog("Create", "Banner", banner.Id.ToString(), null,
+                Snapshot(banner), CurrentUserId, CurrentUserName);
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch
+        {
+            await RollbackQuietlyAsync(tx);
+            if (newlySavedUrl is not null)
+                await DeleteFilesBestEffortAsync(new[] { newlySavedUrl });
+            throw;
+        }
+
         InvalidateHomeCache();
         TempData["Success"] = "Thêm banner thành công!";
         return RedirectToAction(nameof(Index));
@@ -168,30 +229,51 @@ public class BannersController : Controller
         if (existing is null) return NotFound();
 
         var oldSnap = Snapshot(existing);
-        existing.Title = banner.Title;
-        existing.Subtitle = banner.Subtitle;
-        existing.LinkUrl = banner.LinkUrl;
-        existing.IsActive = banner.IsActive;
-        existing.SortOrder = banner.SortOrder;
-        existing.StartDate = banner.StartDate;
-        existing.EndDate = banner.EndDate;
-
-        if (imageFile is not null && imageFile.Length > 0)
+        var oldImageUrl = existing.ImageUrl;
+        var newlySavedUrl = (string?)null;
+        var filesToDeleteAfterCommit = new List<string>();
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational ? await _db.Database.BeginTransactionAsync() : null;
+        try
         {
-            var newUrl = await TrySaveUploadAsync(imageFile);
-            if (newUrl is null)
+            if (imageFile is not null && imageFile.Length > 0)
             {
-                TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-                return RedirectToAction(nameof(Edit), new { id });
+                var newUrl = await TrySaveUploadAsync(imageFile);
+                if (newUrl is null)
+                {
+                    await RollbackQuietlyAsync(tx);
+                    TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+                    return RedirectToAction(nameof(Edit), new { id });
+                }
+                newlySavedUrl = newUrl;
+                if (!string.IsNullOrEmpty(oldImageUrl)
+                    && !string.Equals(oldImageUrl, newUrl, StringComparison.OrdinalIgnoreCase))
+                    filesToDeleteAfterCommit.Add(oldImageUrl);
+                existing.ImageUrl = newUrl;
             }
-            if (!string.IsNullOrEmpty(existing.ImageUrl))
-                await _fileStorage.DeleteFileAsync(existing.ImageUrl);
-            existing.ImageUrl = newUrl;
+
+            existing.Title = banner.Title;
+            existing.Subtitle = banner.Subtitle;
+            existing.LinkUrl = banner.LinkUrl;
+            existing.IsActive = banner.IsActive;
+            existing.SortOrder = banner.SortOrder;
+            existing.StartDate = banner.StartDate;
+            existing.EndDate = banner.EndDate;
+
+            _audit.AddLog("Update", "Banner", existing.Id.ToString(), oldSnap,
+                Snapshot(existing), CurrentUserId, CurrentUserName);
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch
+        {
+            await RollbackQuietlyAsync(tx);
+            if (newlySavedUrl is not null)
+                await DeleteFilesBestEffortAsync(new[] { newlySavedUrl });
+            throw;
         }
 
-        _audit.AddLog("Update", "Banner", existing.Id.ToString(), oldSnap,
-            Snapshot(existing), CurrentUserId, CurrentUserName);
-        await _db.SaveChangesAsync();
+        await DeleteFilesBestEffortAsync(filesToDeleteAfterCommit);
         InvalidateHomeCache();
         TempData["Success"] = "Cập nhật banner thành công!";
         return RedirectToAction(nameof(Index));
@@ -204,13 +286,17 @@ public class BannersController : Controller
         if (banner is null) return NotFound();
 
         var oldSnap = Snapshot(banner);
-        if (!string.IsNullOrEmpty(banner.ImageUrl))
-            await _fileStorage.DeleteFileAsync(banner.ImageUrl);
+        var imageUrl = banner.ImageUrl;
 
         _db.Banners.Remove(banner);
         _audit.AddLog("Delete", "Banner", banner.Id.ToString(), oldSnap, null,
             CurrentUserId, CurrentUserName);
         await _db.SaveChangesAsync();
+
+        // Chỉ xóa file sau khi row đã commit; lỗi dọn file là best-effort, không chặn thao tác.
+        if (!string.IsNullOrEmpty(imageUrl))
+            await DeleteFilesBestEffortAsync(new[] { imageUrl });
+
         InvalidateHomeCache();
         TempData["Success"] = "Xóa banner thành công!";
         return RedirectToAction(nameof(Index));
