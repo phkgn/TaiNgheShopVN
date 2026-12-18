@@ -262,10 +262,25 @@
                 </div>
             </div>
             <div class="p-4 border-top minicart-foot">
-                <div class="d-flex justify-content-between align-items-baseline mb-3">
+                <div class="minicart-breakdown" id="minicartBreakdown">
+                    <div class="d-flex justify-content-between align-items-baseline small text-secondary">
+                        <span>Tạm tính</span>
+                        <span id="minicartSubtotal">0₫</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-baseline small text-success d-none" id="minicartMemberRow">
+                        <span>Giảm thành viên (<span id="minicartMemberPercent">0</span>%)</span>
+                        <span id="minicartMemberDiscount">0₫</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-baseline small text-success d-none" id="minicartCouponRow">
+                        <span>Mã giảm giá <span id="minicartCouponCode"></span></span>
+                        <span id="minicartCouponDiscount">0₫</span>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-baseline mb-1 mt-2">
                     <span class="text-secondary">Tổng cộng</span>
                     <span id="minicartTotal" class="price price--lg">0₫</span>
                 </div>
+                <p class="small text-muted mb-3" id="minicartShippingNote">Chưa gồm phí vận chuyển — tính ở bước thanh toán.</p>
                 <div class="d-flex gap-2">
                     <a href="/Cart" class="btn btn-secondary flex-fill">Giỏ hàng</a>
                     <a href="/Checkout" class="btn btn-primary flex-fill">Thanh toán</a>

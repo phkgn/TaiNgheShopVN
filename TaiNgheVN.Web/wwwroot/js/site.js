@@ -552,8 +552,18 @@ document.addEventListener('DOMContentLoaded', function () {
             const data = await res.json();
             const cart = data.cart || data;
             updateCartBadge(cart.itemCount || 0);
+            const subtotalEl = document.getElementById('minicartSubtotal');
+            const memberRow = document.getElementById('minicartMemberRow');
+            const memberPctEl = document.getElementById('minicartMemberPercent');
+            const memberAmountEl = document.getElementById('minicartMemberDiscount');
+            const couponRow = document.getElementById('minicartCouponRow');
+            const couponCodeEl = document.getElementById('minicartCouponCode');
+            const couponAmountEl = document.getElementById('minicartCouponDiscount');
             if (!cart.items || cart.items.length === 0) {
                 container.innerHTML = `<div class="text-center py-5 text-muted"><i class="bi bi-cart-x fs-1"></i><p class="mt-2">Giỏ hàng trống</p></div>`;
+                if (subtotalEl) subtotalEl.innerText = '0₫';
+                if (memberRow) memberRow.classList.add('d-none');
+                if (couponRow) couponRow.classList.add('d-none');
                 if (totalEl) totalEl.innerText = '0₫';
                 return;
             }
@@ -573,7 +583,17 @@ document.addEventListener('DOMContentLoaded', function () {
                     </div>
                     <div class="text-end ms-2 fw-bold small">${escapeHtml(it.subtotalFormatted)}</div>
                 </div>`).join('');
-            if (totalEl) totalEl.innerText = cart.finalTotalFormatted || cart.subtotalFormatted || '0₫';
+            if (subtotalEl) subtotalEl.innerText = cart.subtotalFormatted || '0₫';
+            const memberAmount = Number(cart.membershipDiscountAmount || 0);
+            if (memberRow) memberRow.classList.toggle('d-none', memberAmount <= 0);
+            if (memberPctEl) memberPctEl.innerText = String(cart.membershipDiscountPercent || 0);
+            if (memberAmountEl) memberAmountEl.innerText = '-' + (cart.membershipDiscountFormatted || '0 ₫');
+            const couponAmount = Number(cart.couponAmount || 0);
+            const hasCoupon = couponAmount > 0 && !!cart.couponCode;
+            if (couponRow) couponRow.classList.toggle('d-none', !hasCoupon);
+            if (couponCodeEl) couponCodeEl.textContent = cart.couponCode || '';
+            if (couponAmountEl) couponAmountEl.innerText = '-' + (cart.couponDiscountFormatted || '0 ₫');
+            if (totalEl) totalEl.innerText = cart.finalTotalFormatted || cart.goodsTotalFormatted || cart.subtotalFormatted || '0₫';
         } catch {
             container.innerHTML = '<div class="text-danger text-center mt-3">Lỗi tải giỏ hàng</div>';
         }

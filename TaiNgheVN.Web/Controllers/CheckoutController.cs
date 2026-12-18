@@ -169,49 +169,12 @@ public class CheckoutController : Controller
 
         var user = await _userManager.GetUserAsync(User);
         var membershipLevel = user?.MembershipLevel ?? MembershipLevel.Bronze;
-        var discountPercent = user?.DiscountPercent ?? 0;
         var subtotal = items.Sum(i => i.Subtotal);
-        var membershipDiscountAmount = OrderMath.MembershipDiscountAmount(subtotal, membershipLevel);
-
-        // Coupon from session — kiểm tra lại với DB mỗi lần vào trang checkout
-        var couponCode = HttpContext.Session.GetString("CouponCode");
-        var couponDiscountPercent = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        var couponMaxDiscount = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
-        if (!string.IsNullOrWhiteSpace(couponCode))
-        {
-            var (validCoupon, couponErr) = await ResolveCouponAsync(couponCode, subtotal);
-            if (validCoupon is null)
-            {
-                HttpContext.Session.Remove("CouponCode");
-                HttpContext.Session.Remove("CouponDiscount");
-                HttpContext.Session.Remove("CouponMaxDiscount");
-                couponCode = null;
-                couponDiscountPercent = 0;
-                couponMaxDiscount = 0;
-                TempData["Info"] = (couponErr ?? "Mã giảm giá không còn hiệu lực.") + " Đã hủy mã giảm giá.";
-            }
-            else
-            {
-                couponDiscountPercent = validCoupon.DiscountPercent;
-                couponMaxDiscount = validCoupon.MaxDiscountAmount;
-                HttpContext.Session.SetInt32("CouponDiscount", couponDiscountPercent);
-                HttpContext.Session.SetString("CouponMaxDiscount", couponMaxDiscount.ToString());
-            }
-        }
-        var couponDiscountAmount = OrderMath.CouponDiscountAmount(subtotal, couponDiscountPercent, couponMaxDiscount);
 
         var vm = new CheckoutViewModel
         {
             Items = items,
             Subtotal = subtotal,
-            DiscountPercent = discountPercent,
-            DiscountAmount = membershipDiscountAmount,
-            CouponCode = couponCode,
-            CouponDiscountPercent = couponDiscountPercent,
-            CouponMaxDiscountAmount = couponMaxDiscount,
-            CouponDiscountAmount = couponDiscountAmount,
-            MembershipLevel = user is not null ? MembershipHelper.GetDisplayName(user.MembershipLevel) : null,
-            MembershipBadgeClass = user is not null ? MembershipHelper.GetBadgeClass(user.MembershipLevel) : null,
             // Auto-fill shipping từ sổ địa chỉ (mặc định) → fallback profile cũ
             ShippingName = user?.FullName ?? string.Empty,
             ShippingAddress = user?.Address ?? string.Empty,
@@ -243,10 +206,25 @@ public class CheckoutController : Controller
         else ViewBag.Addresses = new List<UserAddress>();
 
         var shipQuote = ShippingFeeCalculator.Calculate(vm.ShippingProvince, vm.ShippingDistrict, subtotal, membershipLevel);
-        vm.ShippingFee = shipQuote.Fee;
+        var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
+        var result = await summaryService.BuildAsync(items, membershipLevel, shipQuote.Fee);
+        if (result.CouponCleared)
+            TempData["Info"] = (result.CouponError ?? "Mã giảm giá không còn hiệu lực.") + " Đã hủy mã giảm giá.";
+        var summary = result.Summary;
+
+        vm.Subtotal = summary.Subtotal;
+        vm.DiscountPercent = summary.MembershipDiscountPercent;
+        vm.DiscountAmount = summary.MembershipDiscountAmount;
+        vm.CouponCode = summary.CouponCode;
+        vm.CouponDiscountPercent = summary.CouponDiscountPercent;
+        vm.CouponMaxDiscountAmount = summary.CouponMaxDiscountAmount;
+        vm.CouponDiscountAmount = summary.CouponDiscountAmount;
+        vm.MembershipLevel = user is not null ? MembershipHelper.GetDisplayName(user.MembershipLevel) : null;
+        vm.MembershipBadgeClass = user is not null ? MembershipHelper.GetBadgeClass(user.MembershipLevel) : null;
+        vm.ShippingFee = summary.ShippingFee;
         vm.ShippingZone = shipQuote.Zone;
         vm.ShippingEstimatedDays = shipQuote.EstimatedDays;
-        vm.GrandTotal = OrderMath.GrandTotalWithShipping(subtotal, membershipDiscountAmount, couponDiscountAmount, shipQuote.Fee);
+        vm.GrandTotal = summary.GrandTotal;
 
         // Server-issued idempotency token: form resubmits reuse it, each fresh render gets a new one.
         ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
@@ -292,21 +270,6 @@ public class CheckoutController : Controller
             subtotal += resolved.UnitPrice * ci.Quantity;
         }
         return (lines, subtotal, null);
-    }
-
-    private async Task<(Coupon? coupon, string? error)> ResolveCouponAsync(string? code, long subtotal)
-    {
-        if (string.IsNullOrWhiteSpace(code)) return (null, null);
-        var normalizedCode = Coupon.NormalizeCode(code);
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(
-            c => c.Code.Trim().ToUpper() == normalizedCode);
-        if (coupon is null) return (null, "Mã giảm giá không tồn tại.");
-        if (!coupon.IsActive) return (null, "Mã giảm giá đã bị vô hiệu hóa.");
-        var nowUtc = DateTime.UtcNow;
-        if (coupon.IsExpiredAt(nowUtc)) return (null, "Mã giảm giá đã hết hạn.");
-        if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage) return (null, "Mã giảm giá đã hết lượt sử dụng.");
-        if (subtotal < coupon.MinOrderAmount) return (null, $"Đơn tối thiểu {coupon.MinOrderAmount:N0} ₫ để dùng mã này.");
-        return (coupon, null);
     }
 
     private async Task<(Order? order, string? error, bool isReplay)> CreateOrderAsync(
@@ -499,7 +462,6 @@ public class CheckoutController : Controller
             return RedirectToAction("Index", "Cart");
         }
 
-        var discountPercent = user.DiscountPercent;
         ViewBag.Addresses = await _db.UserAddresses.Where(a => a.UserId == user.Id).OrderByDescending(a => a.IsDefault).ToListAsync();
 
         // Sổ địa chỉ chỉ dùng để điền các trường bị bỏ trống; KHÔNG ghi đè giá trị khách đã sửa.
@@ -561,21 +523,30 @@ public class CheckoutController : Controller
 
         // Tính lại giá từ DB + kiểm tra lại coupon trong session
         var (lines, subtotal, priceError) = await PriceCartAsync(items);
-        var couponCode = HttpContext.Session.GetString("CouponCode");
-        var (coupon, couponError) = priceError is null ? await ResolveCouponAsync(couponCode, subtotal) : (null, null);
+        var couponCode = HttpContext.Session.GetString(Services.CartSummaryService.CouponCodeKey);
+        var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
+        var (coupon, couponError) = priceError is null
+            ? await summaryService.ResolveCouponAsync(couponCode, subtotal, asNoTracking: false)
+            : (null, null);
         if (couponError is not null)
         {
-            HttpContext.Session.Remove("CouponCode");
-            HttpContext.Session.Remove("CouponDiscount");
-            HttpContext.Session.Remove("CouponMaxDiscount");
+            summaryService.ClearSessionCoupon();
             ModelState.AddModelError(string.Empty, couponError + " Vui lòng kiểm tra lại đơn hàng.");
         }
-        var membershipDiscountAmount = OrderMath.MembershipDiscountAmount(subtotal, user.MembershipLevel);
-        var couponDiscountPercent = coupon?.DiscountPercent ?? 0;
-        var couponMaxDiscountAmount = coupon?.MaxDiscountAmount ?? 0;
-        var couponDiscountAmount = OrderMath.CouponDiscountAmount(subtotal, couponDiscountPercent, couponMaxDiscountAmount);
         var shipQuote = ShippingFeeCalculator.Calculate(vm.ShippingProvince, vm.ShippingDistrict, subtotal, user.MembershipLevel);
-        var grandTotal = OrderMath.GrandTotalWithShipping(subtotal, membershipDiscountAmount, couponDiscountAmount, shipQuote.Fee);
+        var pricedSummary = CartPricingSummary.Calculate(
+            subtotal,
+            user.MembershipLevel,
+            coupon?.Code,
+            coupon?.DiscountPercent ?? 0,
+            coupon?.MaxDiscountAmount ?? 0,
+            shipQuote.Fee);
+        var discountPercent = pricedSummary.MembershipDiscountPercent;
+        var membershipDiscountAmount = pricedSummary.MembershipDiscountAmount;
+        var couponDiscountPercent = pricedSummary.CouponDiscountPercent;
+        var couponMaxDiscountAmount = pricedSummary.CouponMaxDiscountAmount;
+        var couponDiscountAmount = pricedSummary.CouponDiscountAmount;
+        var grandTotal = pricedSummary.GrandTotal;
 
         vm.Items = items;
         vm.Subtotal = subtotal;
@@ -2016,30 +1987,34 @@ public class CheckoutController : Controller
         public bool SaveAddress { get; set; }
     }
 
-    private object BuildCheckoutSummary(List<TaiNgheVN.Core.Models.CartItem> items, TaiNgheVN.Core.Entities.AppUser? user)
+    private async Task<object> BuildCheckoutSummary(
+        List<TaiNgheVN.Core.Models.CartItem> items, TaiNgheVN.Core.Entities.AppUser? user)
     {
-        var subtotal = items.Sum(i => i.Subtotal);
         var membershipLevel = user?.MembershipLevel ?? MembershipLevel.Bronze;
-        var discountPercent = user?.DiscountPercent ?? 0;
-        var membershipAmount = OrderMath.MembershipDiscountAmount(subtotal, membershipLevel);
-        var couponCode = HttpContext.Session.GetString("CouponCode");
-        var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        var couponMax = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
-        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, couponMax);
-        var grand = OrderMath.GrandTotal(subtotal, membershipAmount, couponAmount);
+        var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
+        var result = await summaryService.BuildAsync(items, membershipLevel);
+        var summary = result.Summary;
+        var grand = summary.GoodsTotal;
         return new
         {
             success = true,
             itemCount = items.Sum(i => i.Quantity),
-            subtotal,
-            subtotalFormatted = subtotal.ToString("N0") + " ₫",
-            discountPercent,
-            discountAmount = membershipAmount,
-            discountFormatted = membershipAmount.ToString("N0") + " ₫",
-            couponCode,
-            couponDiscountPercent = couponPct,
-            couponMaxDiscountAmount = couponMax,
-            couponDiscountAmount = couponAmount,
+            subtotal = summary.Subtotal,
+            subtotalFormatted = summary.Subtotal.ToString("N0") + " ₫",
+            discountPercent = summary.MembershipDiscountPercent,
+            discountAmount = summary.MembershipDiscountAmount,
+            discountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
+            membershipDiscountPercent = summary.MembershipDiscountPercent,
+            membershipDiscountAmount = summary.MembershipDiscountAmount,
+            membershipDiscountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
+            couponCode = summary.CouponCode,
+            couponDiscountPercent = summary.CouponDiscountPercent,
+            couponMaxDiscountAmount = summary.CouponMaxDiscountAmount,
+            couponDiscountAmount = summary.CouponDiscountAmount,
+            couponDiscountFormatted = summary.CouponDiscountAmount.ToString("N0") + " ₫",
+            goodsTotal = summary.GoodsTotal,
+            goodsTotalFormatted = summary.GoodsTotal.ToString("N0") + " ₫",
+            shippingIncluded = false,
             grandTotal = grand,
             grandTotalFormatted = grand.ToString("N0") + " ₫"
         };
@@ -2051,7 +2026,7 @@ public class CheckoutController : Controller
     {
         var items = _cart.GetCart();
         var user = await _userManager.GetUserAsync(User);
-        var baseSummary = BuildCheckoutSummary(items, user);
+        var baseSummary = await BuildCheckoutSummary(items, user);
         var subtotal = items.Sum(i => i.Subtotal);
         var membershipLevel = user?.MembershipLevel ?? MembershipLevel.Bronze;
         var quote = ShippingFeeCalculator.Calculate(province, district, subtotal, membershipLevel);
@@ -2250,21 +2225,26 @@ public class CheckoutController : Controller
         var (lines, subtotal, priceError) = await PriceCartAsync(items);
         if (priceError is not null || lines is null) return Json(new { success = false, message = priceError ?? "Giỏ hàng không hợp lệ." });
 
-        var couponCode = HttpContext.Session.GetString("CouponCode");
-        var (coupon, couponError) = await ResolveCouponAsync(couponCode, subtotal);
+        var couponCode = HttpContext.Session.GetString(Services.CartSummaryService.CouponCodeKey);
+        var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
+        var (coupon, couponError) = await summaryService.ResolveCouponAsync(couponCode, subtotal, asNoTracking: false);
         if (couponError is not null)
         {
-            HttpContext.Session.Remove("CouponCode");
-            HttpContext.Session.Remove("CouponDiscount");
-            HttpContext.Session.Remove("CouponMaxDiscount");
+            summaryService.ClearSessionCoupon();
             return Json(new { success = false, message = couponError });
         }
 
-        var discountPercent = user.DiscountPercent;
-        var membershipAmount = OrderMath.MembershipDiscountAmount(subtotal, user.MembershipLevel);
-        var couponPct = coupon?.DiscountPercent ?? 0;
-        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, coupon?.MaxDiscountAmount ?? 0);
         var shipQuoteJson = ShippingFeeCalculator.Calculate(dto.ShippingProvince, dto.ShippingDistrict, subtotal, user.MembershipLevel);
+        var pricedSummary = CartPricingSummary.Calculate(
+            subtotal,
+            user.MembershipLevel,
+            coupon?.Code,
+            coupon?.DiscountPercent ?? 0,
+            coupon?.MaxDiscountAmount ?? 0,
+            shipQuoteJson.Fee);
+        var discountPercent = user.DiscountPercent;
+        var membershipAmount = pricedSummary.MembershipDiscountAmount;
+        var couponAmount = pricedSummary.CouponDiscountAmount;
 
         foreach (var line in lines)
         {

@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
@@ -26,26 +25,22 @@ public class CartController : Controller
     public async Task<IActionResult> Index()
     {
         var items = _cart.GetCart();
-        var cartTotal = _cart.GetTotal();
-        await RevalidateSessionCouponAsync(cartTotal);
-        ViewBag.Total = cartTotal;
-        var freeShipThreshold = MembershipHelper.BronzeFreeShippingThreshold;
-        if (User?.Identity?.IsAuthenticated == true)
-        {
-            var uid = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (!string.IsNullOrEmpty(uid))
-            {
-                var pts = await _db.Users.Where(u => u.Id == uid).Select(u => (int?)u.MembershipPoints).FirstOrDefaultAsync();
-                if (pts.HasValue)
-                {
-                    freeShipThreshold = MembershipHelper.GetFreeShippingThreshold(MembershipHelper.GetLevel(pts.Value));
-                }
-            }
-        }
-        ViewBag.FreeShippingThreshold = freeShipThreshold;
-        ViewBag.CouponCode = HttpContext.Session.GetString("CouponCode");
-        ViewBag.CouponDiscount = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        ViewBag.CouponMaxDiscount = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
+        var summaryService = CreateSummaryService();
+        var membershipLevel = await summaryService.GetMembershipLevelAsync(User);
+        var result = await summaryService.BuildAsync(items, membershipLevel);
+        if (result.CouponCleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
+        var summary = result.Summary;
+
+        ViewBag.Total = summary.Subtotal;
+        ViewBag.Summary = summary;
+        ViewBag.MembershipDiscountPercent = summary.MembershipDiscountPercent;
+        ViewBag.MembershipDiscountAmount = summary.MembershipDiscountAmount;
+        ViewBag.CouponAmount = summary.CouponDiscountAmount;
+        ViewBag.FinalTotal = summary.GoodsTotal;
+        ViewBag.FreeShippingThreshold = MembershipHelper.GetFreeShippingThreshold(membershipLevel);
+        ViewBag.CouponCode = summary.CouponCode;
+        ViewBag.CouponDiscount = summary.CouponDiscountPercent;
+        ViewBag.CouponMaxDiscount = summary.CouponMaxDiscountAmount;
 
         // Load available variants for each product in cart
         var productIds = items.Select(i => i.ProductId).Distinct().ToList();
@@ -75,15 +70,32 @@ public class CartController : Controller
         return Json(BuildCartSummary());
     }
 
+    private CartSummaryService CreateSummaryService()
+        => new(_db, HttpContext.Session);
+
     private object BuildCartSummary()
     {
         var items = _cart.GetCart();
-        var subtotal = _cart.GetTotal();
-        var couponCode = HttpContext.Session.GetString("CouponCode");
-        var couponPct = HttpContext.Session.GetInt32("CouponDiscount") ?? 0;
-        var couponMax = long.TryParse(HttpContext.Session.GetString("CouponMaxDiscount"), out var maxDisc) ? maxDisc : 0L;
-        var couponAmount = OrderMath.CouponDiscountAmount(subtotal, couponPct, couponMax);
-        var finalTotal = OrderMath.GrandTotal(subtotal, 0, couponAmount);
+        var summaryService = CreateSummaryService();
+        var membershipLevel = summaryService.GetMembershipLevel(User);
+        var result = summaryService.Build(items, membershipLevel);
+        if (result.CouponCleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
+        return BuildCartJson(items, result.Summary);
+    }
+
+    private async Task<object> BuildCartSummaryAsync()
+    {
+        var items = _cart.GetCart();
+        var summaryService = CreateSummaryService();
+        var membershipLevel = await summaryService.GetMembershipLevelAsync(User);
+        var result = await summaryService.BuildAsync(items, membershipLevel);
+        if (result.CouponCleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
+        return BuildCartJson(items, result.Summary);
+    }
+
+    private static object BuildCartJson(List<TaiNgheVN.Core.Models.CartItem> items, CartPricingSummary summary)
+    {
+        var finalTotal = summary.GoodsTotal;
         return new
         {
             success = true,
@@ -101,12 +113,24 @@ public class CartController : Controller
                 subtotalFormatted = i.Subtotal.ToString("N0") + " ₫"
             }).ToList(),
             itemCount = items.Sum(i => i.Quantity),
-            subtotal,
-            subtotalFormatted = subtotal.ToString("N0") + " ₫",
-            couponCode,
-            couponDiscountPercent = couponPct,
-            couponMaxDiscount = couponMax,
-            couponAmount,
+            subtotal = summary.Subtotal,
+            subtotalFormatted = summary.Subtotal.ToString("N0") + " ₫",
+            discountPercent = summary.MembershipDiscountPercent,
+            discountAmount = summary.MembershipDiscountAmount,
+            discountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
+            membershipDiscountPercent = summary.MembershipDiscountPercent,
+            membershipDiscountAmount = summary.MembershipDiscountAmount,
+            membershipDiscountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
+            couponCode = summary.CouponCode,
+            couponDiscountPercent = summary.CouponDiscountPercent,
+            couponMaxDiscount = summary.CouponMaxDiscountAmount,
+            couponMaxDiscountAmount = summary.CouponMaxDiscountAmount,
+            couponAmount = summary.CouponDiscountAmount,
+            couponDiscountAmount = summary.CouponDiscountAmount,
+            couponDiscountFormatted = summary.CouponDiscountAmount.ToString("N0") + " ₫",
+            goodsTotal = summary.GoodsTotal,
+            goodsTotalFormatted = summary.GoodsTotal.ToString("N0") + " ₫",
+            shippingIncluded = false,
             finalTotal,
             finalTotalFormatted = finalTotal.ToString("N0") + " ₫"
         };
@@ -123,28 +147,8 @@ public class CartController : Controller
     /// </summary>
     private async Task RevalidateSessionCouponAsync(long cartTotal)
     {
-        var code = HttpContext.Session.GetString("CouponCode");
-        if (string.IsNullOrWhiteSpace(code)) return;
-
-        var normalizedCode = Coupon.NormalizeCode(code);
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(
-            c => c.Code.Trim().ToUpper() == normalizedCode);
-        var valid = coupon is not null
-            && coupon.IsValidAt(DateTime.UtcNow)
-            && cartTotal >= coupon.MinOrderAmount;
-
-        if (valid)
-        {
-            HttpContext.Session.SetInt32("CouponDiscount", coupon!.DiscountPercent);
-            HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
-        }
-        else
-        {
-            HttpContext.Session.Remove("CouponCode");
-            HttpContext.Session.Remove("CouponDiscount");
-            HttpContext.Session.Remove("CouponMaxDiscount");
-            TempData["Info"] = "Mã giảm giá không còn hiệu lực và đã được hủy.";
-        }
+        var result = await CreateSummaryService().RevalidateSessionCouponAsync(cartTotal);
+        if (result.Cleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
     }
 
     private async Task<(bool ok, string message, long unitPrice, string? variantInfo, int stock)> ResolvePriceAsync(int productId, int variantId)
@@ -172,8 +176,7 @@ public class CartController : Controller
         if ((long)existingQty + quantity > resolved.stock)
             return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {resolved.stock}, trong giỏ: {existingQty}." });
         _cart.AddItem(productId, product!.Name, resolved.unitPrice, product.ImageUrl, quantity, variantId, resolved.variantInfo);
-        await RevalidateSessionCouponAsync(_cart.GetTotal());
-        var summary = BuildCartSummary();
+        var summary = await BuildCartSummaryAsync();
         return Json(new { success = true, message = "Đã thêm vào giỏ hàng.", cart = summary });
     }
 
@@ -184,15 +187,13 @@ public class CartController : Controller
         if (quantity <= 0)
         {
             _cart.RemoveItem(productId, variantId);
-            await RevalidateSessionCouponAsync(_cart.GetTotal());
-            return Json(new { success = true, message = "Đã xóa khỏi giỏ.", cart = BuildCartSummary() });
+            return Json(new { success = true, message = "Đã xóa khỏi giỏ.", cart = await BuildCartSummaryAsync() });
         }
         var stockError = await CheckQuantityStockAsync(productId, variantId, quantity);
         if (stockError is not null)
             return Json(new { success = false, message = stockError });
         _cart.UpdateQuantity(productId, quantity, variantId);
-        await RevalidateSessionCouponAsync(_cart.GetTotal());
-        return Json(new { success = true, message = "Đã cập nhật số lượng.", cart = BuildCartSummary() });
+        return Json(new { success = true, message = "Đã cập nhật số lượng.", cart = await BuildCartSummaryAsync() });
     }
 
     // Trả về thông báo lỗi nếu số lượng vượt tồn kho / biến thể không hợp lệ; null nếu ok.
@@ -217,8 +218,7 @@ public class CartController : Controller
     public async Task<IActionResult> RemoveJson(int productId, int variantId = 0)
     {
         _cart.RemoveItem(productId, variantId);
-        await RevalidateSessionCouponAsync(_cart.GetTotal());
-        return Json(new { success = true, message = "Đã xóa sản phẩm.", cart = BuildCartSummary() });
+        return Json(new { success = true, message = "Đã xóa sản phẩm.", cart = await BuildCartSummaryAsync() });
     }
 
     // POST: Cart/ClearJson
@@ -226,9 +226,7 @@ public class CartController : Controller
     public IActionResult ClearJson()
     {
         _cart.ClearCart();
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        CreateSummaryService().ClearSessionCoupon();
         return Json(new { success = true, message = "Đã xóa toàn bộ giỏ.", cart = BuildCartSummary() });
     }
 
@@ -238,32 +236,21 @@ public class CartController : Controller
     {
         if (string.IsNullOrWhiteSpace(code))
             return Json(new { success = false, message = "Vui lòng nhập mã giảm giá." });
-        var normalizedCode = Coupon.NormalizeCode(code);
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(
-            c => c.Code.Trim().ToUpper() == normalizedCode);
-        if (coupon is null) return Json(new { success = false, message = "Mã giảm giá không tồn tại." });
-        if (!coupon.IsActive) return Json(new { success = false, message = "Mã giảm giá đã bị vô hiệu hóa." });
-        if (coupon.IsExpiredAt(DateTime.UtcNow))
-            return Json(new { success = false, message = "Mã giảm giá đã hết hạn." });
-        if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage)
-            return Json(new { success = false, message = "Mã giảm giá đã hết lượt sử dụng." });
+        var summaryService = CreateSummaryService();
         var total = _cart.GetTotal();
-        if (total < coupon.MinOrderAmount)
-            return Json(new { success = false, message = $"Đơn tối thiểu {coupon.MinOrderAmount:N0} ₫ để dùng mã này." });
-        HttpContext.Session.SetString("CouponCode", coupon.Code);
-        HttpContext.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
-        HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        var (coupon, error) = await summaryService.ResolveCouponAsync(code, total);
+        if (coupon is null)
+            return Json(new { success = false, message = error ?? "Mã giảm giá không tồn tại." });
+        summaryService.SyncSessionCoupon(coupon);
         var capNote = coupon.MaxDiscountAmount > 0 ? $" (tối đa {coupon.MaxDiscountAmount:N0} ₫)" : "";
-        return Json(new { success = true, message = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.", cart = BuildCartSummary() });
+        return Json(new { success = true, message = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.", cart = await BuildCartSummaryAsync() });
     }
 
     // POST: Cart/RemoveCouponJson
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult RemoveCouponJson()
     {
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        CreateSummaryService().ClearSessionCoupon();
         return Json(new { success = true, message = "Đã hủy mã giảm giá.", cart = BuildCartSummary() });
     }
 
@@ -482,7 +469,7 @@ public class CartController : Controller
     public async Task<IActionResult> ChangeVariantJson(int productId, int oldVariantId, int newVariantId)
     {
         if (oldVariantId == newVariantId)
-            return Json(new { success = true, message = "Không đổi.", cart = BuildCartSummary() });
+            return Json(new { success = true, message = "Không đổi.", cart = await BuildCartSummaryAsync() });
         var product = await _productRepo.GetByIdAsync(productId);
         if (product is null) return Json(new { success = false, message = "Sản phẩm không tồn tại." });
         var cart = _cart.GetCart();
@@ -509,8 +496,7 @@ public class CartController : Controller
             _cart.RemoveItem(productId, oldVariantId);
             _cart.AddItem(productId, product.Name, CartPricing.ResolveUnitPrice(product, null), product.ImageUrl, qty);
         }
-        await RevalidateSessionCouponAsync(_cart.GetTotal());
-        return Json(new { success = true, message = "Đã đổi biến thể.", cart = BuildCartSummary() });
+        return Json(new { success = true, message = "Đã đổi biến thể.", cart = await BuildCartSummaryAsync() });
     }
 
     // POST: Cart/UpdateQuantity
@@ -542,9 +528,7 @@ public class CartController : Controller
     public IActionResult Clear()
     {
         _cart.ClearCart();
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        CreateSummaryService().ClearSessionCoupon();
         TempData["Success"] = "Đã xóa toàn bộ giỏ hàng.";
         return RedirectToAction(nameof(Index));
     }
@@ -559,45 +543,19 @@ public class CartController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        var normalizedCode = Coupon.NormalizeCode(code);
-        var coupon = await _db.Coupons
-            .FirstOrDefaultAsync(c => c.Code.Trim().ToUpper() == normalizedCode);
-
+        var summaryService = CreateSummaryService();
+        var cartTotal = _cart.GetTotal();
+        var (coupon, error) = await summaryService.ResolveCouponAsync(code, cartTotal);
         if (coupon is null)
         {
-            TempData["Error"] = "Mã giảm giá không tồn tại.";
+            var message = error ?? "Mã giảm giá không tồn tại.";
+            if (message.StartsWith("Đơn tối thiểu", StringComparison.Ordinal))
+                message = message.Replace("Đơn tối thiểu", "Đơn hàng tối thiểu").Replace("để dùng mã này.", "để sử dụng mã này.");
+            TempData["Error"] = message;
             return RedirectToAction(nameof(Index));
         }
 
-        if (!coupon.IsActive)
-        {
-            TempData["Error"] = "Mã giảm giá đã bị vô hiệu hóa.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (coupon.IsExpiredAt(DateTime.UtcNow))
-        {
-            TempData["Error"] = "Mã giảm giá đã hết hạn.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage)
-        {
-            TempData["Error"] = "Mã giảm giá đã hết lượt sử dụng.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        var cartTotal = _cart.GetTotal();
-        if (cartTotal < coupon.MinOrderAmount)
-        {
-            TempData["Error"] = $"Đơn hàng tối thiểu {coupon.MinOrderAmount:N0} ₫ để sử dụng mã này.";
-            return RedirectToAction(nameof(Index));
-        }
-
-        // Store coupon in session
-        HttpContext.Session.SetString("CouponCode", coupon.Code);
-        HttpContext.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
-        HttpContext.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        summaryService.SyncSessionCoupon(coupon);
         var capNote = coupon.MaxDiscountAmount > 0 ? $" (tối đa {coupon.MaxDiscountAmount:N0} ₫)" : "";
         TempData["Success"] = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.";
         return RedirectToAction(nameof(Index));
@@ -607,9 +565,7 @@ public class CartController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public IActionResult RemoveCoupon()
     {
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        CreateSummaryService().ClearSessionCoupon();
         TempData["Success"] = "Đã hủy mã giảm giá.";
         return RedirectToAction(nameof(Index));
     }
