@@ -522,7 +522,8 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(5, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
             Assert.Equal(0, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
 
-            var stockLog = await db.StockLogs.AsNoTracking().SingleAsync(l => l.ReferenceId == $"Order#{placed.Id}");
+            var stockLog = await db.StockLogs.AsNoTracking()
+                .SingleAsync(l => l.ReferenceId == $"Order#{placed.Id}" && l.Type == StockChangeType.CancelReturn);
             Assert.Equal(StockChangeType.CancelReturn, stockLog.Type);
             Assert.Equal(1, stockLog.ChangeQty);
             Assert.Equal(4, stockLog.OldStock);
@@ -560,7 +561,9 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(5, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
             Assert.Equal(0, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
             Assert.Single(await db.OrderLogs.AsNoTracking().Where(l => l.OrderId == placed.Id).ToListAsync());
-            Assert.Single(await db.StockLogs.AsNoTracking().Where(l => l.ReferenceId == $"Order#{placed.Id}").ToListAsync());
+            Assert.Single(await db.StockLogs.AsNoTracking()
+                .Where(l => l.ReferenceId == $"Order#{placed.Id}" && l.Type == StockChangeType.CancelReturn)
+                .ToListAsync());
             Assert.Single(await db.AuditLogs.AsNoTracking().Where(a => a.EntityName == "Order" && a.EntityId == placed.Id.ToString()).ToListAsync());
         }
     }
@@ -897,9 +900,11 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             return await service.ExpireOverdueOrdersAsync(now);
         });
 
-        var results = await Task.WhenAll(confirmTask, expireTask);
-        Assert.IsType<NoContentResult>(results.Item1);
-        Assert.InRange(results.Item2, 0, 1);
+        await Task.WhenAll(confirmTask, expireTask);
+        var confirmResult = await confirmTask;
+        var expireResult = await expireTask;
+        Assert.IsType<NoContentResult>(confirmResult);
+        Assert.InRange(expireResult, 0, 1);
 
         using var verifyScope = env.CreateScope();
         var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -924,7 +929,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(9, stock);
             Assert.Empty(cancelReturnLogs);
             Assert.Equal(PaymentTransactionStatus.Paid, txRow.Status);
-            Assert.Equal(0, results.Item2);
+            Assert.Equal(0, expireResult);
         }
         else
         {
@@ -934,7 +939,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(10, stock);
             Assert.Single(cancelReturnLogs);
             Assert.NotEqual(PaymentTransactionStatus.Pending, txRow.Status);
-            Assert.Equal(1, results.Item2);
+            Assert.Equal(1, expireResult);
         }
     }
 

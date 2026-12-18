@@ -142,6 +142,15 @@
                         {
                             <div class="text-muted small">Đã báo chuyển khoản — chờ shop đối soát.</div>
                         }
+                        @if (Model.PaymentExpiresAtUtc.HasValue
+                             && Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending
+                             && Model.PaymentMethod != TaiNgheVN.Core.Entities.PaymentMethod.COD)
+                        {
+                            <div class="text-muted small mt-1">
+                                Hạn thanh toán: <span class="mono tnum">@Model.PaymentExpiresAtUtc.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                                — đơn sẽ tự hủy nếu chưa thanh toán quá hạn.
+                            </div>
+                        }
                         @if (Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.MoMo && Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Pending)
                         {
                             <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="mt-2">

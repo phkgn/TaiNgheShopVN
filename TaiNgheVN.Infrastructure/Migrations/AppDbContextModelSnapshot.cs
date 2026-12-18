@@ -561,6 +561,9 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<DateTime?>("PaidAtUtc")
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PaymentExpiresAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -625,6 +628,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasIndex("ProviderTransactionId")
                         .IsUnique();
+
+                    b.HasIndex("Status", "PaymentExpiresAtUtc");
 
                     b.HasIndex("UserId", "IdempotencyKey")
                         .IsUnique();

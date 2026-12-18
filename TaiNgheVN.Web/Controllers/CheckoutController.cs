@@ -42,6 +42,8 @@ public class CheckoutController : Controller
     private readonly IMoMoPaymentService _momoPayment;
     private readonly MoMoOptions _momoOptions;
     private readonly VietQrOptions _vietQrOptions;
+    private readonly PaymentOptions _paymentOptions;
+    private readonly TimeProvider _timeProvider;
     private readonly Services.StockService _stock;
     private readonly IConfiguration _configuration;
     private readonly ILogger<CheckoutController> _logger;
@@ -62,7 +64,9 @@ public class CheckoutController : Controller
         IConfiguration configuration,
         ILogger<CheckoutController> logger,
         IWebHostEnvironment env,
-        IOptions<VietQrOptions>? vietQrOptions = null)
+        IOptions<VietQrOptions>? vietQrOptions = null,
+        IOptions<PaymentOptions>? paymentOptions = null,
+        TimeProvider? timeProvider = null)
     {
         _productRepo = productRepo;
         _orderRepo = orderRepo;
@@ -75,6 +79,8 @@ public class CheckoutController : Controller
         _momoPayment = momoPayment;
         _momoOptions = momoOptions.Value;
         _vietQrOptions = vietQrOptions?.Value ?? new VietQrOptions();
+        _paymentOptions = paymentOptions?.Value ?? new PaymentOptions();
+        _timeProvider = timeProvider ?? TimeProvider.System;
         _stock = stock;
         _configuration = configuration;
         _logger = logger;
@@ -302,9 +308,10 @@ public class CheckoutController : Controller
 
         // Tích điểm chỉ tính trên tiền hàng sau giảm (không tích điểm trên phí vận chuyển)
         var pointsEarned = (int)(goodsTotal / 10_000);
+        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
         var order = new Order
         {
-            OrderDate = DateTime.UtcNow,
+            OrderDate = nowUtc,
             Status = OrderStatus.Pending,
             Total = subtotal,
             DiscountedTotal = grandTotal,
@@ -321,6 +328,11 @@ public class CheckoutController : Controller
             ShippingPhone = shippingPhone,
             PaymentMethod = payMethod,
             PaymentStatus = PaymentStatusHelper.InitialStatus(payMethod),
+            // ISSUE-PAYMENT-007: đơn online Pending giữ kho/coupon có hạn thanh toán hữu hạn;
+            // COD không có expiry (null) và không bao giờ bị job hết hạn hủy.
+            PaymentExpiresAtUtc = payMethod == PaymentMethod.COD
+                ? null
+                : nowUtc.Add(_paymentOptions.GetPendingExpiryTtl()),
             IdempotencyKey = idempotencyKey,
             OrderItems = orderItems
         };
@@ -381,12 +393,12 @@ public class CheckoutController : Controller
             // Trừ lượt coupon nguyên tử trong transaction (tránh vượt MaxUsage do request đồng thời)
             if (coupon is not null)
             {
-                var nowUtc = DateTime.UtcNow;
+                var couponNowUtc = _timeProvider.GetUtcNow().UtcDateTime;
                 if (_db.Database.IsRelational())
                 {
                     var couponUpdated = await _db.Coupons
                         .Where(c => c.Id == coupon.Id)
-                        .Where(Coupon.IsUsableAt(nowUtc))
+                        .Where(Coupon.IsUsableAt(couponNowUtc))
                         .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed + 1));
                     if (couponUpdated == 0)
                     {
@@ -397,7 +409,7 @@ public class CheckoutController : Controller
                 else
                 {
                     await _db.Entry(coupon).ReloadAsync();
-                    if (!coupon.IsValidAt(nowUtc))
+                    if (!coupon.IsValidAt(couponNowUtc))
                     {
                         await transaction.RollbackAsync();
                         return (null, "Mã giảm giá không còn hiệu lực.", false);
