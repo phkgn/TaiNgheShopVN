@@ -838,13 +838,11 @@ public static class DemoDataSeeder
 
     private static async Task EnsureChatAsync(AppDbContext db, List<AppUser> users)
     {
-        var existingRooms = await db.ChatMessages.Select(c => c.RoomId).Distinct().CountAsync();
-        if (existingRooms >= 5) return;
-
         var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
         var adminName = admin?.FullName ?? "Quản Trị Viên";
         var adminId = admin?.Id ?? "";
         var roomUsers = users.Take(4).ToList();
+        if (roomUsers.Count == 0) return;
         var now = DateTime.UtcNow;
 
         var scripts = new[]
@@ -881,9 +879,23 @@ public static class DemoDataSeeder
             }
         };
 
+        // Marker idempotent theo từng phòng (RoomId = UserId khách demo): chỉ seed script
+        // khi phòng chưa có tin nhắn nào, nên restart Development không nhân bản lịch sử và
+        // không ghép hội thoại mẫu đè lên hội thoại thật đã có.
+        var roomIds = roomUsers.Select(u => u.Id).ToList();
+        var roomsWithHistory = (await db.ChatMessages
+                .Where(c => roomIds.Contains(c.RoomId))
+                .Select(c => c.RoomId)
+                .Distinct()
+                .ToListAsync())
+            .ToHashSet(StringComparer.Ordinal);
+
+        var added = 0;
         for (var room = 0; room < roomUsers.Count && room < scripts.Length; room++)
         {
             var user = roomUsers[room];
+            if (roomsWithHistory.Contains(user.Id)) continue;
+
             var script = scripts[room];
             for (var m = 0; m < script.Length; m++)
             {
@@ -898,19 +910,11 @@ public static class DemoDataSeeder
                     IsRead = fromAdmin,
                     SentAt = now.AddDays(-room - 1).AddMinutes(m * 4)
                 });
-            }
-            // Tin cuối của 2 phòng đầu để trạng thái chưa đọc cho admin.
-            if (room < 2)
-            {
-                var last = await db.ChatMessages
-                    .Where(c => c.RoomId == user.Id)
-                    .OrderByDescending(c => c.SentAt)
-                    .FirstOrDefaultAsync();
-                if (last is not null) last.IsRead = false;
+                added++;
             }
         }
 
-        await db.SaveChangesAsync();
+        if (added > 0) await db.SaveChangesAsync();
     }
 
     private static async Task EnsureWishlistAndCartsAsync(AppDbContext db, List<AppUser> users)
