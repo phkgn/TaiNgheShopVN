@@ -856,4 +856,154 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         Assert.Contains("Model.ShippingZone", invoice);
         Assert.Contains("Model.ShippingProvince", invoice);
     }
+
+    // =========================================================================
+    // 7. Rework: province-named streets/wards are valid; only conflicting components reject
+    // =========================================================================
+
+    [Theory]
+    [InlineData("Thành phố Hồ Chí Minh", "Quận Tân Phú", null, "123 Điện Biên Phủ", 15_000, "Lân cận kho Tân Phú (TP.HCM)")]
+    [InlineData("Thành phố Hà Nội", "Quận Ba Đình", "Phường Điện Biên", "Số 1", 20_000, "Nội thành Hà Nội")]
+    [InlineData("Thành phố Hồ Chí Minh", "Quận Tân Phú", null, "123 Đường Hà Giang", 15_000, "Lân cận kho Tân Phú (TP.HCM)")]
+    public async Task CheckoutIndex_ValidAddressWhoseStreetOrWardContainsAnotherProvinceName_QuotesNormally(
+        string province, string district, string? ward, string detail, long expectedFee, string expectedZone)
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, $"pricing001-rework-index-{Guid.NewGuid():N}@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        env.Db.UserAddresses.Add(new UserAddress
+        {
+            UserId = user.Id,
+            ReceiverName = "Pricing 001 User",
+            Phone = "0901234567",
+            Province = province,
+            District = district,
+            Ward = ward,
+            Detail = detail,
+            IsDefault = true
+        });
+        await env.Db.SaveChangesAsync();
+        env.Db.ChangeTracker.Clear();
+        var controller = BuildCheckoutController(env, user);
+
+        var result = await controller.Index();
+
+        var view = Assert.IsType<ViewResult>(result);
+        var vm = Assert.IsType<CheckoutViewModel>(view.Model);
+        Assert.True(controller.ModelState.IsValid,
+            string.Join("; ", controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+        Assert.Equal(expectedFee, vm.ShippingFee);
+        Assert.Equal(expectedZone, vm.ShippingZone);
+    }
+
+    [Fact]
+    public async Task PlaceOrderJson_ValidAddressWithProvinceNamedStreet_AcceptsAndPersistsSnapshot()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-json@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var dto = ValidDto("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        dto.ShippingDetail = "123 Điện Biên Phủ";
+        dto.ShippingAddress = "123 Điện Biên Phủ, Quận Tân Phú, TP.HCM";
+
+        var root = ReadJson(await controller.PlaceOrderJson(dto));
+
+        Assert.True(root.GetProperty("success").GetBoolean(), root.ToString());
+        var orderId = root.GetProperty("orderId").GetInt32();
+        env.Db.ChangeTracker.Clear();
+        var order = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
+        Assert.Equal(15_000, order.ShippingFee);
+        Assert.Equal("Lân cận kho Tân Phú (TP.HCM)", ReadOrderSnapshot(order, "ShippingZone"));
+        Assert.Equal(4, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+    }
+
+    [Fact]
+    public async Task PlaceOrder_FormValidAddressWithProvinceNamedStreet_AcceptsAndPersistsSnapshot()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-form@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var vm = ValidVm("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        vm.ShippingDetail = "123 Đường Hà Giang";
+        vm.ShippingAddress = "123 Đường Hà Giang, Quận Tân Phú, TP.HCM";
+
+        var result = await controller.PlaceOrder(vm);
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(CheckoutController.Success), redirect.ActionName);
+        env.Db.ChangeTracker.Clear();
+        var order = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.UserId == user.Id);
+        Assert.Equal(15_000, order.ShippingFee);
+        Assert.Equal("Lân cận kho Tân Phú (TP.HCM)", ReadOrderSnapshot(order, "ShippingZone"));
+    }
+
+    [Fact]
+    public async Task PlaceOrderJson_StreetWithProvinceNameButConflictingProvinceComponent_StillRejected()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-conflict@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var dto = ValidDto("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        dto.ShippingDetail = "123 Đường Hà Giang";
+        dto.ShippingAddress = "123 Đường Hà Giang, Tỉnh Hà Giang";
+
+        var root = ReadJson(await controller.PlaceOrderJson(dto));
+
+        Assert.False(root.GetProperty("success").GetBoolean(), root.ToString());
+        Assert.Contains("không khớp", root.GetProperty("message").GetString() ?? "", StringComparison.OrdinalIgnoreCase);
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
+        Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, env.Cart.GetItemCount());
+    }
+
+    [Fact]
+    public async Task LegacyAddressMigrator_UnfixablePartialAddress_SecondRunReportsNoChanges()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-partial@test.vn");
+        env.Db.UserAddresses.Add(new UserAddress
+        {
+            UserId = user.Id,
+            ReceiverName = "Pricing 001 User",
+            Phone = "0901234567",
+            Province = null,
+            District = null,
+            Ward = null,
+            Detail = "123 Đường Lạ, Tỉnh Hà Giang",
+            IsDefault = true
+        });
+        await env.Db.SaveChangesAsync();
+        env.Db.ChangeTracker.Clear();
+
+        var migratorType = typeof(CheckoutController).Assembly.GetType("TaiNgheVN.Web.Services.LegacyAddressMigrator");
+        Assert.NotNull(migratorType);
+        var migrate = migratorType!.GetMethod("MigrateAsync", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(migrate);
+        async Task<int> RunAsync()
+        {
+            var task = migrate!.Invoke(null, new object[] { env.Db, NewLocations() }) as Task<int>;
+            Assert.NotNull(task);
+            return await task!;
+        }
+
+        var first = await RunAsync();
+        env.Db.ChangeTracker.Clear();
+        var second = await RunAsync();
+
+        Assert.Equal(1, first);
+        Assert.Equal(0, second);
+        env.Db.ChangeTracker.Clear();
+        var row = await env.Db.UserAddresses.AsNoTracking().SingleAsync(a => a.UserId == user.Id);
+        Assert.Equal("Tỉnh Hà Giang", row.Province);
+        Assert.Null(row.District);
+        Assert.Equal("123 Đường Lạ", row.Detail);
+    }
 }
