@@ -184,7 +184,8 @@ public class DateTimeExtensionsTests
         var utc = unspecified.AsUtc();
         Assert.Equal(DateTimeKind.Utc, utc.Kind);
         Assert.Equal(unspecified.Ticks, utc.Ticks);
-        Assert.Equal(utc, unspecified.ToLocalFromUtc().ToUniversalTime());
+        // 2027-02-15 00:00 UTC = 07:00 in Vietnam (UTC+7), independent of host timezone.
+        Assert.Equal(new DateTime(2027, 2, 15, 7, 0, 0), unspecified.ToLocalFromUtc());
     }
 }
 

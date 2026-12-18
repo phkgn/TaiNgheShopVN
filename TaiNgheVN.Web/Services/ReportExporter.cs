@@ -2,6 +2,7 @@ using ClosedXML.Excel;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 
 namespace TaiNgheVN.Web.Services;
@@ -79,7 +80,7 @@ public class ReportExporter
                 p.Header().Column(col =>
                 {
                     col.Item().Text("TaiNgheVN - Bao cao tong hop").Bold().FontSize(16);
-                    col.Item().Text($"{from:dd/MM/yyyy} - {to:dd/MM/yyyy} | Xuat luc {DateTime.Now:HH:mm dd/MM/yyyy}").FontSize(9).FontColor(Colors.Grey.Medium);
+                    col.Item().Text($"{from:dd/MM/yyyy} - {to:dd/MM/yyyy} | Xuat luc {DateTime.UtcNow.UtcToStoreLocal():HH:mm dd/MM/yyyy}").FontSize(9).FontColor(Colors.Grey.Medium);
                 });
                 p.Content().Column(col =>
                 {

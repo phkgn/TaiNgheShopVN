@@ -31,10 +31,25 @@ public static class DateTimeExtensions
 
     public static DateTime? AsUtc(this DateTime? value) => value?.AsUtc();
 
-    /// <summary>Chuyển thời gian lưu UTC trong DB sang giờ địa phương của server.</summary>
-    public static DateTime ToLocalFromUtc(this DateTime value) => value.AsUtc().ToLocalTime();
+    /// <summary>
+    /// Chuyển thời gian lưu UTC trong DB sang giờ cửa hàng (Việt Nam, UTC+7) cố định,
+    /// không phụ thuộc múi giờ của host/container.
+    /// </summary>
+    public static DateTime ToLocalFromUtc(this DateTime value) => value.UtcToStoreLocal();
 
     public static DateTime? ToLocalFromUtc(this DateTime? value) => value?.ToLocalFromUtc();
+
+    /// <summary>
+    /// Mốc UTC của 00:00 ngày cửa hàng (Việt Nam, UTC+7) tương ứng với <paramref name="storeDate"/>.
+    /// Dùng cho các cửa sổ lọc/group theo ngày nghiệp vụ, độc lập với múi giờ server.
+    /// </summary>
+    public static DateTime StoreDateStartUtc(this DateTime storeDate)
+    {
+        var local = DateTime.SpecifyKind(storeDate.Date, DateTimeKind.Unspecified);
+        if (StoreTimeZone.IsInvalidTime(local))
+            local = local.AddHours(1); // first valid instant of the day during a DST gap
+        return TimeZoneInfo.ConvertTimeToUtc(local, StoreTimeZone);
+    }
 
     /// <summary>
     /// Chuyển giá trị input <c>datetime-local</c> (Kind=Unspecified, giờ cửa hàng UTC+7)
