@@ -230,12 +230,16 @@
         };
 
         window.addEventListener('DOMContentLoaded', function () {
-            if (typeof signalR === 'undefined') return;
-            var connection = new signalR.HubConnectionBuilder()
-                .withUrl('/hubs/admin')
-                .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
-                .configureLogging(signalR.LogLevel.Warning)
-                .build();
+            var connection = null;
+            var refreshInFlight = false;
+            var refreshQueued = false;
+            var startRetryTimer = null;
+            var CONNECTED_STATE = (typeof signalR !== 'undefined' && signalR.HubConnectionState)
+                ? signalR.HubConnectionState.Connected
+                : 1;
+            var DISCONNECTED_STATE = (typeof signalR !== 'undefined' && signalR.HubConnectionState)
+                ? signalR.HubConnectionState.Disconnected
+                : 0;
 
             function escapeHtml(value) {
                 return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
@@ -243,29 +247,50 @@
                 });
             }
 
+            function renderNotifications(data) {
+                var badge = document.getElementById('notifBadge');
+                var dropdown = document.getElementById('notifDropdown');
+                if (badge) {
+                    badge.textContent = data.length;
+                    badge.classList.toggle('d-none', data.length === 0);
+                }
+                if (!dropdown) return;
+                dropdown.innerHTML = '<li><h6 class="dropdown-header">Thông báo đơn hàng</h6></li>';
+                if (data.length === 0) {
+                    dropdown.innerHTML += '<li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>';
+                    return;
+                }
+                dropdown.innerHTML += '<li><a class="dropdown-item text-center small py-1" href="#" onclick="event.preventDefault(); window.markAllAsRead()">Đánh dấu tất cả đã đọc</a></li>';
+                data.forEach(function (item) {
+                    var orderId = Number(item.orderId);
+                    if (!isFinite(orderId) || orderId <= 0) return;
+                    dropdown.innerHTML += '<li><a class="dropdown-item admin-notif__item" href="/Admin/Orders/Details/' + orderId + '" onclick="window.markAsRead(' + orderId + ');">'
+                        + '<strong>Đơn hàng mới #' + orderId + '</strong>'
+                        + '<span>' + escapeHtml(item.customerName) + ' — ' + escapeHtml(item.totalFormatted) + '</span>'
+                        + '</a></li>';
+                });
+            }
+
             function refreshNotifications() {
-                fetch('/Admin/Orders/GetUnreadNotifications')
-                    .then(function (r) { return r.json(); })
-                    .then(function (data) {
-                        var badge = document.getElementById('notifBadge');
-                        var dropdown = document.getElementById('notifDropdown');
-                        if (badge) {
-                            badge.textContent = data.length;
-                            badge.classList.toggle('d-none', data.length === 0);
+                if (refreshInFlight) {
+                    // Gộp các yêu cầu trùng lặp (poll + sự kiện SignalR + mark-read) thành 1 lượt kế tiếp.
+                    refreshQueued = true;
+                    return;
+                }
+                refreshInFlight = true;
+                fetch('/Admin/Orders/GetUnreadNotifications', {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' },
+                    cache: 'no-store'
+                })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+                    .then(function (data) { if (Array.isArray(data)) renderNotifications(data); })
+                    .catch(function () { /* lỗi mạng tạm thời: giữ trạng thái cũ, lượt poll sau sẽ thử lại */ })
+                    .then(function () {
+                        refreshInFlight = false;
+                        if (refreshQueued) {
+                            refreshQueued = false;
+                            refreshNotifications();
                         }
-                        if (!dropdown) return;
-                        dropdown.innerHTML = '<li><h6 class="dropdown-header">Thông báo đơn hàng</h6></li>';
-                        if (data.length === 0) {
-                            dropdown.innerHTML += '<li id="notifEmpty"><span class="dropdown-item-text text-muted small">Chưa có thông báo mới</span></li>';
-                            return;
-                        }
-                        dropdown.innerHTML += '<li><a class="dropdown-item text-center small py-1" href="#" onclick="event.preventDefault(); window.markAllAsRead()">Đánh dấu tất cả đã đọc</a></li>';
-                        data.forEach(function (item) {
-                            dropdown.innerHTML += '<li><a class="dropdown-item admin-notif__item" href="/Admin/Orders/Details/' + item.orderId + '" onclick="window.markAsRead(' + item.orderId + ');">'
-                                + '<strong>Đơn hàng mới #' + item.orderId + '</strong>'
-                                + '<span>' + escapeHtml(item.customerName) + ' — ' + escapeHtml(item.totalFormatted) + '</span>'
-                                + '</a></li>';
-                        });
                     });
             }
 
@@ -273,28 +298,72 @@
                 return document.querySelector('#adminCsrf input[name="__RequestVerificationToken"]')?.value || '';
             }
             window.markAsRead = function (id) {
-                fetch('/Admin/Orders/MarkAsRead/' + id, {
+                fetch('/Admin/Orders/MarkAsRead/' + encodeURIComponent(id), {
                     method: 'POST',
                     headers: { 'RequestVerificationToken': adminCsrf() }
-                });
+                })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); refreshNotifications(); })
+                    .catch(function () { });
             };
             window.markAllAsRead = function () {
                 fetch('/Admin/Orders/MarkAllAsRead', {
                     method: 'POST',
                     headers: { 'RequestVerificationToken': adminCsrf() }
-                });
+                })
+                    .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); refreshNotifications(); })
+                    .catch(function () { });
             };
 
-            connection.on('NewOrder', function (data) {
-                showToast('Đơn hàng mới #' + data.orderId + ' — ' + data.totalFormatted, 'success');
-                refreshNotifications();
-            });
-            connection.on('NotificationsRead', refreshNotifications);
+            function isHubConnected() {
+                return !!(connection && connection.state === CONNECTED_STATE);
+            }
 
+            function startConnection() {
+                if (!connection || connection.state !== DISCONNECTED_STATE) return;
+                connection.start()
+                    .then(function () { refreshNotifications(); })
+                    .catch(function () {
+                        if (startRetryTimer) return;
+                        startRetryTimer = setTimeout(function () {
+                            startRetryTimer = null;
+                            startConnection();
+                        }, 5000);
+                    });
+            }
+
+            // Polling dự phòng: chuông luôn đồng bộ khi SignalR/CDN không khả dụng hoặc kết nối rớt.
             refreshNotifications();
-            connection.start().catch(function () {
-                setTimeout(function () { connection.start().catch(function () { }); }, 5000);
+            setInterval(function () {
+                if (document.hidden) return;
+                if (!isHubConnected()) refreshNotifications();
+            }, 12000);
+            document.addEventListener('visibilitychange', function () {
+                if (!document.hidden) refreshNotifications();
             });
+
+            if (typeof signalR !== 'undefined') {
+                connection = new signalR.HubConnectionBuilder()
+                    .withUrl('/hubs/admin')
+                    .withAutomaticReconnect([0, 2000, 5000, 10000, 30000])
+                    .configureLogging(signalR.LogLevel.Warning)
+                    .build();
+
+                connection.on('NewOrder', function (data) {
+                    showToast('Đơn hàng mới #' + data.orderId + ' — ' + data.totalFormatted, 'success');
+                    refreshNotifications();
+                });
+                connection.on('NotificationsRead', refreshNotifications);
+                if (connection.onreconnected) connection.onreconnected(function () { refreshNotifications(); });
+                if (connection.onclose) connection.onclose(function () {
+                    if (startRetryTimer) return;
+                    startRetryTimer = setTimeout(function () {
+                        startRetryTimer = null;
+                        startConnection();
+                    }, 5000);
+                });
+
+                startConnection();
+            }
         });
     </script>
     @await RenderSectionAsync("Scripts", required: false)
