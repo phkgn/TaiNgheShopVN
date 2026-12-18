@@ -2,7 +2,9 @@
 id: ISSUE-DB-014
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ab2e10c
 source_files:
   - TaiNgheVN.Web/Controllers/CartController.cs
   - TaiNgheVN.Web/Services/DbCartService.cs
@@ -55,3 +57,6 @@ Cross-layer contract/validation drift (Controller vs Service vs DB index) + Arch
 ## Links
 - Source rule: [[BR-DB-10_app-vs-db-constraint-enforcement]]
 - Liên quan: [[ISSUE-DB-011_tests-ensurecreated-mask-drift]]
+- Resolved by: [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]]
+
+> **Resolved by [[ISSUE-CART-004_remove-conflicting-variant-contradicts-multivariant-schema]]** — cùng fix `ab2e10c` (wave 9): xóa `RemoveConflictingVariant` khỏi `AddJson`/`Add`/`BuyNow`, giỏ pair-keyed `(ProductId, VariantId)` khớp unique index 3 cột; xem `## Fix Verification` trong canonical.

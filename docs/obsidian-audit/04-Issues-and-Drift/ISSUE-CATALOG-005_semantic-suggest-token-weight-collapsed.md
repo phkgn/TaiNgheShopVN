@@ -2,7 +2,9 @@
 id: ISSUE-CATALOG-005
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 8beb47c
 source_files:
   - TaiNgheVN.Web/Services/SemanticSuggestService.cs
   - TaiNgheVN.Web/Services/VietnameseText.cs
@@ -49,4 +51,17 @@ Business logic consistency (ranking contract vs implementation).
 
 ## Links
 - Source rules: [[BR-CATALOG-04_semantic-suggest-live-search]]
+
+## Fix Verification
+- **Status:** fixed (wave 9) · **fix_commit:** `8beb47c` · **red_commit:** `e3969c8` · **baseline:** `1964904` (branch `fix/suggest-weight`, worktree `fix-suggest-weight`) · **merge HEAD:** `e81a3ea`.
+- **Root cause:** scoring collapse token về `HashSet` (dedup) nên match ở Name/Brand/Description/TechSpecs có cùng trọng số, token lặp trong field không tăng score; `dfs`/`t,t,t`/`t,t` chết → ranking không phản ánh vị trí/tần suất.
+- **Fix tóm tắt:** thay flat HashSet bằng field-weighted TF: `BuildWeightedTerms` dùng `VietnameseText.TokenCounts` (giữ repeats) với `Name*3`, `Brand*2`, `Description*1`, `TechSpecsJson*1`, cùng token xuất hiện nhiều field cộng dồn; DF đếm distinct token keys/document; score = Σ weightedTf × `log(1 + N/(1+df))` (idf formula giữ nguyên); giữ query expansion/synonyms, price filter, `EffectiveStock<=0 *0.3`, `DisplayIsOnSale *1.2`, `round(score,2)`, cache `semantic-suggest:`/CanonicalKey/MaxLimit=12 slice của CATALOG-004; không đổi API/controller.
+- **Files changed (3):** `TaiNgheVN.Web/Services/SemanticSuggestService.cs`, `TaiNgheVN.Web/Services/VietnameseText.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE_CATALOG-005_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `e3969c8` (chỉ thêm test file) — red proof bởi code inspection: baseline flat HashSet cho score ngang nhau cho Name/Brand/Desc/Specs, không tăng theo term frequency → ranking/ratio/repeated/cached tests fail plausibly.
+  - Targeted (`CATALOG-005 + CATALOG-004 + DB-002 + DB-011 guard`) (worktree) → 27/27 pass (5 test mới + 9 CATALOG-004 + 9 DB-002 + 4 DB-011); core targeted CATALOG-005 → 5/5.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 625, Failed 0, Skipped 0, Total 625; `has-pending-model-changes` EXIT 0; không schema/migration change.
+  - Integrator wave 9 (seq 482, HEAD `e81a3ea`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 673, Failed: 0, Skipped: 0, Total: 673` (+53 từ wave 8); 18 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 7 pending deploy migrations.
+- **Gate confirmations:** prover-med-b PASS (seq 460) · critic-7 PASS (seq 465) · integrator-4 wave 9 PASS (seq 482) · coordinator duyệt (seq 483).
+- **Residual (non-blocking):** TF tuyến tính/không saturation (description/spec lặp token nhiều có thể vượt Name*3 đơn lẻ — TF-IDF đúng issue spec, có thể spam-sensitive với description rất dài); candidate vẫn `Take(500)` không `OrderBy`, score tie fallback DB order; cache TTL 10 phút stale sau admin sửa sản phẩm ([[ISSUE-CATALOG-016_suggest-cache-stale-after-admin-edit]] pre-existing/open); constants public cho test; expansion token không có ở mọi product vẫn idf dương (pre-existing); không normalize document length (đúng spec).
 - [[00-Audit-Dashboard]]

@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-003
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: df01cea
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Views/Checkout/Index.cshtml
@@ -59,3 +61,17 @@ Medium: không trực tiếp gây mất dữ liệu nhưng phá vỡ cam kết c
 - [[FLOW-ORDER-01_checkout-order-finalization]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 9) · **fix_commit:** `df01cea` · **red_commit:** `87d254b` · **baseline:** `1964904` (branch `fix/order-idem`, worktree `fix-order-idem`) · **merge HEAD:** `e81a3ea`.
+- **Root cause:** `PlaceOrder` chạy empty-cart guard TRƯỚC idempotency check nên sau khi đơn thành công (cart clear) resubmit cùng key bị redirect `/Cart` thay vì `Success?orderId=old`; cache chỉ là `Session['Idem_'+key]` (không scope theo user) + static `InFlightOrders`, không persist nên session mới/restart/multi-instance không replay được và có thể tạo đơn trùng; `PlaceOrderJson` dùng cùng session cache với thứ tự khác; Index view render hidden key rỗng + JS chỉ sinh UUID client-side; không bound độ dài key.
+- **Fix tóm tắt:** thêm `Order.IdempotencyKey` (nullable, max 64) + unique index `(UserId, IdempotencyKey)` qua migration `20261218070611_AddOrderIdempotencyKey`; centralize `NormalizeIdempotencyKey` (trim, empty→null, reject >64), `FindOrderByIdempotencyKeyAsync` (scope theo user), `CreateOrderAsync` trả `isReplay`; `PlaceOrder` resolve user + validate key + DB idempotency check TRƯỚC empty-cart guard → replay redirect `Success?orderId=existing`; `PlaceOrderJson` cùng check DB → trả `{success:true, orderId, redirectUrl}`; `CreateOrderAsync` re-check key bên trong transaction `Serializable` (SQLite `BEGIN IMMEDIATE`) trước stock/coupon/order, catch `DbUpdateException` unique-index race → rollback + re-query; bỏ static `InFlightOrders`/Session `Idem_*`; replay bỏ qua ClearCart/notify/email/payment side effects, không trừ stock/coupon lần 2; GET Index phát token Guid N server-side vào hidden input + JS giữ token server (fallback `crypto.randomUUID` nếu rỗng); giữ ownership/antiforgery/rate-limit/PRG + các fix ORDER-001/002/payment.
+- **Files changed (8):** `TaiNgheVN.Core/Entities/Order.cs`, `TaiNgheVN.Infrastructure/Data/AppDbContext.cs`, `TaiNgheVN.Infrastructure/Migrations/20261218070611_AddOrderIdempotencyKey.cs` + `.Designer.cs` (mới), `TaiNgheVN.Infrastructure/Migrations/AppDbContextModelSnapshot.cs`, `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Views/Checkout/Index.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-ORDER-003_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `87d254b` (chỉ thêm test file) — targeted `AuditFix_ISSUE_ORDER_003` → Total 15, Passed 2, **Failed 13** (replay empty-cart redirect Index thay vì Success; fresh-session/restart/JSON/cross-endpoint/concurrent tạo duplicate hoặc fail; long-key tạo order; Index/ViewBag token thiếu; `Order.IdempotencyKey` thiếu; 2 pass = unknown-key empty-cart guard + same-key-different-user guard); red rerun độc lập seq 475 → 13 failed / 2 passed.
+  - Targeted (worktree, real temp-file SQLite `MigrateAsync` + TaskCompletionSource concurrency) → Total 15, Passed 15, Failed 0, Skipped 0.
+  - Regression (`ORDER-001 + ORDER-002 + PAYMENT-001/002/003 + DB-011 + ProductionHardening`) → 84/84 pass; pre-integration full `dotnet test TaiNgheVN.sln` → Passed 635, Failed 0, Skipped 0, Total 635.
+  - `has-pending-model-changes` EXIT 0; fresh temp DB migrate APPLY lần 1 EXIT 0 (18 migrations incl `20261218070611_AddOrderIdempotencyKey`), lần 2 "No migrations were applied" EXIT 0.
+  - Integrator wave 9 (seq 482, HEAD `e81a3ea`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 673, Failed: 0, Skipped: 0, Total: 673` (+53 từ wave 8); 18 migrations coherent; `has-pending-model-changes` EXIT 0; fresh temp DB migrate 2 lần ổn định; Web DB 11 applied + 7 pending deploy migrations.
+- **Gate confirmations:** prover-order2 PASS (seq 473) · critic-8 PASS (seq 475) · integrator-4 wave 9 PASS (seq 482) · coordinator duyệt (seq 483).
+- **Residual (non-blocking):** replay bỏ qua post-commit side effects — nếu request thắng commit order rồi crash trước email/admin notify/MoMo init, replay trả Success mà không gửi lại email/notify/tạo `PaymentTransaction` (Success view vẫn có PayWithMoMo retry; BankTransfer simulator redirect bị bỏ qua; idempotency tradeoff); unique composite index với `IdempotencyKey` nullable dựa SQLite coi NULL distinct (nếu chuyển SQL Server cần filtered index); key vẫn optional (request thiếu key tạo order NULL không replay protection; form/JSON chuẩn luôn gửi); early replay check chạy trước ModelState/cart/price validation (resubmit cùng key payload stale vẫn redirect đơn cũ của mình — intended, ownership theo UserId); catch `DbUpdateException` với key tồn tại map sang replay nếu order đã có (hiếm khi che lỗi DB khác); `CreateOrderAsync` mở transaction `Serializable` cho mọi order (kể cả không key, SQLite-only); view/JS token test là source-text, không browser E2E.

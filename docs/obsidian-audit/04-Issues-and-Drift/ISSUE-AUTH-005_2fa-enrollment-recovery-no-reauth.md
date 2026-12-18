@@ -2,7 +2,9 @@
 id: ISSUE-AUTH-005
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: a1bf81f
 source_files:
   - TaiNgheVN.Web/Controllers/AccountController.cs
   - TaiNgheVN.Web/Views/Account/TwoFactor.cshtml
@@ -66,3 +68,16 @@ Authorization/security (step-up auth inconsistency trong cùng module Account).
 ## Links
 - [[BR-AUTH-04_two-factor-authentication]]
 - Liên quan: [[ISSUE-AUTH-001_external-login-2fa-bypass]]
+
+## Fix Verification
+- **Status:** fixed (wave 9) · **fix_commit:** `a1bf81f` · **red_commit:** `b79a2a1` · **baseline:** `1964904` (branch `fix/2fa-reauth`, worktree `fix-2fa-reauth`) · **merge HEAD:** `e81a3ea`.
+- **Root cause:** `EnableAuthenticator` POST bật 2FA + phát recovery codes, GET `EnableAuthenticator` tạo/hiển thị TOTP secret + QR, `ResetRecoveryCodes` thay recovery codes + rotate SecurityStamp — tất cả chỉ có cookie `[Authorize]`, khác `DisableTwoFactor` yêu cầu `CheckPasswordAsync(currentPassword)`; view không có password field.
+- **Fix tóm tắt:** GET `EnableAuthenticator` chỉ provision/hiển thị secret/QR sau khi có step-up marker session 5 phút (`2fa-enable-stepup:{userId}`, user-scoped, reject timestamp tương lai) do `POST ConfirmEnableAuthenticatorPassword` (mới, `[Authorize, HttpPost, ValidateAntiForgeryToken]`) set khi password hiện tại đúng (2FA đã bật → redirect TwoFactor; sai/rỗng → Error không set marker); `EnableAuthenticator` POST yêu cầu `currentPassword` đúng hoặc step-up marker còn hạn (sai/thiếu → Error trước khi verify TOTP/bật 2FA/phát codes/rotate stamp), thành công thì xác minh TOTP, bật 2FA, phát 8 recovery codes, rotate SecurityStamp + `RefreshSignIn`, clear marker; `ResetRecoveryCodes` bắt buộc `currentPassword` đúng (sai/thiếu giữ codes + stamp + không `RecoveryCodes` TempData), thành công thay codes + rotate stamp + `RefreshSignIn` + clear marker; `DisableTwoFactor` giữ password check + clear marker; views `EnableAuthenticator.cshtml` render password-confirm form (required, autocomplete current-password, antiforgery) tới khi step-up, `TwoFactor.cshtml` reset form thêm password field + antiforgery; giữ AUTH-004 stamp rotation + antiforgery + lockout.
+- **Files changed (5):** `TaiNgheVN.Web/Controllers/AccountController.cs`, `TaiNgheVN.Web/Views/Account/EnableAuthenticator.cshtml`, `TaiNgheVN.Web/Views/Account/TwoFactor.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE-AUTH-005_Tests.cs` (mới), `TaiNgheVN.Tests/AuditFix_ISSUE-AUTH-004_Tests.cs` (chỉ thêm `TestPassword` vào call Enable/Reset; assertions giữ nguyên).
+- **Commands + raw result:**
+  - Red `b79a2a1` — targeted `AuditFix_ISSUE_AUTH_005` → Total 4, **Failed 4** (enable không password vẫn bật 2FA; reset không password vẫn rotate stamp/thay codes; GET provision secret; view thiếu `currentPassword`).
+  - Targeted `AuditFix_ISSUE_AUTH_005` (worktree) → Total 9, Passed 9, Failed 0, Skipped 0; `AuditFix_ISSUE_AUTH_004` regression → 10/10 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 629, Failed 0, Skipped 0, Total 629; `has-pending-model-changes` EXIT 0; không model/schema change.
+  - Integrator wave 9 (seq 482, HEAD `e81a3ea`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 673, Failed: 0, Skipped: 0, Total: 673` (+53 từ wave 8); 18 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 7 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 469) · critic-7 PASS (seq 471) · integrator-4 wave 9 PASS (seq 482) · coordinator duyệt (seq 483).
+- **Residual (non-blocking):** không thêm re-auth TOTP cho `ResetRecoveryCodes` (chỉ password, theo policy `DisableTwoFactor` + issue verification); tài khoản external OAuth-only không có local password không thể step-up/enroll/disable 2FA (fail-closed, gap policy/UX cho AUTH-001 external users); step-up marker session-scoped TTL 5 phút (attacker có session cookie sống trong cửa sổ sau khi user confirm có thể reuse; clear khi enable/disable); các action `ConfirmEnableAuthenticatorPassword`/`EnableAuthenticator`/`ResetRecoveryCodes` (và `DisableTwoFactor`/`LoginWith2fa` pre-existing) chưa có `[EnableRateLimiting("auth")]` — chỉ global 200/min (hijacked-session password guessing bounded global, đề xuất follow-up); marker hết hạn khi đang scan QR báo lỗi "Mật khẩu hiện tại không đúng" gây nhầm nhẹ; `ResetRecoveryCodes` trên account 2FA-disabled vẫn cần password (pre-existing); view/two-step test source contract + controller, không browser DOM E2E; enable POST sau marker vẫn cần TOTP hợp lệ từ key hiện có.

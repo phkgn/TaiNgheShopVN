@@ -2,7 +2,9 @@
 id: ISSUE-CART-004
 type: issue
 severity: Medium
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ab2e10c
 source_files:
   - TaiNgheVN.Web/Controllers/CartController.cs
   - TaiNgheVN.Infrastructure/Data/AppDbContext.cs
@@ -65,3 +67,17 @@ Medium: mất dữ liệu giỏ của khách (dòng biến thể đã chọn b�
 - [[BR-CART-01_cart-storage-single-source]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (wave 9) · **fix_commit:** `ab2e10c` · **red_commit:** `e949873` · **baseline:** `1964904` (branch `fix/cart-variant`, worktree `fix-cart-variant`) · **merge HEAD:** `e81a3ea`.
+- **Root cause:** `CartController` gọi `RemoveConflictingVariant` trong `AddJson`/`Add`/`BuyNow` để xóa variant khác cùng sản phẩm → mâu thuẫn schema pair-key `(ProductId, VariantId)` + unique index 3 cột `(UserCartId, ProductId, VariantId)` của migration `20261216154458`, không cho phép nhiều variant cùng sản phẩm trong giỏ.
+- **Fix tóm tắt:** xóa hoàn toàn helper `RemoveConflictingVariant` và 3 call site (`AddJson`, `Add`, `BuyNow`); mọi thao tác giỏ định danh line theo cặp `(ProductId, VariantId)`; stock check so `existingQty` của đúng cặp với stock variant (fallback `product.Stock` cho non-variant); `_cart.AddItem` chỉ cộng dồn cùng cặp, không bao giờ xóa sibling; `ChangeVariant`/`ChangeVariantJson` đã pair-keyed (remove old pair + add new pair, merge khi variant đích đã có trong giỏ); `DbCartService`/`SessionCartService`/login merge/`CheckoutController` price/deduct đã pair-keyed; giữ unique index 3 cột + coupon revalidate + auth/antiforgery, không đổi migration/model/view/JS (view/JS đã post `variantId`).
+- **Files changed (2):** `TaiNgheVN.Web/Controllers/CartController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CART-004_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `e949873` (chỉ thêm test file) — red rerun độc lập seq 468 (export `e949873`) → **7/7 targeted tests fail** trên baseline (baseline xóa sibling variant → còn 1 line thay vì 2; stock-exceeded xóa sibling; form/BuyNow/anonymous drop sibling); HEAD → 7/7 pass.
+  - Targeted `AuditFix_ISSUE_CART_004` (worktree, real SQLite in-memory `Migrate()`, real DbCartService/CartController) → Total 7, Passed 7, Failed 0, Skipped 0; regression `Cart|Checkout|ProductionHardening` → 27/27 pass.
+  - Pre-integration full `dotnet test TaiNgheVN.sln` (worktree) → Passed 627, Failed 0, Skipped 0, Total 627; `has-pending-model-changes` EXIT 0; không migration/model change.
+  - Integrator wave 9 (seq 482, HEAD `e81a3ea`): build succeeded 0 errors (1 pre-existing CS8602 warning `Edit.cshtml:147`), `Passed: 673, Failed: 0, Skipped: 0, Total: 673` (+53 từ wave 8); 18 migrations coherent; `has-pending-model-changes` EXIT 0; fresh DB migrate 2 lần ổn định; Web DB 11 applied + 7 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 463) · critic-8 PASS (seq 468) · integrator-4 wave 9 PASS (seq 482) · coordinator duyệt (seq 483).
+- **Alias resolved:** [[ISSUE-DB-014_cart-variant-conflict-drift]] (cùng fix `ab2e10c`).
+- **Residual (non-blocking):** `ChangeVariant` (form) merge vào variant đã có dùng cùng logic pair-key như `ChangeVariantJson` nhưng không được test trực tiếp (non-JSON); dropdown variant của line vẫn list tất cả variants của product (nếu 2 variant đã trong giỏ, chọn variant đã có sẽ merge quantity by design); test phụ thuộc migration seed (`Product 1` variants 1/2) — nhất quán với cart/DB tests hiện hữu + DB-011 Migrate guard; view/checkout không render browser test (dựa Razor loop + MiniCartJson assertion); guest session coverage test `AddJson` (Add/BuyNow/ChangeVariant session dùng chung pair-keyed `ICartService` chưa assert riêng); chưa có concurrency test 2 lần thêm variant khác nhau đồng thời vào cùng authenticated cart (unique index pair chặn duplicate line); `ChangeVariant` sang variant đã tồn tại vẫn gọi RemoveItem rồi AddItem hai SaveChanges riêng (non-transactional pre-existing, không do fix).
