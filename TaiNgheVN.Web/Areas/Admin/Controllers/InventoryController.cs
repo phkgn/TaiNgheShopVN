@@ -284,19 +284,49 @@ public class InventoryController : Controller
     public async Task<IActionResult> Adjust(int productId, int variantId, int newStock, string? note)
     {
         if (newStock < 0) { TempData["Error"] = "Tồn kho không được âm."; return RedirectToAction(nameof(Index)); }
+
+        var relational = _db.Database.IsRelational();
+        await using var tx = relational
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        StockAdjustResult adjusted;
         try
         {
-            await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);
-            // Audit cùng SaveChanges/transaction với StockLog + tồn kho.
-            _audit.AddLog("Update", "Product", productId.ToString(),
-                new { ProductId = productId, VariantId = variantId }, new { NewStock = newStock, Note = note }, CurrentUserId(), CurrentUserName());
+            adjusted = await _stock.AdjustAsync(productId, variantId, newStock, CurrentUserName(), CurrentUserId(), note);
+            // Audit cùng SaveChanges/transaction với StockLog + tồn kho, dùng old/new thực tế
+            // đã áp dụng từ StockService (không echo giá trị request).
+            _audit.AddLog("Update", "Product", adjusted.ProductId.ToString(),
+                new
+                {
+                    ProductId = adjusted.ProductId,
+                    VariantId = adjusted.VariantId,
+                    OldStock = adjusted.OldStock,
+                    OldProductStock = adjusted.OldProductStock
+                },
+                new
+                {
+                    ProductId = adjusted.ProductId,
+                    VariantId = adjusted.VariantId,
+                    NewStock = adjusted.NewStock,
+                    NewProductStock = adjusted.NewProductStock,
+                    Note = note
+                },
+                CurrentUserId(), CurrentUserName());
             await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
         }
         catch (InvalidOperationException ex)
         {
+            if (tx is not null) await tx.RollbackAsync();
             _db.ChangeTracker.Clear();
             TempData["Error"] = ex.Message;
             return RedirectToAction(nameof(Index), new { productId });
+        }
+        catch
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            _db.ChangeTracker.Clear();
+            throw;
         }
         // ISSUE-CATALOG-016: invalidate sau commit tồn kho mới.
         CatalogSuggestCache.Invalidate(HttpContext);
