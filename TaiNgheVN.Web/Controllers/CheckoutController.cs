@@ -654,6 +654,13 @@ public class CheckoutController : Controller
         return trimmed.Length > maxLength ? trimmed[..maxLength] : trimmed;
     }
 
+    private async Task<bool> HasPaidPaymentTransactionAsync(int orderId, CancellationToken cancellationToken = default)
+        => await _db.PaymentTransactions.AsNoTracking().AnyAsync(
+            t => t.OrderId == orderId && t.Status == PaymentTransactionStatus.Paid, cancellationToken);
+
+    private static JsonResult PaymentStateConflict(string message)
+        => new(new { success = false, message }) { StatusCode = StatusCodes.Status409Conflict };
+
     /// <summary>
     /// Creates a MoMo transaction or returns the existing valid Pending one. The decision is made
     /// from persisted PaymentTransactions inside a SQLite serializable write transaction (BEGIN
@@ -669,10 +676,9 @@ public class CheckoutController : Controller
             return Fail("Đơn hàng không hợp lệ.");
         if (order.PaymentMethod != PaymentMethod.MoMo)
             return Fail("Đơn hàng này không sử dụng phương thức thanh toán MoMo.");
-        if (order.Status != OrderStatus.Pending)
-            return Fail("Đơn hàng không còn ở trạng thái chờ thanh toán.");
-        if (order.PaymentStatus == PaymentState.Paid || order.PaymentStatus == PaymentState.Refunded)
-            return Fail("Đơn hàng đã thanh toán hoặc đã hoàn tiền.");
+        var blockedReason = PaymentSessionPolicy.BlockedReason(order);
+        if (blockedReason is not null)
+            return Fail(blockedReason);
 
         var now = DateTime.UtcNow;
         PaymentTransaction? reusable = null;
@@ -686,12 +692,15 @@ public class CheckoutController : Controller
                 await dbTx.RollbackAsync(cancellationToken);
                 return Fail("Không tìm thấy đơn hàng.");
             }
-            if (dbOrder.Status != OrderStatus.Pending)
+            var dbBlockedReason = PaymentSessionPolicy.BlockedReason(dbOrder);
+            if (dbBlockedReason is not null)
             {
                 await dbTx.RollbackAsync(cancellationToken);
-                return Fail("Đơn hàng không còn ở trạng thái chờ thanh toán.");
+                return Fail(dbBlockedReason);
             }
-            if (dbOrder.PaymentStatus == PaymentState.Paid || dbOrder.PaymentStatus == PaymentState.Refunded)
+            if (await _db.PaymentTransactions.AnyAsync(
+                    t => t.OrderId == order.Id && t.Status == PaymentTransactionStatus.Paid,
+                    cancellationToken))
             {
                 await dbTx.RollbackAsync(cancellationToken);
                 return Fail("Đơn hàng đã thanh toán hoặc đã hoàn tiền.");
@@ -1591,9 +1600,8 @@ public class CheckoutController : Controller
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
-        if (order.Status != OrderStatus.Pending
-            || order.PaymentStatus == PaymentState.Paid
-            || order.PaymentStatus == PaymentState.Refunded)
+        if (PaymentSessionPolicy.BlockedReason(order) is not null
+            || await HasPaidPaymentTransactionAsync(order.Id, HttpContext.RequestAborted))
         {
             TempData["Info"] = "Đơn hàng này không còn ở trạng thái chờ thanh toán.";
             return RedirectToAction(nameof(Success), new { orderId });
@@ -1900,13 +1908,20 @@ public class CheckoutController : Controller
     }
 
     // POST: api/payment/create — tạo phiên thanh toán qua IPaymentGateway (mock)
-    [HttpPost, ValidateAntiForgeryToken]
+    [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout")]
     public async Task<IActionResult> CreatePayment(int orderId)
     {
         var order = await _orderRepo.GetByIdWithItemsAsync(orderId);
         if (order is null) return Json(new { success = false, message = "Không tìm thấy đơn." });
         var user = await _userManager.GetUserAsync(User);
         if (user is null || order.UserId != user.Id) return Json(new { success = false, message = "Không có quyền." });
+
+        var blockedReason = PaymentSessionPolicy.BlockedReason(order);
+        if (blockedReason is not null)
+            return PaymentStateConflict(blockedReason);
+        if (await HasPaidPaymentTransactionAsync(order.Id, HttpContext.RequestAborted))
+            return PaymentStateConflict("Đơn hàng đã thanh toán hoặc đã hoàn tiền.");
+
         if (order.PaymentMethod == PaymentMethod.MoMo)
         {
             var momoEnsure = await EnsureMoMoPaymentAsync(order, HttpContext.RequestAborted);
@@ -1927,7 +1942,12 @@ public class CheckoutController : Controller
         // chỉ MoMo mới có phiên thanh toán trực tuyến (BankTransfer dùng VietQR + admin đối soát).
         if (!_env.IsDevelopment() || order.PaymentMethod != PaymentMethod.BankTransfer || _vietQrOptions.IsConfigured)
         {
-            return Json(new { success = false, message = "Phương thức thanh toán này không hỗ trợ tạo phiên thanh toán trực tuyến." });
+            return new JsonResult(new
+            {
+                success = false,
+                message = "Phương thức thanh toán này không hỗ trợ tạo phiên thanh toán trực tuyến."
+            })
+            { StatusCode = StatusCodes.Status400BadRequest };
         }
 
         var result = await _paymentGateway.ProcessPayment(order);

@@ -57,3 +57,32 @@ public static class PaymentStatusHelper
         _ => "bg-secondary"
     };
 }
+
+/// <summary>
+/// Điều kiện để bắt đầu một phiên thanh toán trực tuyến mới (MoMo/BankTransfer).
+/// Chỉ đơn Pending với payment state chưa chốt (Unpaid/Pending/Failed) mới được tạo phiên;
+/// PendingConfirmation đang chờ đối soát, Paid/Refunded là trạng thái cuối.
+/// </summary>
+public static class PaymentSessionPolicy
+{
+    public static bool CanStart(OrderStatus orderStatus, PaymentStatus paymentStatus) =>
+        orderStatus == OrderStatus.Pending
+        && paymentStatus is PaymentStatus.Unpaid or PaymentStatus.Pending or PaymentStatus.Failed;
+
+    public static bool CanStart(Order order) => CanStart(order.Status, order.PaymentStatus);
+
+    public static string? BlockedReason(OrderStatus orderStatus, PaymentStatus paymentStatus)
+    {
+        if (orderStatus != OrderStatus.Pending)
+            return "Đơn hàng không còn ở trạng thái chờ thanh toán.";
+        if (paymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded)
+            return "Đơn hàng đã thanh toán hoặc đã hoàn tiền.";
+        if (paymentStatus == PaymentStatus.PendingConfirmation)
+            return "Đơn hàng đang chờ xác nhận chuyển khoản, không thể tạo phiên thanh toán mới.";
+        if (!CanStart(orderStatus, paymentStatus))
+            return "Đơn hàng không ở trạng thái có thể thanh toán.";
+        return null;
+    }
+
+    public static string? BlockedReason(Order order) => BlockedReason(order.Status, order.PaymentStatus);
+}

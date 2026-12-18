@@ -2,8 +2,10 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Web.Services;
 
 namespace TaiNgheVN.Web.Controllers;
@@ -16,12 +18,14 @@ namespace TaiNgheVN.Web.Controllers;
 public class PaymentSimulatorController : Controller
 {
     private readonly IOrderRepository _orders;
+    private readonly AppDbContext _db;
     private readonly UserManager<AppUser> _userManager;
     private readonly IWebHostEnvironment _env;
 
-    public PaymentSimulatorController(IOrderRepository orders, UserManager<AppUser> userManager, IWebHostEnvironment env)
+    public PaymentSimulatorController(IOrderRepository orders, AppDbContext db, UserManager<AppUser> userManager, IWebHostEnvironment env)
     {
         _orders = orders;
+        _db = db;
         _userManager = userManager;
         _env = env;
     }
@@ -37,6 +41,14 @@ public class PaymentSimulatorController : Controller
         if (order is null) return NotFound();
         var user = await _userManager.GetUserAsync(User);
         if (user is null || order.UserId != user.Id) return NotFound();
+
+        // Cùng guard trạng thái với Checkout/CreatePayment: chỉ đơn Pending + payment state chưa chốt
+        // và chưa có PaymentTransaction Paid mới được mở phiên mô phỏng.
+        if (order.PaymentMethod != PaymentMethod.BankTransfer || !PaymentSessionPolicy.CanStart(order))
+            return NotFound();
+        if (await _db.PaymentTransactions.AsNoTracking().AnyAsync(
+                t => t.OrderId == order.Id && t.Status == PaymentTransactionStatus.Paid))
+            return NotFound();
 
         // Không tin amount/orderId/returnUrl từ query: hiển thị đúng số tiền của đơn
         // và chỉ cho quay lại PaymentCallback nội bộ.
