@@ -773,7 +773,7 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         }));
 
         var controller = BuildCheckoutController(env, user, http, momo);
-        var result = await controller.PaymentStatus(order.Id);
+        var result = await controller.SyncPaymentStatus(order.Id);
         Assert.IsType<JsonResult>(result);
 
         Assert.Equal(tx.ProviderOrderId, momo.LastQueryOrderId);
@@ -799,7 +799,7 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         var freshHttp = CreateHttp(user);
         var controller = BuildCheckoutController(env, user, freshHttp, momo);
 
-        var result = await controller.PaymentStatus(order.Id);
+        var result = await controller.SyncPaymentStatus(order.Id);
         Assert.IsType<JsonResult>(result);
         Assert.Equal(tx.ProviderOrderId, momo.LastQueryOrderId);
 
@@ -832,7 +832,7 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
 
         momo.QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal - 1, 660002, "Successful");
         var controller = BuildCheckoutController(env, user, CreateHttp(user), momo);
-        var result = await controller.PaymentStatus(order.Id);
+        var result = await controller.SyncPaymentStatus(order.Id);
         Assert.IsType<JsonResult>(result);
 
         var reloaded = await ReloadOrderAsync(env, order.Id);

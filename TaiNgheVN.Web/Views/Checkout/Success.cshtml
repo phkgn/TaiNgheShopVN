@@ -72,6 +72,7 @@
 }
 
 <div class="container-narrow page-section--tight">
+    <div class="d-none" aria-hidden="true" id="checkoutPaymentCsrf">@Html.AntiForgeryToken()</div>
     <div class="confirmation-card">
         <div class="confirmation-icon" id="confirmIcon">
             <i class="bi @confirmIconClass" aria-hidden="true"></i>
@@ -406,7 +407,9 @@
 <script nonce="@Context.GetCspNonce()">
 (function () {
     const orderId = @Model.Id;
+    const isMoMoPending = @(isPendingMoMo ? "true" : "false");
     const statusUrl = '@Url.Action("PaymentStatus", "Checkout")?orderId=' + orderId;
+    const syncUrl = '@Url.Action("SyncPaymentStatus", "Checkout")?orderId=' + orderId;
     const momoPanel = document.getElementById('momoPayPanel');
     const vietQrPanel = document.getElementById('vietQrPayPanel');
     const heading = document.getElementById('confirmHeading');
@@ -434,8 +437,14 @@
         Refunded: 'bg-dark'
     };
     const fulfilledWithoutPayment = @Html.Raw(fulfillmentStatusesJson);
+    const pollBackoffMs = [3000, 5000, 10000, 30000];
+    const pollMaxDurationMs = 5 * 60 * 1000;
     let timer = null;
     let stopped = false;
+    let autoStopped = false;
+    let inFlight = false;
+    let pollDelayIndex = 0;
+    let pollStartedAt = Date.now();
 
     document.querySelectorAll('.js-copy-text').forEach(function (btn) {
         btn.addEventListener('click', async function () {
@@ -447,12 +456,43 @@
         });
     });
 
+    function csrfToken() {
+        const input = document.querySelector('input[name="__RequestVerificationToken"]');
+        return input ? input.value : '';
+    }
+
     function stopPolling() {
         stopped = true;
+        autoStopped = true;
         if (timer) {
-            clearInterval(timer);
+            clearTimeout(timer);
             timer = null;
         }
+    }
+
+    function stopAutoPolling() {
+        autoStopped = true;
+        if (timer) {
+            clearTimeout(timer);
+            timer = null;
+        }
+    }
+
+    function scheduleNextPoll() {
+        if (stopped || autoStopped) return;
+        if (Date.now() - pollStartedAt >= pollMaxDurationMs) {
+            stopAutoPolling();
+            if (subtitle) subtitle.textContent = 'Trang đã tạm dừng tự động kiểm tra sau 5 phút. Bấm "Kiểm tra trạng thái ngay" để kiểm tra lại.';
+            return;
+        }
+        const delay = pollBackoffMs[Math.min(pollDelayIndex, pollBackoffMs.length - 1)];
+        pollDelayIndex = Math.min(pollDelayIndex + 1, pollBackoffMs.length);
+        if (timer) clearTimeout(timer);
+        timer = setTimeout(function () {
+            timer = null;
+            if (!document.hidden) checkStatus();
+            else scheduleNextPoll();
+        }, delay);
     }
 
     function updateStatusLabels(data) {
@@ -514,13 +554,41 @@
         if (subtitle) subtitle.textContent = 'Đơn hàng #' + orderId + ' chưa được ghi nhận thanh toán. Nếu bạn đã thanh toán, vui lòng liên hệ shop để được đối soát.';
     }
 
-    async function checkStatus() {
+    async function checkStatus(evt) {
         if (stopped) return;
+        if (inFlight) return;
+        const manualSync = !!(evt && evt.type === 'click');
+        if (autoStopped && !manualSync) return;
+        if (manualSync) {
+            autoStopped = false;
+            pollStartedAt = Date.now();
+            pollDelayIndex = 0;
+        }
+        const useSync = manualSync || (isMoMoPending && pollDelayIndex >= pollBackoffMs.length);
+        inFlight = true;
         try {
-            const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
-            if (!res.ok) return;
+            let res;
+            if (useSync) {
+                res = await fetch(syncUrl, {
+                    method: 'POST',
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'RequestVerificationToken': csrfToken()
+                    },
+                    cache: 'no-store'
+                });
+            } else {
+                res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
+            }
+            if (!res.ok) {
+                stopAutoPolling();
+                return;
+            }
             const data = await res.json();
-            if (!data || !data.success) return;
+            if (!data || !data.success) {
+                stopAutoPolling();
+                return;
+            }
             if (data.status === 'Cancelled') {
                 markCancelled(data);
                 return;
@@ -536,8 +604,14 @@
             updateStatusLabels(data);
             if (fulfilledWithoutPayment.indexOf(data.status) >= 0) {
                 markUnpaid(data);
+                return;
             }
-        } catch (_) { }
+            scheduleNextPoll();
+        } catch (_) {
+            stopAutoPolling();
+        } finally {
+            inFlight = false;
+        }
     }
 
     if (btnCheck) {
@@ -548,9 +622,7 @@
         if (!document.hidden) checkStatus();
     });
 
-    timer = setInterval(function () {
-        if (!document.hidden) checkStatus();
-    }, 3000);
+    scheduleNextPoll();
 })();
 </script>
 }

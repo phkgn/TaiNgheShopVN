@@ -690,7 +690,7 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         var logger = new CapturingLogger<CheckoutController>();
         var controller = BuildCheckoutController(env, user, http, momo, logger);
 
-        var result = await controller.PaymentStatus(order.Id);
+        var result = await controller.SyncPaymentStatus(order.Id);
 
         Assert.IsType<JsonResult>(result);
         Assert.Equal(momoOrderId, momo.LastQueryOrderId);

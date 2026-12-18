@@ -492,8 +492,9 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.DoesNotContain("status !== 'Pending'", script);
         Assert.DoesNotContain("status !== \"Pending\"", script);
 
-        var checkStatus = ExtractBetween(script, "async function checkStatus()", "if (btnCheck)");
+        var checkStatus = ExtractBetween(script, "async function checkStatus(evt)", "if (btnCheck)");
         Assert.Contains("fetch(statusUrl", checkStatus);
+        Assert.Contains("if (inFlight) return;", checkStatus);
         Assert.Contains("res.ok", checkStatus);
         Assert.Contains("data.success", checkStatus);
         Assert.Contains("if (stopped) return;", checkStatus);
@@ -518,9 +519,9 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         var paidCallIdx = checkStatus.IndexOf("markPaid(data)", StringComparison.Ordinal);
         Assert.True(paidCallIdx > paidConditionIdx, "markPaid must be guarded by PaymentStatus === Paid.");
 
-        var stopPolling = ExtractBetween(script, "function stopPolling()", "function updateStatusLabels");
+        var stopPolling = ExtractBetween(script, "function stopPolling()", "function stopAutoPolling()");
         Assert.Contains("stopped = true", stopPolling);
-        Assert.Contains("clearInterval(timer)", stopPolling);
+        Assert.Contains("clearTimeout(timer)", stopPolling);
 
         var markPaid = ExtractBetween(script, "function markPaid(", "function markCancelled(");
         Assert.Contains("stopPolling();", markPaid);
@@ -547,7 +548,7 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.Contains("hoàn tiền", markRefunded);
         Assert.DoesNotContain("Thanh toán thành công", markRefunded);
 
-        var markUnpaid = ExtractBetween(script, "function markUnpaid(", "async function checkStatus()");
+        var markUnpaid = ExtractBetween(script, "function markUnpaid(", "async function checkStatus(evt)");
         Assert.Contains("stopPolling();", markUnpaid);
         Assert.Contains("updateStatusLabels(data)", markUnpaid);
         Assert.Contains("removePaymentPanels()", markUnpaid);
@@ -555,9 +556,18 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.Contains("liên hệ", markUnpaid);
         Assert.DoesNotContain("Thanh toán thành công", markUnpaid);
 
-        // Preserve polling cadence, focus/visibility refresh and labels from SSOT.
-        Assert.Contains("setInterval", script);
+        // ISSUE-PAYMENT-010: bounded recursive polling with backoff, in-flight guard,
+        // explicit bounded sync POST, and focus/visibility refresh remain in place.
+        Assert.DoesNotContain("setInterval", script);
+        Assert.Contains("setTimeout", script);
         Assert.Contains("3000", script);
+        Assert.Contains("5000", script);
+        Assert.Contains("10000", script);
+        Assert.Contains("30000", script);
+        Assert.Contains("inFlight", script);
+        Assert.Contains("syncUrl", script);
+        Assert.Contains("method: 'POST'", script);
+        Assert.Contains("RequestVerificationToken", script);
         Assert.Contains("window.addEventListener('focus', checkStatus)", script);
         Assert.Contains("visibilitychange", script);
         Assert.Contains("document.hidden", script);
