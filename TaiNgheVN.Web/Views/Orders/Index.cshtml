@@ -46,8 +46,8 @@
                         @foreach (var order in Model)
                         {
                             var items = order.OrderItems?.ToList();
-                            var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(order.Status);
-                            var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(order.Status);
+                            var statusName = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(order.Status);
+                            var badgeClass = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(order.Status);
 
                             <tr>
                                 <td class="fw-semibold">#@order.Id</td>

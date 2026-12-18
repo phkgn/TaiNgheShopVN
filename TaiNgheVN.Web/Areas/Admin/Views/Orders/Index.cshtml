@@ -35,7 +35,7 @@
         @foreach (TaiNgheVN.Core.Entities.OrderStatus s in Enum.GetValues<TaiNgheVN.Core.Entities.OrderStatus>())
         {
             <option value="@((int)s)" selected="@(Model.FilterStatus == s)">
-                @OrdersController.GetStatusName(s)
+                @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(s)
             </option>
         }
     </select>
@@ -101,8 +101,8 @@
                         }
                     </td>
                     <td>
-                        <span class="badge @OrdersController.GetStatusBadgeClass(order.Status)">
-                            @OrdersController.GetStatusName(order.Status)
+                        <span class="badge @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(order.Status)">
+                            @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(order.Status)
                         </span>
                     </td>
                     <td>

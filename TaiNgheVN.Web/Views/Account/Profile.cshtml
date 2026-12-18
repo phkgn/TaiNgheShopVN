@@ -177,8 +177,8 @@
                             <tbody>
                                 @foreach (var order in Model.RecentOrders.Take(5))
                                 {
-                                    var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(order.Status);
-                                    var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(order.Status);
+                                    var statusName = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(order.Status);
+                                    var badgeClass = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(order.Status);
                                     var itemNames = order.OrderItems.Select(oi => oi.Product?.Name ?? "N/A").Take(2);
                                     var extra = order.OrderItems.Count > 2 ? $" +{order.OrderItems.Count - 2}" : string.Empty;
                                     <tr>

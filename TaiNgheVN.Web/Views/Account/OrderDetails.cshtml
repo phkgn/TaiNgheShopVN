@@ -2,26 +2,11 @@
 @{
     ViewData["Title"] = $"Chi tiết đơn hàng #{Model.Id}";
 
-    var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(Model.Status);
-    var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(Model.Status);
+    var statusName = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(Model.Status);
+    var badgeClass = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(Model.Status);
 
-    var steps = new[]
-    {
-        ("Chờ xử lý", "bi-hourglass-split"),
-        ("Đã xác nhận", "bi-check-circle"),
-        ("Đang xử lý", "bi-gear"),
-        ("Đang giao", "bi-truck"),
-        ("Đã giao", "bi-house-check")
-    };
-    int currentStep = Model.Status switch
-    {
-        TaiNgheVN.Core.Entities.OrderStatus.Pending => 0,
-        TaiNgheVN.Core.Entities.OrderStatus.Confirmed => 1,
-        TaiNgheVN.Core.Entities.OrderStatus.Processing => 2,
-        TaiNgheVN.Core.Entities.OrderStatus.Shipped => 3,
-        TaiNgheVN.Core.Entities.OrderStatus.Delivered => 4,
-        _ => -1
-    };
+    var steps = TaiNgheVN.Core.Entities.OrderStateMachine.TimelineSteps;
+    var currentStep = TaiNgheVN.Core.Entities.OrderStateMachine.GetTimelineStepIndex(Model.Status);
 
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
@@ -92,9 +77,11 @@
             {
                 <div class="account-panel rounded-4">
                     <div class="timeline">
-                        @for (int i = 0; i < steps.Length; i++)
+                        @for (int i = 0; i < steps.Count; i++)
                         {
-                            var (label, icon) = steps[i];
+                            var step = steps[i];
+                            var label = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(step);
+                            var icon = TaiNgheVN.Core.Entities.OrderStateMachine.GetTimelineIcon(step);
                             var isActive = i <= currentStep;
                             var isCurrent = i == currentStep;
                             <div class="timeline-step @(isActive ? "active" : "") @(isCurrent ? "current" : "")">

@@ -1,45 +1,10 @@
 @model TaiNgheVN.Core.Entities.Order
-@using TaiNgheVN.Web.Areas.Admin.Controllers
 @{
     ViewData["Title"] = $"Đơn hàng #{Model.Id}";
 
-    var blocksOnlineUnpaid = TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
-        && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid;
-    var nextStatuses = new List<TaiNgheVN.Core.Entities.OrderStatus>();
-    switch (Model.Status)
-    {
-        case TaiNgheVN.Core.Entities.OrderStatus.Pending:
-            // MoMo Pending chưa Paid không thể xác nhận tay; BankTransfer Pending dùng UpdateStatus kèm mã GD.
-            if (Model.PaymentMethod != TaiNgheVN.Core.Entities.PaymentMethod.MoMo || !blocksOnlineUnpaid)
-                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Confirmed);
-            if (!TaiNgheVN.Core.Entities.OrderCancellationPolicy.IsPendingOnlinePayment(Model))
-                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
-            break;
-        case TaiNgheVN.Core.Entities.OrderStatus.Confirmed:
-            if (!blocksOnlineUnpaid)
-                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Processing);
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
-            break;
-        case TaiNgheVN.Core.Entities.OrderStatus.Processing:
-            if (!blocksOnlineUnpaid)
-                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Shipped);
-            nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Cancelled);
-            break;
-        case TaiNgheVN.Core.Entities.OrderStatus.Shipped:
-            if (!blocksOnlineUnpaid)
-                nextStatuses.Add(TaiNgheVN.Core.Entities.OrderStatus.Delivered);
-            break;
-    }
-
-    var steps = new[]
-    {
-        TaiNgheVN.Core.Entities.OrderStatus.Pending,
-        TaiNgheVN.Core.Entities.OrderStatus.Confirmed,
-        TaiNgheVN.Core.Entities.OrderStatus.Processing,
-        TaiNgheVN.Core.Entities.OrderStatus.Shipped,
-        TaiNgheVN.Core.Entities.OrderStatus.Delivered
-    };
-    var currentRank = Array.IndexOf(steps, Model.Status);
+    var nextStatuses = TaiNgheVN.Core.Entities.OrderStateMachine.NextStatuses(Model);
+    var steps = TaiNgheVN.Core.Entities.OrderStateMachine.TimelineSteps;
+    var currentRank = TaiNgheVN.Core.Entities.OrderStateMachine.GetTimelineStepIndex(Model.Status);
     var isCancelled = Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Cancelled;
 }
 
@@ -73,8 +38,8 @@
         <p>@Model.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm") — @Model.OrderItems.Sum(i => i.Quantity) sản phẩm</p>
     </div>
     <div class="admin-page-head__actions">
-        <span class="badge @OrdersController.GetStatusBadgeClass(Model.Status)">
-            @OrdersController.GetStatusName(Model.Status)
+        <span class="badge @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(Model.Status)">
+            @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(Model.Status)
         </span>
         <a asp-action="PrintInvoice" asp-route-id="@Model.Id" class="btn btn-secondary btn-sm" target="_blank">
             <i class="bi bi-printer"></i> In hoá đơn
@@ -87,7 +52,7 @@
         <section class="admin-card mb-4">
             <div class="admin-card__head">
                 <h2>Tiến trình đơn hàng</h2>
-                <span class="text-muted small">@OrdersController.GetStatusName(Model.Status)</span>
+                <span class="text-muted small">@TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(Model.Status)</span>
             </div>
             <div class="admin-card__body">
                 @if (isCancelled)
@@ -95,20 +60,20 @@
                     <div class="timeline">
                         <div class="timeline-step active current">
                             <span class="timeline-icon"><i class="bi bi-x-lg"></i></span>
-                            <span class="timeline-label">Đã huỷ</span>
+                            <span class="timeline-label">@TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(TaiNgheVN.Core.Entities.OrderStatus.Cancelled)</span>
                         </div>
                     </div>
                 }
                 else
                 {
                     <div class="timeline">
-                        @for (var i = 0; i < steps.Length; i++)
+                        @for (var i = 0; i < steps.Count; i++)
                         {
                             var reached = i <= currentRank;
                             var current = i == currentRank;
                             <div class="timeline-step @(reached ? "active" : "") @(current ? "current" : "")">
                                 <span class="timeline-icon">@(i + 1)</span>
-                                <span class="timeline-label">@OrdersController.GetStatusName(steps[i])</span>
+                                <span class="timeline-label">@TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(steps[i])</span>
                             </div>
                         }
                     </div>
@@ -154,7 +119,7 @@
                             var btnClass = isCancel ? "btn-outline-danger" : "btn-primary";
                             var confirmMsg = isCancel
                                 ? "Bạn chắc chắn muốn HUỶ đơn hàng này? Hàng sẽ được hoàn kho."
-                                : $"Chuyển trạng thái sang \"{OrdersController.GetStatusName(ns)}\"?";
+                                : $"Chuyển trạng thái sang \"{TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(ns)}\"?";
                             <form asp-action="UpdateStatus" method="post" class="d-inline-flex align-items-center gap-1">
                                 @Html.AntiForgeryToken()
                                 <input type="hidden" name="orderId" value="@Model.Id" />
@@ -169,7 +134,7 @@
                                 }
                                 <button type="submit" class="btn btn-sm @btnClass"
                                         onclick="return confirm('@confirmMsg')">
-                                    @OrdersController.GetStatusName(ns)
+                                    @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(ns)
                                 </button>
                             </form>
                         }
@@ -343,10 +308,7 @@
                 @if (TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
                      && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid
                      && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Refunded
-                     && (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Confirmed
-                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Processing
-                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Shipped
-                         || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered))
+                     && TaiNgheVN.Core.Entities.OrderStateMachine.IsFulfillmentStatus(Model.Status))
                 {
                     <form asp-action="ConfirmLegacyOnlinePayment" method="post" class="d-grid gap-2 mt-1">
                         @Html.AntiForgeryToken()
@@ -397,13 +359,13 @@
                                 <div class="d-flex flex-wrap align-items-center gap-1">
                                     @if (log.OldStatus.HasValue)
                                     {
-                                        <span class="badge @OrdersController.GetStatusBadgeClass(log.OldStatus.Value)">
-                                            @OrdersController.GetStatusName(log.OldStatus.Value)
+                                        <span class="badge @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(log.OldStatus.Value)">
+                                            @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(log.OldStatus.Value)
                                         </span>
                                         <i class="bi bi-arrow-right text-muted"></i>
                                     }
-                                    <span class="badge @OrdersController.GetStatusBadgeClass(log.NewStatus)">
-                                        @OrdersController.GetStatusName(log.NewStatus)
+                                    <span class="badge @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(log.NewStatus)">
+                                        @TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(log.NewStatus)
                                     </span>
                                     <span class="meta ms-auto">@log.Timestamp.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
                                 </div>

@@ -43,7 +43,7 @@
                     <h1 class="page-title">Đơn hàng của tôi</h1>
                     <p class="page-subtitle mb-0">
                         @Model.Count đơn — @Model.Count(o => o.Status == TaiNgheVN.Core.Entities.OrderStatus.Delivered) đã giao
-                        — @Model.Count(o => o.Status != TaiNgheVN.Core.Entities.OrderStatus.Delivered && o.Status != TaiNgheVN.Core.Entities.OrderStatus.Cancelled) đang xử lý
+                        — @Model.Count(o => TaiNgheVN.Core.Entities.OrderStateMachine.IsInProgress(o.Status)) đang xử lý
                     </p>
                 </div>
             </div>
@@ -62,8 +62,8 @@
             {
                 @foreach (var order in Model)
                 {
-                    var statusName = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusName(order.Status);
-                    var badgeClass = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController.GetStatusBadgeClass(order.Status);
+                    var statusName = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusName(order.Status);
+                    var badgeClass = TaiNgheVN.Core.Entities.OrderStateMachine.GetStatusBadgeClass(order.Status);
                     var items = order.OrderItems.ToList();
 
                     <div class="account-panel">

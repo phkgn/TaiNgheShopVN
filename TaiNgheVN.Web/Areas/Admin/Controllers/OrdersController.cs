@@ -97,7 +97,7 @@ public class OrdersController : Controller
         var oldStatus = order.Status;
 
         // Validate transition
-        if (!IsValidTransition(oldStatus, newStatus))
+        if (!OrderStateMachine.IsValidTransition(oldStatus, newStatus))
         {
             TempData["Error"] = $"Không thể chuyển từ \"{GetStatusName(oldStatus)}\" sang \"{GetStatusName(newStatus)}\".";
             return RedirectToAction(nameof(Details), new { id = orderId });
@@ -121,7 +121,7 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
-        var isFulfillmentTransition = newStatus is OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered;
+        var isFulfillmentTransition = OrderStateMachine.IsFulfillmentStatus(newStatus);
         PaymentStatus? newPaymentStatus = null;
         DateTime? newPaidAtUtc = null;
         long? newPaidAmount = null;
@@ -278,7 +278,7 @@ public class OrdersController : Controller
     }
 
     private static bool IsLegacySettlementStatus(OrderStatus status) =>
-        status is OrderStatus.Confirmed or OrderStatus.Processing or OrderStatus.Shipped or OrderStatus.Delivered;
+        OrderStateMachine.IsFulfillmentStatus(status);
 
     // POST: /Admin/Orders/ConfirmLegacyOnlinePayment — ghi nhận chứng từ thanh toán cho đơn online
     // legacy (MoMo/BankTransfer) đã Confirmed/Processing/Shipped/Delivered nhưng chưa Paid.
@@ -510,40 +510,7 @@ public class OrdersController : Controller
     }
 
     // --- Helpers ---
-    private static bool IsValidTransition(OrderStatus from, OrderStatus to)
-    {
-        return (from, to) switch
-        {
-            (OrderStatus.Pending, OrderStatus.Confirmed) => true,
-            (OrderStatus.Pending, OrderStatus.Cancelled) => true,
-            (OrderStatus.Confirmed, OrderStatus.Processing) => true,
-            (OrderStatus.Confirmed, OrderStatus.Cancelled) => true,
-            (OrderStatus.Processing, OrderStatus.Shipped) => true,
-            (OrderStatus.Processing, OrderStatus.Cancelled) => true,
-            (OrderStatus.Shipped, OrderStatus.Delivered) => true,
-            _ => false
-        };
-    }
+    public static string GetStatusName(OrderStatus status) => OrderStateMachine.GetStatusName(status);
 
-    public static string GetStatusName(OrderStatus status) => status switch
-    {
-        OrderStatus.Pending => "Chờ xử lý",
-        OrderStatus.Confirmed => "Đã xác nhận",
-        OrderStatus.Processing => "Đang xử lý",
-        OrderStatus.Shipped => "Đang giao",
-        OrderStatus.Delivered => "Đã giao",
-        OrderStatus.Cancelled => "Đã huỷ",
-        _ => status.ToString()
-    };
-
-    public static string GetStatusBadgeClass(OrderStatus status) => status switch
-    {
-        OrderStatus.Pending => "bg-warning text-dark",
-        OrderStatus.Confirmed => "bg-info text-dark",
-        OrderStatus.Processing => "bg-primary",
-        OrderStatus.Shipped => "bg-ship",
-        OrderStatus.Delivered => "bg-success",
-        OrderStatus.Cancelled => "bg-danger",
-        _ => "bg-secondary"
-    };
+    public static string GetStatusBadgeClass(OrderStatus status) => OrderStateMachine.GetStatusBadgeClass(status);
 }
