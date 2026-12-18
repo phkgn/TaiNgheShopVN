@@ -59,6 +59,22 @@ public static class OrderMath
         => Math.Max(0L, order.DiscountedTotal - Math.Max(0L, order.ShippingFee));
 
     /// <summary>
+    /// Doanh thu ròng của một đơn sau khi trừ phần hàng đã hoàn tiền (ship không hoàn).
+    /// Không bao giờ âm.
+    /// </summary>
+    public static long NetRevenue(Order order)
+        => Math.Max(0L, order.DiscountedTotal - Math.Max(0L, order.RefundedAmount));
+
+    /// <summary>
+    /// True khi toàn bộ giá trị hàng thực trả của đơn đã được hoàn (không tính ship).
+    /// </summary>
+    public static bool IsFullyRefunded(Order order)
+    {
+        var goodsPaid = GoodsPaidTotal(order);
+        return goodsPaid > 0 && Math.Max(0L, order.RefundedAmount) >= goodsPaid;
+    }
+
+    /// <summary>
     /// Số tiền giảm coupon thực tế của đơn (ưu tiên snapshot mới; fallback cho đơn cũ trước migration).
     /// </summary>
     public static long EffectiveCouponDiscount(Order order)

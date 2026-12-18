@@ -105,6 +105,17 @@
                     </div>
                 </div>
             }
+            @if (Model.RefundedAmount > 0)
+            {
+                <div class="alert alert-info rounded-4" role="status">
+                    <i class="bi bi-arrow-return-left" aria-hidden="true"></i>
+                    Đơn hàng đã được hoàn tiền <strong>@Model.RefundedAmount.ToString("N0")₫</strong> cho hàng đổi trả.
+                    @if (TaiNgheVN.Core.Pricing.OrderMath.IsFullyRefunded(Model))
+                    {
+                        <span>Toàn bộ giá trị hàng đã được hoàn.</span>
+                    }
+                </div>
+            }
 
             <div class="account-panel rounded-4">
                 <div class="panel-head">
@@ -201,6 +212,10 @@
                                                 {
                                                     <div class="text-muted small">@item.VariantInfo</div>
                                                 }
+                                                @if (item.ReturnedQuantity > 0)
+                                                {
+                                                    <span class="badge bg-secondary mt-1">Đã đổi trả: @item.ReturnedQuantity/@item.Quantity</span>
+                                                }
                                             </div>
                                         </div>
                                     </td>
@@ -242,6 +257,13 @@
                         <span class="fw-semibold">Tổng cộng</span>
                         <span class="price price--lg mono tnum">@Model.DiscountedTotal.ToString("N0")₫</span>
                     </div>
+                    @if (Model.RefundedAmount > 0)
+                    {
+                        <div class="d-flex justify-content-between py-1 text-info">
+                            <span>Đã hoàn tiền (hàng đổi trả)</span>
+                            <span class="mono tnum">−@Model.RefundedAmount.ToString("N0")₫</span>
+                        </div>
+                    }
                 </div>
             </div>
 

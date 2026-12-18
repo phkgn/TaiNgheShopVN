@@ -185,7 +185,13 @@
                                         <td class="fw-semibold mono">#@order.Id</td>
                                         <td class="text-muted mono tnum">@order.OrderDate.ToLocalFromUtc().ToString("dd/MM/yyyy")</td>
                                         <td>@string.Join(", ", itemNames)@extra</td>
-                                        <td class="text-end fw-semibold mono tnum">@order.DiscountedTotal.ToString("N0")₫</td>
+                                        <td class="text-end fw-semibold mono tnum">
+                                            @order.DiscountedTotal.ToString("N0")₫
+                                            @if (order.RefundedAmount > 0)
+                                            {
+                                                <span class="badge bg-dark d-block mt-1">Đã hoàn @order.RefundedAmount.ToString("N0")₫</span>
+                                            }
+                                        </td>
                                         <td><span class="badge @badgeClass">@statusName</span></td>
                                         <td class="text-end">
                                             <a asp-action="OrderDetails" asp-route-id="@order.Id" class="btn btn-ghost btn-sm" aria-label="Chi tiết đơn #@order.Id">

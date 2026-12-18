@@ -121,8 +121,20 @@
                         Đơn thanh toán trực tuyến đang chờ thanh toán — không thể hủy khi giao dịch có thể đang xử lý. Vui lòng đối soát thanh toán trước.
                     </div>
                 }
+                @if (Model.RefundedAmount > 0)
+                {
+                    <div class="alert alert-info small mt-3 mb-0" role="status">
+                        <i class="bi bi-arrow-return-left"></i>
+                        Đơn hàng đã hoàn <strong>@Model.RefundedAmount.ToString("N0") ₫</strong> qua yêu cầu đổi trả.
+                        @if (TaiNgheVN.Core.Pricing.OrderMath.IsFullyRefunded(Model))
+                        {
+                            <span>Toàn bộ giá trị hàng đã được hoàn — không tính vào doanh thu ròng.</span>
+                        }
+                    </div>
+                }
                 @if (TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
                      && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid
+                     && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Refunded
                      && Model.Status != TaiNgheVN.Core.Entities.OrderStatus.Cancelled)
                 {
                     <div class="alert alert-danger small mt-3 mb-0" role="alert">
@@ -202,6 +214,10 @@
                                             @if (!string.IsNullOrEmpty(item.VariantInfo))
                                             {
                                                 <div class="text-muted small">@item.VariantInfo</div>
+                                            }
+                                            @if (item.ReturnedQuantity > 0)
+                                            {
+                                                <span class="badge bg-secondary mt-1">Đã đổi trả: @item.ReturnedQuantity/@item.Quantity</span>
                                             }
                                         </div>
                                     </div>
@@ -306,6 +322,12 @@
                         <i class="bi bi-cash-coin"></i> Số tiền đã thu: @Model.PaidAmount.Value.ToString("N0") ₫
                     </div>
                 }
+                @if (Model.RefundedAmount > 0)
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-arrow-return-left"></i> Đã hoàn tiền: <strong>@Model.RefundedAmount.ToString("N0") ₫</strong>
+                    </div>
+                }
                 @if (!string.IsNullOrWhiteSpace(Model.ProviderTransactionId))
                 {
                     <div class="text-muted small">
@@ -320,6 +342,7 @@
                 }
                 @if (TaiNgheVN.Core.Entities.PaymentStatusHelper.RequiresPaymentProof(Model.PaymentMethod)
                      && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Paid
+                     && Model.PaymentStatus != TaiNgheVN.Core.Entities.PaymentStatus.Refunded
                      && (Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Confirmed
                          || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Processing
                          || Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Shipped

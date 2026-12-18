@@ -106,6 +106,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
 
             e.Property(o => o.CouponCode).HasMaxLength(50);
             e.Property(o => o.IdempotencyKey).HasMaxLength(64);
+            e.Property(o => o.RefundedAmount).HasDefaultValue(0L);
             e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
 
             e.HasOne(o => o.User)
@@ -152,6 +153,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .WithMany(p => p.OrderItems)
              .HasForeignKey(oi => oi.ProductId)
              .OnDelete(DeleteBehavior.Restrict);
+
+            e.Property(oi => oi.ReturnedQuantity).HasDefaultValue(0);
         });
 
         // ---------- OrderLog ----------

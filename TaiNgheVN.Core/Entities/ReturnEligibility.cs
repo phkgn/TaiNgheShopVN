@@ -41,6 +41,11 @@ public static class ReturnEligibility
         if (order.Status != OrderStatus.Delivered)
             return new ReturnEligibilityResult(false, "Chỉ đổi trả đơn đã giao thành công.", deliveredAt, deadline);
 
+        var positiveItems = order.OrderItems.Where(oi => oi.Quantity > 0).ToList();
+        if (TaiNgheVN.Core.Pricing.OrderMath.IsFullyRefunded(order)
+            || (positiveItems.Count > 0 && positiveItems.All(oi => oi.ReturnedQuantity >= oi.Quantity)))
+            return new ReturnEligibilityResult(false, "Đơn hàng đã được đổi trả/hoàn tiền toàn bộ.", deliveredAt, deadline);
+
         // Cửa sổ 7 ngày tính từ ngày giao hàng thực tế (log Delivered), không phải ngày đặt.
         if (now > deadline)
             return new ReturnEligibilityResult(false,

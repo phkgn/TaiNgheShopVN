@@ -18,5 +18,11 @@ public class OrderItem
 
     public int Quantity { get; set; }
 
+    /// <summary>
+    /// Cumulative quantity already returned through approved/completed return requests.
+    /// Used to show returned state and to keep best-seller aggregates net of returns.
+    /// </summary>
+    public int ReturnedQuantity { get; set; }
+
     public long UnitPrice { get; set; }
 }
