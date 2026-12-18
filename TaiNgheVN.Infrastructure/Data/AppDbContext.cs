@@ -251,7 +251,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Subscriber>(e =>
         {
             e.HasKey(s => s.Id);
-            e.Property(s => s.Email).IsRequired().HasMaxLength(200);
+            e.Property(s => s.Email).IsRequired().HasMaxLength(Subscriber.EmailMaxLength);
             e.HasIndex(s => s.Email).IsUnique();
         });
 

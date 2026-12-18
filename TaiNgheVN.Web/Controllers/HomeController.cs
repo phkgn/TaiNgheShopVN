@@ -89,7 +89,7 @@ public class HomeController : Controller
     {
         // Chuẩn hóa trước khi so trùng (tránh "An.Nguyen@gmail.com" lọt qua rồi trùng unique index → 500)
         var normalized = (email ?? string.Empty).Trim().ToLowerInvariant();
-        if (normalized.Length == 0 || normalized.Length > 254
+        if (normalized.Length == 0 || normalized.Length > Subscriber.EmailMaxLength
             || !System.Net.Mail.MailAddress.TryCreate(normalized, out var parsed)
             || !string.Equals(parsed.Address, normalized, StringComparison.OrdinalIgnoreCase))
         {

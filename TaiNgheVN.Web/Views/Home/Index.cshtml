@@ -592,7 +592,7 @@
                 <form asp-controller="Home" asp-action="Subscribe" method="post" asp-antiforgery="false" aria-labelledby="newsletter-heading">
                     @Html.AntiForgeryToken()
                     <label class="visually-hidden" for="newsletterEmail">Email đăng ký nhận tin</label>
-                    <input id="newsletterEmail" name="email" type="email" class="form-control" placeholder="Email của bạn" autocomplete="email" inputmode="email" maxlength="254" required aria-describedby="newsletterHint" />
+                    <input id="newsletterEmail" name="email" type="email" class="form-control" placeholder="Email của bạn" autocomplete="email" inputmode="email" maxlength="@Subscriber.EmailMaxLength" required aria-describedby="newsletterHint" />
                     <button type="submit" class="btn btn-primary">Đăng ký nhận tin</button>
                 </form>
                 <p id="newsletterHint" class="newsletter-band__hint">Không spam. Hủy đăng ký bất cứ lúc nào.</p>
