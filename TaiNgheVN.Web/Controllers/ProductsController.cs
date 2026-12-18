@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
@@ -22,13 +24,19 @@ public class ProductsController : Controller
     private readonly UserManager<AppUser> _userManager;
     private readonly Services.AuditLogger _audit;
     private readonly StockService _stock;
+    private readonly ILogger<ProductsController>? _logger;
 
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit)
-        : this(repo, fileStorage, db, userManager, audit, new StockService(db))
+        : this(repo, fileStorage, db, userManager, audit, new StockService(db), null)
     {
     }
 
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock)
+        : this(repo, fileStorage, db, userManager, audit, stock, null)
+    {
+    }
+
+    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger)
     {
         _repo = repo;
         _fileStorage = fileStorage;
@@ -36,6 +44,7 @@ public class ProductsController : Controller
         _userManager = userManager;
         _audit = audit;
         _stock = stock;
+        _logger = logger;
     }
 
     // GET: Products?keyword=&category=&sort=&page=&pageSize=
@@ -207,6 +216,41 @@ public class ProductsController : Controller
         }
     }
 
+    /// <summary>
+    /// Xóa file trên đĩa theo kiểu best-effort sau khi DB đã commit (hoặc để dọn file mới
+    /// khi DB rollback). Lỗi xóa file chỉ được log, không được che lỗi DB gốc.
+    /// </summary>
+    private async Task DeleteFilesBestEffortAsync(IEnumerable<string?> fileUrls)
+    {
+        foreach (var url in fileUrls
+            .Where(u => !string.IsNullOrWhiteSpace(u))
+            .Select(u => u!)
+            .Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            try
+            {
+                await _fileStorage.DeleteFileAsync(url);
+            }
+            catch (Exception ex)
+            {
+                _logger?.LogWarning(ex, "Không thể xóa file upload {FileUrl}.", url);
+            }
+        }
+    }
+
+    private async Task RollbackQuietlyAsync(IDbContextTransaction? transaction)
+    {
+        if (transaction is null) return;
+        try
+        {
+            await transaction.RollbackAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Không thể rollback transaction khi dọn file upload.");
+        }
+    }
+
     // POST: Products/Create
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Manager")]
@@ -227,35 +271,53 @@ public class ProductsController : Controller
             return View(product);
         }
 
-        if (imageFile is not null && imageFile.Length > 0)
+        var newlySavedFiles = new List<string>();
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+            : null;
+        try
         {
-            var mainUrl = await TrySaveUploadAsync(imageFile, "products");
-            if (mainUrl is null)
+            if (imageFile is not null && imageFile.Length > 0)
             {
-                ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-                return View(product);
-            }
-            product.ImageUrl = mainUrl;
-        }
-
-        await _repo.AddAsync(product);
-        await _repo.SaveChangesAsync();
-
-        // Save gallery images
-        if (galleryFiles is not null)
-        {
-            int sortOrder = 0;
-            foreach (var file in galleryFiles.Where(f => f.Length > 0))
-            {
-                var url = await TrySaveUploadAsync(file, "products");
-                if (url is null)
+                var mainUrl = await TrySaveUploadAsync(imageFile, "products");
+                if (mainUrl is null)
                 {
-                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
-                    continue;
+                    await RollbackQuietlyAsync(transaction);
+                    ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+                    return View(product);
                 }
-                _db.ProductImages.Add(new ProductImage { ProductId = product.Id, ImageUrl = url, SortOrder = sortOrder++ });
+                newlySavedFiles.Add(mainUrl);
+                product.ImageUrl = mainUrl;
             }
-            await _db.SaveChangesAsync();
+
+            await _repo.AddAsync(product);
+            await _repo.SaveChangesAsync();
+
+            // Save gallery images in the same DB transaction; files are cleaned up on failure.
+            if (galleryFiles is not null)
+            {
+                int sortOrder = 0;
+                foreach (var file in galleryFiles.Where(f => f.Length > 0))
+                {
+                    var url = await TrySaveUploadAsync(file, "products");
+                    if (url is null)
+                    {
+                        TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                        continue;
+                    }
+                    newlySavedFiles.Add(url);
+                    _db.ProductImages.Add(new ProductImage { ProductId = product.Id, ImageUrl = url, SortOrder = sortOrder++ });
+                }
+                await _db.SaveChangesAsync();
+            }
+
+            if (transaction is not null) await transaction.CommitAsync();
+        }
+        catch
+        {
+            await RollbackQuietlyAsync(transaction);
+            await DeleteFilesBestEffortAsync(newlySavedFiles);
+            throw;
         }
 
         TempData["Success"] = "Thêm sản phẩm thành công!";
@@ -405,6 +467,8 @@ public class ProductsController : Controller
         var performedBy = User.Identity?.Name ?? "Admin";
         var userId = _userManager.GetUserId(User) ?? string.Empty;
 
+        var newlySavedFiles = new List<string>();
+        var filesToDeleteAfterCommit = new List<string>();
         await using var transaction = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
             : null;
@@ -430,8 +494,10 @@ public class ProductsController : Controller
                     TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
                     return RedirectToAction(nameof(Edit), new { id });
                 }
-                if (!string.IsNullOrEmpty(existing.ImageUrl))
-                    await _fileStorage.DeleteFileAsync(existing.ImageUrl);
+                newlySavedFiles.Add(newUrl);
+                if (!string.IsNullOrEmpty(existing.ImageUrl)
+                    && !string.Equals(existing.ImageUrl, newUrl, StringComparison.OrdinalIgnoreCase))
+                    filesToDeleteAfterCommit.Add(existing.ImageUrl);
                 existing.ImageUrl = newUrl;
             }
 
@@ -448,7 +514,8 @@ public class ProductsController : Controller
                 var toDeleteImages = existing.Images.Where(i => deleteImageIds.Contains(i.Id)).ToList();
                 foreach (var img in toDeleteImages)
                 {
-                    await _fileStorage.DeleteFileAsync(img.ImageUrl);
+                    if (!string.IsNullOrEmpty(img.ImageUrl))
+                        filesToDeleteAfterCommit.Add(img.ImageUrl);
                     _db.ProductImages.Remove(img);
                 }
             }
@@ -465,6 +532,7 @@ public class ProductsController : Controller
                         TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
                         continue;
                     }
+                    newlySavedFiles.Add(url);
                     _db.ProductImages.Add(new ProductImage { ProductId = existing.Id, ImageUrl = url, SortOrder = maxSort++ });
                 }
             }
@@ -541,11 +609,20 @@ public class ProductsController : Controller
         }
         catch (DbUpdateConcurrencyException)
         {
-            if (transaction is not null) await transaction.RollbackAsync();
+            await RollbackQuietlyAsync(transaction);
+            await DeleteFilesBestEffortAsync(newlySavedFiles);
             _db.ChangeTracker.Clear();
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
+        catch
+        {
+            await RollbackQuietlyAsync(transaction);
+            await DeleteFilesBestEffortAsync(newlySavedFiles);
+            throw;
+        }
+
+        await DeleteFilesBestEffortAsync(filesToDeleteAfterCommit);
 
         var oldSnap = new { Price = oldPrice, SalePrice = oldSale, Stock = oldStock, Name = oldName };
         var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
@@ -662,19 +739,21 @@ public class ProductsController : Controller
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
 
+        var filesToDelete = new List<string>();
         if (!string.IsNullOrEmpty(product.ImageUrl))
-            await _fileStorage.DeleteFileAsync(product.ImageUrl);
+            filesToDelete.Add(product.ImageUrl);
 
-        // Dọn ảnh bộ sưu tập trên đĩa (DB rows cascade theo product)
+        // DB rows cascade theo product; chỉ xóa file trên đĩa sau khi DB commit thành công.
         var galleryImages = await _db.ProductImages.Where(i => i.ProductId == id).ToListAsync();
         foreach (var img in galleryImages)
         {
             if (!string.IsNullOrEmpty(img.ImageUrl))
-                await _fileStorage.DeleteFileAsync(img.ImageUrl);
+                filesToDelete.Add(img.ImageUrl);
         }
 
         _repo.Delete(product);
         await _repo.SaveChangesAsync();
+        await DeleteFilesBestEffortAsync(filesToDelete);
         TempData["Success"] = "Xóa sản phẩm thành công!";
         return RedirectToAction("Index", "Products", new { area = "Admin" });
     }
@@ -811,9 +890,11 @@ public class ProductsController : Controller
         var img = await _db.ProductImages.FindAsync(imageId);
         if (img is null) return Json(new { success = false });
 
-        await _fileStorage.DeleteFileAsync(img.ImageUrl);
+        var fileUrl = img.ImageUrl;
         _db.ProductImages.Remove(img);
         await _db.SaveChangesAsync();
+        if (!string.IsNullOrEmpty(fileUrl))
+            await DeleteFilesBestEffortAsync(new[] { fileUrl });
         return Json(new { success = true });
     }
 
