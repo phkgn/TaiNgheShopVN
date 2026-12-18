@@ -2,7 +2,9 @@
 id: ISSUE-MSG-014
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: d00c5c8
 source_files:
   - TaiNgheVN.Web/Hubs/AdminHub.cs
   - TaiNgheVN.Web/Hubs/ChatHub.cs
@@ -56,3 +58,15 @@ Architecture/SSOT (magic strings trải nhiều lớp, thiếu contract trung t�
 - Source rule: [[BR-MSG-03_admin-realtime-notifications]], [[BR-MSG-01_chat-room-ownership-and-xss]]
 - Related: [[ISSUE-MSG-007_adminhub-no-polling-fallback]]
 - Vault: [[01-System-Design-Map]] · [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 26) · **fix_commit:** `d00c5c8` · **red_commit:** `f621ab7` · **baseline:** `df682c6` (branch `fix/signalr-contract`) · **integrator HEAD:** `a252a46`.
+- **Root cause:** tên SignalR group/event hardcode rải rác dạng string literal ở `AdminHub`/`ChatHub`/`ChatMessaging`/controllers (`"Admins"`, `"Staff"`, `"room:"+id`, `"NewOrder"`, `"NotificationsRead"`, `"ReceiveMessage"`, `"ChatNotify"`, `"ChatRead"`) → dễ drift giữa server và client JS (chuỗi phải khớp byte-for-byte), không có SSOT contract.
+- **Fix tóm tắt:** thêm `SignalRContract` (Web/Hubs) static const: `AdminGroup="Admins"`, `StaffGroup="Staff"`, `RoomGroupPrefix="room:"`, `NewOrder`, `NotificationsRead`, `ReceiveMessage`, `ChatNotify`, `ChatRead`, `RoomGroup(userId)` helper + doc client-sync; refactor `AdminHub`, `ChatHub`, `ChatMessaging` (giữ alias tương thích ngược delegate về contract), Admin `ChatController`, `DashboardController`, `OrdersController`, `CheckoutController` dùng contract; giá trị wire giữ nguyên byte-for-byte nên client JS/view không đổi (`chat.js` `ReceiveMessage`, Admin `Chat/Index` `ReceiveMessage/ChatNotify/ChatRead`, `_AdminLayout` `NewOrder/NotificationsRead` — được test pin); server không còn literal group/event ngoài contract (source scan); giữ auth/staff gating/ownership/payload behavior.
+- **Files changed (10):** `TaiNgheVN.Web/Hubs/SignalRContract.cs` (mới), `AdminHub.cs`, `ChatHub.cs`, `ChatMessaging.cs`, `CheckoutController.cs`, `Areas/Admin/Controllers/ChatController.cs`, `DashboardController.cs`, `OrdersController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-MSG-014_Tests.cs` (mới) (+ file refactor thứ 10 theo prover-med-a: 10 files gồm test).
+- **Commands + raw result:**
+  - Red `f621ab7` (chỉ thêm test file) — red proof bởi code inspection: baseline literal hardcode không có contract; HEAD → 10/10 pass.
+  - Targeted `AuditFix_ISSUE_MSG_014` (worktree) → Total 10, Passed 10, Failed 0, Skipped 0; related 277/277 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1406, Failed 0, Skipped 0, Total 1406; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 26 (seq 993, HEAD `a252a46`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1406, Failed: 0, Skipped: 0, Total: 1406` (+10 từ batch 25); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 986; prover-med-a 990) · critic-7 PASS (seq 988) · integrator-4 batch wave 26 PASS (seq 993) · coordinator duyệt (seq 994).
+- **Residual (non-blocking):** client JS literal event names vẫn hardcode phía browser — được test pin để phát hiện lệch khi đổi contract (không tự generate); `ChatMessaging` giữ alias tương thích ngược nhưng không dùng nội bộ; source scan chỉ quét `.cs` (không quét JS/cshtml); test hub dùng fake caller context; wire value đổi tương lai phải cập nhật cả client JS (test pin sẽ fail nếu quên); không đổi auth/ownership/payload; test 10 fact + source scan.
