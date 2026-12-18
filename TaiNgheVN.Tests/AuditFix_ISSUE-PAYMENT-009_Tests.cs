@@ -227,8 +227,8 @@ public class AuditFix_ISSUE_PAYMENT_009_Tests
             public DateTimeOffset? AbsoluteExpiration { get; set; }
             public TimeSpan? AbsoluteExpirationRelativeToNow { get; set; }
             public TimeSpan? SlidingExpiration { get; set; }
-            public IList<IChangeToken>? ExpirationTokens { get; } = new List<IChangeToken>();
-            public IList<PostEvictionCallbackRegistration>? PostEvictionCallbacks { get; } = new List<PostEvictionCallbackRegistration>();
+            public IList<IChangeToken> ExpirationTokens { get; } = new List<IChangeToken>();
+            public IList<PostEvictionCallbackRegistration> PostEvictionCallbacks { get; } = new List<PostEvictionCallbackRegistration>();
             public CacheItemPriority Priority { get; set; }
             public long? Size { get; set; }
             public void Dispose()

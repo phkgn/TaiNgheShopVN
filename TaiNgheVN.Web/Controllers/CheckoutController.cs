@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using TaiNgheVN.Core;
 using TaiNgheVN.Core.Entities;
@@ -721,6 +722,31 @@ public class CheckoutController : Controller
     private const string MoMoProvider = "MoMo";
     private static readonly TimeSpan MoMoPendingValidity = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan MoMoInFlightTimeout = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan MoMoQueryThrottleWindow = TimeSpan.FromSeconds(2);
+    private const string MoMoQueryThrottleKeyPrefix = "MoMoQueryThrottle:";
+    private IMemoryCache? _momoQueryCache;
+
+    private IMemoryCache? ResolveMoMoQueryCache()
+        => _momoQueryCache ??= HttpContext?.RequestServices?.GetService(typeof(IMemoryCache)) as IMemoryCache;
+
+    /// <summary>
+    /// Throttles outbound MoMo query calls per order using a bounded IMemoryCache entry
+    /// (absolute TTL, never a process-wide static dictionary). Losing throttle state on restart
+    /// only means the next poll may query once more; correctness stays in PaymentTransactions.
+    /// </summary>
+    private bool TryAcquireMoMoQueryThrottle(int orderId)
+    {
+        var cache = ResolveMoMoQueryCache();
+        if (cache is null) return true;
+        var key = $"{MoMoQueryThrottleKeyPrefix}{orderId}";
+        if (cache.TryGetValue(key, out _)) return false;
+        cache.Set(key, true, new MemoryCacheEntryOptions
+        {
+            AbsoluteExpirationRelativeToNow = MoMoQueryThrottleWindow,
+            Size = 1
+        });
+        return true;
+    }
 
     private static string? NormalizeProviderOrderId(string? value, int maxLength = 100)
     {
@@ -765,6 +791,7 @@ public class CheckoutController : Controller
         var now = DateTime.UtcNow;
         PaymentTransaction? reusable = null;
         PaymentTransaction? reservation = null;
+        var hadExpiredPending = false;
 
         await using (var dbTx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken))
         {
@@ -801,6 +828,7 @@ public class CheckoutController : Controller
                     pending.Status = PaymentTransactionStatus.Superseded;
                     pending.CompletedAt = now;
                     pending.Note = NormalizeShortText("Hết hạn chờ thanh toán; đã bị thay thế khi tạo giao dịch mới.", 500);
+                    hadExpiredPending = true;
                 }
             }
 
@@ -857,6 +885,9 @@ public class CheckoutController : Controller
                 await dbTx.CommitAsync(cancellationToken);
             }
         }
+
+        if (hadExpiredPending)
+            HttpContext.Session.Remove($"MoMoPay_{order.Id}");
 
         if (reusable is not null)
         {
@@ -981,7 +1012,7 @@ public class CheckoutController : Controller
         string? message,
         CancellationToken cancellationToken)
     {
-        if (tx.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate or PaymentTransactionStatus.Superseded)
+        if (tx.Status is PaymentTransactionStatus.Paid or PaymentTransactionStatus.Duplicate or PaymentTransactionStatus.Superseded or PaymentTransactionStatus.Failed)
             return;
         tx.Status = PaymentTransactionStatus.Failed;
         tx.ResultCode = resultCode;
@@ -1044,9 +1075,15 @@ public class CheckoutController : Controller
             momoOrderId = legacy.MoMoOrderId.Trim();
         }
 
+        if (!TryAcquireMoMoQueryThrottle(order.Id))
+            return false;
+
         var query = await _momoPayment.QueryPaymentAsync(momoOrderId, cancellationToken);
         if (!query.IsPaid)
+        {
+            await ExpireStaleMoMoTransactionsAsync(order.Id, tx, cancellationToken);
             return false;
+        }
 
         if (query.Amount != order.DiscountedTotal || (tx is not null && query.Amount != tx.Amount))
         {
@@ -1072,6 +1109,38 @@ public class CheckoutController : Controller
         if (confirmed)
             HttpContext.Session.Remove($"MoMoPay_{order.Id}");
         return confirmed;
+    }
+
+    /// <summary>
+    /// Retires expired Pending MoMo attempts in one conditional UPDATE (idempotent, no-op when
+    /// none match). Runs after a non-paid query so a late-paid expired attempt can still confirm
+    /// first; retired rows stay resolvable by ProviderOrderId for late IPN/Return reconciliation.
+    /// </summary>
+    private async Task ExpireStaleMoMoTransactionsAsync(
+        int orderId,
+        PaymentTransaction? resolvedTx,
+        CancellationToken cancellationToken)
+    {
+        var now = DateTime.UtcNow;
+        var cutoff = now - MoMoPendingValidity;
+        var note = NormalizeShortText("Hết hạn chờ thanh toán MoMo; đã đánh dấu thất bại khi kiểm tra trạng thái.", 500);
+        var updated = await _db.PaymentTransactions
+            .Where(t => t.OrderId == orderId
+                && t.Provider == MoMoProvider
+                && t.Status == PaymentTransactionStatus.Pending
+                && t.CreatedAt <= cutoff)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(t => t.Status, PaymentTransactionStatus.Failed)
+                .SetProperty(t => t.CompletedAt, (DateTime?)now)
+                .SetProperty(t => t.Note, note), cancellationToken);
+
+        if (updated == 0) return;
+
+        if (resolvedTx is not null)
+            _db.Entry(resolvedTx).State = EntityState.Detached;
+        HttpContext.Session.Remove($"MoMoPay_{orderId}");
+        _logger.LogInformation(
+            "Retired {Count} expired pending MoMo transaction(s) for order #{OrderId}", updated, orderId);
     }
 
     private async Task<PaymentTransaction?> ResolveMoMoQueryTransactionAsync(Order order, CancellationToken cancellationToken)
@@ -1773,6 +1842,7 @@ public class CheckoutController : Controller
         var reason = string.IsNullOrWhiteSpace(payload.Message) ? $"mã lỗi {payload.ResultCode}" : payload.Message;
         if (tx is not null)
             await MarkMoMoTransactionFailedAsync(tx, payload.ResultCode, reason, HttpContext.RequestAborted);
+        HttpContext.Session.Remove($"MoMoPay_{orderId}");
         TempData["Error"] = $"Thanh toán MoMo chưa hoàn tất ({reason}). Đơn hàng #{orderId} vẫn đang chờ thanh toán, bạn có thể thử lại.";
         return RedirectToAction(nameof(Success), new { orderId });
     }
