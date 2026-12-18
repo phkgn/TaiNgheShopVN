@@ -88,6 +88,17 @@ public class CheckoutController : Controller
         return trimmed.Length == 0 ? null : trimmed;
     }
 
+    /// <summary>
+    /// Availability SSOT shared by checkout rendering, PlaceOrder and PlaceOrderJson.
+    /// COD is always available; MoMo needs complete credentials; BankTransfer needs VietQR
+    /// (or the Development-only simulator, as guaranteed by PAYMENT-001 fail-closed rules).
+    /// </summary>
+    private PaymentMethodAvailability BuildPaymentAvailability()
+        => PaymentMethodAvailability.Create(
+            moMoConfigured: _momoOptions.IsConfigured,
+            vietQrConfigured: _vietQrOptions.IsConfigured,
+            isDevelopment: _env.IsDevelopment());
+
     private static string ResolveViewIdempotencyKey(string? normalizedKey)
         => normalizedKey is { Length: > 0 and <= MaxIdempotencyKeyLength }
             ? normalizedKey
@@ -164,7 +175,8 @@ public class CheckoutController : Controller
             ShippingName = user?.FullName ?? string.Empty,
             ShippingAddress = user?.Address ?? string.Empty,
             ShippingPhone = user?.PhoneNumber ?? string.Empty,
-            PaymentMethod = PaymentMethod.COD
+            PaymentMethod = PaymentMethod.COD,
+            PaymentAvailability = BuildPaymentAvailability()
         };
         if (user is not null)
         {
@@ -462,6 +474,9 @@ public class CheckoutController : Controller
             ModelState.Remove(nameof(vm.ShippingAddress));
         }
 
+        var paymentAvailability = BuildPaymentAvailability();
+        vm.PaymentAvailability = paymentAvailability;
+
         if (!Enum.IsDefined(typeof(PaymentMethod), vm.PaymentMethod))
         {
             ModelState.AddModelError(nameof(vm.PaymentMethod), "Phương thức thanh toán không hợp lệ.");
@@ -472,13 +487,12 @@ public class CheckoutController : Controller
             pmEntry.Errors.Clear();
             ModelState.AddModelError(nameof(vm.PaymentMethod), "Phương thức thanh toán không hợp lệ.");
         }
-
-        // BankTransfer chỉ khả dụng khi đã cấu hình VietQR; ngoài Development tuyệt đối không
-        // fallback sang PaymentSimulator và phải fail-fast TRƯỚC khi tạo đơn/trừ kho.
-        if (vm.PaymentMethod == PaymentMethod.BankTransfer && !_vietQrOptions.IsConfigured && !_env.IsDevelopment())
+        else if (!paymentAvailability.IsAvailable(vm.PaymentMethod))
         {
+            // Fail-fast TRƯỚC khi tạo đơn/trừ kho/tiêu coupon/gửi email: không nhận phương thức
+            // chưa được cấu hình (MoMo thiếu credentials; BankTransfer thiếu VietQR ngoài Development).
             ModelState.AddModelError(nameof(vm.PaymentMethod),
-                "Chuyển khoản ngân hàng (VietQR) chưa được cấu hình. Vui lòng chọn phương thức thanh toán khác.");
+                paymentAvailability.GetUnavailableMessage(vm.PaymentMethod) ?? PaymentMethodAvailability.UnsupportedMethodMessage);
         }
 
         // Tính lại giá từ DB + kiểm tra lại coupon trong session
@@ -2069,8 +2083,13 @@ public class CheckoutController : Controller
         if (!Enum.TryParse<PaymentMethod>(dto.PaymentMethod, true, out var payMethod) || !Enum.IsDefined(typeof(PaymentMethod), payMethod))
             return Json(new { success = false, message = "Phương thức thanh toán không hợp lệ." });
 
-        if (payMethod == PaymentMethod.BankTransfer && !_vietQrOptions.IsConfigured && !_env.IsDevelopment())
-            return Json(new { success = false, message = "Chuyển khoản ngân hàng (VietQR) chưa được cấu hình. Vui lòng chọn phương thức thanh toán khác." });
+        var paymentAvailability = BuildPaymentAvailability();
+        if (!paymentAvailability.IsAvailable(payMethod))
+            return Json(new
+            {
+                success = false,
+                message = paymentAvailability.GetUnavailableMessage(payMethod) ?? PaymentMethodAvailability.UnsupportedMethodMessage
+            });
 
         var items = _cart.GetCart();
         if (items.Count == 0) return Json(new { success = false, message = "Giỏ hàng trống." });

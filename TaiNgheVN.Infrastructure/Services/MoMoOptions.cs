@@ -23,4 +23,15 @@ public sealed class MoMoOptions
 
     public long MinAmount { get; set; } = 1_000;
     public long MaxAmount { get; set; } = 50_000_000;
+
+    /// <summary>
+    /// Single source of truth for MoMo availability (shared by checkout UI validation and
+    /// MoMoPaymentService). MoMo cannot operate without an endpoint, partner code, access key
+    /// and secret key.
+    /// </summary>
+    public bool IsConfigured =>
+        !string.IsNullOrWhiteSpace(Endpoint)
+        && !string.IsNullOrWhiteSpace(PartnerCode)
+        && !string.IsNullOrWhiteSpace(AccessKey)
+        && !string.IsNullOrWhiteSpace(SecretKey);
 }

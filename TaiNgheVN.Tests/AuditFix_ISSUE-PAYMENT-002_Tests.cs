@@ -398,7 +398,14 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
             new NoopHubContext<AdminHub>(),
             new MockPaymentService(),
             momo,
-            Options.Create(new MoMoOptions()),
+            // MoMo flow tests exercise configured MoMo credentials; unconfigured MoMo is now
+            // rejected before order creation (ISSUE-PAYMENT-008).
+            Options.Create(new MoMoOptions
+            {
+                PartnerCode = "MOMOTEST",
+                AccessKey = "test-access-key",
+                SecretKey = "test-secret-key"
+            }),
             new StockService(env.Db),
             new ConfigurationBuilder().Build(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
