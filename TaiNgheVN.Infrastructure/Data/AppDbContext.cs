@@ -347,6 +347,11 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             e.HasKey(a => a.Id);
             e.HasIndex(a => a.UserId);
+            // ISSUE-DB-015: at most one default address per user enforced by the DB itself
+            // (SQLite filtered unique index). Regular UserId lookups still use IX_UserAddresses_UserId.
+            e.HasIndex(a => a.UserId, "UX_UserAddresses_UserId_Default")
+                .IsUnique()
+                .HasFilter("\"IsDefault\" = 1");
             e.Property(a => a.ReceiverName).IsRequired().HasMaxLength(100);
             e.Property(a => a.Phone).IsRequired().HasMaxLength(20);
             e.Property(a => a.Detail).IsRequired().HasMaxLength(300);

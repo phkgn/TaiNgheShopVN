@@ -1506,6 +1506,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex(new[] { "UserId" }, "UX_UserAddresses_UserId_Default")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = 1");
+
                     b.ToTable("UserAddresses");
                 });
 
