@@ -2,7 +2,9 @@
 id: ISSUE-PAYMENT-014
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: feab1e7
 source_files:
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
   - TaiNgheVN.Web/Views/Checkout/Success.cshtml
@@ -70,3 +72,15 @@ Cross-layer contract/feedback (TempData không được render ở view; message
 - Source flows: [[FLOW-PAYMENT-01_momo-sandbox-payment]]
 - Liên quan: [[ISSUE-PAYMENT-002_no-payment-state-status-conflation]], [[ISSUE-PAYMENT-005_momo-confirm-race-and-duplicate-log]], [[ISSUE-PAYMENT-013_requestaborted-cancel-and-http-status]]
 - Tổng hợp: [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 24) · **fix_commit:** `feab1e7` · **red_commit:** `8cff087` · **baseline:** `d3ca73b` (branch `fix/momo-return`) · **integrator HEAD:** `f354e86`.
+- **Root cause:** `MoMoReturn` flash Success (`TempData["Success"]`) vô điều kiện khi `resultCode=0` bất kể `ProcessMoMoPaidEventAsync` outcome (Orphan/Duplicate/Refunded/Error) → đơn Cancelled/Refunded/duplicate vẫn báo "thanh toán thành công" gây hiểu nhầm; Return/IPN non-zero không lưu `PaymentTransaction` Failed/resultCode/message; Return không clear session; view Success không hiển thị lỗi/chi tiết thất bại/retry.
+- **Fix tóm tắt:** `MoMoReturn` branch theo outcome `ProcessMoMoPaidEventAsync`: chỉ `Confirmed`/`Replay` → Success TempData; `Orphan` (Cancelled+unpaid/legacy Cancelled+Paid) → Error kèm giải thích hủy/hoàn + orphan Paid tx/OrderLog; `Duplicate` → Error + duplicate tx/log; `Refunded` → Error + Duplicate tx/log không resurrect `Refunded→Paid`; `Error`/default → generic error; xóa session `MoMoPay_{id}` mọi path `resultCode=0`; thêm `RecordMoMoFailureAsync` (tx-null/existing) tạo/cập nhật `PaymentTransaction` Failed với resultCode/message/transId/source idempotent cho Return/IPN non-zero, IPN vẫn 204; OrderLog warning terminal-idempotent; `Success.cshtml` render TempData alert encoded + chi tiết failed gần nhất + retry; sửa fixture 2 dòng `SeedMoMoOrderAsync` (Refunded set `PaidAmount/PaidAtUtc`) — justified, không weaken assertion; giữ PAYMENT-013 `RequestAborted`/status code.
+- **Files changed (3):** `TaiNgheVN.Web/Controllers/CheckoutController.cs`, `TaiNgheVN.Web/Views/Checkout/Success.cshtml`, `TaiNgheVN.Tests/AuditFix_ISSUE_PAYMENT-014_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `8cff087` (chỉ thêm test file) — red rerun độc lập seq 960 → **7 failed / 2 passed** trên baseline (tx-null Return/IPN không có Failed row; existing-Pending tx thiếu TransId/source; IPN legacy session key còn; Refunded Return flash success; Cancelled+Paid legacy...); HEAD → 9/9 pass.
+  - Targeted `AuditFix_ISSUE_PAYMENT_014` (worktree, real in-memory SQLite `MigrateAsync`) → Total 9, Passed 9, Failed 0, Skipped 0; related 173/173 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1374, Failed 0, Skipped 0, Total 1374; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 24 (seq 963, HEAD `f354e86`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1387, Failed: 0, Skipped: 0, Total: 1387` (+22); 25 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 957) · critic-8 PASS (seq 960) · integrator-4 batch wave 24 PASS (seq 963) · coordinator duyệt (seq 965).
+- **Residual (non-blocking):** terminal hardening (Refunded/Cancelled+Paid replay) không có dedicated red test riêng (verified code/prover); `RecordMoMoFailureAsync` ghi Failed tx cho non-zero Return/IPN idempotent nhưng nhiều callback fail cùng transId cập nhật lại resultCode/message (tx row giữ 1); IPN non-zero vẫn trả 204 (MoMo không retry — đúng spec); session legacy chỉ clear path `resultCode=0`/failure; view Success hiển thị `TempData["Error"]`/failed details (Razor encode); fixture Refunded `PaidAmount/PaidAtUtc` sửa 2 dòng justified; không migration/model change; test 9 fact real SQLite.

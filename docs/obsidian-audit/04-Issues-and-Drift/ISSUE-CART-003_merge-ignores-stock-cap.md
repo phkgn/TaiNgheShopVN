@@ -2,7 +2,9 @@
 id: ISSUE-CART-003
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: 64c8d79
 source_files:
   - TaiNgheVN.Web/Services/DbCartService.cs
   - TaiNgheVN.Web/Controllers/CheckoutController.cs
@@ -60,3 +62,15 @@ Low: checkout vẫn kiểm tra lại tồn kho (`CheckoutController.cs:477-494`)
 - [[BR-CART-02_cart-line-variant-quantity-stock]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 24) · **fix_commit:** `64c8d79` · **red_commit:** `c8f4da9` · **baseline:** `d3ca73b` (branch `fix/cart-stock-cap`) · **integrator HEAD:** `f354e86`.
+- **Root cause:** `DbCartService.MergeSessionCartIntoDb` merge session cart vào DB cart sau login không cap theo stock hiện tại (variant/product stock giảm sau khi thêm giỏ) → giỏ có thể vượt tồn, dòng hết hàng vẫn được merge; `AccountController.Reorder` dùng `Math.Min` riêng.
+- **Fix tóm tắt:** `CartPricing` thêm `AvailableStock(product, variantId)` (variant stock nếu `variantId>0`; product stock chỉ khi `!HasVariants`, còn lại 0/missing) + `ClampToStock(requested, available)` (0 nếu ≤0, ngược lại `min`); `DbCartService.MergeSessionCartIntoDb` validate/load products+variants, per line dùng `AvailableStock`/`ClampToStock`, skip dòng cap ≤0, dòng đã tồn tại cap sau `SafeAdd(existing.Quantity, cappedQuantity)` theo available hiện tại, xóa session kể cả khi tất cả bị skip; `AccountController.Reorder` dùng `CartPricing.ClampToStock` (tương đương hành vi cũ vì đã pre-check `Quantity>0/stock>0`); giữ CART-001/002/005/006/DB-015/DB-002.
+- **Files changed (4):** `TaiNgheVN.Core/Pricing/CartPricing.cs`, `TaiNgheVN.Web/Services/DbCartService.cs`, `TaiNgheVN.Web/Controllers/AccountController.cs`, `TaiNgheVN.Tests/AuditFix_ISSUE-CART-003_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Red `c8f4da9` (chỉ thêm test file) — red proof bởi code inspection: baseline merge không cap/skip hết hàng → 5 test fail plausibly; HEAD → 5/5 pass.
+  - Targeted `AuditFix_ISSUE_CART_003` (worktree, real SQLite `MigrateAsync`) → Total 5, Passed 5, Failed 0, Skipped 0; related 211/211 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1370, Failed 0, Skipped 0, Total 1370; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 24 (seq 963, HEAD `f354e86`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1387, Failed: 0, Skipped: 0, Total: 1387` (+22 từ batch 23); 25 migrations coherent (không đổi); `has-pending-model-changes` EXIT 0; fresh DB migrate 25/25 2 lần ổn định; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-c PASS (seq 949) · critic-8 PASS (seq 953) · integrator-4 batch wave 24 PASS (seq 963) · coordinator duyệt (seq 965).
+- **Residual (non-blocking):** merge cap dùng `AvailableStock` từ product/variant track trong cùng DbContext (nếu stock thay đổi đồng thời giữa load và SaveChanges → race nhỏ, Checkout/Deduct vẫn fail-closed); dòng bị skip không hiển thị thông báo riêng (session cleared; user thấy giỏ còn các dòng hợp lệ); `SafeAdd` tránh overflow int; `Reorder` tương đương logic cũ; test 5 fact real file SQLite; không đổi view/API.

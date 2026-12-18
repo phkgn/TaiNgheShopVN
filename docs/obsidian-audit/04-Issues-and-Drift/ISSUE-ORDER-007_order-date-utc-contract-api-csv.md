@@ -2,7 +2,9 @@
 id: ISSUE-ORDER-007
 type: issue
 severity: Low
-status: open
+status: fixed
+fixed_at: 2026-12-18
+fixed_commit: ca063d3
 source_files:
   - TaiNgheVN.Web/Controllers/Api/OrdersApiController.cs
   - TaiNgheVN.Web/Areas/Admin/Controllers/OrdersController.cs
@@ -59,3 +61,15 @@ Low: lệch hiển thị thời gian (7 giờ ở VN) ở API/CSV, có thể gâ
 - [[FLOW-ORDER-01_checkout-order-finalization]]
 - [[01-System-Design-Map]]
 - [[00-Audit-Dashboard]]
+
+## Fix Verification
+- **Status:** fixed (batch wave 24) · **fixed_commit:** `ca063d3` (DB-012) + verification test-only `01ab94c` · **baseline:** `d3ca73b` (branch `fix/order-007-verify`) · **integrator HEAD:** `f354e86`.
+- **Root cause:** API trả `orderDate`/`paidAtUtc` raw (thiếu `Z`/Kind), CSV xuất ngày UTC thay vì store-local VN, Checkout ghi `OrderDate` không theo UTC `TimeProvider` → lệch múi giờ giữa API/CSV/views; symptom đã được `ca063d3` (DB-012) sửa trong base (as domino).
+- **Fix tóm tắt:** xác nhận behavior đã fixed bởi DB-012 (`ca063d3`): `DateTimeExtensions.AsUtc/UtcToStoreLocal/ToLocalFromUtc` (fixed store TZ VN UTC+7); `OrdersApiController.Mine/Details` project `orderDate = o.OrderDate.AsUtc()`, `paidAtUtc = o.PaidAtUtc?.AsUtc()` (JSON `Z`); Admin `OrdersController.ExportCsv` format `o.OrderDate.UtcToStoreLocal().ToString("yyyy-MM-dd HH:mm")` + filename theo ngày local; `CheckoutController` ghi `OrderDate = nowUtc` từ `TimeProvider`; các view/notification/report khác convert store-local; worker chỉ thêm test-only verification commit `01ab94c` (không sửa product, không faked red).
+- **Files changed (1, test-only):** `TaiNgheVN.Tests/AuditFix_ISSUE_ORDER-007_Tests.cs` (mới).
+- **Commands + raw result:**
+  - Verification test-only `01ab94c` (baseline `d3ca73b` đã có `ca063d3` ancestor) — targeted actual class `AuditFix_ISSUE_ORDER_007` (filter note hyphen) (worktree, real SQLite `MigrateAsync` + API/CSV/Checkout TimeProvider) → Total 8, Passed 8, Failed 0, Skipped 0; related 331/331 pass; branch full `dotnet test TaiNgheVN.sln` → Passed 1373, Failed 0, Skipped 0, Total 1373; `has-pending-model-changes` EXIT 0.
+  - Integrator batch wave 24 (seq 963, HEAD `f354e86`): build 0 errors (1 pre-existing CS8602 warning `Views/Products/Edit.cshtml:148`), `Passed: 1387, Failed: 0, Skipped: 0, Total: 1387` (+22); 25 migrations coherent; `has-pending-model-changes` EXIT 0; Web DB 11 applied + 14 pending deploy migrations.
+- **Gate confirmations:** prover-med-a PASS (seq 951) · critic-7 PASS (seq 956) · integrator-4 batch wave 24 PASS (seq 963) · coordinator duyệt (seq 965).
+- **Resolved by:** [[ISSUE-DB-012_local-datetime-vs-utc-comparison]] (`ca063d3`).
+- **Residual (non-blocking):** không có product change trong branch (verification-only); adjacent `PaymentStatus` raw `paidAtUtc` (khác endpoint) ghi nhận out-of-scope follow-up; test-only verification 8 fact (API Z, CSV store-local, Checkout TimeProvider, source scans); test class name `AuditFix_ISSUE_ORDER_007` dùng gạch dưới (filter `ORDER-007` không match); `OrderDate` lưu UTC (AsUtc normalize Unspecified) — provider khác giữ UTC.
