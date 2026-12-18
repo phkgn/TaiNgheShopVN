@@ -158,6 +158,12 @@ public class ProductsController : Controller
     {
         var userId = _userManager.GetUserId(User)!;
 
+        // ISSUE-STOCK-009: product phải tồn tại trước khi check mua/trùng hay ghi Review.
+        // Cùng contract 404 với Details cho product không tồn tại, tránh FK violation
+        // (Reviews.ProductId) ném DbUpdateException → HTTP 500 khi request bị sửa/cached/orphan.
+        if (!await _db.Products.AsNoTracking().AnyAsync(p => p.Id == productId))
+            return NotFound();
+
         // ISSUE-DB-016: Review.Comment is configured max 1000; SQLite does not enforce
         // EF metadata, so validate the trimmed comment explicitly before any DB write.
         var trimmedComment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim();

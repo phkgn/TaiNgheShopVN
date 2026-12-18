@@ -107,18 +107,20 @@ public class AuditFix_ISSUE_STOCK_008_Tests
         await using var env = await FileDbEnv.CreateAsync();
         string buyerId;
         string buyerEmail;
+        int productId;
 
         await using (var seedDb = env.CreateContext())
         {
-            var (buyer, _, order) = SeedPurchasedOrder(seedDb);
+            var (buyer, product, order) = SeedPurchasedOrder(seedDb);
             buyerId = buyer.Id;
             buyerEmail = buyer.Email!;
-            var orderItemId = await seedDb.OrderItems.AsNoTracking()
-                .Where(i => i.OrderId == order.Id)
-                .Select(i => i.Id)
-                .SingleAsync();
+            productId = product.Id;
 
-            // Simulate an orphaned purchased line referencing a deleted product outside FK enforcement.
+            // ISSUE-STOCK-009 rejects nonexistent products before SaveChanges, so a missing
+            // productId can no longer reach the Reviews.ProductId FK. Keep proving FK violations
+            // are not swallowed using the equivalent inconsistent-data case: the product exists
+            // (passes the early guard) but the Order link points to a user row that does not exist
+            // (inserted outside FK enforcement), so Review.UserId FK fails at INSERT.
             await using var raw = new SqliteConnection($"Data Source={env.DbPath};Foreign Keys=False;Default Timeout=30");
             await raw.OpenAsync();
             await using (var pragma = raw.CreateCommand())
@@ -126,10 +128,15 @@ public class AuditFix_ISSUE_STOCK_008_Tests
                 pragma.CommandText = "PRAGMA foreign_keys = OFF;";
                 await pragma.ExecuteNonQueryAsync();
             }
-            await using var update = raw.CreateCommand();
-            update.CommandText = "UPDATE OrderItems SET ProductId = 999999 WHERE Id = @id;";
-            update.Parameters.AddWithValue("@id", orderItemId);
-            Assert.Equal(1, await update.ExecuteNonQueryAsync());
+            await using (var update = raw.CreateCommand())
+            {
+                update.CommandText = "UPDATE Orders SET UserId = @ghost WHERE Id = @id;";
+                update.Parameters.AddWithValue("@ghost", "ghost-user-stock008");
+                update.Parameters.AddWithValue("@id", order.Id);
+                Assert.Equal(1, await update.ExecuteNonQueryAsync());
+            }
+            buyerId = "ghost-user-stock008";
+            buyerEmail = "ghost@stock008.test";
         }
 
         await using var db = env.CreateContext();
@@ -140,7 +147,7 @@ public class AuditFix_ISSUE_STOCK_008_Tests
             var controller = BuildProductsController(db, BuildHttp(buyerId, buyerEmail));
 
             var ex = await Assert.ThrowsAsync<DbUpdateException>(
-                () => controller.AddReview(999999, 5, "FK failure should not be swallowed"));
+                () => controller.AddReview(productId, 5, "FK failure should not be swallowed"));
 
             var sqlite = Assert.IsType<SqliteException>(ex.InnerException);
             Assert.Equal(19, sqlite.SqliteErrorCode);
