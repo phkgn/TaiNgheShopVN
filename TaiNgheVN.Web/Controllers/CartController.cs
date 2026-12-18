@@ -112,18 +112,10 @@ public class CartController : Controller
         };
     }
 
-    // The cart table has a unique (UserId, ProductId) constraint, so a product can
-    // only sit in the cart with one variant at a time. Replacing the old variant
-    // avoids a 500 when a customer adds another variant of the same product.
-    // LƯU Ý: chỉ gọi sau khi đã kiểm tra tồn kho thành công (tránh xóa giỏ cũ khi add lỗi).
-    private void RemoveConflictingVariant(int productId, int variantId)
-    {
-        var conflict = _cart.GetCart().FirstOrDefault(c => c.ProductId == productId && c.VariantId != variantId);
-        if (conflict is not null)
-        {
-            _cart.RemoveItem(productId, conflict.VariantId);
-        }
-    }
+    // Cart lines are keyed by (ProductId, VariantId) — unique index
+    // (UserCartId, ProductId, VariantId) — so multiple variants of the same product
+    // can coexist in one cart. Adding a variant only accumulates onto its own
+    // (ProductId, VariantId) line in ICartService.AddItem; it never removes siblings.
 
     /// <summary>
     /// Kiểm tra lại mã giảm giá đang lưu trong session (còn active, chưa hết hạn,
@@ -191,8 +183,6 @@ public class CartController : Controller
         // Dùng long để tránh tràn số nguyên (existingQty + int.MaxValue → số âm).
         if ((long)existingQty + quantity > resolved.stock)
             return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {resolved.stock}, trong giỏ: {existingQty}." });
-        // Chỉ thay thế biến thể cũ sau khi đã chắc chắn thêm được (không xóa giỏ khi lỗi).
-        RemoveConflictingVariant(productId, variantId);
         _cart.AddItem(productId, product!.Name, resolved.unitPrice, product.ImageUrl, quantity, variantId, resolved.variantInfo);
         await RevalidateSessionCouponAsync(_cart.GetTotal());
         var summary = BuildCartSummary();
@@ -337,7 +327,7 @@ public class CartController : Controller
             stockToCheck = product.Stock;
         }
 
-        // Check stock (dùng long tránh tràn số) TRƯỚC khi xóa biến thể cũ khỏi giỏ
+        // Check stock (dùng long tránh tràn số) cho đúng dòng (ProductId, VariantId)
         var currentCart = _cart.GetCart();
         var existingQty = currentCart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId)?.Quantity ?? 0;
         if ((long)existingQty + quantity > stockToCheck)
@@ -345,7 +335,6 @@ public class CartController : Controller
             TempData["Error"] = $"Không đủ hàng. Tồn kho: {stockToCheck}, trong giỏ: {existingQty}.";
             return RedirectBack();
         }
-        RemoveConflictingVariant(productId, variantId);
 
         _cart.AddItem(product.Id, product.Name, unitPrice, product.ImageUrl, quantity, variantId, variantInfo);
         await RevalidateSessionCouponAsync(_cart.GetTotal());
@@ -402,7 +391,7 @@ public class CartController : Controller
             stockToCheck = product.Stock;
         }
 
-        // Check stock (dùng long tránh tràn số) TRƯỚC khi xóa biến thể cũ khỏi giỏ
+        // Check stock (dùng long tránh tràn số) cho đúng dòng (ProductId, VariantId)
         var currentCart = _cart.GetCart();
         var existingQty = currentCart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == variantId)?.Quantity ?? 0;
         if ((long)existingQty + quantity > stockToCheck)
@@ -410,7 +399,6 @@ public class CartController : Controller
             TempData["Error"] = $"Không đủ hàng. Tồn kho: {stockToCheck}.";
             return RedirectToAction("Details", "Products", new { id = productId });
         }
-        RemoveConflictingVariant(productId, variantId);
 
         _cart.AddItem(product.Id, product.Name, unitPrice, product.ImageUrl, quantity, variantId, variantInfo);
         await RevalidateSessionCouponAsync(_cart.GetTotal());
