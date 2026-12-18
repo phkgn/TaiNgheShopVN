@@ -1,12 +1,13 @@
+@using TaiNgheVN.Core.Models
 @inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
 @{
     var store = StoreOpts.Value;
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
-    var currentSort = Context.Request.Query["sort"].ToString();
+    var currentSort = ProductSort.Normalize(Context.Request.Query["sort"].ToString());
     var onHome = currentController == "Home" && currentAction == "Index";
-    var onProducts = currentController == "Products" && currentAction == "Index" && currentSort != "sale";
-    var onSale = currentController == "Products" && currentAction == "Index" && currentSort == "sale";
+    var onProducts = currentController == "Products" && currentAction == "Index" && !ProductSort.IsSale(currentSort);
+    var onSale = currentController == "Products" && currentAction == "Index" && ProductSort.IsSale(currentSort);
     var onCompare = currentController == "Compare";
 }
 <!DOCTYPE html>
