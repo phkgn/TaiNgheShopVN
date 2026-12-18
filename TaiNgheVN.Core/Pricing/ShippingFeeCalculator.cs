@@ -105,45 +105,80 @@ public static class ShippingFeeCalculator
     }
 
     /// <summary>
-    /// Chuẩn hóa tên tỉnh/thành về chữ thường không dấu, bỏ tiền tố hành chính (Tỉnh, Thành phố, TP.).
+    /// Chuẩn hóa tên tỉnh/thành về chữ thường không dấu, gộp mọi khoảng trắng/dấu câu,
+    /// bỏ tiền tố hành chính (Tỉnh, Thành phố, TP.).
     /// </summary>
     public static string NormalizeKey(string? input)
     {
-        var s = RemoveDiacriticsLower(input);
+        var s = NormalizeTokenized(input);
         if (string.IsNullOrEmpty(s)) return string.Empty;
-
-        string[] prefixes = ["thanh pho ", "tp. ", "tp.", "tp ", "tinh "];
-        foreach (var p in prefixes)
-        {
-            if (s.StartsWith(p, StringComparison.Ordinal))
-            {
-                s = s[p.Length..].TrimStart();
-                break;
-            }
-        }
-
-        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return StripShippingPrefix(s, ProvincePrefixes);
     }
 
     /// <summary>
-    /// Chuẩn hóa tên quận/huyện (bỏ tiền tố Quận, Huyện, Thành phố, Thị xã, Q.).
+    /// Chuẩn hóa tên quận/huyện (bỏ tiền tố Quận, Huyện, Thành phố, Thị xã, Q./Q, H./H).
     /// </summary>
     public static string NormalizeDistrictKey(string? input)
+    {
+        var s = NormalizeTokenized(input);
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+        return StripShippingPrefix(s, DistrictPrefixes);
+    }
+
+    /// <summary>
+    /// Chuẩn hóa tên phường/xã (bỏ tiền tố Phường, Xã, Thị trấn, P./P, X./X, TT./TT).
+    /// </summary>
+    public static string NormalizeWardKey(string? input)
+    {
+        var s = NormalizeTokenized(input);
+        if (string.IsNullOrEmpty(s)) return string.Empty;
+        return StripShippingPrefix(s, WardPrefixes);
+    }
+
+    private static readonly string[] ProvincePrefixes = ["thanh pho", "tinh", "tp"];
+    private static readonly string[] DistrictPrefixes = ["thanh pho", "thi xa", "thi tran", "huyen", "quan", "tp", "tx", "tt", "q", "h"];
+    private static readonly string[] WardPrefixes = ["phuong", "thi tran", "thi xa", "xa", "p", "x", "tt"];
+
+    /// <summary>
+    /// Bỏ dấu tiếng Việt và quy mọi ký tự không phải chữ/số (tab, NBSP, nhiều khoảng trắng,
+    /// dấu câu, gạch nối) về một khoảng trắng duy nhất giữa các token.
+    /// </summary>
+    private static string NormalizeTokenized(string? input)
     {
         var s = RemoveDiacriticsLower(input);
         if (string.IsNullOrEmpty(s)) return string.Empty;
 
-        string[] prefixes = ["quan ", "q. ", "q.", "huyen ", "h. ", "thanh pho ", "tp. ", "tp ", "thi xa "];
-        foreach (var p in prefixes)
+        var sb = new StringBuilder(s.Length);
+        var pendingSpace = false;
+        foreach (var ch in s)
         {
-            if (s.StartsWith(p, StringComparison.Ordinal))
+            if (char.IsLetterOrDigit(ch))
             {
-                s = s[p.Length..].TrimStart();
-                break;
+                if (pendingSpace && sb.Length > 0) sb.Append(' ');
+                sb.Append(ch);
+                pendingSpace = false;
+            }
+            else
+            {
+                pendingSpace = true;
             }
         }
+        return sb.ToString();
+    }
 
-        return string.Join(' ', s.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    private static string StripShippingPrefix(string s, string[] prefixes)
+    {
+        if (string.IsNullOrEmpty(s)) return s;
+        foreach (var prefix in prefixes)
+        {
+            if (s == prefix) return string.Empty;
+            if (s.Length <= prefix.Length || !s.StartsWith(prefix, StringComparison.Ordinal)) continue;
+
+            var next = s[prefix.Length];
+            if (next == ' ' || char.IsDigit(next))
+                return s[prefix.Length..].TrimStart();
+        }
+        return s;
     }
 
     private static string RemoveDiacriticsLower(string? input)

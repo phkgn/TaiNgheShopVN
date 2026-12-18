@@ -631,6 +631,8 @@ public class AuditFix_ISSUE_CART_006_Tests
         var vm = new CheckoutViewModel
         {
             ShippingName = "Typed Bad",
+            ShippingProvince = "Thành phố Hồ Chí Minh",
+            ShippingDistrict = "Quận Tân Phú",
             ShippingAddress = "123 Bad Street",
             ShippingPhone = "abc",
             PaymentMethod = PaymentMethod.COD,
@@ -661,6 +663,8 @@ public class AuditFix_ISSUE_CART_006_Tests
         var vm = new CheckoutViewModel
         {
             ShippingName = "  Valid Receiver  ",
+            ShippingProvince = "Thành phố Hồ Chí Minh",
+            ShippingDistrict = "Quận Tân Phú",
             ShippingAddress = "  123 Valid Street  ",
             ShippingPhone = " 0912 345 678 ",
             PaymentMethod = PaymentMethod.COD,
@@ -760,6 +764,8 @@ public class AuditFix_ISSUE_CART_006_Tests
         var dto = new CheckoutController.PlaceOrderJsonDto
         {
             ShippingName = "Json Bad",
+            ShippingProvince = "Thành phố Hồ Chí Minh",
+            ShippingDistrict = "Quận Tân Phú",
             ShippingAddress = "123 Json Street",
             ShippingPhone = "abc",
             PaymentMethod = "COD",
@@ -788,6 +794,8 @@ public class AuditFix_ISSUE_CART_006_Tests
         var dto = new CheckoutController.PlaceOrderJsonDto
         {
             ShippingName = "  Json Valid  ",
+            ShippingProvince = "Thành phố Hồ Chí Minh",
+            ShippingDistrict = "Quận Tân Phú",
             ShippingAddress = "  123 Json Street  ",
             ShippingPhone = " 0912 345 678 ",
             PaymentMethod = "COD",

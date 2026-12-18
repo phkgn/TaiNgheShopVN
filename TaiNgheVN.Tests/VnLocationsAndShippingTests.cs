@@ -104,7 +104,7 @@ public class VnLocationsAndShippingTests
         Assert.IsType<NotFoundObjectResult>(controller.Districts(99999));
         Assert.IsType<NotFoundObjectResult>(controller.Wards(99999));
 
-        var shipRes = Assert.IsType<OkObjectResult>(controller.ShippingFee("Tỉnh Hà Giang", null, 200_000));
+        var shipRes = Assert.IsType<OkObjectResult>(controller.ShippingFee("Tỉnh Hà Giang", "Thành phố Hà Giang", 200_000));
         Assert.NotNull(shipRes.Value);
     }
 

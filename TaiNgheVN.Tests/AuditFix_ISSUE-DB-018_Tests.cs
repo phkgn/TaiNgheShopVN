@@ -433,6 +433,8 @@ public class AuditFix_ISSUE_DB_018_Tests
     private static CheckoutViewModel NewCheckoutVm() => new()
     {
         ShippingName = "DB018 Buyer",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 DB018 Street",
         ShippingPhone = "0901234567",
         PaymentMethod = PaymentMethod.COD,
@@ -442,6 +444,8 @@ public class AuditFix_ISSUE_DB_018_Tests
     private static CheckoutController.PlaceOrderJsonDto NewPlaceOrderDto() => new()
     {
         ShippingName = "DB018 Buyer",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 DB018 Street",
         ShippingPhone = "0901234567",
         PaymentMethod = "COD",

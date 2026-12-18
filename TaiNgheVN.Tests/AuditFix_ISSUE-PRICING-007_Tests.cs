@@ -335,6 +335,8 @@ public class AuditFix_ISSUE_PRICING_007_Tests
     private static CheckoutViewModel NewValidCheckoutVm() => new()
     {
         ShippingName = "Pricing 007 User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Pricing Street",
         ShippingPhone = "0901234567",
         PaymentMethod = PaymentMethod.COD,
@@ -373,7 +375,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Equal(expectedMembershipPercent, Convert.ToInt32(h.CartController.ViewData["MembershipDiscountPercent"]));
         Assert.Equal(expectedGoodsTotal, Convert.ToInt64(h.CartController.ViewData["FinalTotal"]));
 
-        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: null));
+        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: "Thành phố Hồ Chí Minh", district: "Quận Tân Phú"));
         var inner = summary.GetProperty("summary");
         Assert.Equal(price, inner.GetProperty("subtotal").GetInt64());
         Assert.Equal(expectedMembershipDiscount, inner.GetProperty("discountAmount").GetInt64());
@@ -460,7 +462,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         await env.Db.SaveChangesAsync();
         env.Db.ChangeTracker.Clear();
 
-        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: null));
+        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: "Thành phố Hồ Chí Minh", district: "Quận Tân Phú"));
         var inner = summary.GetProperty("summary");
         Assert.Equal(JsonValueKind.Null, inner.GetProperty("couponCode").ValueKind);
         Assert.Equal(0, inner.GetProperty("couponDiscountAmount").GetInt64());
@@ -496,7 +498,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Equal(30_000, Convert.ToInt64(h.CartController.ViewData["MembershipDiscountAmount"]));
         Assert.Equal(100_000, Convert.ToInt64(h.CartController.ViewData["CouponAmount"]));
 
-        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: null));
+        var summary = ReadJson(await h.CheckoutController.SummaryJson(province: "Thành phố Hồ Chí Minh", district: "Quận Tân Phú"));
         var inner = summary.GetProperty("summary");
         Assert.Equal(1_000_000, inner.GetProperty("subtotal").GetInt64());
         Assert.Equal(30_000, inner.GetProperty("discountAmount").GetInt64());

@@ -39,10 +39,12 @@ public class CheckoutViewModel
     [Display(Name = "Họ tên người nhận")]
     public string ShippingName { get; set; } = string.Empty;
 
+    [Required(ErrorMessage = "Vui lòng chọn Tỉnh / Thành phố.")]
     [StringLength(100, ErrorMessage = "Tỉnh/Thành phố tối đa 100 ký tự.")]
     [Display(Name = "Tỉnh / Thành phố")]
     public string? ShippingProvince { get; set; }
 
+    [Required(ErrorMessage = "Vui lòng chọn Quận / Huyện.")]
     [StringLength(100, ErrorMessage = "Quận/Huyện tối đa 100 ký tự.")]
     [Display(Name = "Quận / Huyện")]
     public string? ShippingDistrict { get; set; }

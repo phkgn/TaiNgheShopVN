@@ -634,7 +634,7 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
             UserName = userEmail,
             Email = userEmail,
             FullName = "Nguyễn Văn Khách",
-            Address = "45 Lê Lợi, Q.3, TP.HCM",
+            Address = "45 Lê Lợi, Phường Võ Thị Sáu, Quận 3, TP.HCM",
             MembershipPoints = 2000,
             EmailConfirmed = true
         };
@@ -653,23 +653,10 @@ static async Task SeedDataAsync(IServiceProvider serviceProvider)
     }
 
     // ──── Migrate AppUser.Address cũ → UserAddresses mặc định (idempotent) ────
-    var usersWithAddr = await db.Users.ToListAsync();
-    bool addrChanged = false;
-    foreach (var u in usersWithAddr)
-    {
-        if (string.IsNullOrWhiteSpace(u.Address)) continue;
-        bool hasAddr = await db.UserAddresses.AnyAsync(a => a.UserId == u.Id);
-        if (hasAddr) continue;
-        // ISSUE-CART-006: không migrate địa chỉ cũ có SĐT không hợp lệ theo rule VnPhone.
-        if (!TaiNgheVN.Core.Validation.VnPhone.IsValid(u.PhoneNumber)) continue;
-        db.UserAddresses.Add(new TaiNgheVN.Core.Entities.UserAddress
-        {
-            UserId = u.Id, ReceiverName = u.FullName, Phone = u.PhoneNumber!.Trim(),
-            Detail = u.Address, IsDefault = true
-        });
-        addrChanged = true;
-    }
-    if (addrChanged) await db.SaveChangesAsync();
+    // ISSUE-PRICING-001: parse Tỉnh/Quận/Phường theo VnLocationsService thay vì để trống,
+    // đồng thời backfill các UserAddress legacy thiếu Province/District.
+    await TaiNgheVN.Web.Services.LegacyAddressMigrator.MigrateAsync(
+        db, serviceProvider.GetRequiredService<TaiNgheVN.Web.Services.VnLocationsService>());
 
     if (env.IsDevelopment() || config.GetValue("Seed:EnableCatalogSeed", false))
     {

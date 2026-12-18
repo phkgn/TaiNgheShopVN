@@ -249,6 +249,24 @@
                 <div class="text-muted small">
                     <i class="bi bi-geo-alt"></i> @Model.ShippingAddress
                 </div>
+                @if (!string.IsNullOrWhiteSpace(Model.ShippingZone) || !string.IsNullOrWhiteSpace(Model.ShippingProvince))
+                {
+                    <div class="text-muted small">
+                        <i class="bi bi-signpost-split"></i>
+                        @if (!string.IsNullOrWhiteSpace(Model.ShippingDistrict) || !string.IsNullOrWhiteSpace(Model.ShippingProvince))
+                        {
+                            <span>@Model.ShippingDistrict@(string.IsNullOrWhiteSpace(Model.ShippingDistrict) || string.IsNullOrWhiteSpace(Model.ShippingProvince) ? "" : ", ")@Model.ShippingProvince</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.ShippingZone))
+                        {
+                            <span> · Vùng: @Model.ShippingZone</span>
+                        }
+                        @if (!string.IsNullOrWhiteSpace(Model.ShippingEstimatedDays))
+                        {
+                            <span> · Dự kiến: @Model.ShippingEstimatedDays</span>
+                        }
+                    </div>
+                }
                 @if (Model.User is not null)
                 {
                     <div class="text-muted small">

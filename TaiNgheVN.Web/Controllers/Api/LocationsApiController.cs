@@ -45,12 +45,17 @@ public class LocationsApiController : ControllerBase
     [HttpGet("shipping-fee")]
     public IActionResult ShippingFee([FromQuery] string? province, [FromQuery] string? district = null, [FromQuery] long subtotal = 0)
     {
-        var quote = ShippingFeeCalculator.Calculate(province, district, Math.Max(0, subtotal));
+        var location = _locations.ResolveProvinceDistrict(province, district);
+        if (!location.IsValid)
+            return BadRequest(new { success = false, message = location.ErrorMessage ?? ShippingLocationMessages.ProvinceInvalid });
+        var quote = ShippingFeeCalculator.Calculate(location.Province!.Name, location.District!.Name, Math.Max(0, subtotal));
         var vi = CultureInfo.GetCultureInfo("vi-VN");
         return Ok(new
         {
             fee = quote.Fee,
             feeFormatted = quote.IsFreeShipping ? "Miễn phí" : quote.Fee.ToString("N0", vi) + " ₫",
+            province = location.Province.Name,
+            district = location.District.Name,
             zone = quote.Zone,
             estimatedDays = quote.EstimatedDays,
             isFreeShipping = quote.IsFreeShipping,

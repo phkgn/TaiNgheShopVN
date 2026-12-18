@@ -310,6 +310,8 @@ public class AuditFix_ISSUE_CART_012_Tests
     private static CheckoutController.PlaceOrderJsonDto NewDto(string phone) => new()
     {
         ShippingName = "Cart 012 User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Cart 012 Street",
         ShippingPhone = phone,
         PaymentMethod = "COD",
@@ -319,6 +321,8 @@ public class AuditFix_ISSUE_CART_012_Tests
     private static CheckoutViewModel ValidCheckoutVm() => new()
     {
         ShippingName = "Cart 012 User",
+        ShippingProvince = "Thành phố Hồ Chí Minh",
+        ShippingDistrict = "Quận Tân Phú",
         ShippingAddress = "123 Cart 012 Street",
         ShippingPhone = "0901234567",
         PaymentMethod = PaymentMethod.COD,

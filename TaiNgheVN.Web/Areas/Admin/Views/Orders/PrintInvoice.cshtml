@@ -59,6 +59,21 @@
                     <dd>@Model.ShippingPhone</dd>
                     <dt>Địa chỉ</dt>
                     <dd>@Model.ShippingAddress</dd>
+                    @if (!string.IsNullOrWhiteSpace(Model.ShippingZone) || !string.IsNullOrWhiteSpace(Model.ShippingProvince))
+                    {
+                        <dt>Vùng giao hàng</dt>
+                        <dd>
+                            @Model.ShippingDistrict@(string.IsNullOrWhiteSpace(Model.ShippingDistrict) || string.IsNullOrWhiteSpace(Model.ShippingProvince) ? "" : ", ")@Model.ShippingProvince
+                            @if (!string.IsNullOrWhiteSpace(Model.ShippingZone))
+                            {
+                                <span> — @Model.ShippingZone</span>
+                            }
+                            @if (!string.IsNullOrWhiteSpace(Model.ShippingEstimatedDays))
+                            {
+                                <span> (dự kiến @Model.ShippingEstimatedDays)</span>
+                            }
+                        </dd>
+                    }
                     @if (Model.User is not null)
                     {
                         <dt>Email</dt>
