@@ -42,12 +42,63 @@ public class SemanticSuggestService
         queryTokens = VietnameseText.Expand(queryTokens);
         var (minPrice, maxPrice) = VietnameseText.ParsePriceRange(q);
 
-        var products = await _db.Products.Include(p => p.Variants).Take(500).ToListAsync();
+        // Nạp toàn bộ danh mục theo thứ tự Id xác định (không cắt tùy ý 500 dòng) với
+        // projection gọn + AsNoTracking để scoring reproducible và không bỏ sót sản phẩm.
+        var rows = await _db.Products
+            .AsNoTracking()
+            .OrderBy(p => p.Id)
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                p.Brand,
+                p.Description,
+                p.TechSpecsJson,
+                p.Price,
+                p.SalePrice,
+                p.SaleEndDate,
+                p.Stock,
+                p.ImageUrl,
+                Variants = p.Variants
+                    .OrderBy(v => v.Id)
+                    .Select(v => new
+                    {
+                        v.Id,
+                        v.PriceType,
+                        v.Price,
+                        v.ExtraPrice,
+                        v.Stock
+                    })
+                    .ToList()
+            })
+            .ToListAsync();
+
         // Field-weighted term frequency (Name x3, Brand x2, Desc/Specs x1) cho TF-IDF.
-        var docs = products.Select(p => new
+        var docs = rows.Select(r =>
         {
-            P = p,
-            Terms = BuildWeightedTerms(p)
+            var p = new Product
+            {
+                Id = r.Id,
+                Name = r.Name,
+                Brand = r.Brand,
+                Description = r.Description,
+                TechSpecsJson = r.TechSpecsJson,
+                Price = r.Price,
+                SalePrice = r.SalePrice,
+                SaleEndDate = r.SaleEndDate,
+                Stock = r.Stock,
+                ImageUrl = r.ImageUrl,
+                Variants = r.Variants.Select(v => new ProductVariant
+                {
+                    Id = v.Id,
+                    ProductId = r.Id,
+                    PriceType = v.PriceType,
+                    Price = v.Price,
+                    ExtraPrice = v.ExtraPrice,
+                    Stock = v.Stock
+                }).ToList()
+            };
+            return new { P = p, Terms = BuildWeightedTerms(p) };
         }).ToList();
         int N = Math.Max(1, docs.Count);
         var df = new Dictionary<string, int>();
@@ -70,7 +121,8 @@ public class SemanticSuggestService
             result.Add(new SuggestItem(d.P.Id, d.P.Name, d.P.Brand, d.P.ImageUrl, price, d.P.DisplayIsOnSale, effectiveStock, Math.Round(score, 2), d.P.DisplayOriginalPrice));
         }
         // Cache toàn bộ top MaxLimit theo query đã chuẩn hóa; mỗi request tự cắt theo limit.
-        var top = result.OrderByDescending(x => x.Score).Take(MaxLimit).ToList();
+        // Tie-break theo Id để thứ hạng luôn xác định dù điểm bằng nhau.
+        var top = result.OrderByDescending(x => x.Score).ThenBy(x => x.Id).Take(MaxLimit).ToList();
         _cache.Set(cacheKey, top, CacheDuration);
         return top.Take(limit).ToList();
     }
