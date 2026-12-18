@@ -9,6 +9,8 @@ public class Product : IValidatableObject
     public const int NameMaxLength = 200;
     public const int BrandMaxLength = 100;
     public const int ImageUrlMaxLength = 500;
+    // App-level validation caps enforced in ProductsController.Create/Edit + Razor views.
+    // TechSpecsJson/Description intentionally remain unbounded TEXT in the EF schema (no migration).
     public const int TechSpecsJsonMaxLength = 4000;
     public const int DescriptionMaxLength = 20000;
 
