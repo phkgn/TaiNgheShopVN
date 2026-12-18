@@ -1,14 +1,27 @@
 @model List<TaiNgheVN.Core.Models.CartItem>
 @using TaiNgheVN.Core.Entities
+@using TaiNgheVN.Core.Pricing
 
 @{
     ViewData["Title"] = "Giỏ hàng";
-    long total = (long)(ViewBag.Total ?? 0L);
-    string? couponCode = ViewBag.CouponCode as string;
-    int couponDiscount = (int)(ViewBag.CouponDiscount ?? 0);
-    long couponMaxDiscount = (long)(ViewBag.CouponMaxDiscount ?? 0L);
-    long couponAmount = TaiNgheVN.Core.Pricing.OrderMath.CouponDiscountAmount(total, couponDiscount, couponMaxDiscount);
-    long finalTotal = TaiNgheVN.Core.Pricing.OrderMath.GrandTotal(total, 0, couponAmount);
+    var summary = ViewBag.Summary as CartPricingSummary;
+    if (summary is null)
+    {
+        summary = CartPricingSummary.Calculate(
+            (long)(ViewBag.Total ?? 0L),
+            MembershipLevel.Bronze,
+            ViewBag.CouponCode as string,
+            (int)(ViewBag.CouponDiscount ?? 0),
+            (long)(ViewBag.CouponMaxDiscount ?? 0L));
+    }
+    long total = summary.Subtotal;
+    string? couponCode = summary.CouponCode;
+    int couponDiscount = summary.CouponDiscountPercent;
+    long couponMaxDiscount = summary.CouponMaxDiscountAmount;
+    long couponAmount = summary.CouponDiscountAmount;
+    int membershipPercent = summary.MembershipDiscountPercent;
+    long membershipDiscount = summary.MembershipDiscountAmount;
+    long finalTotal = summary.GoodsTotal;
     var variantsMap = ViewBag.VariantsMap as Dictionary<int, List<ProductVariant>> ?? new Dictionary<int, List<ProductVariant>>();
     var availableCoupons = ViewBag.AvailableCoupons as List<Coupon> ?? new List<Coupon>();
 }
@@ -193,6 +206,13 @@
                     <span>Tạm tính</span>
                     <span>@total.ToString("N0")₫</span>
                 </div>
+                @if (membershipPercent > 0 && membershipDiscount > 0)
+                {
+                    <div class="cart-summary__row text-success">
+                        <span>Giảm thành viên (@membershipPercent%)</span>
+                        <span>−@membershipDiscount.ToString("N0")₫</span>
+                    </div>
+                }
                 @if (couponDiscount > 0)
                 {
                     <div class="cart-summary__row text-success">
@@ -204,7 +224,7 @@
                     <span>Tổng cộng</span>
                     <strong>@finalTotal.ToString("N0")₫</strong>
                 </div>
-                <p class="cart-summary__note text-start mb-0">Giảm giá thành viên được áp dụng ở bước thanh toán.</p>
+                <p class="cart-summary__note text-start mb-0">Tổng cộng chưa gồm phí vận chuyển — phí vận chuyển được tính ở bước thanh toán.</p>
 
                 <a asp-controller="Checkout" asp-action="Index" class="btn btn-primary btn-lg">
                     Tiến hành đặt hàng

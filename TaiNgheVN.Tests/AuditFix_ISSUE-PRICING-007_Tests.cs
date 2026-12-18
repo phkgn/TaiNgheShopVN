@@ -325,7 +325,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.True(root.GetProperty("success").GetBoolean(), root.ToString());
     }
 
-    private static async Task AssertCouponSessionClearedAsync(FakeSession session)
+    private static void AssertCouponSessionCleared(FakeSession session)
     {
         Assert.Null(session.GetString(CouponCodeKey));
         Assert.Null(session.GetInt32(CouponDiscountKey));
@@ -435,7 +435,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Equal(JsonValueKind.Null, mini.GetProperty("couponCode").ValueKind);
         Assert.Equal(0, mini.GetProperty("couponDiscountPercent").GetInt32());
         Assert.Equal(0, mini.GetProperty("couponAmount").GetInt64());
-        await AssertCouponSessionClearedAsync(h.Session);
+        AssertCouponSessionCleared(h.Session);
         // Membership discount (Silver 3%) must remain applied after the stale coupon is removed.
         Assert.Equal(30_000, mini.GetProperty("membershipDiscountAmount").GetInt64());
         Assert.Equal(970_000, mini.GetProperty("finalTotal").GetInt64());
@@ -466,7 +466,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Equal(0, inner.GetProperty("couponDiscountAmount").GetInt64());
         Assert.Equal(30_000, inner.GetProperty("discountAmount").GetInt64());
         Assert.Equal(970_000, inner.GetProperty("grandTotal").GetInt64());
-        await AssertCouponSessionClearedAsync(h.Session);
+        AssertCouponSessionCleared(h.Session);
     }
 
     [Fact]
@@ -524,7 +524,7 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Equal(100_000, order.CouponDiscountAmount);
         Assert.Equal(0, order.ShippingFee);
         Assert.Equal(870_000, order.DiscountedTotal);
-        await AssertCouponSessionClearedAsync(h.Session);
+        AssertCouponSessionCleared(h.Session);
         Assert.Empty(h.CartService.GetCart());
     }
 
