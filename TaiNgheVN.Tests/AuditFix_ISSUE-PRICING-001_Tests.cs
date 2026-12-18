@@ -26,6 +26,7 @@ using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Controllers;
 using TaiNgheVN.Web.Controllers.Api;
+using TaiNgheVN.Web.Data;
 using TaiNgheVN.Web.Hubs;
 using TaiNgheVN.Web.Models;
 using TaiNgheVN.Web.Services;
@@ -1184,5 +1185,47 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         Assert.Equal(0, await env.Db.UserAddresses.AsNoTracking().CountAsync(a => a.UserId == user.Id));
         Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
         Assert.Equal(1, env.Cart.GetItemCount());
+    }
+
+    [Fact]
+    public async Task DemoSeeder_UserAddresses_HaveValidCatalogProvinceDistrictWardTriples()
+    {
+        using var env = await CreateEnvAsync();
+        var roleManager = env.Services.GetRequiredService<RoleManager<IdentityRole>>();
+        foreach (var role in new[] { "Admin", "Customer" })
+        {
+            if (!await roleManager.RoleExistsAsync(role))
+                await roleManager.CreateAsync(new IdentityRole(role));
+        }
+        var userManager = env.Services.GetRequiredService<UserManager<AppUser>>();
+        if (await userManager.FindByEmailAsync("admin@tainghe.vn") is null)
+        {
+            var admin = new AppUser
+            {
+                UserName = "admin@tainghe.vn",
+                Email = "admin@tainghe.vn",
+                FullName = "Quản Trị Viên",
+                EmailConfirmed = true,
+                MembershipPoints = 10_000
+            };
+            var createdAdmin = await userManager.CreateAsync(admin, "Admin@123");
+            Assert.True(createdAdmin.Succeeded, string.Join("; ", createdAdmin.Errors.Select(e => e.Description)));
+            await userManager.AddToRoleAsync(admin, "Admin");
+        }
+        await DemoDataSeeder.SeedAsync(env.Services);
+        env.Db.ChangeTracker.Clear();
+
+        var addresses = await env.Db.UserAddresses.AsNoTracking().ToListAsync();
+        Assert.NotEmpty(addresses);
+        var locations = NewLocations();
+        foreach (var address in addresses)
+        {
+            var location = locations.ResolveProvinceDistrict(address.Province, address.District);
+            Assert.True(location.IsValid,
+                $"Demo address #{address.Id} has invalid province/district: '{address.Province}' / '{address.District}'.");
+            Assert.False(string.IsNullOrWhiteSpace(address.Ward),
+                $"Demo address #{address.Id} must include a ward.");
+            Assert.NotNull(locations.MatchWard(location.District!, address.Ward));
+        }
     }
 }
