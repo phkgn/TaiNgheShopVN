@@ -967,8 +967,8 @@ public class AuditFix_ISSUE_DB_007_Tests
     {
         var sender = new CapturingEmailSender();
         var controller = new CheckoutController(
-            null!, null!, null!, null!, null!, sender, null!, null!, null!,
-            Microsoft.Extensions.Options.Options.Create(new MoMoOptions()), null!, new ConfigurationBuilder().Build(),
+            null!, null!, null!, null!, null!, sender, null!, null!,
+            Microsoft.Extensions.Options.Options.Create(new MoMoOptions()), null!,
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             null!, Microsoft.Extensions.Options.Options.Create(new VietQrOptions()));
 

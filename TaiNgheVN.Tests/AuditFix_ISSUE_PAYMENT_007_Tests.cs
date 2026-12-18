@@ -339,7 +339,6 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new MockPaymentService(),
             momo,
             Options.Create(new MoMoOptions
             {
@@ -349,7 +348,6 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
                 Endpoint = "https://test-payment.momo.vn/v2/gateway/api/create"
             }),
             new StockService(db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()),

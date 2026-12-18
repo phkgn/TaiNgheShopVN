@@ -31,8 +31,9 @@ using TaiNgheVN.Web.Services;
 namespace TaiNgheVN.Tests;
 
 /// <summary>
-/// Regression tests for ISSUE-PAYMENT-004: POST /Checkout/CreatePayment must enforce the same
-/// server-side state guard as the MoMo flow (OrderStatus.Pending + unresolved PaymentStatus +
+/// Regression tests for ISSUE-PAYMENT-004 (retargeted after ISSUE-PAYMENT-011 removed the
+/// unused legacy Checkout/CreatePayment endpoint): all active online payment entrypoints must
+/// enforce the same server-side state guard (OrderStatus.Pending + unresolved PaymentStatus +
 /// no paid PaymentTransaction), reject non-pending / already-paid / awaiting-reconciliation orders
 /// BEFORE any gateway call, session creation or DB transaction, and keep valid MoMo/BankTransfer
 /// flows working. The Development bank simulator shares the same state guard.
@@ -108,16 +109,6 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     private sealed class NullEmailSender : IEmailSender
     {
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
-    }
-
-    private sealed class CountingPaymentGateway : IPaymentGateway
-    {
-        public int CallCount { get; private set; }
-        public Task<PaymentResult> ProcessPayment(Order order)
-        {
-            CallCount++;
-            return Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}-{CallCount}", "Mock approved."));
-        }
     }
 
     private sealed class FakeMoMoPaymentService : IMoMoPaymentService
@@ -245,7 +236,6 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
         services.AddScoped<IMoMoPaymentService, FakeMoMoPaymentService>();
-        services.AddScoped<IPaymentGateway, CountingPaymentGateway>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
         services.AddScoped<PaymentSimulatorController>();
 
@@ -353,7 +343,6 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         TestEnv env,
         AppUser user,
         DefaultHttpContext http,
-        CountingPaymentGateway gateway,
         FakeMoMoPaymentService momo,
         string environmentName = "Development")
     {
@@ -367,11 +356,9 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            gateway,
             momo,
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment(environmentName),
             Options.Create(new VietQrOptions()));
@@ -389,20 +376,20 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         return controller;
     }
 
-    private static void AssertRejectedStateJson(IActionResult result, out string serialized)
+    private static void AssertBlockedRedirect(IActionResult result, object controller, string tempDataKey, bool expectNonEmpty)
     {
-        var json = Assert.IsType<JsonResult>(result);
-        Assert.NotNull(json.Value);
-        serialized = JsonSerializer.Serialize(json.Value);
-        Assert.Contains("\"success\":false", serialized);
-        Assert.DoesNotContain("PaymentSimulator", serialized, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("BankGateway", serialized, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("paymentUrl", serialized, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(StatusCodes.Status409Conflict, json.StatusCode);
+        Assert.IsType<RedirectToActionResult>(result);
+        var tempData = ((Controller)controller).TempData;
+        var message = tempData[tempDataKey] as string;
+        if (expectNonEmpty)
+            Assert.False(string.IsNullOrWhiteSpace(message), $"Expected TempData[{tempDataKey}] to explain the blocked payment attempt.");
+        else
+            Assert.True(string.IsNullOrWhiteSpace(message), $"Did not expect TempData[{tempDataKey}]='{message}'.");
+        Assert.True(string.IsNullOrWhiteSpace(tempData["Success"] as string), "Blocked payment must not flash success.");
     }
 
     // ---------------------------------------------------------------------
-    // 1. CreatePayment must reject non-Pending orders BEFORE any gateway call
+    // 1. Development simulator must reject non-Pending orders BEFORE any gateway call
     // ---------------------------------------------------------------------
 
     [Theory]
@@ -411,21 +398,20 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     [InlineData(OrderStatus.Shipped)]
     [InlineData(OrderStatus.Delivered)]
     [InlineData(OrderStatus.Cancelled)]
-    public async Task CreatePayment_BankTransferSimulator_NonPendingOrder_RejectedBeforeGatewayCall(OrderStatus status)
+    public async Task BankGateway_NonPendingOrder_RejectedBeforeAnyPaymentSideEffect(OrderStatus status)
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, $"p4-status-{status}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, status, PaymentStatus.Unpaid);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
-        AssertRejectedStateJson(result, out _);
-        Assert.Equal(0, gateway.CallCount);
+        Assert.IsType<NotFoundResult>(result);
         Assert.Equal(0, momo.CreateCallCount);
+        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
         Assert.Equal(status, reloaded.Status);
@@ -433,7 +419,7 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     }
 
     // ---------------------------------------------------------------------
-    // 2. CreatePayment must reject paid / refunded / awaiting-reconciliation
+    // 2. Simulator must reject paid / refunded / awaiting-reconciliation
     //    payment states even when Order.Status is still Pending
     // ---------------------------------------------------------------------
 
@@ -441,21 +427,20 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     [InlineData(PaymentStatus.Paid)]
     [InlineData(PaymentStatus.Refunded)]
     [InlineData(PaymentStatus.PendingConfirmation)]
-    public async Task CreatePayment_BankTransferSimulator_UnpayablePaymentStatus_RejectedBeforeGatewayCall(PaymentStatus paymentStatus)
+    public async Task BankGateway_UnpayablePaymentStatus_RejectedBeforeAnyPaymentSideEffect(PaymentStatus paymentStatus)
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, $"p4-pay-{paymentStatus}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, paymentStatus);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
-        AssertRejectedStateJson(result, out _);
-        Assert.Equal(0, gateway.CallCount);
+        Assert.IsType<NotFoundResult>(result);
         Assert.Equal(0, momo.CreateCallCount);
+        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
         Assert.Equal(OrderStatus.Pending, reloaded.Status);
@@ -468,41 +453,38 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     // ---------------------------------------------------------------------
 
     [Fact]
-    public async Task CreatePayment_BankTransferSimulator_PaidTransactionBlocksStaleUnpaidOrder()
+    public async Task BankGateway_PaidTransactionBlocksStaleUnpaidOrder()
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, "p4-bank-paid-tx@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Pending);
         await SeedPaidTransactionAsync(env, order, "MoMo");
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
-        AssertRejectedStateJson(result, out _);
-        Assert.Equal(0, gateway.CallCount);
+        Assert.IsType<NotFoundResult>(result);
         Assert.Equal(0, momo.CreateCallCount);
+        Assert.Equal(1, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
     }
 
     [Fact]
-    public async Task CreatePayment_MoMo_PaidTransactionBlocksStaleUnpaidOrder_BeforeGatewayOrNewTransaction()
+    public async Task PayWithMoMo_PaidTransactionBlocksStaleUnpaidOrder_BeforeGatewayOrNewTransaction()
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, "p4-momo-paid-tx@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending);
         await SeedPaidTransactionAsync(env, order, "MoMo");
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
+        var controller = BuildCheckoutController(env, user, http, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var result = await controller.PayWithMoMo(order.Id);
 
-        AssertRejectedStateJson(result, out _);
+        AssertBlockedRedirect(result, controller, "Info", expectNonEmpty: true);
         Assert.Equal(0, momo.CreateCallCount);
-        Assert.Equal(0, gateway.CallCount);
         var txCount = await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id);
         Assert.Equal(1, txCount);
     }
@@ -518,21 +500,19 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     [InlineData(OrderStatus.Pending, PaymentStatus.Paid)]
     [InlineData(OrderStatus.Pending, PaymentStatus.Refunded)]
     [InlineData(OrderStatus.Pending, PaymentStatus.PendingConfirmation)]
-    public async Task CreatePayment_MoMo_InvalidState_RejectedBeforeGatewayOrTransaction(OrderStatus status, PaymentStatus paymentStatus)
+    public async Task PayWithMoMo_InvalidState_RejectedBeforeGatewayOrTransaction(OrderStatus status, PaymentStatus paymentStatus)
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, $"p4-momo-{status}-{paymentStatus}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, status, paymentStatus);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
+        var controller = BuildCheckoutController(env, user, http, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var result = await controller.PayWithMoMo(order.Id);
 
-        AssertRejectedStateJson(result, out _);
+        AssertBlockedRedirect(result, controller, "Info", expectNonEmpty: true);
         Assert.Equal(0, momo.CreateCallCount);
-        Assert.Equal(0, gateway.CallCount);
         var txCount = await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id);
         Assert.Equal(0, txCount);
 
@@ -546,24 +526,20 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     // ---------------------------------------------------------------------
 
     [Fact]
-    public async Task CreatePayment_MoMo_PendingOrder_StillCreatesAndPersistsTransaction()
+    public async Task PayWithMoMo_PendingOrder_StillCreatesAndPersistsTransaction()
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, "p4-momo-valid@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
+        var controller = BuildCheckoutController(env, user, http, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var result = await controller.PayWithMoMo(order.Id);
 
-        var json = Assert.IsType<JsonResult>(result);
-        var serialized = JsonSerializer.Serialize(json.Value);
-        Assert.Contains("\"success\":true", serialized);
-        Assert.Contains("https://pay.momo.test/", serialized);
+        Assert.IsType<RedirectToActionResult>(result);
+        Assert.True(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
         Assert.Equal(1, momo.CreateCallCount);
-        Assert.Equal(0, gateway.CallCount);
 
         var tx = await env.Db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.OrderId == order.Id);
         Assert.Equal("MoMo", tx.Provider);
@@ -579,60 +555,71 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
     [InlineData(PaymentStatus.Unpaid)]
     [InlineData(PaymentStatus.Pending)]
     [InlineData(PaymentStatus.Failed)]
-    public async Task CreatePayment_BankTransferSimulator_PayablePendingOrder_StillReturnsSimulatorUrlInDevelopment(PaymentStatus paymentStatus)
+    public async Task BankGateway_PayablePendingOrder_StillServesSimulatorInDevelopment(PaymentStatus paymentStatus)
     {
         using var env = CreateEnv("Development");
         var user = await CreateUserAsync(env, $"p4-bank-valid-{paymentStatus}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, paymentStatus);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
-        var json = Assert.IsType<JsonResult>(result);
-        var serialized = JsonSerializer.Serialize(json.Value);
-        Assert.Contains("\"success\":true", serialized);
-        Assert.Contains("BankGateway", serialized);
-        Assert.Equal(1, gateway.CallCount);
+        Assert.IsType<ViewResult>(result);
         Assert.Equal(0, momo.CreateCallCount);
+        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
     }
 
     [Fact]
-    public async Task CreatePayment_COD_PendingOrder_RejectedWithoutGatewayCall()
+    public async Task UnsupportedMethod_AndRemovedLegacyEndpoint_RejectedWithoutMockGateway()
     {
         using var env = CreateEnv();
         var user = await CreateUserAsync(env, "p4-cod@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.COD, OrderStatus.Pending, PaymentStatus.Unpaid);
-        var gateway = new CountingPaymentGateway();
         var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, gateway, momo);
+        var controller = BuildCheckoutController(env, user, http, momo);
 
-        var result = await controller.CreatePayment(order.Id);
+        var result = await controller.PayWithMoMo(order.Id);
 
-        var json = Assert.IsType<JsonResult>(result);
-        var serialized = JsonSerializer.Serialize(json.Value);
-        Assert.Contains("\"success\":false", serialized);
-        Assert.Equal(0, gateway.CallCount);
+        AssertBlockedRedirect(result, controller, "Error", expectNonEmpty: true);
         Assert.Equal(0, momo.CreateCallCount);
+        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
+
+        var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
+        Assert.IsType<NotFoundResult>(await simulator.BankGateway(order.Id, order.DiscountedTotal, null));
+
+        const BindingFlags anyMethod = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        Assert.Null(typeof(CheckoutController).GetMethod("CreatePayment", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("PaymentWebhook", anyMethod));
     }
 
     // ---------------------------------------------------------------------
-    // 6. Contract: CreatePayment is rate-limited like other checkout writes
+    // 6. Contract: active payment endpoints keep their rate-limiting attributes
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void CreatePayment_HasCheckoutRateLimitingAttribute()
+    public void ActivePaymentEndpoints_HaveExpectedRateLimitingAttributes()
     {
-        var method = typeof(CheckoutController).GetMethod(nameof(CheckoutController.CreatePayment));
-        Assert.NotNull(method);
-        var attribute = method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: false)
-            .OfType<EnableRateLimitingAttribute>()
-            .SingleOrDefault();
-        Assert.NotNull(attribute);
-        Assert.Equal("checkout", attribute!.PolicyName);
+        const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
+        foreach (var (name, expectedPolicy) in new[]
+        {
+            ("PayWithMoMo", "checkout"),
+            ("PaymentStatus", "payment-poll"),
+            ("SyncPaymentStatus", "payment-sync"),
+            ("PlaceOrder", "checkout"),
+            ("PlaceOrderJson", "checkout")
+        })
+        {
+            var method = typeof(CheckoutController).GetMethod(name, publicInstance);
+            Assert.NotNull(method);
+            var attribute = method!.GetCustomAttributes(typeof(EnableRateLimitingAttribute), inherit: false)
+                .OfType<EnableRateLimitingAttribute>()
+                .SingleOrDefault();
+            Assert.NotNull(attribute);
+            Assert.Equal(expectedPolicy, attribute!.PolicyName);
+        }
     }
 
     // ---------------------------------------------------------------------

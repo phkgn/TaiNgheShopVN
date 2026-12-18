@@ -27,11 +27,11 @@ Check "R14 frame options" ($headers -match "X-Frame-Options:\s*DENY") "header"
 Check "R14 referrer policy" ($headers -match "Referrer-Policy:\s*strict-origin-when-cross-origin") "header"
 Check "R14 CSP" ($headers -match "Content-Security-Policy:") "header"
 
-# R15 — webhook wrong secret
+# R15 — legacy mock webhook route removed (ISSUE-PAYMENT-011)
 $webhook = & curl.exe -s -o NUL -w "%{http_code}" -X POST "$BaseUrl/Checkout/PaymentWebhook" `
     -H "Content-Type: application/json" `
     -d '{"orderId":1,"txnId":"qa","status":"Success","secret":"wrong"}'
-Check "R15 webhook rejects wrong secret" ([int]$webhook -eq 401) "status=$webhook"
+Check "R15 legacy webhook route removed" ([int]$webhook -eq 404) "status=$webhook"
 
 # R08 — AVIF asset
 $avif = [int](& curl.exe -s -o NUL -w "%{http_code}" "$BaseUrl/user-uploads/products/real/p10-bose-qcgen2.avif")

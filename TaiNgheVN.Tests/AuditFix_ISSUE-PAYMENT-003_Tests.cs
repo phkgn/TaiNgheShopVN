@@ -316,7 +316,6 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new MockPaymentService(),
             momo,
             // MoMo flow tests exercise configured MoMo credentials; unconfigured MoMo is now
             // rejected before order creation (ISSUE-PAYMENT-008).
@@ -327,7 +326,6 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
                 SecretKey = "test-secret-key"
             }),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));
@@ -518,14 +516,22 @@ public class AuditFix_ISSUE_PAYMENT_003_Tests
         Assert.Equal(original.QrCodeUrl, afterPay.QrCodeUrl);
         Assert.Equal("Pending", afterPay.Status);
 
-        // CreatePayment JSON must also reuse the same persisted transaction and PayUrl.
-        var createResult = await controller.CreatePayment(order.Id);
-        var json = Assert.IsType<JsonResult>(createResult);
-        var serialized = JsonSerializer.Serialize(json.Value);
-        Assert.Contains("\"success\":true", serialized);
-        Assert.Contains(original.PayUrl!, serialized);
+        // A third pay request must also reuse the same persisted transaction and PayUrl
+        // (the legacy CreatePayment JSON endpoint was removed by ISSUE-PAYMENT-011).
+        var secondPay = await controller.PayWithMoMo(order.Id);
+        Assert.IsType<RedirectToActionResult>(secondPay);
         Assert.Equal(1, momo.CreateCallCount);
-        Assert.Single(await ReadTransactionsAsync(env, order.Id));
+        var afterSecondPay = Assert.Single(await ReadTransactionsAsync(env, order.Id));
+        Assert.Equal(original.Id, afterSecondPay.Id);
+        Assert.Equal(original.ProviderOrderId, afterSecondPay.ProviderOrderId);
+        Assert.Equal(original.PayUrl, afterSecondPay.PayUrl);
+        Assert.Equal(original.QrCodeUrl, afterSecondPay.QrCodeUrl);
+        Assert.Equal("Pending", afterSecondPay.Status);
+
+        Assert.Null(typeof(CheckoutController).GetMethod(
+            "CreatePayment",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Static));
 
         var reloaded = await ReloadOrderAsync(env, order.Id);
         Assert.Equal(original.ProviderOrderId, reloaded.ProviderOrderId);

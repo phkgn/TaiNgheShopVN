@@ -287,11 +287,9 @@ public class AuditFix_ISSUE_ORDER_002_Tests
             services.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new MockPaymentService(),
             momo,
             Options.Create(new MoMoOptions()),
             new StockService(db),
-            new ConfigurationBuilder().Build(),
             logger ?? NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

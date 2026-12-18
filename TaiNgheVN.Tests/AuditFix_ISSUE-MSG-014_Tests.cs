@@ -176,12 +176,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakePaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order)
-            => Task.FromResult(PaymentResult.Failure("Not used in MSG-014 tests."));
-    }
-
     private sealed class FakeMoMoService : IMoMoPaymentService
     {
         public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
@@ -605,11 +599,9 @@ public class AuditFix_ISSUE_MSG_014_Tests
             CreateUserManager(env.Db),
             new FakeEmailSender(),
             hub,
-            new FakePaymentGateway(),
             new FakeMoMoService(),
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

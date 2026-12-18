@@ -121,12 +121,6 @@ public class AuditFix_ISSUE_CART_010_Tests
         }
     }
 
-    private sealed class NullPaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order)
-            => Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}", "Mock approved."));
-    }
-
     private sealed class UnusedMoMoService : IMoMoPaymentService
     {
         public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
@@ -300,11 +294,9 @@ public class AuditFix_ISSUE_CART_010_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             env.Email,
             new NoopHubContext<AdminHub>(),
-            new NullPaymentGateway(),
             new UnusedMoMoService(),
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

@@ -232,11 +232,6 @@ public class AuditFix_ISSUE_CART_002_Tests
         public IGroupManager Groups { get; } = new NoopGroupManager();
     }
 
-    private sealed class NoopPaymentGateway : IPaymentGateway
-    {
-        public Task<PaymentResult> ProcessPayment(Order order) => Task.FromResult(PaymentResult.Success("MOCK", "OK"));
-    }
-
     private sealed class NoopMoMoPaymentService : IMoMoPaymentService
     {
         public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
@@ -370,11 +365,9 @@ public class AuditFix_ISSUE_CART_002_Tests
             userManager,
             sender,
             new NoopHubContext<AdminHub>(),
-            new NoopPaymentGateway(),
             new NoopMoMoPaymentService(),
             Options.Create(new MoMoOptions()),
             new StockService(env.Db),
-            config,
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
             Options.Create(new VietQrOptions()));

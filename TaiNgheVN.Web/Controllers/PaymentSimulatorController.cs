@@ -42,8 +42,8 @@ public class PaymentSimulatorController : Controller
         var user = await _userManager.GetUserAsync(User);
         if (user is null || order.UserId != user.Id) return NotFound();
 
-        // Cùng guard trạng thái với Checkout/CreatePayment: chỉ đơn Pending + payment state chưa chốt
-        // và chưa có PaymentTransaction Paid mới được mở phiên mô phỏng.
+        // Cùng guard trạng thái PaymentSessionPolicy với các luồng thanh toán online: chỉ đơn
+        // Pending + payment state chưa chốt và chưa có PaymentTransaction Paid mới được mở phiên mô phỏng.
         if (order.PaymentMethod != PaymentMethod.BankTransfer || !PaymentSessionPolicy.CanStart(order))
             return NotFound();
         if (await _db.PaymentTransactions.AsNoTracking().AnyAsync(

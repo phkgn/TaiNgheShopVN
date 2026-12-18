@@ -115,16 +115,6 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         }
     }
 
-    private sealed class NullPaymentGateway : IPaymentGateway
-    {
-        public int CallCount { get; private set; }
-        public Task<PaymentResult> ProcessPayment(Order order)
-        {
-            CallCount++;
-            return Task.FromResult(PaymentResult.Success($"MOCK-{order.Id}", "Mock approved."));
-        }
-    }
-
     private sealed class FakeMoMoPaymentService : IMoMoPaymentService
     {
         public int CreateCallCount { get; private set; }
@@ -226,7 +216,6 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, CountingEmailSender>();
-        services.AddScoped<IPaymentGateway, NullPaymentGateway>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
 
         var root = services.BuildServiceProvider();
@@ -366,11 +355,9 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             emailSender ?? new CountingEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new NullPaymentGateway(),
             momoService ?? new FakeMoMoPaymentService(),
             Options.Create(momoOptions),
             new StockService(env.Db),
-            new ConfigurationBuilder().Build(),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment(environmentName),
             Options.Create(vietQrOptions));
