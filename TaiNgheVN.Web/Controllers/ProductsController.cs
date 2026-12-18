@@ -26,6 +26,7 @@ public class ProductsController : Controller
     private readonly Services.AuditLogger _audit;
     private readonly StockService _stock;
     private readonly ILogger<ProductsController>? _logger;
+    private const string CategoryNotFoundMessage = "Danh mục không tồn tại hoặc đã bị xóa. Vui lòng chọn danh mục khác.";
 
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit)
         : this(repo, fileStorage, db, userManager, audit, new StockService(db), null)
@@ -267,6 +268,19 @@ public class ProductsController : Controller
         }
     }
 
+    /// <summary>
+    /// ISSUE-CATALOG-015: CategoryId là nullable nhưng nếu có giá trị phải trỏ tới Category tồn tại.
+    /// Kiểm tra trước mọi mutation DB/file/variant/stock để trả lỗi form thân thiện thay vì FK 500.
+    /// </summary>
+    private async Task ValidateCategoryExistsAsync(Product product)
+    {
+        if (!product.CategoryId.HasValue) return;
+        var categoryId = product.CategoryId.Value;
+        var exists = await _db.Categories.AsNoTracking().AnyAsync(c => c.Id == categoryId);
+        if (!exists)
+            AddModelErrorOnce(nameof(Product.CategoryId), CategoryNotFoundMessage);
+    }
+
     // POST: Products/Create
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin,Manager")]
@@ -274,6 +288,7 @@ public class ProductsController : Controller
     {
         ValidateProductMetadata(product);
         NormalizeAndValidateSale(product);
+        await ValidateCategoryExistsAsync(product);
         if (!ModelState.IsValid)
         {
             ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
@@ -330,6 +345,18 @@ public class ProductsController : Controller
 
             if (transaction is not null) await transaction.CommitAsync();
         }
+        catch (DbUpdateException ex) when (IsForeignKeyConstraintViolation(ex))
+        {
+            // Race: Category bị xóa sau bước validate nhưng trước SaveChanges. Rollback +
+            // dọn file mới, giữ form đã nhập và báo lỗi thân thiện thay vì 500.
+            await RollbackQuietlyAsync(transaction);
+            await DeleteFilesBestEffortAsync(newlySavedFiles);
+            _db.ChangeTracker.Clear();
+            _logger?.LogWarning(ex, "Không thể tạo sản phẩm do vi phạm ràng buộc khóa ngoại.");
+            AddModelErrorOnce(nameof(Product.CategoryId), CategoryNotFoundMessage);
+            ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+            return View(product);
+        }
         catch
         {
             await RollbackQuietlyAsync(transaction);
@@ -379,6 +406,7 @@ public class ProductsController : Controller
         if (product.Stock < 0)
             ModelState.AddModelError(nameof(Product.Stock), "Tồn kho không được âm.");
         NormalizeAndValidateSale(product, existing);
+        await ValidateCategoryExistsAsync(product);
 
         // Variants được bind tự động qua tên field có index (Variants[0].Color...) vào product.Variants.
         // Validate tường minh ở server (không đọc raw Request.Form) để chặn dữ liệu xấu và
@@ -662,6 +690,19 @@ public class ProductsController : Controller
             _db.ChangeTracker.Clear();
             TempData["Error"] = "Sản phẩm đã bị người khác chỉnh sửa. Vui lòng tải lại trang.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
+        }
+        catch (DbUpdateException ex) when (IsForeignKeyConstraintViolation(ex))
+        {
+            // Race: Category bị xóa sau bước validate nhưng trước SaveChanges. Rollback +
+            // dọn file mới, giữ dữ liệu form đã nhập và báo lỗi thân thiện thay vì 500.
+            await RollbackQuietlyAsync(transaction);
+            await DeleteFilesBestEffortAsync(newlySavedFiles);
+            _db.ChangeTracker.Clear();
+            _logger?.LogWarning(ex, "Không thể cập nhật sản phẩm {ProductId} do vi phạm ràng buộc khóa ngoại.", id);
+            AddModelErrorOnce(nameof(Product.CategoryId), CategoryNotFoundMessage);
+            ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+            await PopulateEditImagesAsync(product);
+            return View(product);
         }
         catch
         {

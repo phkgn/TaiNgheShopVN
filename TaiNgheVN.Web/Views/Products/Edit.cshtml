@@ -40,6 +40,7 @@
                     <option value="@c.Id" selected="@(Model.CategoryId == c.Id)">@c.Name</option>
                 }
             </select>
+            <span asp-validation-for="CategoryId" class="text-danger small"></span>
         </div>
         <div class="col-md-6">
             <label asp-for="Brand" class="form-label">Thương hiệu</label>
