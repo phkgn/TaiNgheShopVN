@@ -11,7 +11,7 @@ namespace TaiNgheVN.Web.Models;
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field | AttributeTargets.Parameter)]
 public class VnPhoneAttribute : ValidationAttribute, IClientModelValidator
 {
-    public VnPhoneAttribute() : base("Số điện thoại không hợp lệ (VD: 0901234567).") { }
+    public VnPhoneAttribute() : base(VnPhone.ValidationMessage) { }
 
     public override bool IsValid(object? value) => VnPhone.IsValid(value as string);
 

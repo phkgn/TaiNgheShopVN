@@ -6,6 +6,9 @@ namespace TaiNgheVN.Core.Validation;
 /// </summary>
 public static class VnPhone
 {
+    /// <summary>Thông báo lỗi dùng chung cho attribute server/client và JSON checkout.</summary>
+    public const string ValidationMessage = "Số điện thoại không hợp lệ (10-11 chữ số, bắt đầu bằng 0; VD: 0901234567).";
+
     public static string DigitsOnly(string? phone)
     {
         if (string.IsNullOrEmpty(phone)) return string.Empty;

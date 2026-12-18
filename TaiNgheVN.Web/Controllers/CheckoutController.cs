@@ -2078,7 +2078,7 @@ public class CheckoutController : Controller
         if (dto.ShippingName.Length > 100 || dto.ShippingAddress.Length > 300 || dto.ShippingPhone.Length > 20)
             return Json(new { success = false, message = "Thông tin giao hàng quá dài." });
         if (!VnPhone.IsValid(dto.ShippingPhone))
-            return Json(new { success = false, message = "Số điện thoại VN không hợp lệ (09xx/03xx 10 số)." });
+            return Json(new { success = false, message = VnPhone.ValidationMessage });
 
         if (!Enum.TryParse<PaymentMethod>(dto.PaymentMethod, true, out var payMethod) || !Enum.IsDefined(typeof(PaymentMethod), payMethod))
             return Json(new { success = false, message = "Phương thức thanh toán không hợp lệ." });
