@@ -32,22 +32,24 @@ public static class DemoDataSeeder
         "Đặng Kim Oanh", "Bùi Anh Khoa", "Hồ Thanh Tâm", "Ngô Đức Duy", "Trương Mỹ Hạnh"
     };
 
+    // Các bộ (Tỉnh/Thành, Quận/Huyện, Phường/Xã) hợp lệ theo VnLocationsService, dùng cùng chỉ số
+    // để địa chỉ demo luôn khớp quan hệ hành chính (ISSUE-PRICING-001).
     private static readonly string[] Provinces =
     {
-        "TP. Hồ Chí Minh", "Hà Nội", "Đà Nẵng", "Hải Phòng", "Cần Thơ",
-        "Bình Dương", "Đồng Nai", "Khánh Hòa", "Thừa Thiên Huế", "Nghệ An"
+        "Thành phố Hồ Chí Minh", "Thành phố Hà Nội", "Thành phố Đà Nẵng", "Thành phố Hải Phòng", "Thành phố Cần Thơ",
+        "Tỉnh Bình Dương", "Tỉnh Đồng Nai", "Tỉnh Khánh Hòa", "Thành phố Huế", "Tỉnh Nghệ An"
     };
 
     private static readonly string[] Districts =
     {
-        "Quận 1", "Quận 3", "Quận 7", "Bình Thạnh", "Tân Bình",
-        "Cầu Giấy", "Đống Đa", "Hải Châu", "Lê Chân", "Ninh Kiều"
+        "Quận 1", "Quận Ba Đình", "Quận Hải Châu", "Quận Lê Chân", "Quận Ninh Kiều",
+        "Thành phố Thủ Dầu Một", "Thành phố Biên Hòa", "Thành phố Nha Trang", "Quận Thuận Hóa", "Thành phố Vinh"
     };
 
     private static readonly string[] Wards =
     {
-        "Phường Bến Nghé", "Phường 6", "Phường Tân Định", "Phường 25", "Phường 13",
-        "Phường Dịch Vọng", "Phường Láng Hạ", "Phường Thạch Thang", "Phường Mê Linh", "Phường An Hội"
+        "Phường Bến Nghé", "Phường Điện Biên", "Phường Thạch Thang", "Phường An Biên", "Phường An Hòa",
+        "Phường Phú Cường", "Phường Trảng Dài", "Phường Vĩnh Hòa", "Phường Phú Hội", "Phường Lê Lợi"
     };
 
     private static readonly string[] Streets =
@@ -239,7 +241,7 @@ public static class DemoDataSeeder
                     UserId = user.Id,
                     ReceiverName = user.FullName,
                     Phone = addressPhone,
-                    Province = "TP. Hồ Chí Minh",
+                    Province = "Thành phố Hồ Chí Minh",
                     District = "Quận 1",
                     Ward = "Phường Bến Nghé",
                     Detail = $"{18 + i} Tôn Đức Thắng",
