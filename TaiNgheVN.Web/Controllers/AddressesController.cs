@@ -45,6 +45,8 @@ public class AddressesController : Controller
         addr.Id = 0;
         addr.CreatedAt = DateTime.UtcNow;
         addr.UserId = user.Id;
+        addr.ReceiverName = addr.ReceiverName.Trim();
+        addr.Phone = addr.Phone.Trim();
         addr.Province = _locations.CanonicalizeProvince(addr.Province);
         addr.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
         addr.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();
@@ -122,7 +124,7 @@ public class AddressesController : Controller
             existing.IsDefault = true;
         }
 
-        existing.ReceiverName = addr.ReceiverName; existing.Phone = addr.Phone;
+        existing.ReceiverName = addr.ReceiverName.Trim(); existing.Phone = addr.Phone.Trim();
         existing.Province = _locations.CanonicalizeProvince(addr.Province);
         existing.District = string.IsNullOrWhiteSpace(addr.District) ? null : addr.District.Trim();
         existing.Ward = string.IsNullOrWhiteSpace(addr.Ward) ? null : addr.Ward.Trim();

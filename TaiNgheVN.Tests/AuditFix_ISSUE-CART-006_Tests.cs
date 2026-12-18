@@ -35,7 +35,7 @@ namespace TaiNgheVN.Tests;
 /// Regression tests for ISSUE-CART-006: the shared VnPhone rule (10-11 digits, starts with 0)
 /// must apply to UserAddress (Address Book Create/Edit) and must never be bypassed when
 /// Checkout injects a stored address or auto-saves a new one. Harness builds the schema through
-/// real EF migrations (MigrateAsync), never EnsureCreated (DB-011 guard).
+/// real EF migrations (MigrateAsync) per DB-011 guard.
 /// </summary>
 public class AuditFix_ISSUE_CART_006_Tests
 {
@@ -437,8 +437,6 @@ public class AuditFix_ISSUE_CART_006_Tests
     [InlineData("1234567890")]
     [InlineData("090123456")]
     [InlineData("090123456789")]
-    [InlineData("")]
-    [InlineData("   ")]
     public void UserAddress_Phone_RejectsInvalidPhones_WithSharedVnPhoneMessage(string phone)
     {
         var addr = NewAddress(phone);
@@ -450,6 +448,22 @@ public class AuditFix_ISSUE_CART_006_Tests
             .Select(r => r.ErrorMessage)
             .ToList();
         Assert.Contains(VnPhone.ValidationMessage, phoneErrors);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void UserAddress_Phone_EmptyOrWhitespace_RejectedAsRequired(string phone)
+    {
+        var addr = NewAddress(phone);
+        var results = new List<ValidationResult>();
+        var valid = Validator.TryValidateObject(addr, new ValidationContext(addr), results, validateAllProperties: true);
+        Assert.False(valid, "Empty/whitespace phone must be rejected.");
+        var phoneErrors = results
+            .Where(r => r.MemberNames.Contains(nameof(UserAddress.Phone)))
+            .Select(r => r.ErrorMessage)
+            .ToList();
+        Assert.Contains("Số điện thoại là bắt buộc.", phoneErrors);
     }
 
     // =========================================================================
