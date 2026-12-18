@@ -1006,4 +1006,90 @@ public class AuditFix_ISSUE_PRICING_001_Tests
         Assert.Null(row.District);
         Assert.Equal("123 Đường Lạ", row.Detail);
     }
+
+    [Theory]
+    [InlineData("123, Tỉnh\tHà Giang")]
+    [InlineData("123, Thành   phố Hà Giang")]
+    [InlineData("123, Thành\u00a0phố Hà Nội")]
+    [InlineData("123, Q1, TP.HCM")]
+    [InlineData("123, Q 1, TP.HCM")]
+    [InlineData("123, Bà Rịa Vũng Tàu")]
+    [InlineData("123,Tỉnh Hà Giang")]
+    public async Task PlaceOrderJson_WhitespaceOrShorthandConflictingAddress_VariantsRejected(string address)
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, $"pricing001-rework-variant-json-{Guid.NewGuid():N}@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var dto = ValidDto("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        dto.ShippingDetail = "123";
+        dto.ShippingAddress = address;
+
+        var root = ReadJson(await controller.PlaceOrderJson(dto));
+
+        Assert.False(root.GetProperty("success").GetBoolean(), root.ToString());
+        var message = root.GetProperty("message").GetString() ?? "";
+        Assert.Contains("không khớp", message, StringComparison.OrdinalIgnoreCase);
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
+        Assert.Equal(0, await env.Db.StockLogs.AsNoTracking().CountAsync());
+        Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, env.Cart.GetItemCount());
+    }
+
+    [Fact]
+    public async Task PlaceOrder_FormTabProvinceConflict_StillRejected()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-variant-form@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        var controller = BuildCheckoutController(env, user);
+        var vm = ValidVm("Thành phố Hồ Chí Minh", "Quận Tân Phú");
+        vm.ShippingDetail = "123, Tỉnh\tHà Giang";
+        vm.ShippingAddress = "123, Tỉnh\tHà Giang";
+
+        var result = await controller.PlaceOrder(vm);
+
+        var view = Assert.IsType<ViewResult>(result);
+        Assert.Equal("Index", view.ViewName);
+        Assert.False(controller.ModelState.IsValid);
+        var messages = controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage).ToList();
+        Assert.Contains(messages, m => m.Contains("không khớp", StringComparison.OrdinalIgnoreCase));
+        env.Db.ChangeTracker.Clear();
+        Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
+        Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, env.Cart.GetItemCount());
+    }
+
+    [Fact]
+    public async Task CheckoutIndex_TabWhitespaceConflictInAddress_Rejected()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "pricing001-rework-variant-index@test.vn");
+        var product = await SeedProductAsync(env, price: 200_000, stock: 5);
+        AddProductToCart(env, product);
+        env.Db.UserAddresses.Add(new UserAddress
+        {
+            UserId = user.Id,
+            ReceiverName = "Pricing 001 User",
+            Phone = "0901234567",
+            Province = "Thành phố Hồ Chí Minh",
+            District = "Quận Tân Phú",
+            Detail = "123, Tỉnh\tHà Giang",
+            IsDefault = true
+        });
+        await env.Db.SaveChangesAsync();
+        env.Db.ChangeTracker.Clear();
+        var controller = BuildCheckoutController(env, user);
+
+        var result = await controller.Index();
+
+        var view = Assert.IsType<ViewResult>(result);
+        var vm = Assert.IsType<CheckoutViewModel>(view.Model);
+        Assert.False(controller.ModelState.IsValid);
+        Assert.Equal(0, vm.ShippingFee);
+        Assert.True(string.IsNullOrEmpty(vm.ShippingZone));
+    }
 }
