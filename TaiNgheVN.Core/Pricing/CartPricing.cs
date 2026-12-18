@@ -28,6 +28,29 @@ public static class CartPricing
     public static long ResolveUnitPrice(Product product, ProductVariant? variant)
         => variant is null ? product.CurrentPrice : product.GetVariantEffectivePrice(variant);
 
+    /// <summary>
+    /// Current available stock for a cart line: variant stock when <paramref name="variantId"/> &gt; 0,
+    /// otherwise product stock (only valid for products without variants). Returns 0 for a missing
+    /// product/variant or when a base-product line targets a product that requires a variant.
+    /// </summary>
+    public static int AvailableStock(Product? product, int variantId)
+    {
+        if (product is null) return 0;
+        if (variantId > 0)
+            return product.Variants?.FirstOrDefault(v => v.Id == variantId)?.Stock ?? 0;
+        return product.HasVariants ? 0 : product.Stock;
+    }
+
+    /// <summary>
+    /// Caps a requested cart quantity to the current available stock.
+    /// Returns 0 when the requested quantity or stock is non-positive, signaling the line should be skipped.
+    /// </summary>
+    public static int ClampToStock(int requestedQuantity, int availableStock)
+    {
+        if (requestedQuantity <= 0 || availableStock <= 0) return 0;
+        return requestedQuantity > availableStock ? availableStock : requestedQuantity;
+    }
+
     public static ResolvedCartLine Resolve(Product? product, int variantId)
     {
         if (product is null)
