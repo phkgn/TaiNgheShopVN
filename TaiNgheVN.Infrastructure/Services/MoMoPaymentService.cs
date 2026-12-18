@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TaiNgheVN.Core.Entities;
@@ -132,7 +133,18 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(_options.Endpoint, payload, JsonOptions, cancellationToken);
-            var rawBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var rawBody = response.Content is null
+                ? string.Empty
+                : await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning(
+                    "MoMo create API returned HTTP {StatusCode} for order #{OrderId}: {Body}",
+                    (int)response.StatusCode, order.Id, SanitizeBodyForLog(rawBody));
+                return MoMoCreatePaymentResult.Failure(
+                    $"Phản hồi từ cổng MoMo không hợp lệ (HTTP {(int)response.StatusCode}).");
+            }
 
             MoMoCreateResponse? momoResponse;
             try
@@ -141,23 +153,33 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
             }
             catch (JsonException ex)
             {
-                _logger.LogError(ex, "MoMo create API returned non-JSON response (HTTP {StatusCode}) for order #{OrderId}", (int)response.StatusCode, order.Id);
+                _logger.LogError(ex,
+                    "MoMo create API returned non-JSON response (HTTP {StatusCode}) for order #{OrderId}: {Body}",
+                    (int)response.StatusCode, order.Id, SanitizeBodyForLog(rawBody));
                 return MoMoCreatePaymentResult.Failure("Phản hồi từ cổng MoMo không hợp lệ.");
             }
 
             if (momoResponse is null)
                 return MoMoCreatePaymentResult.Failure("Không nhận được phản hồi từ cổng MoMo.");
 
-            if (momoResponse.ResultCode != 0 || string.IsNullOrWhiteSpace(momoResponse.PayUrl))
+            if (momoResponse.ResultCode is not int createResultCode)
+            {
+                _logger.LogWarning(
+                    "MoMo create response missing resultCode (HTTP {StatusCode}) for order #{OrderId}: {Body}",
+                    (int)response.StatusCode, order.Id, SanitizeBodyForLog(rawBody));
+                return MoMoCreatePaymentResult.Failure("Phản hồi từ cổng MoMo không hợp lệ (thiếu resultCode).");
+            }
+
+            if (createResultCode != 0 || string.IsNullOrWhiteSpace(momoResponse.PayUrl))
             {
                 _logger.LogWarning(
                     "MoMo create payment rejected for order #{OrderId}: resultCode={ResultCode}, message={Message}",
-                    order.Id, momoResponse.ResultCode, momoResponse.Message);
+                    order.Id, createResultCode, momoResponse.Message);
                 return MoMoCreatePaymentResult.Failure(
                     string.IsNullOrWhiteSpace(momoResponse.Message)
-                        ? $"MoMo từ chối tạo giao dịch (mã {momoResponse.ResultCode})."
-                        : $"MoMo: {momoResponse.Message} (mã {momoResponse.ResultCode}).",
-                    momoResponse.ResultCode);
+                        ? $"MoMo từ chối tạo giao dịch (mã {createResultCode})."
+                        : $"MoMo: {momoResponse.Message} (mã {createResultCode}).",
+                    createResultCode);
             }
 
             return MoMoCreatePaymentResult.Success(
@@ -168,10 +190,15 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
                 momoResponse.Deeplink ?? string.Empty,
                 momoResponse.Message ?? "Tạo giao dịch MoMo thành công.");
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "MoMo create API timed out for order #{OrderId}", order.Id);
             return MoMoCreatePaymentResult.Failure("Kết nối tới cổng MoMo quá thời gian chờ. Vui lòng thử lại.");
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogWarning(ex, "MoMo create API canceled for order #{OrderId}", order.Id);
+            return MoMoCreatePaymentResult.Failure("Yêu cầu tạo giao dịch MoMo đã bị hủy. Vui lòng thử lại.");
         }
         catch (HttpRequestException ex)
         {
@@ -208,7 +235,19 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         try
         {
             using var response = await _httpClient.PostAsJsonAsync(queryEndpoint, payload, JsonOptions, cancellationToken);
-            var rawBody = await response.Content.ReadAsStringAsync(cancellationToken);
+            var rawBody = response.Content is null
+                ? string.Empty
+                : await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning(
+                    "MoMo query API returned HTTP {StatusCode} for {MoMoOrderId}: {Body}",
+                    (int)response.StatusCode, momoOrderId, SanitizeBodyForLog(rawBody));
+                return MoMoQueryPaymentResult.Failure(
+                    $"Phản hồi truy vấn MoMo không hợp lệ (HTTP {(int)response.StatusCode}).");
+            }
+
             MoMoQueryResponse? momoResponse;
             try
             {
@@ -216,23 +255,47 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
             }
             catch (JsonException ex)
             {
-                _logger.LogWarning(ex, "MoMo query API returned non-JSON response (HTTP {StatusCode}) for {MoMoOrderId}", (int)response.StatusCode, momoOrderId);
+                _logger.LogWarning(ex,
+                    "MoMo query API returned non-JSON response (HTTP {StatusCode}) for {MoMoOrderId}: {Body}",
+                    (int)response.StatusCode, momoOrderId, SanitizeBodyForLog(rawBody));
                 return MoMoQueryPaymentResult.Failure("Phản hồi truy vấn MoMo không hợp lệ.");
             }
 
             if (momoResponse is null)
                 return MoMoQueryPaymentResult.Failure("Không nhận được phản hồi truy vấn từ MoMo.");
 
+            if (momoResponse.ResultCode is not int queryResultCode)
+            {
+                _logger.LogWarning(
+                    "MoMo query response missing resultCode (HTTP {StatusCode}) for {MoMoOrderId}: {Body}",
+                    (int)response.StatusCode, momoOrderId, SanitizeBodyForLog(rawBody));
+                return MoMoQueryPaymentResult.Failure("Phản hồi truy vấn MoMo không hợp lệ (thiếu resultCode).");
+            }
+
+            if (queryResultCode == 0 && (momoResponse.Amount <= 0 || momoResponse.TransId <= 0))
+            {
+                _logger.LogWarning(
+                    "MoMo query response resultCode=0 but missing amount/transId for {MoMoOrderId}: amount={Amount}, transId={TransId}",
+                    momoOrderId, momoResponse.Amount, momoResponse.TransId);
+                return MoMoQueryPaymentResult.Failure(
+                    "Phản hồi truy vấn MoMo không hợp lệ (thiếu amount/transId).", queryResultCode);
+            }
+
             return MoMoQueryPaymentResult.FromResponse(
-                momoResponse.ResultCode,
+                queryResultCode,
                 momoResponse.Amount,
                 momoResponse.TransId,
                 momoResponse.Message ?? string.Empty);
         }
-        catch (TaskCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning(ex, "MoMo query API timed out for {MoMoOrderId}", momoOrderId);
             return MoMoQueryPaymentResult.Failure("Truy vấn MoMo quá thời gian chờ.");
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger.LogWarning(ex, "MoMo query API canceled for {MoMoOrderId}", momoOrderId);
+            return MoMoQueryPaymentResult.Failure("Yêu cầu truy vấn MoMo đã bị hủy. Vui lòng thử lại.");
         }
         catch (HttpRequestException ex)
         {
@@ -376,9 +439,29 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
         public string Signature { get; init; } = string.Empty;
     }
 
+    private static readonly Regex SensitiveJsonValueRegex = new(
+        "(\"(?:accessKey|secretKey|signature|payUrl|qrCodeUrl|deeplink|token)\"\\s*:\\s*\")[^\"]*(\")",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Bounded, single-line log representation of a MoMo response body: sensitive fields are
+    /// redacted and long bodies are truncated so gateway error pages never leak credentials or
+    /// flood logs.
+    /// </summary>
+    private static string SanitizeBodyForLog(string? body, int maxLength = 300)
+    {
+        if (string.IsNullOrWhiteSpace(body)) return "<empty>";
+        var prefix = body.Length > 1024 ? body[..1024] : body;
+        prefix = SensitiveJsonValueRegex.Replace(prefix, "$1[redacted]$2");
+        var singleLine = Regex.Replace(prefix, @"\s+", " ").Trim();
+        return singleLine.Length > maxLength
+            ? singleLine[..maxLength] + "…(truncated)"
+            : singleLine;
+    }
+
     private sealed class MoMoQueryResponse
     {
-        public int ResultCode { get; init; }
+        public int? ResultCode { get; init; }
         public long Amount { get; init; }
         public long TransId { get; init; }
         public string? Message { get; init; }
@@ -386,7 +469,7 @@ public sealed class MoMoPaymentService : IMoMoPaymentService
 
     private sealed class MoMoCreateResponse
     {
-        public int ResultCode { get; init; }
+        public int? ResultCode { get; init; }
         public string? Message { get; init; }
         public string? PayUrl { get; init; }
         public string? QrCodeUrl { get; init; }

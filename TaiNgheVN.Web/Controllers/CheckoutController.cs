@@ -821,13 +821,32 @@ public class CheckoutController : Controller
         await SendOrderConfirmationEmailAsync(order, lines, user.Email);
 
         // MoMo Sandbox → tạo/tái sử dụng PaymentTransaction đã lưu DB rồi chuyển về trang Success.
+        // ISSUE-PAYMENT-013: order đã commit nên lỗi/hủy từ MoMo sau đó không được ném 500;
+        // đơn được giữ nguyên Pending để khách thử thanh toán lại từ trang Success.
         if (vm.PaymentMethod == PaymentMethod.MoMo)
         {
-            var momoEnsure = await EnsureMoMoPaymentAsync(order, HttpContext.RequestAborted);
+            MoMoEnsureResult momoEnsure;
+            try
+            {
+                momoEnsure = await EnsureMoMoPaymentAsync(order);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "MoMo payment initialization failed after order #{OrderId} was committed", order.Id);
+                momoEnsure = new MoMoEnsureResult(
+                    MoMoCreatePaymentResult.Failure(
+                        "Không thể khởi tạo giao dịch MoMo ngay lúc này. Vui lòng thử thanh toán lại."),
+                    null, false);
+            }
+
             if (momoEnsure.Result.IsSuccess && !string.IsNullOrWhiteSpace(momoEnsure.Result.PayUrl))
                 return RedirectToAction(nameof(Success), new { orderId = order.Id });
 
-            TempData["Error"] = $"{momoEnsure.Result.Message} Đơn hàng #{order.Id} đã được tạo, bạn có thể thử thanh toán lại.";
+            var momoError = string.IsNullOrWhiteSpace(momoEnsure.Result.Message)
+                ? "Không thể khởi tạo giao dịch MoMo. Vui lòng thử thanh toán lại."
+                : momoEnsure.Result.Message;
+            TempData["Error"] = $"{momoError} Đơn hàng #{order.Id} đã được tạo, bạn có thể thử thanh toán lại.";
             return RedirectToAction(nameof(Success), new { orderId = order.Id });
         }
 
@@ -970,9 +989,14 @@ public class CheckoutController : Controller
     /// from persisted PaymentTransactions inside a SQLite serializable write transaction (BEGIN
     /// IMMEDIATE), never from Session/static dictionaries. Expired pending rows are marked
     /// Superseded (keeping their provider reference/pay info) before a new transaction is opened.
+    /// ISSUE-PAYMENT-013: this runs with a server-side token (CancellationToken.None), never
+    /// HttpContext.RequestAborted, so an aborted client request cannot cancel transaction
+    /// reservation/PayUrl persistence. The outbound HttpClient still enforces its 15s timeout.
     /// </summary>
-    private async Task<MoMoEnsureResult> EnsureMoMoPaymentAsync(Order order, CancellationToken cancellationToken)
+    private async Task<MoMoEnsureResult> EnsureMoMoPaymentAsync(Order order)
     {
+        var cancellationToken = CancellationToken.None;
+
         static MoMoEnsureResult Fail(string message, int code = -1)
             => new(MoMoCreatePaymentResult.Failure(message, code), null, false);
 
@@ -1110,11 +1134,10 @@ public class CheckoutController : Controller
                 reservation.RequestId ?? string.Empty,
                 cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException ex)
         {
-            await MarkMoMoTransactionFailedAsync(
-                reservation!, -1, "Yêu cầu tạo giao dịch MoMo đã bị hủy.", CancellationToken.None);
-            throw;
+            _logger.LogWarning(ex, "MoMo create canceled for order #{OrderId}", order.Id);
+            result = MoMoCreatePaymentResult.Failure("Yêu cầu tạo giao dịch MoMo đã bị hủy. Vui lòng thử lại.");
         }
         catch (Exception ex)
         {
@@ -2127,17 +2150,29 @@ public class CheckoutController : Controller
         }
 
         if (PaymentSessionPolicy.BlockedReason(order) is not null
-            || await HasPaidPaymentTransactionAsync(order.Id, HttpContext.RequestAborted))
+            || await HasPaidPaymentTransactionAsync(order.Id, CancellationToken.None))
         {
             TempData["Info"] = "Đơn hàng này không còn ở trạng thái chờ thanh toán.";
             return RedirectToAction(nameof(Success), new { orderId });
         }
 
-        var momoEnsure = await EnsureMoMoPaymentAsync(order, HttpContext.RequestAborted);
+        MoMoEnsureResult momoEnsure;
+        try
+        {
+            momoEnsure = await EnsureMoMoPaymentAsync(order);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "MoMo payment initialization failed for order #{OrderId}", order.Id);
+            TempData["Error"] = "Không thể khởi tạo giao dịch MoMo ngay lúc này. Đơn hàng vẫn được giữ nguyên, bạn có thể thử thanh toán lại.";
+            return RedirectToAction(nameof(Success), new { orderId });
+        }
         if (momoEnsure.Result.IsSuccess && !string.IsNullOrWhiteSpace(momoEnsure.Result.PayUrl))
             return RedirectToAction(nameof(Success), new { orderId });
 
-        TempData["Error"] = momoEnsure.Result.Message;
+        TempData["Error"] = string.IsNullOrWhiteSpace(momoEnsure.Result.Message)
+            ? "Không thể khởi tạo giao dịch MoMo. Vui lòng thử lại."
+            : momoEnsure.Result.Message;
         return RedirectToAction(nameof(Success), new { orderId });
     }
 
@@ -2145,6 +2180,10 @@ public class CheckoutController : Controller
     [HttpGet]
     public async Task<IActionResult> MoMoReturn([FromQuery] MoMoCallbackPayload payload)
     {
+        // ISSUE-PAYMENT-013: callback confirmation/failure recording must complete even if the
+        // browser disconnects mid-request; never pass HttpContext.RequestAborted to DB writes.
+        var confirmationToken = CancellationToken.None;
+
         if (!_momoPayment.VerifyCallbackSignature(payload))
         {
             _logger.LogWarning("MoMoReturn invalid signature for momoOrderId={OrderId}", payload.OrderId);
@@ -2152,7 +2191,7 @@ public class CheckoutController : Controller
             return RedirectToAction("MyOrders", "Account");
         }
 
-        var (order, tx, invalidFormat) = await LoadMoMoCallbackTargetAsync(payload.OrderId, HttpContext.RequestAborted);
+        var (order, tx, invalidFormat) = await LoadMoMoCallbackTargetAsync(payload.OrderId, confirmationToken);
         if (invalidFormat)
         {
             TempData["Error"] = "Không xác định được mã đơn hàng từ MoMo.";
@@ -2190,7 +2229,7 @@ public class CheckoutController : Controller
                 payload.RequestId,
                 payload.Message ?? string.Empty,
                 "MoMo Return");
-            var outcome = await ProcessMoMoPaidEventAsync(order, tx, ev, HttpContext.RequestAborted);
+            var outcome = await ProcessMoMoPaidEventAsync(order, tx, ev, confirmationToken);
             HttpContext.Session.Remove($"MoMoPay_{orderId}");
             switch (outcome)
             {
@@ -2221,7 +2260,7 @@ public class CheckoutController : Controller
 
         var reason = string.IsNullOrWhiteSpace(payload.Message) ? $"mã lỗi {payload.ResultCode}" : payload.Message;
         var failedProviderOrderId = NormalizeProviderOrderId(payload.OrderId) ?? string.Empty;
-        await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo Return", HttpContext.RequestAborted);
+        await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo Return", confirmationToken);
         HttpContext.Session.Remove($"MoMoPay_{orderId}");
         TempData["Success"] = null;
         TempData["Error"] = order.Status == OrderStatus.Pending
@@ -2236,13 +2275,17 @@ public class CheckoutController : Controller
     [IgnoreAntiforgeryToken]
     public async Task<IActionResult> MoMoIpn([FromBody] MoMoCallbackPayload? payload)
     {
+        // ISSUE-PAYMENT-013: MoMo may disconnect before reading the 204; the confirmation/failure
+        // state write must still commit, so use a server-side token (never RequestAborted).
+        var confirmationToken = CancellationToken.None;
+
         if (payload is null || !_momoPayment.VerifyCallbackSignature(payload))
         {
             _logger.LogWarning("MoMoIpn rejected: invalid signature for momoOrderId={OrderId}", payload?.OrderId);
             return BadRequest(new { message = "Invalid signature" });
         }
 
-        var (order, tx, invalidFormat) = await LoadMoMoCallbackTargetAsync(payload.OrderId, HttpContext.RequestAborted);
+        var (order, tx, invalidFormat) = await LoadMoMoCallbackTargetAsync(payload.OrderId, confirmationToken);
         if (invalidFormat)
         {
             _logger.LogWarning("MoMoIpn rejected: invalid orderId format {OrderId}", payload.OrderId);
@@ -2276,14 +2319,14 @@ public class CheckoutController : Controller
                 payload.RequestId,
                 payload.Message ?? string.Empty,
                 "MoMo IPN");
-            await ProcessMoMoPaidEventAsync(order, tx, ev, HttpContext.RequestAborted);
+            await ProcessMoMoPaidEventAsync(order, tx, ev, confirmationToken);
         }
         else
         {
             _logger.LogInformation("MoMoIpn non-zero resultCode={ResultCode} for order #{OrderId}: {Message}",
                 payload.ResultCode, order.Id, payload.Message);
             var failedProviderOrderId = NormalizeProviderOrderId(payload.OrderId) ?? string.Empty;
-            await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo IPN", HttpContext.RequestAborted);
+            await RecordMoMoFailureAsync(order, tx, payload, failedProviderOrderId, "MoMo IPN", confirmationToken);
             HttpContext?.Session?.Remove($"MoMoPay_{order.Id}");
         }
 
@@ -2520,7 +2563,9 @@ public class CheckoutController : Controller
         if (order.PaymentMethod == PaymentMethod.MoMo
             && (order.Status == OrderStatus.Pending || order.Status == OrderStatus.Cancelled))
         {
-            outcome = await TrySyncMoMoOrderStatusAsync(order, HttpContext.RequestAborted);
+            // ISSUE-PAYMENT-013: explicit sync + confirm writes must finish even if the poll
+            // request is aborted; use a server-side token, not HttpContext.RequestAborted.
+            outcome = await TrySyncMoMoOrderStatusAsync(order, CancellationToken.None);
         }
 
         return BuildPaymentStatusJson(order, outcome);
@@ -2723,7 +2768,21 @@ public class CheckoutController : Controller
         string? momoQrCodeUrl = null;
         if (payMethod == PaymentMethod.MoMo)
         {
-            var momoEnsure = await EnsureMoMoPaymentAsync(order, HttpContext.RequestAborted);
+            MoMoEnsureResult momoEnsure;
+            try
+            {
+                momoEnsure = await EnsureMoMoPaymentAsync(order);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex,
+                    "MoMo payment initialization failed after order #{OrderId} was committed", order.Id);
+                momoEnsure = new MoMoEnsureResult(
+                    MoMoCreatePaymentResult.Failure(
+                        "Không thể khởi tạo giao dịch MoMo ngay lúc này. Vui lòng thử thanh toán lại."),
+                    null, false);
+            }
+
             if (momoEnsure.Result.IsSuccess && !string.IsNullOrWhiteSpace(momoEnsure.Result.PayUrl))
             {
                 momoPayUrl = momoEnsure.Result.PayUrl;
@@ -2731,7 +2790,9 @@ public class CheckoutController : Controller
             }
             else
             {
-                paymentError = momoEnsure.Result.Message;
+                paymentError = string.IsNullOrWhiteSpace(momoEnsure.Result.Message)
+                    ? "Không thể khởi tạo giao dịch MoMo. Vui lòng thử thanh toán lại."
+                    : momoEnsure.Result.Message;
             }
             redirect = Url.Action(nameof(Success), new { orderId = order.Id });
         }

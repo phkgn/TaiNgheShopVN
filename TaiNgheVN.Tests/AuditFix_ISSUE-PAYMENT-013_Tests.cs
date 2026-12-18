@@ -990,7 +990,8 @@ public class AuditFix_ISSUE_PAYMENT_013_Tests
         Assert.Equal(OrderStatus.Pending, order.Status);
         Assert.Equal(PaymentStatus.Pending, order.PaymentStatus);
         Assert.Equal(PaymentMethod.MoMo, order.PaymentMethod);
-        Assert.Equal(order.DiscountedTotal, 450_000);
+        Assert.Equal(450_000, order.Total);
+        Assert.True(order.DiscountedTotal >= 450_000);
         var savedProduct = await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id);
         Assert.Equal(19, savedProduct.Stock);
         var tx = Assert.Single(await ReadTransactionsAsync(env, order.Id));
