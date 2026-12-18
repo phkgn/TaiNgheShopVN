@@ -16,4 +16,11 @@ public class StoreOptions
     public string Hotline { get; set; } = "1900 6789";
     public string Email { get; set; } = "support@tainghe.vn";
     public string Hours { get; set; } = "Thứ 2 – Thứ 7, 8:00 – 21:00";
+
+    /// <summary>
+    /// Thuế suất VAT (%) dùng để phân rã phần VAT đã bao gồm trong giá bán (giá hiển thị và
+    /// snapshot đơn hàng đều là giá đã gồm VAT). Đặt 0 để ẩn dòng VAT trên hoá đơn in.
+    /// Không cộng thêm VAT vào tổng thanh toán vì Order snapshot không có trường VAT riêng.
+    /// </summary>
+    public decimal VatRatePercent { get; set; } = 10m;
 }

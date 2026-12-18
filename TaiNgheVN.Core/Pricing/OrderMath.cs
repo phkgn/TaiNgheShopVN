@@ -149,4 +149,51 @@ public static class OrderMath
         var collected = Math.Min(Math.Max(0, availableBalance), revoke);
         return (collected, revoke - collected);
     }
+
+    /// <summary>
+    /// Phần VAT đã bao gồm trong một khoản tiền hàng đã gồm VAT (giá bán lẻ VN mặc định đã gồm VAT).
+    /// Làm tròn half-away-from-zero về đồng; trả 0 nếu số tiền hoặc thuế suất không dương.
+    /// </summary>
+    public static long IncludedVatAmount(long vatInclusiveGoodsAmount, decimal vatRatePercent)
+    {
+        if (vatInclusiveGoodsAmount <= 0 || vatRatePercent <= 0) return 0;
+        var rate = NormalizeVatRatePercent(vatRatePercent);
+        var net = (decimal)vatInclusiveGoodsAmount / (1m + rate / 100m);
+        var vat = (decimal)vatInclusiveGoodsAmount - net;
+        return (long)Math.Round(vat, MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>
+    /// Chuẩn hoá thuế suất VAT (%) cho hiển thị: âm/0 => 0 (tắt dòng VAT), trên 100% => chặn ở 100%.
+    /// </summary>
+    public static decimal NormalizeVatRatePercent(decimal vatRatePercent)
+        => vatRatePercent <= 0m ? 0m : Math.Min(vatRatePercent, 100m);
+
+    /// <summary>
+    /// Phân rã VAT trên hoá đơn theo snapshot tiền của Order. Order.DiscountedTotal đã gồm phí ship,
+    /// nên cơ sở chịu thuế là tiền hàng thực trả (GoodsPaidTotal = DiscountedTotal - ShippingFee).
+    /// Giá bán là giá đã gồm VAT: khoản VAT này là thông tin 'đã bao gồm', không cộng thêm vào tổng.
+    /// </summary>
+    public static InvoiceVatBreakdown VatBreakdown(Order order, decimal vatRatePercent)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        var rate = NormalizeVatRatePercent(vatRatePercent);
+        var taxableGoods = GoodsPaidTotal(order);
+        var vatAmount = IncludedVatAmount(taxableGoods, rate);
+        var applicable = rate > 0m && taxableGoods > 0;
+        var label = applicable
+            ? $"Đã bao gồm VAT ({rate:0.##}%) trong tiền hàng"
+            : string.Empty;
+        return new InvoiceVatBreakdown(applicable, rate, taxableGoods, vatAmount, label);
+    }
 }
+
+/// <summary>
+/// Kết quả phân rã VAT (đã bao gồm trong giá hàng) dùng cho hoá đơn in.
+/// </summary>
+public readonly record struct InvoiceVatBreakdown(
+    bool IsApplicable,
+    decimal RatePercent,
+    long TaxableGoodsAmount,
+    long VatAmount,
+    string Label);
