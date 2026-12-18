@@ -12,6 +12,12 @@
         <p>@Model.Count mã — @activeCount đang hiệu lực</p>
     </div>
     <div class="admin-page-head__actions">
+        <form asp-action="Reconcile" method="post" class="d-inline">
+            @Html.AntiForgeryToken()
+            <button type="submit" class="btn btn-secondary btn-sm" title="Tính lại lượt đã dùng theo đơn hàng chưa hủy">
+                <i class="bi bi-arrow-repeat"></i> Đối soát lượt dùng
+            </button>
+        </form>
         <a asp-action="ExportCsv" class="btn btn-secondary btn-sm">
             <i class="bi bi-download"></i> Xuất CSV
         </a>

@@ -126,7 +126,9 @@ public class CartController : Controller
         var code = HttpContext.Session.GetString("CouponCode");
         if (string.IsNullOrWhiteSpace(code)) return;
 
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code);
+        var normalizedCode = Coupon.NormalizeCode(code);
+        var coupon = await _db.Coupons.FirstOrDefaultAsync(
+            c => c.Code.Trim().ToUpper() == normalizedCode);
         var valid = coupon is not null
             && coupon.IsValidAt(DateTime.UtcNow)
             && cartTotal >= coupon.MinOrderAmount;
@@ -236,7 +238,9 @@ public class CartController : Controller
     {
         if (string.IsNullOrWhiteSpace(code))
             return Json(new { success = false, message = "Vui lòng nhập mã giảm giá." });
-        var coupon = await _db.Coupons.FirstOrDefaultAsync(c => c.Code == code.Trim().ToUpper());
+        var normalizedCode = Coupon.NormalizeCode(code);
+        var coupon = await _db.Coupons.FirstOrDefaultAsync(
+            c => c.Code.Trim().ToUpper() == normalizedCode);
         if (coupon is null) return Json(new { success = false, message = "Mã giảm giá không tồn tại." });
         if (!coupon.IsActive) return Json(new { success = false, message = "Mã giảm giá đã bị vô hiệu hóa." });
         if (coupon.IsExpiredAt(DateTime.UtcNow))
@@ -555,8 +559,9 @@ public class CartController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var normalizedCode = Coupon.NormalizeCode(code);
         var coupon = await _db.Coupons
-            .FirstOrDefaultAsync(c => c.Code == code.Trim().ToUpper());
+            .FirstOrDefaultAsync(c => c.Code.Trim().ToUpper() == normalizedCode);
 
         if (coupon is null)
         {

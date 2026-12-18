@@ -691,9 +691,8 @@ public class AccountController : Controller
 
         if (!string.IsNullOrEmpty(order.CouponCode))
         {
-            await _db.Coupons
-                .Where(c => c.Code == order.CouponCode && c.TimesUsed > 0)
-                .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed - 1));
+            // ISSUE-DB-018: đối soát TimesUsed theo đơn chưa hủy thực tế (cùng transaction).
+            await CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode);
         }
 
         _db.OrderLogs.Add(new OrderLog

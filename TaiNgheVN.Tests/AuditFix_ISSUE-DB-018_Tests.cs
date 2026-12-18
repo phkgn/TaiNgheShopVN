@@ -1,4 +1,3 @@
-using System.Reflection;
 using System.Security.Claims;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
@@ -481,21 +480,6 @@ public class AuditFix_ISSUE_DB_018_Tests
         OrderDate = DateTime.UtcNow
     };
 
-    private static async Task InvokeReconcileViaReflectionAsync(AppDbContext db)
-    {
-        var type = typeof(DemoDataSeeder).Assembly.GetType("TaiNgheVN.Web.Services.CouponUsageReconciler");
-        Assert.NotNull(type);
-        var method = type!.GetMethod(
-            "ReconcileAsync",
-            BindingFlags.Public | BindingFlags.Static,
-            binder: null,
-            types: new[] { typeof(AppDbContext), typeof(CancellationToken) },
-            modifiers: null);
-        Assert.NotNull(method);
-        var task = (Task)method!.Invoke(null, new object[] { db, CancellationToken.None })!;
-        await task;
-    }
-
     // =========================================================================
     // 1. Demo seed TimesUsed matches non-cancelled demo orders (no hardcoding)
     // =========================================================================
@@ -792,7 +776,7 @@ public class AuditFix_ISSUE_DB_018_Tests
             NewOrder(OrderStatus.Shipped, "LEGACY10"));
         await db.SaveChangesAsync();
 
-        await InvokeReconcileViaReflectionAsync(db);
+        await CouponUsageReconciler.ReconcileAsync(db);
 
         db.ChangeTracker.Clear();
         var coupons = await db.Coupons.AsNoTracking().ToListAsync();
@@ -801,11 +785,58 @@ public class AuditFix_ISSUE_DB_018_Tests
         Assert.Equal(0, coupons.Single(c => c.Id == zeroCoupon.Id).TimesUsed);
 
         // Reconcile is idempotent: a second pass keeps the same authoritative counts.
-        await InvokeReconcileViaReflectionAsync(db);
+        await CouponUsageReconciler.ReconcileAsync(db);
         db.ChangeTracker.Clear();
         var afterSecond = await db.Coupons.AsNoTracking().ToListAsync();
         Assert.Equal(3, afterSecond.Single(c => c.Id == driftCoupon.Id).TimesUsed);
         Assert.Equal(1, afterSecond.Single(c => c.Id == legacyCoupon.Id).TimesUsed);
         Assert.Equal(0, afterSecond.Single(c => c.Id == zeroCoupon.Id).TimesUsed);
+    }
+
+    [Fact]
+    public async Task AdminCouponsReconcile_RepairsDrift_AndWritesAuditLog()
+    {
+        await using var env = await TestEnv.CreateAsync();
+        await using var scope = env.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var coupon = new Coupon
+        {
+            Code = "ADMINDRIFT",
+            DiscountPercent = 10,
+            MaxUsage = 10,
+            TimesUsed = 9,
+            IsActive = true
+        };
+        db.Coupons.Add(coupon);
+        db.Orders.AddRange(
+            NewOrder(OrderStatus.Pending, "ADMINDRIFT"),
+            NewOrder(OrderStatus.Confirmed, "  admindrift "),
+            NewOrder(OrderStatus.Cancelled, "ADMINDRIFT"));
+        await db.SaveChangesAsync();
+
+        var http = CreateHttp(new AppUser
+        {
+            Id = "admin-db018",
+            UserName = "admin@db018.test",
+            Email = "admin@db018.test",
+            FullName = "Admin DB018"
+        }, "Admin");
+        var controller = new TaiNgheVN.Web.Areas.Admin.Controllers.CouponsController(
+            db,
+            new AuditLogger(db, new HttpContextAccessor { HttpContext = http }))
+        {
+            ControllerContext = new ControllerContext { HttpContext = http },
+            TempData = new TempDataDictionary(http, new DummyTempDataProvider())
+        };
+
+        var result = await controller.Reconcile();
+
+        Assert.IsType<RedirectToActionResult>(result);
+        db.ChangeTracker.Clear();
+        Assert.Equal(2, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
+        var audit = await db.AuditLogs.AsNoTracking().SingleAsync(a => a.EntityName == "Coupon");
+        Assert.Contains("\"TimesUsed\":2", audit.NewValuesJson);
+        Assert.Contains("\"TimesUsed\":9", audit.OldValuesJson);
     }
 }
