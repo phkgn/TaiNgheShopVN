@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
@@ -48,26 +49,10 @@ public class WishlistController : Controller
         var product = await _db.Products.FindAsync(productId);
         if (product is null) return NotFound();
 
-        var existing = await _db.WishlistItems
-            .FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId);
-
-        if (existing is not null)
-        {
-            _db.WishlistItems.Remove(existing);
-            TempData["Success"] = $"Đã xóa \"{product.Name}\" khỏi danh sách yêu thích.";
-        }
-        else
-        {
-            _db.WishlistItems.Add(new WishlistItem
-            {
-                UserId = userId,
-                ProductId = productId,
-                AddedDate = DateTime.UtcNow
-            });
-            TempData["Success"] = $"Đã thêm \"{product.Name}\" vào danh sách yêu thích.";
-        }
-
-        await _db.SaveChangesAsync();
+        var added = await ToggleWishlistItemAsync(userId, productId);
+        TempData["Success"] = added
+            ? $"Đã thêm \"{product.Name}\" vào danh sách yêu thích."
+            : $"Đã xóa \"{product.Name}\" khỏi danh sách yêu thích.";
 
         if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
             return Redirect(returnUrl);
@@ -83,11 +68,7 @@ public class WishlistController : Controller
         if (userId is null) return Json(new { success = false, message = "Vui lòng đăng nhập." });
         var product = await _db.Products.FindAsync(productId);
         if (product is null) return Json(new { success = false, message = "Sản phẩm không tồn tại." });
-        var existing = await _db.WishlistItems.FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId);
-        bool added;
-        if (existing is not null) { _db.WishlistItems.Remove(existing); added = false; }
-        else { _db.WishlistItems.Add(new WishlistItem { UserId = userId, ProductId = productId, AddedDate = DateTime.UtcNow }); added = true; }
-        await _db.SaveChangesAsync();
+        var added = await ToggleWishlistItemAsync(userId, productId);
         return Json(new { success = true, added, message = added ? "Đã thêm vào yêu thích." : "Đã xóa khỏi yêu thích." });
     }
 
@@ -102,10 +83,79 @@ public class WishlistController : Controller
         if (item is not null)
         {
             _db.WishlistItems.Remove(item);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Request đồng thời đã xóa cùng dòng — xóa idempotent, không trả 500.
+                _db.ChangeTracker.Clear();
+            }
             TempData["Success"] = "Đã xóa khỏi danh sách yêu thích.";
         }
 
         return RedirectToAction(nameof(Index));
+    }
+
+    /// <summary>
+    /// Toggle (UserId, ProductId) an toàn với race: unique index có thể ném
+    /// DbUpdateException khi request khác chèn trước, hoặc delete đồng thời ném
+    /// DbUpdateConcurrencyException. Khi đó đọc lại trạng thái đã bền vững để
+    /// hội tụ idempotent (không trả 500); lỗi DB khác vẫn được ném nguyên.
+    /// </summary>
+    private async Task<bool> ToggleWishlistItemAsync(string userId, int productId)
+    {
+        var existing = await _db.WishlistItems
+            .FirstOrDefaultAsync(w => w.UserId == userId && w.ProductId == productId);
+
+        if (existing is not null)
+        {
+            _db.WishlistItems.Remove(existing);
+            try
+            {
+                await _db.SaveChangesAsync();
+                return false;
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                _db.ChangeTracker.Clear();
+                return await _db.WishlistItems.AsNoTracking()
+                    .AnyAsync(w => w.UserId == userId && w.ProductId == productId);
+            }
+        }
+
+        _db.WishlistItems.Add(new WishlistItem
+        {
+            UserId = userId,
+            ProductId = productId,
+            AddedDate = DateTime.UtcNow
+        });
+        try
+        {
+            await _db.SaveChangesAsync();
+            return true;
+        }
+        catch (DbUpdateException ex) when (IsWishlistUniqueViolation(ex))
+        {
+            _db.ChangeTracker.Clear();
+            return await _db.WishlistItems.AsNoTracking()
+                .AnyAsync(w => w.UserId == userId && w.ProductId == productId);
+        }
+    }
+
+    private static bool IsWishlistUniqueViolation(DbUpdateException ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is SqliteException sqlite
+                && sqlite.SqliteErrorCode == 19 // SQLITE_CONSTRAINT
+                && sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
+                && sqlite.Message.Contains("WishlistItems", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }
