@@ -62,6 +62,50 @@ public class AccountController : Controller
         return true;
     }
 
+    /// <summary>
+    /// ISSUE-AUTH-005: authenticator enrollment/secret display is protected by a short-lived
+    /// step-up marker set only after the current password was re-confirmed.
+    /// </summary>
+    private const string EnableTwoFactorStepUpKeyPrefix = "2fa-enable-stepup:";
+    private static readonly TimeSpan EnableTwoFactorStepUpLifetime = TimeSpan.FromMinutes(5);
+
+    private ISession? TryGetSession()
+    {
+        try
+        {
+            return HttpContext?.Session;
+        }
+        catch (InvalidOperationException)
+        {
+            // Session is not configured for this request (e.g. unit-test context).
+            return null;
+        }
+    }
+
+    private bool HasFreshEnableTwoFactorStepUp(AppUser user)
+    {
+        var session = TryGetSession();
+        if (session is null || !session.IsAvailable) return false;
+        var raw = session.GetString(EnableTwoFactorStepUpKeyPrefix + user.Id);
+        if (!long.TryParse(raw, out var issuedAtUnix)) return false;
+        var nowUnix = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        return issuedAtUnix <= nowUnix && nowUnix - issuedAtUnix <= (long)EnableTwoFactorStepUpLifetime.TotalSeconds;
+    }
+
+    private void MarkEnableTwoFactorStepUp(AppUser user)
+    {
+        var session = TryGetSession();
+        if (session is null || !session.IsAvailable) return;
+        session.SetString(EnableTwoFactorStepUpKeyPrefix + user.Id, DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString());
+    }
+
+    private void ClearEnableTwoFactorStepUp(AppUser user)
+    {
+        var session = TryGetSession();
+        if (session is null || !session.IsAvailable) return;
+        session.Remove(EnableTwoFactorStepUpKeyPrefix + user.Id);
+    }
+
     private async Task LoadExternalProvidersAsync()
     {
         var schemes = await _signInManager.GetExternalAuthenticationSchemesAsync();
@@ -682,6 +726,13 @@ public class AccountController : Controller
 
         // Chỉ tạo khóa khi chưa có. Reset key mỗi lần GET sẽ làm authenticator đang dùng
         // (hoặc vừa quét QR) ngừng hoạt động ngay khi người dùng tải lại trang.
+        // ISSUE-AUTH-005: chỉ sinh/hiển thị secret + QR sau khi xác nhận lại mật khẩu hiện tại (step-up).
+        if (!HasFreshEnableTwoFactorStepUp(user))
+        {
+            ViewBag.StepUpVerified = false;
+            return View();
+        }
+
         var key = await _userManager.GetAuthenticatorKeyAsync(user);
         if (string.IsNullOrEmpty(key))
         {
@@ -693,16 +744,52 @@ public class AccountController : Controller
         using var qrGen = new QRCoder.QRCodeGenerator();
         var qrData = qrGen.CreateQrCode(uri, QRCoder.QRCodeGenerator.ECCLevel.Q);
         var svg = new QRCoder.SvgQRCode(qrData).GetGraphic(pixelsPerModule: 6);
+        ViewBag.StepUpVerified = true;
         ViewBag.QrDataUri = "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg));
         ViewBag.SharedKey = key;
         return View();
     }
 
     [Authorize, HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> EnableAuthenticator(string code)
+    public async Task<IActionResult> ConfirmEnableAuthenticatorPassword(string? currentPassword)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return RedirectToAction(nameof(Login));
+
+        if (await _userManager.GetTwoFactorEnabledAsync(user))
+        {
+            TempData["Info"] = "Xác thực 2 bước đang bật. Tắt 2FA trước nếu muốn thiết lập lại thiết bị.";
+            return RedirectToAction(nameof(TwoFactor));
+        }
+
+        // ISSUE-AUTH-005: bắt buộc xác thực lại mật khẩu trước khi mở khóa QR/secret thiết lập 2FA.
+        if (string.IsNullOrEmpty(currentPassword) || !await _userManager.CheckPasswordAsync(user, currentPassword))
+        {
+            TempData["Error"] = "Mật khẩu hiện tại không đúng. Không thể thiết lập xác thực 2 bước.";
+            return RedirectToAction(nameof(EnableAuthenticator));
+        }
+
+        MarkEnableTwoFactorStepUp(user);
+        return RedirectToAction(nameof(EnableAuthenticator));
+    }
+
+    [Authorize, HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> EnableAuthenticator(string? code, string? currentPassword = null)
+    {
+        var user = await _userManager.GetUserAsync(User);
+        if (user is null) return RedirectToAction(nameof(Login));
+
+        // ISSUE-AUTH-005: bật 2FA là thay đổi cấu hình nhạy cảm — yêu cầu xác thực lại mật khẩu
+        // hiện tại (gửi kèm POST này hoặc vừa xác nhận step-up trong phiên).
+        var stepUpVerified = !string.IsNullOrEmpty(currentPassword)
+            ? await _userManager.CheckPasswordAsync(user, currentPassword)
+            : HasFreshEnableTwoFactorStepUp(user);
+        if (!stepUpVerified)
+        {
+            TempData["Error"] = "Mật khẩu hiện tại không đúng. Không thể bật xác thực 2 bước.";
+            return RedirectToAction(nameof(EnableAuthenticator));
+        }
+
         var valid = await _userManager.VerifyTwoFactorTokenAsync(user, _userManager.Options.Tokens.AuthenticatorTokenProvider, code?.Replace(" ", "") ?? "");
         if (!valid)
         {
@@ -713,6 +800,7 @@ public class AccountController : Controller
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
         var stampRevoked = await RotateSecurityStampAsync(user);
         await _signInManager.RefreshSignInAsync(user);
+        ClearEnableTwoFactorStepUp(user);
         TempData["RecoveryCodes"] = string.Join(" ", recovery ?? Enumerable.Empty<string>());
         if (stampRevoked)
             TempData["Success"] = "Đã bật xác thực 2 bước!";
@@ -746,6 +834,7 @@ public class AccountController : Controller
         await _userManager.ResetAuthenticatorKeyAsync(user);
         var stampRevoked = await RotateSecurityStampAsync(user);
         await _signInManager.RefreshSignInAsync(user);
+        ClearEnableTwoFactorStepUp(user);
 
         if (stampRevoked)
             TempData["Success"] = "Đã tắt xác thực 2 bước.";
@@ -755,10 +844,18 @@ public class AccountController : Controller
     }
 
     [Authorize, HttpPost, ValidateAntiForgeryToken]
-    public async Task<IActionResult> ResetRecoveryCodes()
+    public async Task<IActionResult> ResetRecoveryCodes(string? currentPassword = null)
     {
         var user = await _userManager.GetUserAsync(User);
         if (user is null) return RedirectToAction(nameof(Login));
+
+        // ISSUE-AUTH-005: tạo lại mã recovery là thay đổi cấu hình 2FA nhạy cảm — yêu cầu xác thực lại mật khẩu hiện tại.
+        if (string.IsNullOrEmpty(currentPassword) || !await _userManager.CheckPasswordAsync(user, currentPassword))
+        {
+            TempData["Error"] = "Mật khẩu hiện tại không đúng. Không thể tạo lại mã recovery.";
+            return RedirectToAction(nameof(TwoFactor));
+        }
+
         var recovery = await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8);
         var stampRevoked = await RotateSecurityStampAsync(user);
         // Security stamp rotated, so refresh the auth cookie before redirecting;

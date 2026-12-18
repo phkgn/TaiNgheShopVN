@@ -1,5 +1,6 @@
 @{
     ViewData["Title"] = "Bật xác thực 2 bước";
+    var stepUpVerified = ViewBag.StepUpVerified != null && (bool)ViewBag.StepUpVerified;
 }
 
 <div class="auth-page">
@@ -11,28 +12,47 @@
 
         <p class="sec-kicker mb-2">Bảo mật / Thiết lập 2FA</p>
         <h1>Bật xác thực 2 bước</h1>
-        <p class="auth-card__sub">Mở ứng dụng Authenticator, thêm tài khoản mới và quét mã QR bên dưới.</p>
+        <p class="auth-card__sub">
+            @(stepUpVerified
+                ? "Mở ứng dụng Authenticator, thêm tài khoản mới và quét mã QR bên dưới."
+                : "Để bảo vệ tài khoản, hãy xác nhận mật khẩu hiện tại trước khi thiết lập ứng dụng Authenticator.")
+        </p>
 
         <div class="account-panel rounded-4 mb-0">
-            <div class="d-flex justify-content-center mb-3">
-                <img src="@ViewBag.QrDataUri" alt="Mã QR để thêm tài khoản vào ứng dụng xác thực"
-                     width="220" height="220" class="d-block rounded-4 bg-white p-3"
-                     style="border: 1px solid var(--line); box-shadow: var(--shadow-xs);" />
-            </div>
-
-            <p class="text-muted small text-center mb-2">Không quét được? Nhập khóa thủ công:</p>
-            <code class="d-block mono text-center text-break rounded-3 px-3 py-2 mb-4"
-                  style="background: var(--sunken); color: var(--ink); border: 1px solid var(--line);">@ViewBag.SharedKey</code>
-
-            <form asp-action="EnableAuthenticator" method="post">
-                @Html.AntiForgeryToken()
-                <label class="form-label" for="code">Mã xác thực</label>
-                <div class="d-grid gap-2">
-                    <input name="code" id="code" class="form-control text-center mono" placeholder="000 000"
-                           maxlength="10" required autocomplete="one-time-code" inputmode="numeric" />
-                    <button type="submit" class="btn btn-primary">Xác nhận</button>
+            @if (!stepUpVerified)
+            {
+                <form asp-action="ConfirmEnableAuthenticatorPassword" method="post">
+                    @Html.AntiForgeryToken()
+                    <label class="form-label" for="enable2faPassword">Mật khẩu hiện tại</label>
+                    <div class="d-grid gap-2">
+                        <input type="password" id="enable2faPassword" name="currentPassword" class="form-control"
+                               placeholder="Mật khẩu hiện tại" required autocomplete="current-password" />
+                        <button type="submit" class="btn btn-primary">Xác nhận mật khẩu</button>
+                    </div>
+                </form>
+            }
+            else
+            {
+                <div class="d-flex justify-content-center mb-3">
+                    <img src="@ViewBag.QrDataUri" alt="Mã QR để thêm tài khoản vào ứng dụng xác thực"
+                         width="220" height="220" class="d-block rounded-4 bg-white p-3"
+                         style="border: 1px solid var(--line); box-shadow: var(--shadow-xs);" />
                 </div>
-            </form>
+
+                <p class="text-muted small text-center mb-2">Không quét được? Nhập khóa thủ công:</p>
+                <code class="d-block mono text-center text-break rounded-3 px-3 py-2 mb-4"
+                      style="background: var(--sunken); color: var(--ink); border: 1px solid var(--line);">@ViewBag.SharedKey</code>
+
+                <form asp-action="EnableAuthenticator" method="post">
+                    @Html.AntiForgeryToken()
+                    <label class="form-label" for="code">Mã xác thực</label>
+                    <div class="d-grid gap-2">
+                        <input name="code" id="code" class="form-control text-center mono" placeholder="000 000"
+                               maxlength="10" required autocomplete="one-time-code" inputmode="numeric" />
+                        <button type="submit" class="btn btn-primary">Xác nhận</button>
+                    </div>
+                </form>
+            }
         </div>
 
         <div class="auth-card__links">
