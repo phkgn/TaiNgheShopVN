@@ -50,6 +50,7 @@ public class ReportsController : Controller
         var now = DateTime.UtcNow;
         var debts = orders.Where(OrderMath.IsReceivable)
             .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
             .Select(o => new DebtRow(o.Id, o.OrderDate.UtcToStoreLocal(), o.ShippingName, o.ShippingPhone, o.PaymentMethod.ToString(), o.Status.ToString(), o.DiscountedTotal, OrderMath.DaysOverdue(o, now)))
             .ToList();
         return (rev, inv, debts);

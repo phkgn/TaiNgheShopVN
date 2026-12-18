@@ -18,7 +18,6 @@ public class ProductsController : Controller
     public async Task<IActionResult> Index(string? q, int? categoryId, string? filter, int page = 1)
     {
         const int pageSize = 15;
-        page = Math.Max(1, page);
 
         var query = _db.Products
             .Include(p => p.Category)
@@ -48,12 +47,11 @@ public class ProductsController : Controller
         };
 
         var total = await query.CountAsync();
-        var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
-        if (page > totalPages) page = totalPages;
+        var pager = AdminPagination.Create(page, total, pageSize);
 
         var items = await query
             .OrderByDescending(p => p.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip(pager.Skip)
             .Take(pageSize)
             .ToListAsync();
 
@@ -61,9 +59,10 @@ public class ProductsController : Controller
         ViewBag.Query = q;
         ViewBag.CategoryId = categoryId;
         ViewBag.Filter = filter;
-        ViewBag.Page = page;
-        ViewBag.TotalPages = totalPages;
-        ViewBag.TotalCount = total;
+        ViewBag.Page = pager.Page;
+        ViewBag.CurrentPage = pager.Page;
+        ViewBag.TotalPages = pager.TotalPages;
+        ViewBag.TotalCount = pager.TotalCount;
 
         return View(items);
     }

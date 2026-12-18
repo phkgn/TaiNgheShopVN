@@ -49,21 +49,21 @@ public class OrdersController : Controller
         }
 
         var total = await query.CountAsync();
-        var totalPages = (int)Math.Ceiling(total / (double)PageSize);
-        page = Math.Max(1, Math.Min(page, Math.Max(1, totalPages)));
+        var pager = AdminPagination.Create(page, total, PageSize);
 
         var orders = await query
             .OrderByDescending(o => o.OrderDate)
-            .Skip((page - 1) * PageSize)
+            .ThenByDescending(o => o.Id)
+            .Skip(pager.Skip)
             .Take(PageSize)
             .ToListAsync();
 
         var vm = new AdminOrderListViewModel
         {
             Orders = orders,
-            CurrentPage = page,
-            TotalPages = totalPages,
-            TotalOrders = total,
+            CurrentPage = pager.Page,
+            TotalPages = pager.TotalPages,
+            TotalOrders = pager.TotalCount,
             FilterStatus = status,
             SearchQuery = q
         };
@@ -415,6 +415,7 @@ public class OrdersController : Controller
         var unread = await _db.Orders
             .Where(o => !o.IsReadByAdmin && o.Status == OrderStatus.Pending)
             .OrderByDescending(o => o.OrderDate)
+            .ThenByDescending(o => o.Id)
             .Take(15)
             .Select(o => new {
                 o.Id,
@@ -492,7 +493,7 @@ public class OrdersController : Controller
             var s = q.Trim().ToLower();
             query = query.Where(o => o.ShippingName.ToLower().Contains(s) || o.ShippingPhone.Contains(s) || o.Id.ToString() == s);
         }
-        var list = await query.OrderByDescending(o => o.OrderDate).Take(2000).ToListAsync();
+        var list = await query.OrderByDescending(o => o.OrderDate).ThenByDescending(o => o.Id).Take(2000).ToListAsync();
         // Escape CSV đầy đủ (chống formula injection =,+,-,@ và dấu nháy trong tên/địa chỉ khách)
         var csv = "Id,Date,Customer,Phone,Status,Total,Discounted,Coupon,Items\n"
             + string.Join("\n", list.Select(o => string.Join(",",
