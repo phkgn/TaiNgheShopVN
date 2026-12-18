@@ -626,13 +626,34 @@ public class CheckoutController : Controller
         var shippingLocationConsistent = shippingLocation.IsValid
             && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingAddress)
             && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingDetail);
+        var shippingWardConflict = false;
         if (shippingLocation.IsValid)
         {
             if (shippingLocationConsistent)
             {
                 vm.ShippingProvince = shippingLocation.Province!.Name;
                 vm.ShippingDistrict = shippingLocation.District!.Name;
-                vm.ShippingWard = CanonicalizeWard(shippingLocation.District, vm.ShippingWard);
+                if (string.IsNullOrWhiteSpace(vm.ShippingWard))
+                {
+                    vm.ShippingWard = null;
+                }
+                else
+                {
+                    var matchedWard = _locations.MatchWard(shippingLocation.District, vm.ShippingWard);
+                    if (matchedWard is not null)
+                    {
+                        vm.ShippingWard = matchedWard.Name;
+                    }
+                    else if (!IsAddressConsistentWithLocation(shippingLocation, vm.ShippingWard))
+                    {
+                        // Ward chứa Tỉnh/Quận khác (vd "Tỉnh Hà Giang", "Quận 1") → mismatch sau khi ghép địa chỉ.
+                        shippingWardConflict = true;
+                    }
+                    else
+                    {
+                        AddModelErrorIfNone(nameof(vm.ShippingWard), ShippingLocationMessages.WardInvalid);
+                    }
+                }
             }
             else
             {
@@ -649,10 +670,19 @@ public class CheckoutController : Controller
         if (string.IsNullOrWhiteSpace(vm.ShippingAddress) && !string.IsNullOrWhiteSpace(composedAddress))
         {
             InjectAddressField(vm, nameof(vm.ShippingAddress), composedAddress);
-            // Địa chỉ vừa ghép từ các trường đã xác thực (nếu hợp lệ) nên không mâu thuẫn.
-            if (shippingLocation.IsValid && shippingLocationConsistent)
-                shippingLocationConsistent = IsAddressConsistentWithLocation(shippingLocation, vm.ShippingAddress);
         }
+        if (shippingLocation.IsValid)
+        {
+            // Luôn kiểm tra lại SAU khi ghép ShippingAddress: nếu vừa ghép ra địa chỉ chứa thành phần
+            // mâu thuẫn (vd ShippingWard="Tỉnh Hà Giang"/"Quận 1") thì phải chặn trước khi tạo đơn,
+            // không được để lọt đơn phí 0₫ với snapshot địa chỉ mâu thuẫn.
+            shippingLocationConsistent = IsAddressConsistentWithLocation(shippingLocation, vm.ShippingAddress)
+                && IsAddressConsistentWithLocation(shippingLocation, vm.ShippingDetail);
+            if (!shippingLocationConsistent)
+                AddModelErrorIfNone(nameof(vm.ShippingAddress), ShippingLocationMessages.AddressMismatch);
+        }
+        if (shippingWardConflict)
+            AddModelErrorIfNone(nameof(vm.ShippingAddress), ShippingLocationMessages.AddressMismatch);
         EnsureShippingPhoneValid(vm);
 
         var paymentAvailability = BuildPaymentAvailability();
@@ -2411,7 +2441,22 @@ public class CheckoutController : Controller
         }
         dto.ShippingProvince = shippingLocation.Province!.Name;
         dto.ShippingDistrict = shippingLocation.District!.Name;
-        dto.ShippingWard = CanonicalizeWard(shippingLocation.District, dto.ShippingWard);
+        if (string.IsNullOrWhiteSpace(dto.ShippingWard))
+        {
+            dto.ShippingWard = null;
+        }
+        else
+        {
+            var matchedWard = _locations.MatchWard(shippingLocation.District, dto.ShippingWard);
+            if (matchedWard is null)
+            {
+                var message = IsAddressConsistentWithLocation(shippingLocation, dto.ShippingWard)
+                    ? ShippingLocationMessages.WardInvalid
+                    : ShippingLocationMessages.AddressMismatch;
+                return Json(new { success = false, message });
+            }
+            dto.ShippingWard = matchedWard.Name;
+        }
 
         var shipQuoteJson = ShippingFeeCalculator.Calculate(
             shippingLocation.Province!.Name, shippingLocation.District!.Name, subtotal, user.MembershipLevel);

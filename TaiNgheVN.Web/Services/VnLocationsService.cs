@@ -35,6 +35,7 @@ public static class ShippingLocationMessages
     public const string ProvinceInvalid = "Tỉnh / Thành phố không hợp lệ. Vui lòng chọn từ danh sách.";
     public const string DistrictRequired = "Vui lòng chọn Quận / Huyện.";
     public const string DistrictInvalid = "Quận / Huyện không thuộc Tỉnh / Thành phố đã chọn.";
+    public const string WardInvalid = "Phường / Xã không thuộc Quận / Huyện đã chọn.";
     public const string AddressMismatch = "Địa chỉ giao hàng không khớp với Tỉnh / Quận đã chọn. Vui lòng kiểm tra lại.";
 
     public static string GetMessage(ShippingLocationError error) => error switch
