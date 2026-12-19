@@ -20,7 +20,7 @@
 html[data-vt-burst="1"] {
     --pt-root-out: 140ms;
     --pt-root-in: 200ms;
-    --pt-in-delay: 320ms;
+    --pt-in-delay: 360ms;
 }
 
 ::view-transition-old(root) {
@@ -46,36 +46,102 @@ body.page-inner .site-header {
     animation-duration: 1ms;
 }
 
-/* Nút CTA rung -> vỡ trắng -> trang Sản phẩm hiện ra */
+/* Nút CTA vỡ thành 12 mảnh -> trắng tràn màn hình -> vén ra trang Sản phẩm */
 .btn-hero-neon.vt-burst-src,
 .vt-burst-curtain.vt-burst-dest {
     view-transition-name: vt-burst;
 }
+
+/* Các mảnh nút (chỉ tồn tại ở trang cũ, tạo bằng JS lúc click) */
+.vt-shard-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 99980;
+    pointer-events: none;
+}
+.vt-shard {
+    position: fixed;
+    overflow: hidden;
+    pointer-events: none;
+}
+.vt-shard-piece {
+    position: absolute;
+    margin: 0;
+    pointer-events: none;
+}
+.vt-shard-1  { view-transition-name: vt-shard-1; }
+.vt-shard-2  { view-transition-name: vt-shard-2; }
+.vt-shard-3  { view-transition-name: vt-shard-3; }
+.vt-shard-4  { view-transition-name: vt-shard-4; }
+.vt-shard-5  { view-transition-name: vt-shard-5; }
+.vt-shard-6  { view-transition-name: vt-shard-6; }
+.vt-shard-7  { view-transition-name: vt-shard-7; }
+.vt-shard-8  { view-transition-name: vt-shard-8; }
+.vt-shard-9  { view-transition-name: vt-shard-9; }
+.vt-shard-10 { view-transition-name: vt-shard-10; }
+.vt-shard-11 { view-transition-name: vt-shard-11; }
+.vt-shard-12 { view-transition-name: vt-shard-12; }
+
+/* Hướng bay cho từng mảnh */
+::view-transition-old(vt-shard-1)  { --sx: -1;    --sy: -1;   --sr: -32deg; }
+::view-transition-old(vt-shard-2)  { --sx: -0.35; --sy: -1.1; --sr: -14deg; }
+::view-transition-old(vt-shard-3)  { --sx: 0.35;  --sy: -1.1; --sr: 12deg; }
+::view-transition-old(vt-shard-4)  { --sx: 1;     --sy: -1;   --sr: 28deg; }
+::view-transition-old(vt-shard-5)  { --sx: -1.1;  --sy: -0.2; --sr: -24deg; }
+::view-transition-old(vt-shard-6)  { --sx: -0.35; --sy: -0.3; --sr: -8deg; }
+::view-transition-old(vt-shard-7)  { --sx: 0.35;  --sy: -0.3; --sr: 8deg; }
+::view-transition-old(vt-shard-8)  { --sx: 1.1;   --sy: -0.2; --sr: 22deg; }
+::view-transition-old(vt-shard-9)  { --sx: -0.95; --sy: 1;    --sr: -20deg; }
+::view-transition-old(vt-shard-10) { --sx: -0.35; --sy: 1.15; --sr: -10deg; }
+::view-transition-old(vt-shard-11) { --sx: 0.35;  --sy: 1.15; --sr: 10deg; }
+::view-transition-old(vt-shard-12) { --sx: 0.95;  --sy: 1;    --sr: 18deg; }
+
+::view-transition-old(vt-shard-1),
+::view-transition-old(vt-shard-2),
+::view-transition-old(vt-shard-3),
+::view-transition-old(vt-shard-4),
+::view-transition-old(vt-shard-5),
+::view-transition-old(vt-shard-6),
+::view-transition-old(vt-shard-7),
+::view-transition-old(vt-shard-8),
+::view-transition-old(vt-shard-9),
+::view-transition-old(vt-shard-10),
+::view-transition-old(vt-shard-11),
+::view-transition-old(vt-shard-12) {
+    animation: vtShardFly 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes vtShardFly {
+    0% {
+        opacity: 1;
+        transform: translate(0, 0) rotate(0deg) scale(1);
+    }
+    15% {
+        opacity: 1;
+        transform: translate(calc(var(--sx) * 12px), calc(var(--sy) * 8px - 2px)) rotate(calc(var(--sr) * 0.2)) scale(0.98);
+    }
+    100% {
+        opacity: 0;
+        transform: translate(calc(var(--sx) * 78px), calc(var(--sy) * 56px + 28px)) rotate(var(--sr)) scale(0.62);
+    }
+}
+
+/* Nền trắng mở rộng từ vị trí nút sau khi các mảnh đã văng ra */
 ::view-transition-group(vt-burst) {
-    animation-duration: 480ms;
+    animation-duration: 580ms;
     animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
 }
 ::view-transition-old(vt-burst) {
-    animation: vtBurstOld 480ms linear both;
+    animation: vtBurstOld 580ms linear both;
 }
 ::view-transition-new(vt-burst) {
-    animation: vtBurstNew 480ms linear both;
+    animation: vtBurstNew 580ms linear both;
 }
 @keyframes vtBurstOld {
-    0%   { opacity: 1; transform: translate(0, 0) rotate(0deg); }
-    5%   { transform: translate(-4px, 1px) rotate(-2deg); }
-    10%  { transform: translate(4px, -1px) rotate(2deg); }
-    15%  { transform: translate(-3px, 0) rotate(-1.5deg); }
-    20%  { transform: translate(3px, 1px) rotate(1.5deg); }
-    25%  { transform: translate(-2px, 0) rotate(-1deg); }
-    30%  { transform: translate(2px, 0) rotate(1deg); }
-    34%  { transform: translate(0, 0) rotate(0deg); opacity: 1; }
-    52%  { opacity: 0; }
-    100% { opacity: 0; }
+    0%, 100% { opacity: 0; }
 }
 @keyframes vtBurstNew {
-    0%, 30% { opacity: 0; }
-    48%, 100% { opacity: 1; }
+    0%, 34% { opacity: 0; }
+    54%, 100% { opacity: 1; }
 }
 
 .vt-burst-curtain {
@@ -84,7 +150,7 @@ body.page-inner .site-header {
     z-index: 99990;
     background: #FFFFFF;
     opacity: 1;
-    transition: opacity 240ms var(--pt-ease);
+    transition: opacity 250ms var(--pt-ease);
 }
 .vt-burst-curtain.is-opening {
     opacity: 0;
