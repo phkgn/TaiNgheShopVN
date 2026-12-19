@@ -32,10 +32,10 @@
 
     @if (Model.DiscountPercent > 0)
     {
-        <div class="alert alert-info mb-4 d-flex align-items-start gap-2" role="status">
+        <div class="alert alert-info mb-4 d-flex align-items-start gap-2" id="checkoutMemberAlert" role="status">
             <i class="bi bi-tag" aria-hidden="true"></i>
             <div>
-                Thành viên <strong>@Model.MembershipLevel</strong> được giảm <strong>@Model.DiscountPercent%</strong> (−@Model.DiscountAmount.ToString("N0")₫) cho đơn hàng này.
+                Thành viên <strong>@Model.MembershipLevel</strong> được giảm <strong id="checkoutMemberAlertPct">@Model.DiscountPercent%</strong> (<span id="checkoutMemberAlertAmt">−@Model.DiscountAmount.ToString("N0")₫</span>) cho đơn hàng này.
             </div>
         </div>
     }
@@ -52,33 +52,47 @@
         <div class="checkout-layout">
             <div>
                 <section class="checkout-section" aria-labelledby="checkoutItemsTitle">
-                    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
                         <h2 id="checkoutItemsTitle" class="mb-0">Xem lại giỏ hàng</h2>
-                        <a asp-controller="Cart" asp-action="Index" class="btn btn-ghost btn-sm">
-                            <i class="bi bi-pencil" aria-hidden="true"></i> Chỉnh sửa
-                        </a>
+                        <span class="checkout-inline-hint"><i class="bi bi-pencil-square" aria-hidden="true"></i> Chỉnh số lượng hoặc xóa ngay tại đây</span>
                     </div>
 
-                    @foreach (var item in Model.Items)
-                    {
-                        <div class="checkout-summary__item">
-                            <div class="checkout-summary__thumb">
-                                @if (!string.IsNullOrEmpty(item.ImageUrl))
-                                {
-                                    <img src="@item.ImageUrl" alt="@item.ProductName" />
-                                }
-                                else
-                                {
-                                    <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
-                                }
+                    <div id="checkoutItemsList" class="checkout-items-list">
+                        @foreach (var item in Model.Items)
+                        {
+                            <div class="checkout-summary__item" data-pid="@item.ProductId" data-vid="@item.VariantId">
+                                <div class="checkout-summary__thumb">
+                                    @if (!string.IsNullOrEmpty(item.ImageUrl))
+                                    {
+                                        <img src="@item.ImageUrl" alt="@item.ProductName" />
+                                    }
+                                    else
+                                    {
+                                        <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
+                                    }
+                                </div>
+                                <div class="checkout-summary__info">
+                                    <div class="checkout-summary__name">@item.ProductName</div>
+                                    <div class="checkout-summary__meta">@item.UnitPrice.ToString("N0")₫@(string.IsNullOrWhiteSpace(item.VariantInfo) ? "" : $" · {item.VariantInfo}")</div>
+                                </div>
+                                <span class="checkout-summary__price">@item.Subtotal.ToString("N0")₫</span>
+                                <div class="checkout-summary__controls">
+                                    <div class="qty" role="group" aria-label="Số lượng @item.ProductName">
+                                        <button type="button" class="js-checkout-qty" data-act="dec" aria-label="Giảm số lượng @item.ProductName" @(item.Quantity <= 1 ? "disabled" : null)>
+                                            <i class="bi bi-dash" aria-hidden="true"></i>
+                                        </button>
+                                        <span class="tnum" aria-live="polite">@item.Quantity</span>
+                                        <button type="button" class="js-checkout-qty" data-act="inc" aria-label="Tăng số lượng @item.ProductName">
+                                            <i class="bi bi-plus" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                    <button type="button" class="checkout-summary__remove js-checkout-remove" aria-label="Xóa @item.ProductName khỏi giỏ" title="Xóa khỏi giỏ">
+                                        <i class="bi bi-trash3" aria-hidden="true"></i>
+                                    </button>
+                                </div>
                             </div>
-                            <div class="overflow-hidden">
-                                <div class="checkout-summary__name">@item.ProductName</div>
-                                <div class="checkout-summary__meta">@item.UnitPrice.ToString("N0")₫ — Số lượng @item.Quantity</div>
-                            </div>
-                            <span class="checkout-summary__price">@item.Subtotal.ToString("N0")₫</span>
-                        </div>
-                    }
+                        }
+                    </div>
                 </section>
 
                 <section class="checkout-section" aria-labelledby="checkoutShippingTitle">
@@ -200,32 +214,24 @@
                 <h2 id="checkoutSummaryTitle">Tóm tắt đơn hàng</h2>
 
                 <div class="cart-summary__row">
-                    <span>Tạm tính (@itemCount sản phẩm)</span>
-                    <span>@Model.Subtotal.ToString("N0")₫</span>
+                    <span id="checkoutItemsCountLabel">Tạm tính (@itemCount sản phẩm)</span>
+                    <span id="checkoutSubtotalEl">@Model.Subtotal.ToString("N0")₫</span>
                 </div>
 
-                @if (Model.DiscountPercent > 0)
-                {
-                    <div class="cart-summary__row text-success">
-                        <span>Giảm thành viên (@Model.DiscountPercent%)</span>
-                        <span>−@Model.DiscountAmount.ToString("N0")₫</span>
-                    </div>
-                }
+                <div class="cart-summary__row text-success @(Model.DiscountPercent > 0 ? "" : "d-none")" id="checkoutMemberRow">
+                    <span id="checkoutMemberLabel">Giảm thành viên (@Model.DiscountPercent%)</span>
+                    <span id="checkoutMemberAmountEl">−@Model.DiscountAmount.ToString("N0")₫</span>
+                </div>
 
-                @if (Model.CouponDiscountPercent > 0)
-                {
-                    <div class="cart-summary__row text-success">
-                        <span><i class="bi bi-tag" aria-hidden="true"></i> @Model.CouponCode (−@Model.CouponDiscountPercent%@(Model.CouponMaxDiscountAmount > 0 ? $", tối đa {Model.CouponMaxDiscountAmount:N0}₫" : ""))</span>
-                        <span>−@Model.CouponDiscountAmount.ToString("N0")₫</span>
-                    </div>
-                }
-                else
-                {
-                    <div class="coupon-row">
-                        <input type="text" id="checkoutCouponInput" class="form-control" placeholder="Mã giảm giá (nếu có)" aria-label="Mã giảm giá" autocomplete="off" />
-                        <button type="button" id="btnCheckoutCoupon" class="btn btn-secondary">Áp dụng</button>
-                    </div>
-                }
+                <div class="cart-summary__row text-success @(Model.CouponDiscountPercent > 0 ? "" : "d-none")" id="checkoutCouponAppliedRow">
+                    <span id="checkoutCouponAppliedLabel"><i class="bi bi-tag" aria-hidden="true"></i> @Model.CouponCode (−@Model.CouponDiscountPercent%@(Model.CouponMaxDiscountAmount > 0 ? $", tối đa {Model.CouponMaxDiscountAmount:N0}₫" : ""))</span>
+                    <span id="checkoutCouponAppliedAmount">−@Model.CouponDiscountAmount.ToString("N0")₫</span>
+                </div>
+
+                <div class="coupon-row @(Model.CouponDiscountPercent > 0 ? "d-none" : "")" id="checkoutCouponFormRow">
+                    <input type="text" id="checkoutCouponInput" class="form-control" placeholder="Mã giảm giá (nếu có)" aria-label="Mã giảm giá" autocomplete="off" />
+                    <button type="button" id="btnCheckoutCoupon" class="btn btn-secondary">Áp dụng</button>
+                </div>
 
                 <div class="cart-summary__row">
                     <span>Phí vận chuyển <small id="shipNote" class="text-muted">@(!string.IsNullOrEmpty(Model.ShippingZone) ? $"({Model.ShippingZone} · dự kiến {Model.ShippingEstimatedDays})" : "")</small></span>
@@ -370,6 +376,224 @@
       if (data.success) setTimeout(() => location.reload(), 600);
     });
   }
+
+  // ===== Inline cart editing right on checkout (qty +/- and remove without leaving page) =====
+  (function () {
+    const list = document.getElementById('checkoutItemsList');
+    if (!list) return;
+
+    function escHtml(v) {
+      return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+        return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+      });
+    }
+    function moneyText(v) {
+      return String(v == null ? '' : v).replace(/\s*₫$/, '₫');
+    }
+    function fmtVnd(n) {
+      const num = Number(n || 0);
+      return num.toLocaleString('vi-VN') + '₫';
+    }
+    function authToken() {
+      const t = document.querySelector('input[name="__RequestVerificationToken"]');
+      return t ? t.value : '';
+    }
+    function updateBadge(count) {
+      const badge = document.getElementById('cartBadgeNav');
+      if (!badge) return;
+      const n = parseInt(count, 10) || 0;
+      badge.textContent = String(n);
+      badge.classList.toggle('d-none', n <= 0);
+    }
+
+    function renderItems(items) {
+      list.innerHTML = (items || []).map(function (it) {
+        const vid = it.variantId || 0;
+        const qty = Number(it.quantity) || 1;
+        const name = escHtml(it.productName || '');
+        const thumb = it.imageUrl
+          ? '<img src="' + escHtml(it.imageUrl) + '" alt="' + name + '" />'
+          : '<i class="bi bi-headphones text-muted" aria-hidden="true"></i>';
+        const variant = it.variantInfo ? ' · ' + escHtml(it.variantInfo) : '';
+        return '' +
+          '<div class="checkout-summary__item" data-pid="' + (Number(it.productId) || 0) + '" data-vid="' + (Number(vid) || 0) + '">' +
+            '<div class="checkout-summary__thumb">' + thumb + '</div>' +
+            '<div class="checkout-summary__info">' +
+              '<div class="checkout-summary__name">' + name + '</div>' +
+              '<div class="checkout-summary__meta">' + moneyText(it.unitPriceFormatted) + variant + '</div>' +
+            '</div>' +
+            '<span class="checkout-summary__price">' + moneyText(it.subtotalFormatted) + '</span>' +
+            '<div class="checkout-summary__controls">' +
+              '<div class="qty" role="group" aria-label="Số lượng ' + name + '">' +
+                '<button type="button" class="js-checkout-qty" data-act="dec" aria-label="Giảm số lượng ' + name + '"' + (qty <= 1 ? ' disabled' : '') + '><i class="bi bi-dash" aria-hidden="true"></i></button>' +
+                '<span class="tnum" aria-live="polite">' + qty + '</span>' +
+                '<button type="button" class="js-checkout-qty" data-act="inc" aria-label="Tăng số lượng ' + name + '"><i class="bi bi-plus" aria-hidden="true"></i></button>' +
+              '</div>' +
+              '<button type="button" class="checkout-summary__remove js-checkout-remove" aria-label="Xóa ' + name + ' khỏi giỏ" title="Xóa khỏi giỏ"><i class="bi bi-trash3" aria-hidden="true"></i></button>' +
+            '</div>' +
+          '</div>';
+      }).join('');
+    }
+
+    function applySummary(summary, shipData) {
+      if (!summary) return;
+      const countEl = document.getElementById('checkoutItemsCountLabel');
+      const subtotalEl = document.getElementById('checkoutSubtotalEl');
+      const memberRow = document.getElementById('checkoutMemberRow');
+      const memberLabel = document.getElementById('checkoutMemberLabel');
+      const memberAmountEl = document.getElementById('checkoutMemberAmountEl');
+      const couponRow = document.getElementById('checkoutCouponAppliedRow');
+      const couponLabel = document.getElementById('checkoutCouponAppliedLabel');
+      const couponAmountEl = document.getElementById('checkoutCouponAppliedAmount');
+      const couponFormRow = document.getElementById('checkoutCouponFormRow');
+      const shipEl = document.getElementById('shipFeeEl');
+      const shipNote = document.getElementById('shipNote');
+      const grandEl = document.getElementById('grandTotalEl');
+      const memberAlert = document.getElementById('checkoutMemberAlert');
+
+      const itemCount = Number(summary.itemCount || 0);
+      if (countEl) countEl.textContent = 'Tạm tính (' + itemCount + ' sản phẩm)';
+      if (subtotalEl) subtotalEl.textContent = moneyText(summary.subtotalFormatted || fmtVnd(summary.subtotal));
+
+      const memberPct = Number(summary.membershipDiscountPercent != null ? summary.membershipDiscountPercent : (summary.discountPercent || 0));
+      const memberAmt = Number(summary.membershipDiscountAmount != null ? summary.membershipDiscountAmount : (summary.discountAmount || 0));
+      if (memberRow) memberRow.classList.toggle('d-none', memberAmt <= 0);
+      if (memberLabel) memberLabel.textContent = 'Giảm thành viên (' + memberPct + '%)';
+      if (memberAmountEl) memberAmountEl.textContent = '−' + moneyText(summary.membershipDiscountFormatted || fmtVnd(memberAmt));
+      if (memberAlert) {
+        memberAlert.classList.toggle('d-none', memberAmt <= 0);
+        const pctEl = document.getElementById('checkoutMemberAlertPct');
+        const amtEl = document.getElementById('checkoutMemberAlertAmt');
+        if (pctEl) pctEl.textContent = memberPct + '%';
+        if (amtEl) amtEl.textContent = '−' + moneyText(summary.membershipDiscountFormatted || fmtVnd(memberAmt));
+      }
+
+      const couponPct = Number(summary.couponDiscountPercent || 0);
+      const couponAmt = Number(summary.couponDiscountAmount || 0);
+      const hasCoupon = couponAmt > 0 && couponPct > 0;
+      if (couponRow) couponRow.classList.toggle('d-none', !hasCoupon);
+      if (couponFormRow) couponFormRow.classList.toggle('d-none', hasCoupon);
+      if (hasCoupon) {
+        if (couponLabel) {
+          const maxAmt = Number(summary.couponMaxDiscountAmount || 0);
+          couponLabel.innerHTML = '<i class="bi bi-tag" aria-hidden="true"></i> ' + escHtml(summary.couponCode || '') +
+            ' (−' + couponPct + '%' + (maxAmt > 0 ? ', tối đa ' + fmtVnd(maxAmt) : '') + ')';
+        }
+        if (couponAmountEl) couponAmountEl.textContent = '−' + moneyText(summary.couponDiscountFormatted || fmtVnd(couponAmt));
+      }
+
+      if (shipData) {
+        if (shipEl) shipEl.textContent = shipData.shipFormatted || shipEl.textContent;
+        if (shipNote) {
+          const meta = [shipData.shipZone, shipData.estimatedDays ? 'dự kiến ' + shipData.estimatedDays : ''].filter(Boolean).join(' · ');
+          shipNote.textContent = meta ? '(' + meta + ')' : '';
+        }
+        if (grandEl) grandEl.textContent = moneyText(shipData.grandWithShipFormatted || '');
+      } else {
+        if (grandEl) grandEl.textContent = moneyText(summary.goodsTotalFormatted || summary.finalTotalFormatted || fmtVnd(summary.goodTotal || 0));
+      }
+    }
+
+    async function refreshSummary(cart) {
+      const pEl = document.getElementById('shipProvince');
+      const dEl = document.getElementById('shipDistrict');
+      const province = pEl ? pEl.value : '';
+      const district = dEl ? dEl.value : '';
+      let shipData = null;
+      if (province && district) {
+        try {
+          const qs = new URLSearchParams({ province: province, district: district });
+          const res = await fetch('/Checkout/SummaryJson?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+          let data = null;
+          try { data = await res.json(); } catch (e) { data = null; }
+          if (res.ok && data && data.success) shipData = data;
+        } catch (e) { shipData = null; }
+      }
+      if (shipData && shipData.summary) {
+        applySummary(Object.assign({}, cart, shipData.summary), shipData);
+      } else {
+        applySummary(cart, null);
+      }
+    }
+
+    async function postJson(url, params) {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'RequestVerificationToken': authToken(),
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: new URLSearchParams(params)
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) { data = null; }
+      if (!res.ok) {
+        return { success: false, message: (data && data.message) || 'Có lỗi xảy ra, vui lòng thử lại.' };
+      }
+      return data || { success: false, message: 'Phản hồi không hợp lệ.' };
+    }
+
+    list.addEventListener('click', async function (e) {
+      const removeBtn = e.target.closest('.js-checkout-remove');
+      const qtyBtn = e.target.closest('.js-checkout-qty');
+      if (!removeBtn && !qtyBtn) return;
+      const row = (removeBtn || qtyBtn).closest('.checkout-summary__item');
+      if (!row || list.dataset.busy === '1') return;
+
+      const pid = row.dataset.pid;
+      const vid = row.dataset.vid || '0';
+      const qtyEl = row.querySelector('.qty span');
+      const qty = parseInt(qtyEl ? qtyEl.textContent : '1', 10) || 1;
+      const act = removeBtn ? 'remove' : qtyBtn.getAttribute('data-act');
+      const newQty = act === 'inc' ? qty + 1 : qty - 1;
+      if (!removeBtn && newQty < 1) return;
+
+      list.dataset.busy = '1';
+      list.classList.add('is-busy');
+      let data = null;
+      try {
+        if (removeBtn) {
+          data = await postJson('/Cart/RemoveJson', { productId: pid, variantId: vid });
+        } else {
+          data = await postJson('/Cart/UpdateQuantityJson', { productId: pid, variantId: vid, quantity: String(newQty) });
+        }
+      } catch (err) {
+        data = { success: false, message: 'Không thể kết nối, vui lòng thử lại.' };
+      } finally {
+        list.dataset.busy = '0';
+        list.classList.remove('is-busy');
+      }
+
+      if (!data || !data.success) {
+        if (window.showToast) showToast((data && data.message) || 'Không thể cập nhật giỏ hàng.', 'error');
+        return;
+      }
+      const cart = data.cart;
+      if (!cart || !Array.isArray(cart.items)) {
+        if (window.showToast) showToast('Phản hồi giỏ hàng không hợp lệ.', 'error');
+        return;
+      }
+      if (cart.items.length === 0) {
+        if (window.showToast) showToast(data.message || 'Giỏ hàng trống.', 'success');
+        window.location.href = '/Cart';
+        return;
+      }
+
+      renderItems(cart.items);
+      updateBadge(cart.itemCount || 0);
+      await refreshSummary(cart);
+      if (removeBtn && window.showToast) showToast(data.message || 'Đã xóa sản phẩm.', 'success');
+
+      const newRow = list.querySelector('.checkout-summary__item[data-pid="' + pid + '"][data-vid="' + vid + '"]');
+      if (newRow && !removeBtn) {
+        const preferredAct = act === 'inc' ? 'inc' : 'dec';
+        let target = newRow.querySelector('.js-checkout-qty[data-act="' + preferredAct + '"]:not(:disabled)');
+        if (!target) target = newRow.querySelector('.js-checkout-qty[data-act="inc"]');
+        if (target) target.focus({ preventScroll: true });
+      }
+    });
+  })();
 
   // Double-submit guard + idempotency key (gửi kèm form để server chống tạo trùng đơn)
   const form = document.querySelector('form[action*="PlaceOrder"]');
