@@ -4340,6 +4340,7 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
 .home-hero-band h1 > .hero-word:nth-of-type(5) > span { --i: 4; }
 .home-hero-band h1 > .hero-word:nth-of-type(6) > span { --i: 5; }
 .home-hero-band h1 > .hero-word:nth-of-type(7) > span { --i: 6; }
+.home-hero-band h1 > .hero-word:nth-of-type(8) > span { --i: 7; }
 .cmp-empty-slots > .cmp-empty-slot:nth-child(1) { --si: 0; }
 .cmp-empty-slots > .cmp-empty-slot:nth-child(2) { --si: 1; }
 .cmp-empty-slots > .cmp-empty-slot:nth-child(3) { --si: 2; }
@@ -4483,6 +4484,9 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
 }
 
 @media (max-width: 480px) {
+    /* Giữ slogan 2 dòng gọn trên mobile, không rớt chữ đơn lẻ */
+    .home-hero-band h1 { font-size: clamp(28px, 8.8vw, 36px); }
+
     /* 2 cột thẻ sản phẩm ở 375–480px: thu gọn nút để không tràn khỏi thẻ */
     .product-card .card-footer { padding: 8px 8px 10px; }
     .product-card__actions { gap: 5px; }
