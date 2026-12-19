@@ -7,12 +7,12 @@
 }
 @if (!hideChat && SignInManager.IsSignedIn(User) && !User.IsInRole("Admin") && !User.IsInRole("Manager"))
 {
-    <button id="chatFab" class="chat-fab" aria-label="Chat hỗ trợ" title="Chat với shop">
+    <button id="chatFab" class="chat-fab" type="button" aria-label="Chat hỗ trợ" title="Chat với shop" aria-controls="chatPanel" aria-expanded="false">
         <i class="bi bi-chat-dots" aria-hidden="true"></i>
         <span id="chatFabBadge" class="chat-fab__badge d-none">0</span>
     </button>
 
-    <section id="chatPanel" class="chat-panel rounded-4 d-none" aria-label="Hỗ trợ TaiNgheVN">
+    <section id="chatPanel" class="chat-panel d-none" aria-label="Hỗ trợ TaiNgheVN">
         <header class="chat-panel__head">
             <div>
                 <strong class="d-block">Hỗ trợ TaiNgheVN</strong>
@@ -26,8 +26,8 @@
             <button id="chatLoadMore" type="button" class="btn btn-link btn-sm w-100 d-none">Tải tin cũ hơn</button>
         </div>
         <footer class="chat-panel__form">
-            <input id="chatInput" class="form-control rounded-3" placeholder="Nhắn tin…" maxlength="@ChatMessage.MessageMaxLength" aria-label="Nội dung tin nhắn" />
-            <button id="chatSend" class="btn btn-primary btn-sm rounded-3" type="button">Gửi</button>
+            <input id="chatInput" class="form-control" placeholder="Nhắn tin…" maxlength="@ChatMessage.MessageMaxLength" aria-label="Nội dung tin nhắn" />
+            <button id="chatSend" class="btn btn-primary btn-sm" type="button">Gửi</button>
         </footer>
     </section>
 }

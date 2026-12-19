@@ -10,6 +10,8 @@
   var loadMoreBtn = document.getElementById('chatLoadMore');
   var lastId = 0, oldestId = null, hasMore = false, loadingOlder = false;
   var opened = false, unread = 0, pendingRead = false, sending = false, conn = null;
+  var closingTimer = null, fabTapTimer = null;
+  var reduceMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   function esc(s) { return String(s ?? '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function scroll() { box.scrollTop = box.scrollHeight; }
@@ -132,11 +134,47 @@
     if (conn.onreconnected) conn.onreconnected(flushRead);
   }
   function toggle(open) {
-    opened = open === undefined ? panel.classList.contains('d-none') : open;
-    panel.classList.toggle('d-none', !opened);
-    if (opened) { unread = 0; setBadge(); scroll(); input.focus(); markRead(); }
+    var opening = open === undefined
+      ? (panel.classList.contains('d-none') || panel.classList.contains('is-closing'))
+      : open;
+    opened = opening;
+    if (closingTimer) { clearTimeout(closingTimer); closingTimer = null; }
+    if (opened) {
+      panel.classList.remove('d-none', 'is-closing', 'is-open');
+      void panel.offsetWidth;
+      panel.classList.add('is-open');
+      fab.classList.add('is-active');
+      fab.setAttribute('aria-expanded', 'true');
+      unread = 0; setBadge(); scroll(); input.focus(); markRead();
+    } else {
+      panel.classList.remove('is-open');
+      fab.classList.remove('is-active');
+      fab.setAttribute('aria-expanded', 'false');
+      if (reduceMotion) {
+        panel.classList.add('d-none');
+      } else {
+        panel.classList.add('is-closing');
+        closingTimer = window.setTimeout(function () {
+          panel.classList.add('d-none');
+          panel.classList.remove('is-closing');
+          closingTimer = null;
+        }, 190);
+      }
+    }
   }
-  fab.addEventListener('click', function () { toggle(); });
+  fab.addEventListener('click', function () {
+    if (!reduceMotion) {
+      fab.classList.remove('is-tapped');
+      void fab.offsetWidth;
+      fab.classList.add('is-tapped');
+      if (fabTapTimer) clearTimeout(fabTapTimer);
+      fabTapTimer = window.setTimeout(function () {
+        fab.classList.remove('is-tapped');
+        fabTapTimer = null;
+      }, 470);
+    }
+    toggle();
+  });
   document.getElementById('chatClose').addEventListener('click', function () { toggle(false); });
   function send() {
     if (sending) return;
