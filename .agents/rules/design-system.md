@@ -107,7 +107,8 @@ description: Quy chuẩn Design System & Style Guide nội bộ cho dự án Tai
   - `--ease-quart: cubic-bezier(0.25, 1, 0.5, 1)` — chuyển động phụ.
 - **Lenis Inertial Scroll:** `lerp: 0.08`, `wheelMultiplier: 0.95`, `touchMultiplier: 1.0`, `smoothWheel: true` (sweetspot: `lerp` 0.08–0.1, `wheelMultiplier` 0.9–1.0 — không vượt 1.1 vì gây cảm giác vọt/overshoot). Bắt buộc `lenis.stop()` khi mở modal/offcanvas và đặt `data-lenis-prevent` cho vùng cuộn nội bộ.
 - **Scroll Inertia & Parallax:** `[data-vel-tilt]` nghiêng `skewY` tối đa `±1.2deg` theo `smoothVel`; ảnh trong `.feature-art` / `.ts-feature-art` dịch chuyển parallax `±26px`; 4 khối `.ts-feature` trượt xen kẽ từ trái (`-68px`) cho khối lẻ và từ phải (`+68px`) cho khối chẵn (`860ms --ease-expo`).
-- **Page-Leave Outro đã gỡ khỏi storefront** (chặn điều hướng 840ms + phủ trang đích 440ms làm chậm phễu mua hàng). Bản xem thử tách riêng nằm tại `outro-preview.html` ở thư mục gốc repo để đánh giá lại trước khi quyết định.
+- **Page-Leave Outro đã gỡ khỏi storefront** (chặn điều hướng 840ms + phủ trang đích 440ms làm chậm phễu mua hàng).
+- **Home → Products View Transition (thử nghiệm trên nhánh `feat/home-products-transition`, `css/page-transition.css`):** Cross-document View Transitions (`@view-transition { navigation: auto; }`), chỉ load ở Home & Products qua section `Styles`. Header đứng yên (`view-transition-name: site-header`); click `.btn-hero-neon` → nút rung ~150ms → vỡ trắng 480ms (`.vt-burst-curtain`) → vén 240ms. Không `preventDefault`; tôn trọng `prefers-reduced-motion`; trình duyệt không hỗ trợ thì mở trang bình thường.
 - **Accessibility:** `@media (prefers-reduced-motion: reduce)` bắt buộc tắt mọi keyframes, tắt Lenis và hiện tức thì mọi phần tử `.reveal` / `.fs-char`.
 
 ---

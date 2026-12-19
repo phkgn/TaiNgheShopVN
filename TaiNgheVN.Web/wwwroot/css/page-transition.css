@@ -1,0 +1,103 @@
+/* ============================================================
+   Home -> Products page transition (experiment)
+   Cross-document View Transitions, không chặn điều hướng.
+   Chỉ load trên Home & Products (RenderSection "Styles").
+   ============================================================ */
+
+@view-transition {
+    navigation: auto;
+}
+
+:root {
+    --pt-root-out: 160ms;
+    --pt-root-in: 220ms;
+    --pt-out-delay: 0ms;
+    --pt-in-delay: 0ms;
+    --pt-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Khi CTA "Khám phá sản phẩm" kích hoạt burst: root cũ tan nhanh, root mới hiện dưới lớp trắng */
+html[data-vt-burst="1"] {
+    --pt-root-out: 140ms;
+    --pt-root-in: 200ms;
+    --pt-in-delay: 320ms;
+}
+
+::view-transition-old(root) {
+    animation: ptRootOut var(--pt-root-out) var(--pt-ease) var(--pt-out-delay) both;
+}
+::view-transition-new(root) {
+    animation: ptRootIn var(--pt-root-in) var(--ease-expo) var(--pt-in-delay) both;
+}
+@keyframes ptRootOut {
+    to { opacity: 0; }
+}
+@keyframes ptRootIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Header đứng yên giữa Home <-> Products */
+body.page-home .site-header,
+body.page-inner .site-header {
+    view-transition-name: site-header;
+}
+::view-transition-group(site-header) {
+    animation-duration: 1ms;
+}
+
+/* Nút CTA rung -> vỡ trắng -> trang Sản phẩm hiện ra */
+.btn-hero-neon.vt-burst-src,
+.vt-burst-curtain.vt-burst-dest {
+    view-transition-name: vt-burst;
+}
+::view-transition-group(vt-burst) {
+    animation-duration: 480ms;
+    animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
+}
+::view-transition-old(vt-burst) {
+    animation: vtBurstOld 480ms linear both;
+}
+::view-transition-new(vt-burst) {
+    animation: vtBurstNew 480ms linear both;
+}
+@keyframes vtBurstOld {
+    0%   { opacity: 1; transform: translate(0, 0) rotate(0deg); }
+    5%   { transform: translate(-4px, 1px) rotate(-2deg); }
+    10%  { transform: translate(4px, -1px) rotate(2deg); }
+    15%  { transform: translate(-3px, 0) rotate(-1.5deg); }
+    20%  { transform: translate(3px, 1px) rotate(1.5deg); }
+    25%  { transform: translate(-2px, 0) rotate(-1deg); }
+    30%  { transform: translate(2px, 0) rotate(1deg); }
+    34%  { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+    52%  { opacity: 0; }
+    100% { opacity: 0; }
+}
+@keyframes vtBurstNew {
+    0%, 30% { opacity: 0; }
+    48%, 100% { opacity: 1; }
+}
+
+.vt-burst-curtain {
+    position: fixed;
+    inset: 0;
+    z-index: 99990;
+    background: #FFFFFF;
+    opacity: 1;
+    transition: opacity 240ms var(--pt-ease);
+}
+.vt-burst-curtain.is-opening {
+    opacity: 0;
+    pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(*),
+    ::view-transition-new(*),
+    ::view-transition-group(*) {
+        animation: none !important;
+    }
+    .vt-burst-curtain {
+        display: none !important;
+    }
+}

@@ -318,6 +318,11 @@
     </div>
 </div>
 
+@section Styles {
+    <link rel="stylesheet" href="~/css/page-transition.css" asp-append-version="true" />
+    <script src="~/js/page-transition-early.js" asp-append-version="true"></script>
+}
+
 @section Scripts {
     <script nonce="@Context.GetCspNonce()">
         // Price range radio buttons sync with the custom min/max inputs.
