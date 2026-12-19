@@ -103,17 +103,12 @@ description: Quy chuẩn Design System & Style Guide nội bộ cho dự án Tai
 ## 4. Motion & Micro-interactions
 
 - **Easing Curves chuẩn:**
-  - `--ease-expo: cubic-bezier(0.16, 1, 0.3, 1)` — chuyển động chính (reveal, tab chip, 3D settle, word rise, outro zoom).
+  - `--ease-expo: cubic-bezier(0.16, 1, 0.3, 1)` — chuyển động chính (reveal, tab chip, 3D settle, word rise).
   - `--ease-quart: cubic-bezier(0.25, 1, 0.5, 1)` — chuyển động phụ.
-  - Wave Spring Pop: `cubic-bezier(0.22, 1.35, 0.36, 1)` — bật nảy có độ lướt nhẹ cho ký tự outro.
 - **Lenis Inertial Scroll:** `lerp: 0.08`, `wheelMultiplier: 0.95`, `touchMultiplier: 1.0`, `smoothWheel: true` (sweetspot: `lerp` 0.08–0.1, `wheelMultiplier` 0.9–1.0 — không vượt 1.1 vì gây cảm giác vọt/overshoot). Bắt buộc `lenis.stop()` khi mở modal/offcanvas và đặt `data-lenis-prevent` cho vùng cuộn nội bộ.
 - **Scroll Inertia & Parallax:** `[data-vel-tilt]` nghiêng `skewY` tối đa `±1.2deg` theo `smoothVel`; ảnh trong `.feature-art` / `.ts-feature-art` dịch chuyển parallax `±26px`; 4 khối `.ts-feature` trượt xen kẽ từ trái (`-68px`) cho khối lẻ và từ phải (`+68px`) cho khối chẵn (`860ms --ease-expo`).
-- **Page-Leave Outro Choreography (Tổng ~840ms):**
-  1. `0–280ms`: Toàn bộ `main, header, footer` blur tan biến (`filter: blur(18px); opacity: 0; scale(0.97)`).
-  2. `60–780ms`: `.page-outro__prism` (glare 7 màu mờ) zoom-in từ tâm (`scale(0.32) rotate(-32deg)` → `scale(1.24) rotate(18deg)`).
-  3. `190–840ms`: 9 ký tự `TaiNgheVN` pop-up lượn sóng cách nhau `58ms` (`translateY(34px) blur(10px)` → `-11px scale(1.08)` → `0`).
-  4. Trang đích nhận cờ `sessionStorage('tnvn_page_outro')` và vén/tan mờ mượt `440ms`. Luôn reset trên `pageshow` để không kẹt khi bấm Back.
-- **Accessibility:** `@media (prefers-reduced-motion: reduce)` bắt buộc tắt mọi keyframes, tắt Lenis, tắt outro và hiện tức thì mọi phần tử `.reveal` / `.fs-char`.
+- **Page-Leave Outro đã gỡ khỏi storefront** (chặn điều hướng 840ms + phủ trang đích 440ms làm chậm phễu mua hàng). Bản xem thử tách riêng nằm tại `outro-preview.html` ở thư mục gốc repo để đánh giá lại trước khi quyết định.
+- **Accessibility:** `@media (prefers-reduced-motion: reduce)` bắt buộc tắt mọi keyframes, tắt Lenis và hiện tức thì mọi phần tử `.reveal` / `.fs-char`.
 
 ---
 
@@ -133,7 +128,7 @@ description: Quy chuẩn Design System & Style Guide nội bộ cho dự án Tai
 
 ### Tránh làm (Don'ts)
 1. **Không dùng thanh điều hướng kéo dài 100% mép màn hình** hoặc gắn thêm `.utility-bar` cắt ngang đỉnh Hero.
-2. **Không thêm Dark Mode cho storefront** và **không dùng màu tím/cam** làm màu thương hiệu (7 màu chỉ được phép nằm trong lớp glare mờ `.prism-glare` / `.page-outro__prism`).
+2. **Không thêm Dark Mode cho storefront** và **không dùng màu tím/cam** làm màu thương hiệu (7 màu chỉ được phép nằm trong lớp glare mờ `.prism-glare`).
 3. **Không dùng emoji hoặc dấu chấm trang trí (`•`, `·` thừa, `.stock-dot`)** — dùng dấu gạch dài `—` hoặc `/` làm ngăn cách.
 4. **Không dùng card viền xám dày (`border: 1px solid #ccc`), nút viền Bootstrap cũ, hay các thanh progress-bar kiểu SaaS/AI slop.**
 5. **Không dùng `overflow: hidden` trên `.site-header`** (sẽ cắt mất live-search dropdown, menu tài khoản và mobile drawer) và không để text trắng trên nền trắng khi mở mobile drawer trên Hero tối.

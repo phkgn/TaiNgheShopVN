@@ -1176,61 +1176,6 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        // Page-Leave Outro (from Home -> any other page) & Seamless Intro Peel on arrival
-        var pageOutro = document.getElementById('pageOutro');
-        if (pageOutro && !reduceMotion) {
-            var isNavigatingOut = false;
-
-            function resetOutroState() {
-                isNavigatingOut = false;
-                pageOutro.classList.remove('is-leaving', 'is-entering', 'is-peeling');
-                document.body.classList.remove('is-exiting');
-            }
-
-            // Peel curtain away cleanly when arriving from a Home outro transition
-            if (pageOutro.classList.contains('is-entering')) {
-                try { sessionStorage.removeItem('tnvn_page_outro'); } catch (err) { /* ignore */ }
-                window.requestAnimationFrame(function () {
-                    window.requestAnimationFrame(function () {
-                        pageOutro.classList.remove('is-entering');
-                        pageOutro.classList.add('is-peeling');
-                        window.setTimeout(resetOutroState, 520);
-                    });
-                });
-            }
-
-            // Always reset when returning via browser Back/Forward (bfcache)
-            window.addEventListener('pageshow', resetOutroState);
-
-            // Trigger outro when leaving Home page to any other internal page
-            if (document.body.classList.contains('page-home')) {
-                document.addEventListener('click', function (e) {
-                    if (isNavigatingOut || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                    var link = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-                    if (!link) return;
-                    if (link.hasAttribute('data-bs-toggle') || link.hasAttribute('data-bs-dismiss') || link.hasAttribute('download')) return;
-                    if (link.target && link.target !== '_self') return;
-                    var rawHref = link.getAttribute('href') || '';
-                    if (!rawHref || rawHref.charAt(0) === '#' || rawHref.indexOf('mailto:') === 0 || rawHref.indexOf('tel:') === 0 || rawHref.indexOf('javascript:') === 0) return;
-
-                    var dest;
-                    try { dest = new URL(link.href, window.location.href); } catch (err) { return; }
-                    if (dest.origin !== window.location.origin) return;
-                    if (dest.pathname === window.location.pathname && dest.search === window.location.search) return;
-                    if (/^\/admin(\/|$)/i.test(dest.pathname)) return;
-
-                    e.preventDefault();
-                    isNavigatingOut = true;
-                    try { sessionStorage.setItem('tnvn_page_outro', '1'); } catch (err) { /* ignore */ }
-                    document.body.classList.add('is-exiting');
-                    pageOutro.classList.add('is-leaving');
-                    window.setTimeout(function () {
-                        window.location.href = dest.href;
-                    }, 840);
-                });
-            }
-        }
-
         if (!reduceMotion && typeof window.Lenis === 'function') {
             var lenis = new window.Lenis({
                 lerp: 0.08,

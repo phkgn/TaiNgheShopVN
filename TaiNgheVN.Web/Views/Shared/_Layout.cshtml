@@ -50,22 +50,6 @@
 </head>
 <body class="site-body @(onHome ? "page-home" : "page-inner")">
     <div class="prism-glare" aria-hidden="true"></div>
-    <div class="page-outro" id="pageOutro" aria-hidden="true">
-        <div class="page-outro__prism" aria-hidden="true"></div>
-        <div class="page-outro__brand">
-            <span class="po-char">T</span><span class="po-char">a</span><span class="po-char">i</span><span class="po-char">N</span><span class="po-char">g</span><span class="po-char">h</span><span class="po-char">e</span><span class="po-char">V</span><span class="po-char">N</span>
-        </div>
-    </div>
-    <script nonce="@Context.GetCspNonce()">
-        (function () {
-            try {
-                if (sessionStorage.getItem('tnvn_page_outro') === '1') {
-                    var o = document.getElementById('pageOutro');
-                    if (o) o.classList.add('is-entering');
-                }
-            } catch (e) { }
-        })();
-    </script>
     <a class="skip-link" href="#main-content">Bỏ qua điều hướng</a>
     @* Token dùng chung cho AJAX (mini-cart, wishlist, compare...) trên cả trang không có form *@
     <div class="d-none" aria-hidden="true">@Html.AntiForgeryToken()</div>
