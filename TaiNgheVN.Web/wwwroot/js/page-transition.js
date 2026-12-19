@@ -22,7 +22,7 @@
         clearWaveState();
     }
 
-    // Trang đích (/Products): màn trắng đã được phủ từ <head>; vén dần ra
+    // Trang đích (/Products): màn trắng đã phủ từ <head>; mờ dần + nội dung trồi lên
     function setupDestination() {
         if (!document.documentElement.hasAttribute('data-pt-wave')) return;
         try { sessionStorage.removeItem(WAVE_KEY); } catch (e) { }
@@ -33,7 +33,7 @@
                 window.setTimeout(function () {
                     document.documentElement.removeAttribute('data-pt-wave');
                     document.documentElement.classList.remove('pt-wave-open');
-                }, 260);
+                }, 400);
             });
         });
         window.addEventListener('pageshow', function (e) {
@@ -51,18 +51,26 @@
         var maxR = Math.hypot(
             Math.max(cx, window.innerWidth - cx),
             Math.max(cy, window.innerHeight - cy)
-        ) + 48;
+        ) + 56;
         var targetDiameter = maxR * 2;
 
         var layer = document.createElement('div');
         layer.className = 'pt-wave-layer';
         layer.setAttribute('aria-hidden', 'true');
+        layer.style.setProperty('--pt-cx', cx + 'px');
+        layer.style.setProperty('--pt-cy', cy + 'px');
 
-        for (var i = 1; i <= 3; i++) {
+        var veil = document.createElement('span');
+        veil.className = 'pt-wave-veil';
+        layer.appendChild(veil);
+
+        var bloom = document.createElement('span');
+        bloom.className = 'pt-wave-bloom';
+        layer.appendChild(bloom);
+
+        for (var i = 1; i <= 5; i++) {
             var ring = document.createElement('span');
             ring.className = 'pt-wave-ring pt-wave-ring-' + i;
-            ring.style.left = cx + 'px';
-            ring.style.top = cy + 'px';
             layer.appendChild(ring);
         }
 
@@ -72,34 +80,35 @@
         disc.style.top = cy + 'px';
         disc.style.width = rect.width + 'px';
         disc.style.height = h + 'px';
-        disc.style.transition = 'opacity 70ms ease, width 120ms cubic-bezier(0.2, 0, 0, 1), height 120ms cubic-bezier(0.2, 0, 0, 1), border-radius 120ms ease';
+        disc.style.transition = 'opacity 80ms ease, width 120ms cubic-bezier(0.16, 1, 0.3, 1), height 120ms cubic-bezier(0.16, 1, 0.3, 1), border-radius 120ms ease';
         layer.appendChild(disc);
         document.body.appendChild(layer);
 
         cta.classList.add('pt-wave-press');
 
-        // 60ms: nút bắt đầu nhún xong → 3 vòng sóng bung ra, đĩa trắng thay nút
+        // 60ms: nút nhún xong → sóng âm bung ra, đĩa trắng thay nút
         window.setTimeout(function () {
             cta.classList.add('pt-wave-hidden');
             disc.style.opacity = '1';
-            disc.style.width = (h * 1.02) + 'px';
-            disc.style.height = (h * 1.02) + 'px';
+            disc.style.width = (h * 1.04) + 'px';
+            disc.style.height = (h * 1.04) + 'px';
             disc.style.borderRadius = '50%';
             layer.classList.add('is-active');
         }, 60);
 
-        // 180ms: vòng tròn trắng mở rộng phủ kín màn hình
+        // 180ms: vòng tròn trắng + halo mở rộng phủ kín màn hình
         window.setTimeout(function () {
-            disc.style.transition = 'width 190ms cubic-bezier(0.45, 0, 0.25, 1), height 190ms cubic-bezier(0.45, 0, 0.25, 1)';
+            disc.classList.add('is-expanding');
+            disc.style.transition = 'width 240ms cubic-bezier(0.45, 0, 0.22, 1), height 240ms cubic-bezier(0.45, 0, 0.22, 1)';
             disc.style.width = targetDiameter + 'px';
             disc.style.height = targetDiameter + 'px';
         }, 180);
 
-        // 380ms: màn hình đã trắng → điều hướng sang /Products
+        // 420ms: màn hình đã trắng → điều hướng sang /Products
         window.setTimeout(function () {
             try { sessionStorage.setItem(WAVE_KEY, '1'); } catch (e) { }
             window.location.href = href;
-        }, 380);
+        }, 420);
 
         // Fallback nếu vì lý do gì đó điều hướng không xảy ra
         window.setTimeout(function () {

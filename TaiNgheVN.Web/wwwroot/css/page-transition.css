@@ -6,71 +6,145 @@
 
 :root {
     --pt-ease: cubic-bezier(0.2, 0, 0, 1);
+    --pt-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Nút CTA nhún nhẹ khi nhấn rồi ẩn để nhường chỗ cho đĩa trắng */
+/* Nút CTA nhún nhẹ + glow khi nhấn rồi ẩn để nhường chỗ cho đĩa trắng */
 .btn-hero-neon.pt-wave-press {
-    transform: scale(0.95) !important;
-    transition: transform 80ms cubic-bezier(0.2, 0, 0, 1) !important;
+    transform: scale(0.94) !important;
+    box-shadow: 0 0 0 6px rgba(126, 231, 255, 0.16), 0 14px 38px -8px rgba(56, 210, 255, 0.42) !important;
+    transition: transform 90ms cubic-bezier(0.2, 0, 0, 1), box-shadow 90ms cubic-bezier(0.2, 0, 0, 1) !important;
+}
+.btn-hero-neon.pt-wave-press i {
+    transform: translateX(4px);
+    transition: transform 120ms var(--pt-expo);
 }
 .btn-hero-neon.pt-wave-hidden {
     opacity: 0 !important;
     pointer-events: none;
 }
 
-/* Lớp overlay vẽ vòng sóng + đĩa trắng mở rộng từ tâm nút (trang Home) */
+/* Lớp overlay vẽ sóng âm + đĩa trắng mở rộng từ tâm nút (trang Home) */
 .pt-wave-layer {
     position: fixed;
     inset: 0;
     z-index: 99980;
     pointer-events: none;
     overflow: hidden;
+    --pt-cx: 50vw;
+    --pt-cy: 50vh;
 }
+
+/* Vignette tối nhẹ quanh tâm để vòng sóng và đĩa trắng nổi hơn */
+.pt-wave-veil {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(
+        circle at var(--pt-cx) var(--pt-cy),
+        rgba(3, 8, 22, 0) 0%,
+        rgba(3, 8, 22, 0.22) 55%,
+        rgba(3, 8, 22, 0.46) 100%
+    );
+    opacity: 0;
+    transition: opacity 200ms var(--pt-ease);
+}
+.pt-wave-layer.is-active .pt-wave-veil {
+    opacity: 1;
+}
+
+/* Bloom sáng bung tại tâm nút khi bắt đầu lan sóng */
+.pt-wave-bloom {
+    position: fixed;
+    left: var(--pt-cx);
+    top: var(--pt-cy);
+    width: 52px;
+    height: 52px;
+    border-radius: 50%;
+    background: radial-gradient(
+        circle,
+        rgba(255, 255, 255, 0.95) 0%,
+        rgba(126, 231, 255, 0.55) 34%,
+        rgba(126, 231, 255, 0) 70%
+    );
+    transform: translate(-50%, -50%) scale(0.45);
+    opacity: 0;
+}
+.pt-wave-layer.is-active .pt-wave-bloom {
+    animation: ptBloom 420ms var(--pt-expo) 0ms forwards;
+}
+@keyframes ptBloom {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.45); }
+    22%  { opacity: 0.95; }
+    100% { opacity: 0; transform: translate(-50%, -50%) scale(10); }
+}
+
+/* 5 vòng sóng đồng tâm bung ra, màu cyan/trắng xen kẽ */
 .pt-wave-ring {
     position: fixed;
+    left: var(--pt-cx);
+    top: var(--pt-cy);
     width: 46px;
     height: 46px;
     border-radius: 50%;
-    border: 2px solid rgba(126, 231, 255, 0.85);
-    box-shadow: 0 0 18px rgba(56, 210, 255, 0.5);
+    border: 2px solid var(--ring, rgba(126, 231, 255, 0.85));
+    box-shadow: 0 0 16px var(--ring-glow, rgba(56, 210, 255, 0.45));
     transform: translate(-50%, -50%);
     opacity: 0;
 }
-.pt-wave-ring-2 {
-    border-color: rgba(255, 255, 255, 0.82);
-    box-shadow: 0 0 16px rgba(255, 255, 255, 0.45);
-}
-.pt-wave-ring-3 {
-    border-color: rgba(126, 231, 255, 0.65);
-    box-shadow: 0 0 14px rgba(56, 210, 255, 0.4);
-}
+.pt-wave-ring-1 { --ring: rgba(255, 255, 255, 0.92); --ring-glow: rgba(255, 255, 255, 0.5); }
+.pt-wave-ring-2 { --ring: rgba(126, 231, 255, 0.85); --ring-glow: rgba(56, 210, 255, 0.5); }
+.pt-wave-ring-3 { --ring: rgba(255, 255, 255, 0.7);  --ring-glow: rgba(255, 255, 255, 0.38); }
+.pt-wave-ring-4 { --ring: rgba(126, 231, 255, 0.6); --ring-glow: rgba(56, 210, 255, 0.36); }
+.pt-wave-ring-5 { --ring: rgba(255, 255, 255, 0.45); --ring-glow: rgba(255, 255, 255, 0.28); }
+
 .pt-wave-layer.is-active .pt-wave-ring-1 {
-    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 0ms forwards;
+    animation: ptRingExpand 420ms var(--pt-expo) 0ms forwards;
 }
 .pt-wave-layer.is-active .pt-wave-ring-2 {
-    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 55ms forwards;
+    animation: ptRingExpand 440ms var(--pt-expo) 45ms forwards;
 }
 .pt-wave-layer.is-active .pt-wave-ring-3 {
-    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
+    animation: ptRingExpand 460ms var(--pt-expo) 90ms forwards;
+}
+.pt-wave-layer.is-active .pt-wave-ring-4 {
+    animation: ptRingExpand 470ms var(--pt-expo) 135ms forwards;
+}
+.pt-wave-layer.is-active .pt-wave-ring-5 {
+    animation: ptRingExpand 480ms var(--pt-expo) 180ms forwards;
 }
 @keyframes ptRingExpand {
     0%   { opacity: 0; width: 46px; height: 46px; }
-    16%  { opacity: 0.95; }
-    100% { opacity: 0; width: 560px; height: 560px; }
+    14%  { opacity: 0.92; }
+    60%  { opacity: 0.38; }
+    100% { opacity: 0; width: 640px; height: 640px; }
 }
 
-/* Đĩa trắng: pill → vòng tròn → phủ kín màn hình */
+/* Đĩa trắng: pill -> vòng tròn có viền halo -> phủ kín màn hình */
 .pt-wave-disc {
     position: fixed;
     display: block;
     border-radius: 999px;
     background: #FFFFFF;
-    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 28px rgba(126, 231, 255, 0.45);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.92), 0 0 34px rgba(126, 231, 255, 0.55);
     transform: translate(-50%, -50%);
     opacity: 0;
 }
+.pt-wave-disc::after {
+    content: "";
+    position: absolute;
+    inset: -10px;
+    border-radius: inherit;
+    border: 2px solid rgba(126, 231, 255, 0.7);
+    box-shadow: 0 0 26px rgba(56, 210, 255, 0.5);
+    opacity: 0;
+    transition: opacity 140ms ease;
+    pointer-events: none;
+}
+.pt-wave-disc.is-expanding::after {
+    opacity: 1;
+}
 
-/* Trang đích (/Products): phủ trắng ngay từ paint đầu tiên rồi mờ dần lộ trang */
+/* Trang đích (/Products): phủ trắng ngay từ paint đầu, mờ dần + nội dung trồi lên */
 html[data-pt-wave="1"] body::before {
     content: "";
     position: fixed;
@@ -78,11 +152,18 @@ html[data-pt-wave="1"] body::before {
     z-index: 99990;
     background: #FFFFFF;
     opacity: 1;
-    transition: opacity 200ms var(--pt-ease);
+    transition: opacity 320ms var(--pt-expo);
     pointer-events: none;
 }
 html[data-pt-wave="1"].pt-wave-open body::before {
     opacity: 0;
+}
+html[data-pt-wave="1"].pt-wave-open .catalog-page {
+    animation: ptContentIn 440ms var(--pt-expo);
+}
+@keyframes ptContentIn {
+    from { opacity: 0; transform: translateY(14px); }
+    to   { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -91,5 +172,8 @@ html[data-pt-wave="1"].pt-wave-open body::before {
     }
     html[data-pt-wave="1"] body::before {
         display: none !important;
+    }
+    html[data-pt-wave="1"].pt-wave-open .catalog-page {
+        animation: none !important;
     }
 }
