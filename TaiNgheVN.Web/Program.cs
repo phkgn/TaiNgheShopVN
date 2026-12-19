@@ -768,7 +768,7 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
     var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
         ["Sony WH-1000XM5"] = "p01-sony-xm5.webp",
-        ["Apple AirPods Pro 2"] = "p02-airpods-pro2.jpg",
+        ["Apple AirPods Pro 2"] = "p02-airpods-pro2.webp",
         ["Samsung Galaxy Buds2 Pro"] = "p03-buds2pro.png",
         ["SteelSeries Arctis Nova Pro"] = "p04-steelseries-nova.jpg",
         ["JBL Endurance Peak 3"] = "p05-jbl-peak3.png",
@@ -831,9 +831,9 @@ static async Task SeedRealProductImagesAsync(AppDbContext db, IServiceProvider s
         ["Soundcore Space 2"] = "p64-soundcore-space2.webp",
         ["Beats Studio Pro USB-C"] = "p65-beats-studiopro.jpg",
         ["Sony WH-CH720N"] = "p66-sony-ch720n.jpg",
-        ["Apple AirPods Max 2"] = "p67-airpods-max2.jpg",
+        ["Apple AirPods Max 2"] = "p67-airpods-max2.webp",
         ["Apple AirPods 5"] = "p68-airpods5.jpg",
-        ["Apple AirPods Pro 3"] = "p69-airpods-pro3.jpg",
+        ["Apple AirPods Pro 3"] = "p69-airpods-pro3.webp",
         ["Samsung Galaxy Buds4 Pro"] = "p70-buds4pro.jpg",
         ["Samsung Galaxy Buds3 FE"] = "p71-buds3fe.jpg",
         ["Sony WF-1000XM6"] = "p72-sony-wf1000xm6.jpg",
