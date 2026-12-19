@@ -44,14 +44,14 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     transform: translate(-50%, -50%);
     background: conic-gradient(
         from 0deg at 50% 50%,
-        var(--prism-c1, rgba(255, 64, 108, 0.50)) 0deg,
-        var(--prism-c2, rgba(255, 152, 24, 0.44)) 50deg,
-        var(--prism-c3, rgba(255, 224, 58, 0.40)) 102deg,
-        var(--prism-c4, rgba(14, 238, 156, 0.48)) 156deg,
-        var(--prism-c5, rgba(0, 174, 255, 0.56)) 210deg,
-        var(--prism-c6, rgba(64, 102, 255, 0.52)) 264deg,
-        var(--prism-c7, rgba(202, 104, 255, 0.46)) 316deg,
-        var(--prism-c1, rgba(255, 64, 108, 0.50)) 360deg
+        rgba(255, 64, 108, 0.50) 0deg,
+        rgba(255, 152, 24, 0.44) 50deg,
+        rgba(255, 224, 58, 0.40) 102deg,
+        rgba(14, 238, 156, 0.48) 156deg,
+        rgba(0, 174, 255, 0.56) 210deg,
+        rgba(64, 102, 255, 0.52) 264deg,
+        rgba(202, 104, 255, 0.46) 316deg,
+        rgba(255, 64, 108, 0.50) 360deg
     );
     filter: blur(106px) saturate(165%);
     opacity: 0.72;
@@ -63,10 +63,10 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     width: min(860px, 96vw);
     height: min(620px, 74vh);
     transform: translate(-50%, -50%);
-    background: radial-gradient(circle at 28% 36%, var(--prism-a, rgba(0, 184, 255, 0.58)) 0%, transparent 52%),
-                radial-gradient(circle at 74% 32%, var(--prism-b, rgba(255, 76, 132, 0.50)) 0%, transparent 50%),
-                radial-gradient(circle at 52% 76%, var(--prism-c, rgba(24, 238, 168, 0.46)) 0%, transparent 54%),
-                radial-gradient(circle at 70% 68%, var(--prism-a, rgba(190, 104, 255, 0.46)) 0%, transparent 52%);
+    background: radial-gradient(circle at 28% 36%, rgba(0, 184, 255, 0.58) 0%, transparent 52%),
+                radial-gradient(circle at 74% 32%, rgba(255, 76, 132, 0.50) 0%, transparent 50%),
+                radial-gradient(circle at 52% 76%, rgba(24, 238, 168, 0.46) 0%, transparent 54%),
+                radial-gradient(circle at 70% 68%, rgba(190, 104, 255, 0.46) 0%, transparent 52%);
     filter: blur(94px) saturate(175%);
     opacity: 0.48;
     animation: prismBreathePulse 9.2s ease-in-out infinite;
@@ -855,14 +855,14 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     z-index: 0;
     background: conic-gradient(
         from 40deg at 50% 50%,
-        var(--prism-c1, rgba(255, 72, 114, 0.56)),
-        var(--prism-c2, rgba(255, 162, 34, 0.50)),
-        var(--prism-c3, rgba(255, 232, 78, 0.44)),
-        var(--prism-c4, rgba(18, 245, 166, 0.54)),
-        var(--prism-c5, rgba(0, 180, 255, 0.64)),
-        var(--prism-c6, rgba(72, 112, 255, 0.58)),
-        var(--prism-c7, rgba(202, 110, 255, 0.52)),
-        var(--prism-c1, rgba(255, 72, 114, 0.56))
+        rgba(255, 72, 114, 0.56),
+        rgba(255, 162, 34, 0.50),
+        rgba(255, 232, 78, 0.44),
+        rgba(18, 245, 166, 0.54),
+        rgba(0, 180, 255, 0.64),
+        rgba(72, 112, 255, 0.58),
+        rgba(202, 110, 255, 0.52),
+        rgba(255, 72, 114, 0.56)
     );
     filter: blur(82px) saturate(190%);
     mix-blend-mode: screen;
