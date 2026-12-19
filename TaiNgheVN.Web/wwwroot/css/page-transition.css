@@ -1,62 +1,32 @@
 /* ============================================================
    Storefront page transition (experiment): CSS-only, native View Transitions
-   - Rời Home: khối hero tối ở đầu trang trượt lên & mờ dần
-   - Header/nav tách lớp đứng yên, crossfade nhẹ tại chỗ (không biến mất)
-   - Trang mới fade-in đè lên trang cũ (trang cũ giữ nguyên làm nền → không bị hụt/trống)
-   Không JS, không chặn điều hướng.
+   - Rời Home: toàn trang cũ (hero xanh đen + nội dung) mờ dần bằng blur + nhấc nhẹ lên
+     trong khi trang mới fade-in đè lên (không có layer rời nào đè lên header/nav)
+   - Không named element, không khung viền cứng, không JS, không chặn điều hướng.
    ============================================================ */
 
 @view-transition {
     navigation: auto;
 }
 
-:root {
-    --pt-ease: cubic-bezier(0.2, 0, 0, 1);
-    --pt-expo: cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/* Trang mới fade-in đè lên trang cũ; trang cũ giữ nguyên opacity 1 nên không bao giờ hụt nền */
+/* Trang cũ (Home) giữ opaque làm nền, nhấc lên 32px + blur mềm dần.
+   Blur áp lên toàn snapshot nên mép dưới/trên tự tan mềm, không lộ viền khung. */
 ::view-transition-old(root) {
-    animation: none;
+    animation: ptOldOut 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
+@keyframes ptOldOut {
+    0%   { opacity: 1; transform: translateY(0); filter: blur(0px); }
+    45%  { opacity: 1; transform: translateY(-14px); filter: blur(4px); }
+    100% { opacity: 1; transform: translateY(-32px); filter: blur(14px); }
+}
+
+/* Trang mới fade-in + nhích lên phủ lên trang cũ (không có khoảng hụt nền) */
 ::view-transition-new(root) {
-    animation: ptRootIn 280ms var(--pt-expo) both;
+    animation: ptNewIn 460ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
-@keyframes ptRootIn {
-    from { opacity: 0; }
-    to   { opacity: 1; }
-}
-
-/* Header/nav đứng yên, chỉ crossfade style on-hero <-> light tại chỗ */
-.site-header {
-    view-transition-name: z-site-header;
-}
-::view-transition-group(z-site-header) {
-    animation-duration: 240ms;
-    animation-timing-function: var(--pt-ease);
-}
-
-/* Hero tối đầu trang Home: khi rời Home thì rút lên trên & mờ dần (tên a-* để vẽ dưới header) */
-body.page-home .home-hero-band {
-    view-transition-name: a-home-hero;
-}
-::view-transition-group(a-home-hero) {
-    animation-duration: 420ms;
-    animation-timing-function: var(--pt-expo);
-}
-::view-transition-old(a-home-hero) {
-    animation: ptHeroOut 420ms var(--pt-expo) both;
-}
-@keyframes ptHeroOut {
-    0%   { opacity: 1; transform: translateY(0) scale(1); }
-    100% { opacity: 0; transform: translateY(-88px) scale(0.97); }
-}
-::view-transition-new(a-home-hero) {
-    animation: ptHeroIn 420ms var(--pt-expo) both;
-}
-@keyframes ptHeroIn {
-    0%   { opacity: 0; transform: translateY(26px) scale(0.985); }
-    100% { opacity: 1; transform: translateY(0) scale(1); }
+@keyframes ptNewIn {
+    0%   { opacity: 0; transform: translateY(14px); }
+    100% { opacity: 1; transform: translateY(0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
