@@ -409,6 +409,214 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         }
     }
 
+    private static readonly string[] WhitespaceEquivalentQueries =
+    {
+        "ZZSuggest Model",
+        "ZZSuggest\tModel",
+        "ZZSuggest\nModel",
+        "ZZSuggest\u00A0Model",
+        "ZZSuggest  Model",
+        "  ZZSuggest!!  Model  "
+    };
+
+    [Fact]
+    public void CanonicalKey_AndTokens_AgreeAcrossWhitespaceVariants()
+    {
+        var expectedKey = VietnameseText.CanonicalKey(WhitespaceEquivalentQueries[0]);
+        var expectedTokens = VietnameseText.Tokens(WhitespaceEquivalentQueries[0]);
+        Assert.Equal("zzsuggest model", expectedKey);
+        Assert.Equal(new[] { "zzsuggest", "model" }, expectedTokens);
+
+        foreach (var q in WhitespaceEquivalentQueries)
+        {
+            Assert.Equal(expectedKey, VietnameseText.CanonicalKey(q));
+            Assert.Equal(expectedTokens, VietnameseText.Tokens(q));
+            Assert.Equal(expectedTokens, VietnameseText.CanonicalKey(q).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        foreach (var (plain, variant) in new[]
+                 {
+                     ("sony anc", "sony\tanc"),
+                     ("chong on", "chong\non"),
+                     ("tai nghe", "tai\u00A0nghe")
+                 })
+        {
+            Assert.Equal(VietnameseText.CanonicalKey(plain), VietnameseText.CanonicalKey(variant));
+            Assert.Equal(VietnameseText.Tokens(plain), VietnameseText.Tokens(variant));
+        }
+    }
+
+    [Theory]
+    [InlineData("\t")]
+    [InlineData("\n")]
+    [InlineData("\u00A0")]
+    [InlineData("  ")]
+    public async Task SuggestAsync_WhitespaceVariantFirst_DoesNotPoisonNormalSpaceQuery(string separator)
+    {
+        var dbPath = await CreateMigratedDbAsync();
+        try
+        {
+            await using var db = new AppDbContext(Options(dbPath));
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var service = new SemanticSuggestService(db, cache);
+
+            var whitespaceQuery = "ZZSuggest" + separator + "Model";
+            var first = await service.SuggestAsync(whitespaceQuery, 1);
+            Assert.Single(first);
+
+            var second = await service.SuggestAsync("ZZSuggest Model", 6);
+            Assert.Equal(6, second.Count);
+            Assert.Equal(first[0].Id, second[0].Id);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task SuggestAsync_AllWhitespaceVariants_ShareOneCacheEntryAndResults()
+    {
+        var dbPath = await CreateMigratedDbAsync();
+        try
+        {
+            var counter = new ReaderCounter();
+            await using var db = new AppDbContext(Options(dbPath, counter));
+            var cache = new MemoryCache(new MemoryCacheOptions());
+            var service = new SemanticSuggestService(db, cache);
+
+            var baseline = await service.SuggestAsync("ZZSuggest Model", 8);
+            Assert.Equal(8, baseline.Count);
+            var readsAfterFirst = counter.Count;
+            Assert.True(readsAfterFirst > 0);
+
+            foreach (var query in WhitespaceEquivalentQueries.Skip(1))
+            {
+                var items = await service.SuggestAsync(query, 4);
+                Assert.Equal(4, items.Count);
+                Assert.Equal(baseline.Take(4).Select(x => x.Id), items.Select(x => x.Id));
+                Assert.Equal(readsAfterFirst, counter.Count);
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+    [Fact]
+    public void TokenCounts_AgreeAcrossWhitespaceVariants()
+    {
+        var expected = VietnameseText.TokenCounts("ZZSuggest Model");
+        Assert.Equal(1, expected["zzsuggest"]);
+        Assert.Equal(1, expected["model"]);
+
+        foreach (var q in WhitespaceEquivalentQueries)
+        {
+            var counts = VietnameseText.TokenCounts(q);
+            Assert.Equal(expected.Count, counts.Count);
+            foreach (var kv in expected)
+                Assert.Equal(kv.Value, counts.GetValueOrDefault(kv.Key));
+
+            var canonicalTokens = VietnameseText.CanonicalKey(q)
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var expectedCounts = canonicalTokens
+                .GroupBy(t => t)
+                .ToDictionary(g => g.Key, g => g.Count());
+            Assert.Equal(expectedCounts.Count, counts.Count);
+            foreach (var kv in expectedCounts)
+                Assert.Equal(kv.Value, counts.GetValueOrDefault(kv.Key));
+        }
+
+        foreach (var (plain, variant) in new[]
+                 {
+                     ("bass bass", "bass\tbass"),
+                     ("chong on", "chong\non"),
+                     ("tai nghe", "tai\u00A0nghe")
+                 })
+        {
+            var plainCounts = VietnameseText.TokenCounts(plain);
+            var variantCounts = VietnameseText.TokenCounts(variant);
+            Assert.Equal(plainCounts.Count, variantCounts.Count);
+            foreach (var kv in plainCounts)
+                Assert.Equal(kv.Value, variantCounts.GetValueOrDefault(kv.Key));
+        }
+    }
+
+    [Fact]
+    public async Task SuggestAsync_DocumentFieldsWithWhitespaceVariants_MatchCanonicalQueryTokens()
+    {
+        var dbPath = await CreateMigratedDbAsync();
+        try
+        {
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var now = DateTime.UtcNow;
+                db.Products.AddRange(
+                    new Product
+                    {
+                        Name = "DocWhitespace\tNeedleTab", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespace\nNeedleLF", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespace\u00A0NeedleNBSP", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespace  NeedleDouble", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespaceNeedleDescription", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "DocField\tNeedleDesc", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespaceNeedleTechSpecs", Brand = "DocBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc",
+                        TechSpecsJson = "{\"Spec\":\"DocField\u00A0NeedleSpecs\"}", CreatedDate = now
+                    },
+                    new Product
+                    {
+                        Name = "DocWhitespaceNeedleBrandTarget", Brand = "DocField\nNeedleBrand", Price = 1_000_000, Stock = 5,
+                        CategoryId = 1, Description = "desc", CreatedDate = now
+                    });
+                await db.SaveChangesAsync();
+            }
+
+            await using (var db = new AppDbContext(Options(dbPath)))
+            {
+                var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+                var expectations = new Dictionary<string, string>
+                {
+                    ["NeedleTab"] = "DocWhitespace\tNeedleTab",
+                    ["NeedleLF"] = "DocWhitespace\nNeedleLF",
+                    ["NeedleNBSP"] = "DocWhitespace\u00A0NeedleNBSP",
+                    ["NeedleDouble"] = "DocWhitespace  NeedleDouble",
+                    ["NeedleDesc"] = "DocWhitespaceNeedleDescription",
+                    ["NeedleSpecs"] = "DocWhitespaceNeedleTechSpecs",
+                    ["NeedleBrand"] = "DocWhitespaceNeedleBrandTarget"
+                };
+                foreach (var (query, expectedName) in expectations)
+                {
+                    var items = await service.SuggestAsync(query, 8);
+                    Assert.True(items.Count > 0, "Không có semantic match cho token trường sản phẩm: " + query);
+                    Assert.Contains(items, x => x.Name == expectedName);
+                }
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
     [Fact]
     public void FrontendLiveSearch_ConsumesSemanticSuggestContract()
     {

@@ -41,7 +41,9 @@ public class SemanticSuggestService
         if (q.Length < MinQueryLength || limit <= 0) return new();
         limit = Math.Min(limit, MaxLimit);
 
-        var cacheKey = CacheKeyPrefix + VietnameseText.CanonicalKey(q);
+        // Dùng một canonical query duy nhất cho cả cache key lẫn token/price computation.
+        var canonicalQuery = VietnameseText.CanonicalKey(q);
+        var cacheKey = CacheKeyPrefix + canonicalQuery;
         if (_cache.TryGetValue(cacheKey, out List<SuggestItem>? cached) && cached is not null)
             return cached.Take(limit).ToList();
 
@@ -49,9 +51,9 @@ public class SemanticSuggestService
         // SetIfCurrent từ chối ghi kết quả cũ vào cache (tránh repopulate stale sau invalidate).
         var catalogSnapshot = CatalogSuggestCache.Capture(_cache);
 
-        var queryTokens = new HashSet<string>(VietnameseText.Tokens(q));
+        var queryTokens = new HashSet<string>(VietnameseText.Tokens(canonicalQuery));
         queryTokens = VietnameseText.Expand(queryTokens);
-        var (minPrice, maxPrice) = VietnameseText.ParsePriceRange(q);
+        var (minPrice, maxPrice) = VietnameseText.ParsePriceRange(canonicalQuery);
 
         // Nạp toàn bộ danh mục theo thứ tự Id xác định (không cắt tùy ý 500 dòng) với
         // projection gọn + AsNoTracking để scoring reproducible và không bỏ sót sản phẩm.
