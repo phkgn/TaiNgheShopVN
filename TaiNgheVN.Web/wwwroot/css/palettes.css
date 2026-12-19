@@ -164,6 +164,7 @@ html[data-palette="amber"] {
     --art-mid: #C9EEFF;
     --art-to: #EEF8FF;
     --stage-from: #ECF5FE;
+    --photo-bg: var(--stage-from);
     --stage-to: #E1EFFD;
     --thumb-bg: #EDF5FD;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(225, 243, 255, 0.58) 100%);
@@ -178,6 +179,7 @@ html[data-palette="teal"] {
     --art-mid: #CCFBF1;
     --art-to: #F0FDFA;
     --stage-from: #E6FFFB;
+    --photo-bg: var(--stage-from);
     --stage-to: #CCFBF1;
     --thumb-bg: #E6FFFB;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(204, 251, 241, 0.60) 100%);
@@ -192,6 +194,7 @@ html[data-palette="emerald"] {
     --art-mid: #D1FAE5;
     --art-to: #F0FDF4;
     --stage-from: #ECFDF5;
+    --photo-bg: var(--stage-from);
     --stage-to: #D1FAE5;
     --thumb-bg: #ECFDF5;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(209, 250, 229, 0.60) 100%);
@@ -206,6 +209,7 @@ html[data-palette="indigo"] {
     --art-mid: #E0E7FF;
     --art-to: #F5F3FF;
     --stage-from: #EEF0FF;
+    --photo-bg: var(--stage-from);
     --stage-to: #E0E7FF;
     --thumb-bg: #EEF0FF;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(224, 231, 255, 0.60) 100%);
@@ -220,6 +224,7 @@ html[data-palette="rose"] {
     --art-mid: #FFE4E6;
     --art-to: #FFF7F8;
     --stage-from: #FFF1F4;
+    --photo-bg: var(--stage-from);
     --stage-to: #FFE4E6;
     --thumb-bg: #FFF1F4;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(255, 228, 230, 0.60) 100%);
@@ -234,6 +239,7 @@ html[data-palette="amber"] {
     --art-mid: #FEF3C7;
     --art-to: #FFFBEB;
     --stage-from: #FFF8E6;
+    --photo-bg: var(--stage-from);
     --stage-to: #FEF3C7;
     --thumb-bg: #FFF8E6;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(254, 243, 199, 0.62) 100%);

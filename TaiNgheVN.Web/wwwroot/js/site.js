@@ -1309,3 +1309,103 @@ document.addEventListener('DOMContentLoaded', function () {
     });
 
 });
+
+// ===== Phân loại ảnh sản phẩm có nền trắng (JPG/PNG đục) để đóng khung thành photo tile =====
+// Ảnh PNG/WebP trong suốt vẫn nổi trực tiếp trên nền màu palette; ảnh nền trắng được đặt
+// trên một tile trắng bo góc có chủ đích thay vì lộ hình chữ nhật trắng thô trên nền màu.
+(function () {
+    var PHOTO_SELECTOR = [
+        '.stage-media img',
+        '.product-card .product-img-wrapper img',
+        '.detail-gallery__main img',
+        '.detail-gallery__thumb img',
+        '.hp-slide__stage img',
+        '.stream-item img',
+        '.cmp-stage img',
+        '.cmp-suggest__thumb img',
+        '.ts-feature-art img',
+        '.deal-card__stage img',
+        '.bento-hero__stage img',
+        '.cart-line__image img',
+        '.checkout-summary__thumb img',
+        '.live-search-item img',
+        '#minicartItemsContainer img',
+        '.mini-cart-thumb',
+        '.mini-cart-img img'
+    ].join(',');
+    var canvas = null;
+    var ctx = null;
+    function classifyPhoto(img) {
+        if (!img || img.tagName !== 'IMG' || !img.matches(PHOTO_SELECTOR)) return;
+        if (!img.complete || !img.naturalWidth) return;
+        var src = img.currentSrc || img.src || '';
+        if (!src || src.indexOf('data:') === 0) return;
+        if (img.dataset.photoToneSrc === src) return;
+        img.dataset.photoToneSrc = src;
+        try {
+            if (!canvas) {
+                canvas = document.createElement('canvas');
+                canvas.width = 8;
+                canvas.height = 8;
+                ctx = canvas.getContext('2d', { willReadFrequently: true });
+            }
+            ctx.clearRect(0, 0, 8, 8);
+            ctx.drawImage(img, 0, 0, 8, 8);
+            var data = ctx.getImageData(0, 0, 8, 8).data;
+            var borderTotal = 0, borderTransparent = 0, borderWhite = 0;
+            for (var y = 0; y < 8; y++) {
+                for (var x = 0; x < 8; x++) {
+                    if (x > 1 && x < 6 && y > 1 && y < 6) continue;
+                    var i = (y * 8 + x) * 4;
+                    borderTotal++;
+                    var a = data[i + 3];
+                    if (a < 24) { borderTransparent++; continue; }
+                    var r = data[i], g = data[i + 1], b = data[i + 2];
+                    var max = Math.max(r, g, b), min = Math.min(r, g, b);
+                    if (a > 200 && min >= 222 && (max - min) <= 22) borderWhite++;
+                }
+            }
+            var isTransparent = borderTransparent >= borderTotal * 0.2;
+            var isWhiteBg = borderWhite >= borderTotal * 0.45;
+            img.classList.toggle('photo-tile', !isTransparent && isWhiteBg);
+        } catch (e) {
+            // Không đọc được pixel (hiếm) — bỏ qua, ảnh vẫn hiển thị bình thường.
+        }
+    }
+    function scanPhotos(root) {
+        if (!root || !root.querySelectorAll) return;
+        if (root.matches && root.matches(PHOTO_SELECTOR)) {
+            if (root.complete) classifyPhoto(root);
+        }
+        root.querySelectorAll(PHOTO_SELECTOR).forEach(function (img) {
+            if (img.complete) classifyPhoto(img);
+        });
+    }
+    function bootPhotoScan() {
+        scanPhotos(document);
+        // Bắt mọi ảnh load xong (lazy-load, đổi src khi chuyển tab sản phẩm, quick view, minicart...)
+        document.addEventListener('load', function (e) {
+            var target = e.target;
+            if (target && target.tagName === 'IMG') classifyPhoto(target);
+        }, true);
+        var timer = null;
+        if (window.MutationObserver) {
+            var observer = new MutationObserver(function (mutations) {
+                clearTimeout(timer);
+                timer = setTimeout(function () {
+                    mutations.forEach(function (m) {
+                        m.addedNodes.forEach(function (node) {
+                            if (node.nodeType === 1) scanPhotos(node);
+                        });
+                    });
+                }, 40);
+            });
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+        }
+    }
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', bootPhotoScan);
+    } else {
+        bootPhotoScan();
+    }
+})();

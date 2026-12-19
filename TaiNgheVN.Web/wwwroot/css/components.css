@@ -788,7 +788,7 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     overflow: hidden;
     border-bottom: 0;
     border-radius: 15px;
-    background: linear-gradient(180deg, #F0F6FD 0%, #E6F1FC 100%);
+    background: linear-gradient(180deg, var(--stage-from, #F0F6FD) 0%, var(--stage-to, #E6F1FC) 100%);
 }
 .product-media-link {
     display: grid;
