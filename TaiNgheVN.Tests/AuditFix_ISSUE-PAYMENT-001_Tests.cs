@@ -107,15 +107,6 @@ public class AuditFix_ISSUE_PAYMENT_001_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class UnusedMoMoService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("MoMo should not be called in these tests.");
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => throw new InvalidOperationException("MoMo should not be called in these tests.");
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId) { orderId = 0; return false; }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -190,14 +181,12 @@ public class AuditFix_ISSUE_PAYMENT_001_Tests
         services.AddSingleton<IWebHostEnvironment>(new FakeWebHostEnvironment(environmentName));
         services.AddSingleton<ICartService>(cart);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        services.Configure<MoMoOptions>(_ => { });
         // Default appsettings.json has empty VietQR AccountNo/AccountName -> unconfigured.
         services.Configure<VietQrOptions>(_ => { });
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
-        services.AddScoped<IMoMoPaymentService, UnusedMoMoService>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
         services.AddScoped<CheckoutController>();
         services.AddScoped<PaymentSimulatorController>();

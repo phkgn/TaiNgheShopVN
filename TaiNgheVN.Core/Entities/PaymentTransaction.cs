@@ -2,7 +2,7 @@ namespace TaiNgheVN.Core.Entities;
 
 /// <summary>
 /// Persistent payment-gateway transaction record (one row per provider checkout attempt).
-/// Replaces Session/static single-slot MoMo references so old transactions remain traceable
+/// Replaces Session/static single-slot gateway references so old transactions remain traceable
 /// and late duplicate payments can be detected and reconciled instead of being overwritten.
 /// </summary>
 public class PaymentTransaction
@@ -12,10 +12,10 @@ public class PaymentTransaction
     public int OrderId { get; set; }
     public Order? Order { get; set; }
 
-    /// <summary>Gateway provider key, e.g. "MoMo".</summary>
+    /// <summary>Gateway provider key (e.g. "MoMo" on legacy rows, "BankTransfer" for VietQR).</summary>
     public string Provider { get; set; } = string.Empty;
 
-    /// <summary>Provider-side order id (MoMo: TNV_{orderId}_{timestamp}). Unique.</summary>
+    /// <summary>Provider-side order id (legacy gateway reference or transfer reference). Unique.</summary>
     public string ProviderOrderId { get; set; } = string.Empty;
 
     /// <summary>Provider request id used when creating the transaction.</summary>
@@ -26,7 +26,7 @@ public class PaymentTransaction
 
     public PaymentTransactionStatus Status { get; set; } = PaymentTransactionStatus.Pending;
 
-    /// <summary>Provider transaction id (MoMo transId) when paid/duplicate.</summary>
+    /// <summary>Provider transaction id when paid/duplicate.</summary>
     public string? TransId { get; set; }
 
     public string? PayUrl { get; set; }

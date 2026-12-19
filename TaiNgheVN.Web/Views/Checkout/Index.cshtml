@@ -172,28 +172,6 @@
                         </div>
                     </label>
 
-                    @if (Model.MoMoAvailable)
-                    {
-                        <label class="payment-option" for="payMoMo">
-                            <input type="radio" asp-for="PaymentMethod" value="MoMo" id="payMoMo" class="form-check-input" />
-                            <i class="bi bi-wallet2 fs-5 text-danger" aria-hidden="true"></i>
-                            <div>
-                                <strong>Ví MoMo (Sandbox)</strong>
-                                <span>Thanh toán trực tuyến qua cổng MoMo Sandbox (QR / thẻ test).</span>
-                            </div>
-                        </label>
-                    }
-                    @if (!Model.MoMoAvailable && !string.IsNullOrWhiteSpace(Model.MoMoUnavailableMessage))
-                    {
-                        <div class="d-flex align-items-start gap-2 mb-3 text-muted" role="note" data-payment-method="MoMo">
-                            <i class="bi bi-wallet2 fs-5" aria-hidden="true"></i>
-                            <div>
-                                <strong class="d-block">Ví MoMo (Sandbox) — Chưa khả dụng</strong>
-                                <span class="small">@Model.MoMoUnavailableMessage</span>
-                            </div>
-                        </div>
-                    }
-
                     @if (Model.VietQrAvailable)
                     {
                         <label class="payment-option" for="payBank">

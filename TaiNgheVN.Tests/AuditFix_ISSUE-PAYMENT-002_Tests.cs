@@ -38,7 +38,7 @@ namespace TaiNgheVN.Tests;
 /// Regression tests for ISSUE-PAYMENT-002: payment state must be a first-class SSOT on Order
 /// (PaymentStatus / PaidAtUtc / PaidAmount / ProviderTransactionId / ProviderOrderId), separate
 /// from the fulfillment Order.Status state machine, across checkout, VietQR notice, admin
-/// reconciliation, MoMo callbacks, customer cancel, views/API and legacy data migration.
+/// reconciliation, customer cancel, views/API and legacy data migration.
 /// </summary>
 public class AuditFix_ISSUE_PAYMENT_002_Tests
 {
@@ -115,35 +115,6 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public bool SignatureValid { get; set; } = true;
-        public bool CreateSucceeds { get; set; }
-        public MoMoQueryPaymentResult QueryResult { get; set; } = MoMoQueryPaymentResult.Failure("Not used in payment-state tests.");
-        public string? LastQueryOrderId { get; private set; }
-
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(CreateSucceeds
-                ? MoMoCreatePaymentResult.Success($"https://pay.momo.test/{order.Id}", $"TNV_{order.Id}_900001", $"REQ-{order.Id}")
-                : MoMoCreatePaymentResult.Failure("Not configured in this test."));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-        {
-            LastQueryOrderId = momoOrderId;
-            return Task.FromResult(QueryResult);
-        }
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => SignatureValid;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            if (string.IsNullOrWhiteSpace(momoOrderId) || !momoOrderId.StartsWith("TNV_", StringComparison.Ordinal))
-                return false;
-            var parts = momoOrderId.Split('_');
-            return parts.Length >= 2 && int.TryParse(parts[1], out orderId);
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -383,7 +354,6 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         TestEnv env,
         AppUser user,
         DefaultHttpContext http,
-        IMoMoPaymentService momo,
         string environmentName = "Development")
     {
         env.HttpAccessor.HttpContext = http;
@@ -396,15 +366,6 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            momo,
-            // MoMo flow tests exercise configured MoMo credentials; unconfigured MoMo is now
-            // rejected before order creation (ISSUE-PAYMENT-008).
-            Options.Create(new MoMoOptions
-            {
-                PartnerCode = "MOMOTEST",
-                AccessKey = "test-access-key",
-                SecretKey = "test-secret-key"
-            }),
             new StockService(env.Db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment(environmentName),
@@ -519,7 +480,6 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
     [Theory]
     [InlineData(PaymentMethod.COD, "Unpaid")]
     [InlineData(PaymentMethod.BankTransfer, "Pending")]
-    [InlineData(PaymentMethod.MoMo, "Pending")]
     public async Task PlaceOrder_SetsInitialPaymentState_PerPaymentMethod(PaymentMethod method, string expectedStatus)
     {
         using var env = CreateEnv();
@@ -537,8 +497,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         });
 
         var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService { CreateSucceeds = true };
-        var controller = BuildCheckoutController(env, user, http, momo);
+        var controller = BuildCheckoutController(env, user, http);
 
         var result = await controller.PlaceOrder(BuildCheckoutVm(method));
 
@@ -552,10 +511,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         Assert.Null(row.PaidAmount);
         Assert.Null(row.ProviderTransactionId);
         Assert.Equal(OrderStatus.Pending, order.Status);
-        if (method == PaymentMethod.MoMo)
-            Assert.False(string.IsNullOrWhiteSpace(row.ProviderOrderId), "MoMo create must persist ProviderOrderId for reconciliation.");
-        else
-            Assert.Null(row.ProviderOrderId);
+        Assert.Null(row.ProviderOrderId);
     }
 
     // ---------------------------------------------------------------------
@@ -569,7 +525,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         var user = await CreateUserAsync(env, "bank-notice@pay002.test");
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending);
         var http = CreateHttp(user);
-        var controller = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
+        var controller = BuildCheckoutController(env, user, http);
 
         var first = await controller.ConfirmBankTransferNotice(order.Id);
         var second = await controller.ConfirmBankTransferNotice(order.Id);
@@ -723,7 +679,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
             VariantId = 0
         });
         var http = CreateHttp(user);
-        var checkout = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
+        var checkout = BuildCheckoutController(env, user, http);
         var placeResult = await checkout.PlaceOrder(BuildCheckoutVm(PaymentMethod.BankTransfer));
         Assert.IsType<RedirectToActionResult>(placeResult);
 
@@ -850,49 +806,6 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
     // 5. MoMo IPN persists payment fields and is idempotent on replay
     // ---------------------------------------------------------------------
 
-    [Fact]
-    public async Task MoMoIpn_Success_PersistsPaymentFields_AndReplayIsIdempotent()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "momo-ipn-pay002@pay002.test");
-        var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, 450_000);
-        var http = CreateHttp(user);
-        var controller = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
-        var momoOrderId = $"TNV_{order.Id}_55";
-        var payload = new MoMoCallbackPayload
-        {
-            OrderId = momoOrderId,
-            Amount = order.DiscountedTotal,
-            TransId = 888999,
-            ResultCode = 0,
-            Message = "Successful"
-        };
-
-        var first = await controller.MoMoIpn(payload);
-
-        Assert.IsType<NoContentResult>(first);
-        env.Db.ChangeTracker.Clear();
-        var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Confirmed, reloaded.Status);
-        var row = await ReadPaymentAsync(env, order.Id);
-        Assert.Equal("Paid", row.PaymentStatus);
-        Assert.Equal("888999", row.ProviderTransactionId);
-        Assert.Equal(momoOrderId, row.ProviderOrderId);
-        Assert.Equal(450_000, row.PaidAmount);
-        Assert.False(string.IsNullOrWhiteSpace(row.PaidAtUtc));
-        var paidAt = row.PaidAtUtc;
-
-        // Replay of the same IPN must not mutate payment state or add another log.
-        var second = await controller.MoMoIpn(payload);
-        Assert.IsType<NoContentResult>(second);
-        env.Db.ChangeTracker.Clear();
-        var rowAfterReplay = await ReadPaymentAsync(env, order.Id);
-        Assert.Equal("Paid", rowAfterReplay.PaymentStatus);
-        Assert.Equal("888999", rowAfterReplay.ProviderTransactionId);
-        Assert.Equal(paidAt, rowAfterReplay.PaidAtUtc);
-        Assert.Single(await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync());
-    }
-
     // ---------------------------------------------------------------------
     // 6. Customer cancel after BankTransfer notice is blocked by payment state
     // ---------------------------------------------------------------------
@@ -904,7 +817,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         var user = await CreateUserAsync(env, "buyer-cancel-notice@pay002.test");
         var (product, order) = await SeedCancelablePendingOrderAsync(env, user, PaymentMethod.BankTransfer, "PAY002");
         var http = CreateHttp(user);
-        var checkout = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
+        var checkout = BuildCheckoutController(env, user, http);
 
         await checkout.ConfirmBankTransferNotice(order.Id);
         var noticeRow = await ReadPaymentAsync(env, order.Id);
@@ -941,19 +854,18 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         var user = await CreateUserAsync(env, "api-pay002@pay002.test");
         var bankOrder = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, 200_000);
         var momoOrder = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, 450_000);
+        // Legacy paid MoMo row (historical data) must remain readable through API/status surfaces.
+        momoOrder.PaymentStatus = PaymentStatus.Paid;
+        momoOrder.Status = OrderStatus.Confirmed;
+        momoOrder.PaidAtUtc = DateTime.UtcNow.AddMinutes(-2);
+        momoOrder.PaidAmount = momoOrder.DiscountedTotal;
+        momoOrder.ProviderTransactionId = "123321";
+        momoOrder.ProviderOrderId = $"TNV_{momoOrder.Id}_77";
+        await env.Db.SaveChangesAsync();
         var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var checkout = BuildCheckoutController(env, user, http, momo);
+        var checkout = BuildCheckoutController(env, user, http);
 
         await checkout.ConfirmBankTransferNotice(bankOrder.Id);
-        await checkout.MoMoIpn(new MoMoCallbackPayload
-        {
-            OrderId = $"TNV_{momoOrder.Id}_77",
-            Amount = momoOrder.DiscountedTotal,
-            TransId = 123321,
-            ResultCode = 0,
-            Message = "Successful"
-        });
 
         var statusResult = await checkout.PaymentStatus(bankOrder.Id);
         var statusJson = JsonSerializer.Serialize(Assert.IsType<JsonResult>(statusResult).Value);
@@ -988,7 +900,7 @@ public class AuditFix_ISSUE_PAYMENT_002_Tests
         var user = await CreateUserAsync(env, "customer-view@pay002.test");
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, 200_000);
         var http = CreateHttp(user);
-        var checkout = BuildCheckoutController(env, user, http, new FakeMoMoPaymentService());
+        var checkout = BuildCheckoutController(env, user, http);
         await checkout.ConfirmBankTransferNotice(order.Id);
 
         var adminController = BuildAdminOrdersController(env, admin, CreateHttp(admin, "Admin"));

@@ -12,7 +12,7 @@ Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng 
 ```text
 TaiNgheVN.sln
 ├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, OrderMath, ShippingFeeCalculator
-├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations, Repositories, MoMoPaymentService, SmtpEmailSender
+├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations, Repositories, SmtpEmailSender
 ├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, REST API, SignalR Hubs, Razor Views, wwwroot
 └── TaiNgheVN.Tests/           # xUnit automated test suite (190 unit & integration tests)
 ```
@@ -38,7 +38,7 @@ TaiNgheVN.sln
 - **Mã giảm giá (Coupon):** Hỗ trợ điều kiện đơn tối thiểu (`MinOrderAmount`), giới hạn lượt dùng, hạn sử dụng, và **trần giảm tối đa (`MaxDiscountAmount`, VD giảm 10% tối đa 60.000₫)**.
 - **Thanh toán đa phương thức:**
   - **COD** (Thanh toán khi nhận hàng)
-  - **MoMo Sandbox v2:** Sinh mã QR + mở cổng ở tab mới + chủ động truy vấn trạng thái qua **MoMo Query API (`/v2/gateway/api/query`)** và IPN/Return callback, chống double-submit (Idempotency) & trừ kho nguyên tử.
+  - **Thanh toán trực tuyến:** VietQR (chuyển khoản ngân hàng) với mã QR tự động điền số tiền/nội dung và luồng khách báo chuyển khoản cho Admin đối soát; COD luôn khả dụng.
   - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`, nút báo đã chuyển khoản gửi thông báo realtime sang Admin.
 
 ### 2. Tài khoản & Bảo mật

@@ -30,11 +30,9 @@ namespace TaiNgheVN.Tests;
 
 /// <summary>
 /// Regression tests for ISSUE-ORDER-001:
-/// - Customer + Admin must not cancel a Pending online-payment order (MoMo/BankTransfer) because
+/// - Customer + Admin must not cancel a Pending online-payment order (BankTransfer / legacy MoMo) because
 ///   a payment transaction may already be in flight; stock/coupon must not be restored blindly.
 /// - COD Pending cancellation must keep working.
-/// - A late MoMo success callback for a Cancelled order must be recorded explicitly (warning log,
-///   no resurrection, no false "paid success" flash) and must not duplicate on IPN retries.
 /// </summary>
 public class AuditFix_ISSUE_ORDER_001_Tests
 {
@@ -109,42 +107,7 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public bool SignatureValid { get; set; } = true;
-        public MoMoQueryPaymentResult QueryResult { get; set; } = MoMoQueryPaymentResult.Failure("Not used in order-cancel tests.");
-        public string? LastQueryOrderId { get; private set; }
 
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in order-cancel tests."));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-        {
-            LastQueryOrderId = momoOrderId;
-            return Task.FromResult(QueryResult);
-        }
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => SignatureValid;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            if (string.IsNullOrWhiteSpace(momoOrderId) || !momoOrderId.StartsWith("TNV_", StringComparison.Ordinal))
-                return false;
-            var parts = momoOrderId.Split('_');
-            return parts.Length >= 2 && int.TryParse(parts[1], out orderId);
-        }
-    }
-
-    private sealed class CapturingLogger<T> : ILogger<T>
-    {
-        public sealed record Entry(LogLevel Level, string Message);
-        public List<Entry> Entries { get; } = new();
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => true;
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
-            => Entries.Add(new Entry(logLevel, formatter(state, exception)));
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -324,24 +287,6 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         return (product, order);
     }
 
-    private static async Task<Order> SeedMoMoOrderAsync(TestEnv env, AppUser user, OrderStatus status)
-    {
-        var order = new Order
-        {
-            UserId = user.Id,
-            Status = status,
-            PaymentMethod = PaymentMethod.MoMo,
-            Total = 200_000,
-            DiscountedTotal = 200_000,
-            ShippingName = user.FullName ?? "Test User",
-            ShippingAddress = "123 Test Street",
-            ShippingPhone = "0901234567",
-            OrderDate = DateTime.UtcNow
-        };
-        env.Db.Orders.Add(order);
-        await env.Db.SaveChangesAsync();
-        return order;
-    }
 
     private static AccountController BuildAccountController(TestEnv env, AppUser user, DefaultHttpContext http)
     {
@@ -378,35 +323,6 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         return controller;
     }
 
-    private static CheckoutController BuildCheckoutController(
-        TestEnv env,
-        AppUser user,
-        DefaultHttpContext http,
-        IMoMoPaymentService momo,
-        ILogger<CheckoutController> logger)
-    {
-        env.HttpAccessor.HttpContext = http;
-        var sp = env.Services;
-        var controller = new CheckoutController(
-            new ProductRepository(env.Db),
-            new OrderRepository(env.Db),
-            env.Cart,
-            env.Db,
-            sp.GetRequiredService<UserManager<AppUser>>(),
-            new NullEmailSender(),
-            new NoopHubContext<AdminHub>(),
-            momo,
-            Options.Create(new MoMoOptions()),
-            new StockService(env.Db),
-            logger,
-            new FakeWebHostEnvironment("Development"),
-            Options.Create(new VietQrOptions()));
-        var ctx = new ControllerContext { HttpContext = http };
-        controller.ControllerContext = ctx;
-        controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
-        controller.Url = new TestUrlHelper(new ActionContext { HttpContext = http, RouteData = new RouteData() });
-        return controller;
-    }
 
     // ---------------------------------------------------------------------
     // 1. Customer cancel must be blocked for Pending online payment orders
@@ -516,131 +432,7 @@ public class AuditFix_ISSUE_ORDER_001_Tests
         Assert.Equal(0, (await env.Db.Coupons.AsNoTracking().FirstAsync(c => c.Code == "ADMINCOD10")).TimesUsed);
     }
 
-    // ---------------------------------------------------------------------
-    // 3. Late MoMo success callback for a Cancelled order is recorded explicitly
-    // ---------------------------------------------------------------------
 
-    [Fact]
-    public async Task MoMoIpn_SuccessForCancelledOrder_RecordsOrphanWarningLogIdempotentlyAndDoesNotResurrect()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "momo-orphan-ipn@test.vn");
-        var order = await SeedMoMoOrderAsync(env, user, OrderStatus.Cancelled);
-        var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var logger = new CapturingLogger<CheckoutController>();
-        var controller = BuildCheckoutController(env, user, http, momo, logger);
-
-        var payload = new MoMoCallbackPayload
-        {
-            OrderId = $"TNV_{order.Id}_1",
-            Amount = order.DiscountedTotal,
-            TransId = 999111,
-            ResultCode = 0,
-            Message = "Successful"
-        };
-
-        var first = await controller.MoMoIpn(payload);
-        var second = await controller.MoMoIpn(payload);
-
-        Assert.IsType<NoContentResult>(first);
-        Assert.IsType<NoContentResult>(second);
-
-        env.Db.ChangeTracker.Clear();
-        var reloaded = await env.Db.Orders.AsNoTracking().FirstAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Cancelled, reloaded.Status);
-
-        var logs = await env.Db.OrderLogs.AsNoTracking().Where(l => l.OrderId == order.Id).ToListAsync();
-        Assert.Single(logs);
-        var orphan = logs[0];
-        Assert.Contains("MoMo IPN", orphan.PerformedBy);
-        Assert.Contains("orphan", orphan.PerformedBy, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("999111", orphan.Note ?? "");
-        Assert.Contains("hoàn tiền", orphan.Note ?? "", StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(OrderStatus.Cancelled, orphan.OldStatus);
-        Assert.Equal(OrderStatus.Cancelled, orphan.NewStatus);
-
-        Assert.True(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("999111")),
-            "Late MoMo payment for a cancelled order must also emit a warning log.");
-    }
-
-    [Fact]
-    public async Task MoMoReturn_SuccessForCancelledOrder_DoesNotFlashPaidSuccessAndRecordsOrphanLog()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "momo-orphan-return@test.vn");
-        var order = await SeedMoMoOrderAsync(env, user, OrderStatus.Cancelled);
-        var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var logger = new CapturingLogger<CheckoutController>();
-        var controller = BuildCheckoutController(env, user, http, momo, logger);
-
-        var payload = new MoMoCallbackPayload
-        {
-            OrderId = $"TNV_{order.Id}_2",
-            Amount = order.DiscountedTotal,
-            TransId = 777222,
-            ResultCode = 0,
-            Message = "Successful"
-        };
-
-        var result = await controller.MoMoReturn(payload);
-
-        Assert.IsType<RedirectToActionResult>(result);
-        Assert.Null(controller.TempData["Success"]);
-        var error = controller.TempData["Error"] as string;
-        Assert.False(string.IsNullOrWhiteSpace(error), "Cancelled order must not show a paid-success message.");
-        Assert.Contains("hủy", error!, StringComparison.OrdinalIgnoreCase);
-
-        env.Db.ChangeTracker.Clear();
-        var reloaded = await env.Db.Orders.AsNoTracking().FirstAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Cancelled, reloaded.Status);
-
-        var orphan = await env.Db.OrderLogs.AsNoTracking().SingleAsync(l => l.OrderId == order.Id);
-        Assert.Contains("MoMo Return", orphan.PerformedBy);
-        Assert.Contains("orphan", orphan.PerformedBy, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("777222", orphan.Note ?? "");
-        Assert.Contains("hoàn tiền", orphan.Note ?? "", StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task MoMoIpn_SuccessForPendingOrder_StillConfirmsNormallyWithoutOrphanLog()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "momo-normal-ipn@test.vn");
-        var order = await SeedMoMoOrderAsync(env, user, OrderStatus.Pending);
-        var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var logger = new CapturingLogger<CheckoutController>();
-        var controller = BuildCheckoutController(env, user, http, momo, logger);
-
-        var payload = new MoMoCallbackPayload
-        {
-            OrderId = $"TNV_{order.Id}_3",
-            Amount = order.DiscountedTotal,
-            TransId = 123456,
-            ResultCode = 0,
-            Message = "Successful"
-        };
-
-        var result = await controller.MoMoIpn(payload);
-
-        Assert.IsType<NoContentResult>(result);
-        env.Db.ChangeTracker.Clear();
-        var reloaded = await env.Db.Orders.AsNoTracking().FirstAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Confirmed, reloaded.Status);
-
-        var log = await env.Db.OrderLogs.AsNoTracking().SingleAsync(l => l.OrderId == order.Id);
-        Assert.Equal("MoMo IPN", log.PerformedBy);
-        Assert.DoesNotContain("orphan", log.PerformedBy, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("123456", log.Note ?? "");
-        Assert.Equal(OrderStatus.Confirmed, log.NewStatus);
-    }
-
-    // ---------------------------------------------------------------------
-    // 4. Follow-up: cancellation policy must only allow Pending + COD, and
-    //    the MoMo query/poll path must reconcile a paid Cancelled order.
-    // ---------------------------------------------------------------------
 
     public static IEnumerable<object[]> CancellationPolicyMatrix()
     {
@@ -664,47 +456,5 @@ public class AuditFix_ISSUE_ORDER_001_Tests
             OrderCancellationPolicy.IsPendingOnlinePayment(status, method));
         Assert.Equal(status == OrderStatus.Pending && method != PaymentMethod.COD,
             OrderCancellationPolicy.IsPendingOnlinePayment(new Order { Status = status, PaymentMethod = method }));
-    }
-
-    [Fact]
-    public async Task PaymentStatus_QueryPaidForCancelledMoMoOrder_RecordsOrphanLogAndDoesNotResurrect()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "momo-orphan-query@test.vn");
-        var order = await SeedMoMoOrderAsync(env, user, OrderStatus.Cancelled);
-        var http = CreateHttp(user);
-        var momoOrderId = $"TNV_{order.Id}_999";
-        http.Session.SetString($"MoMoPay_{order.Id}", System.Text.Json.JsonSerializer.Serialize(new
-        {
-            PayUrl = "https://pay.momo.test/abc",
-            QrCodeUrl = "",
-            Deeplink = "",
-            MoMoOrderId = momoOrderId
-        }));
-        var momo = new FakeMoMoPaymentService
-        {
-            QueryResult = MoMoQueryPaymentResult.FromResponse(0, order.DiscountedTotal, 333444, "Successful")
-        };
-        var logger = new CapturingLogger<CheckoutController>();
-        var controller = BuildCheckoutController(env, user, http, momo, logger);
-
-        var result = await controller.SyncPaymentStatus(order.Id);
-
-        Assert.IsType<JsonResult>(result);
-        Assert.Equal(momoOrderId, momo.LastQueryOrderId);
-
-        env.Db.ChangeTracker.Clear();
-        var reloaded = await env.Db.Orders.AsNoTracking().FirstAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Cancelled, reloaded.Status);
-
-        var orphan = await env.Db.OrderLogs.AsNoTracking().SingleAsync(l => l.OrderId == order.Id);
-        Assert.Contains("MoMo Query", orphan.PerformedBy);
-        Assert.Contains("orphan", orphan.PerformedBy, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("333444", orphan.Note ?? "");
-        Assert.Contains("hoàn tiền", orphan.Note ?? "", StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(OrderStatus.Cancelled, orphan.OldStatus);
-        Assert.Equal(OrderStatus.Cancelled, orphan.NewStatus);
-        Assert.True(logger.Entries.Any(e => e.Level == LogLevel.Warning && e.Message.Contains("333444")),
-            "MoMo Query late payment for a cancelled order must emit a warning log.");
     }
 }

@@ -96,10 +96,8 @@ public class CheckoutViewModel
     [Display(Name = "Phương thức thanh toán")]
     public PaymentMethod PaymentMethod { get; set; } = PaymentMethod.COD;
 
-    // ---- Payment availability (derived from MoMo/VietQR options + environment) ----
-    public PaymentMethodAvailability PaymentAvailability { get; set; } = PaymentMethodAvailability.Create(false, false, false);
-    public bool MoMoAvailable => PaymentAvailability.MoMoAvailable;
+    // ---- Payment availability (derived from VietQR options + environment) ----
+    public PaymentMethodAvailability PaymentAvailability { get; set; } = PaymentMethodAvailability.Create(false, false);
     public bool VietQrAvailable => PaymentAvailability.VietQrAvailable;
-    public string? MoMoUnavailableMessage => PaymentAvailability.MoMoUnavailableMessageText;
     public string? VietQrUnavailableMessage => PaymentAvailability.VietQrUnavailableMessageText;
 }

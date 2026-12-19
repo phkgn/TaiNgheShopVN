@@ -181,13 +181,8 @@ builder.Services.Configure<TaiNgheVN.Core.Models.StoreOptions>(builder.Configura
 builder.Services.Configure<TaiNgheVN.Core.Models.PaymentOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.PaymentOptions.SectionName));
 builder.Services.AddSingleton(TimeProvider.System);
 
-// ----- Payment gateways (MoMo sandbox + VietQR bank transfer) -----
+// ----- Payment gateways (VietQR bank transfer) -----
 builder.Services.Configure<TaiNgheVN.Core.Models.VietQrOptions>(builder.Configuration.GetSection(TaiNgheVN.Core.Models.VietQrOptions.SectionName));
-builder.Services.Configure<MoMoOptions>(builder.Configuration.GetSection(MoMoOptions.SectionName));
-builder.Services.AddHttpClient<IMoMoPaymentService, MoMoPaymentService>(client =>
-{
-    client.Timeout = TimeSpan.FromSeconds(15);
-});
 
 // ----- Email Sender (SMTP thật; LocalFileEmailSender chỉ là fallback Development/Testing) -----
 // Production/Staging thiếu Email:Smtp fail-fast ngay khi khởi động — không ghi token/PII ra wwwroot/sent-emails.
@@ -452,23 +447,15 @@ app.UseRequestLocalization(new RequestLocalizationOptions
 
 // Baseline security headers. CSP uses a per-request nonce (see CspPolicy/CspNonce) instead of
 // 'unsafe-inline': inline scripts/styles rendered by Razor carry the nonce, third-party scripts
-// are self-hosted, and form-action keeps MoMo gateway + OAuth origins for POST -> 302 redirects.
+// are self-hosted, and form-action keeps OAuth origins for POST -> 302 redirects.
 var formActionOrigins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
 {
     "'self'",
-    "https://test-payment.momo.vn",
-    "https://payment.momo.vn",
     "https://accounts.google.com",
     "https://www.facebook.com",
     "https://m.facebook.com",
     "https://web.facebook.com"
 };
-var momoEndpointCfg = builder.Configuration["MoMo:Endpoint"];
-if (Uri.TryCreate(momoEndpointCfg, UriKind.Absolute, out var momoUri)
-    && (momoUri.Scheme == Uri.UriSchemeHttps || momoUri.Scheme == Uri.UriSchemeHttp))
-{
-    formActionOrigins.Add(momoUri.GetLeftPart(UriPartial.Authority));
-}
 app.Use(async (context, next) =>
 {
     var headers = context.Response.Headers;

@@ -176,16 +176,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in MSG-014 tests."));
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in MSG-014 tests."));
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId) { orderId = 0; return false; }
-    }
 
     // -------------------------------------------------------------------------
     // Helpers
@@ -599,8 +589,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
             CreateUserManager(env.Db),
             new FakeEmailSender(),
             hub,
-            new FakeMoMoService(),
-            Options.Create(new MoMoOptions()),
             new StockService(env.Db),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),

@@ -59,7 +59,7 @@ public static class OrderStateMachine
         {
             if (target == OrderStatus.Cancelled)
             {
-                // Đơn Pending thanh toán trực tuyến (MoMo/BankTransfer) không được hủy khi giao dịch
+                // Đơn Pending thanh toán trực tuyến (chuyển khoản ngân hàng) không được hủy khi giao dịch
                 // có thể đang xử lý (ISSUE-ORDER-001).
                 if (!OrderCancellationPolicy.IsPendingOnlinePayment(order.Status, order.PaymentMethod))
                     available.Add(target);
@@ -68,8 +68,9 @@ public static class OrderStateMachine
 
             if (order.Status == OrderStatus.Pending && target == OrderStatus.Confirmed)
             {
-                // BankTransfer Pending xác nhận kèm mã giao dịch; MoMo Pending cần bằng chứng thanh toán.
-                if (order.PaymentMethod != PaymentMethod.MoMo || !blocksOnlineUnpaid)
+                // BankTransfer Pending xác nhận kèm mã giao dịch; phương thức trực tuyến legacy
+                // (nếu còn) cần bằng chứng thanh toán trước khi xác nhận.
+                if (order.PaymentMethod == PaymentMethod.BankTransfer || !blocksOnlineUnpaid)
                     available.Add(target);
                 continue;
             }

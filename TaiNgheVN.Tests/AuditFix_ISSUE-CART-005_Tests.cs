@@ -98,16 +98,6 @@ public class AuditFix_ISSUE_CART_005_Tests
         }
     }
 
-    private sealed class UnusedMoMoService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in CART-005 tests."));
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in CART-005 tests."));
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId) { orderId = 0; return false; }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -247,8 +237,6 @@ public class AuditFix_ISSUE_CART_005_Tests
             env.Services.GetRequiredService<UserManager<AppUser>>(),
             new CountingEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new UnusedMoMoService(),
-            Options.Create(new MoMoOptions()),
             new StockService(env.Db),
             NullLogger<CheckoutController>.Instance,
             env.Services.GetRequiredService<IWebHostEnvironment>(),

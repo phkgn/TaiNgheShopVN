@@ -342,13 +342,13 @@
                         <input type="hidden" name="orderId" value="@Model.Id" />
                         <input type="text" name="providerTransactionId" required maxlength="100"
                                class="form-control form-control-sm"
-                               placeholder="@(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer ? "Mã GD ngân hàng (bắt buộc)" : "Mã GD MoMo (bắt buộc)")"
+                               placeholder="@(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer ? "Mã GD ngân hàng (bắt buộc)" : "Mã giao dịch (bắt buộc)")"
                                aria-label="Mã giao dịch thanh toán" />
                         <button type="submit" class="btn btn-sm btn-success">
                             <i class="bi bi-check2-circle"></i>
                             @(Model.PaymentMethod == TaiNgheVN.Core.Entities.PaymentMethod.BankTransfer
                                 ? "Ghi nhận đã nhận chuyển khoản"
-                                : "Ghi nhận đã nhận thanh toán MoMo")
+                                : "Ghi nhận đã nhận thanh toán")
                         </button>
                     </form>
                 }

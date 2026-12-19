@@ -1233,9 +1233,9 @@ document.addEventListener('DOMContentLoaded', function () {
 
         if (!reduceMotion && typeof window.Lenis === 'function') {
             var lenis = new window.Lenis({
-                lerp: 0.085,
-                wheelMultiplier: 1.15,
-                touchMultiplier: 1.2,
+                lerp: 0.08,
+                wheelMultiplier: 0.95,
+                touchMultiplier: 1.0,
                 smoothWheel: true
             });
             window.__tnvnLenis = lenis;

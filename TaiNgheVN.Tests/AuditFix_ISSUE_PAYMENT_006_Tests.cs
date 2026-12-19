@@ -106,25 +106,6 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Success($"https://pay.momo.test/{order.Id}", $"TNV_{order.Id}_700001", $"REQ-{order.Id}"));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("No pending gateway result in payment-poll tests."));
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => true;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            if (string.IsNullOrWhiteSpace(momoOrderId) || !momoOrderId.StartsWith("TNV_", StringComparison.Ordinal))
-                return false;
-            var parts = momoOrderId.Split('_');
-            return parts.Length >= 3 && int.TryParse(parts[1], out orderId) && orderId > 0;
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -198,13 +179,11 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         services.AddSingleton<IWebHostEnvironment>(new FakeWebHostEnvironment("Development"));
         services.AddSingleton<ICartService>(cart);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        services.Configure<MoMoOptions>(_ => { });
         services.Configure<VietQrOptions>(_ => { });
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
-        services.AddScoped<IMoMoPaymentService, FakeMoMoPaymentService>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
 
         var root = services.BuildServiceProvider();
@@ -302,8 +281,6 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new FakeMoMoPaymentService(),
-            Options.Create(new MoMoOptions()),
             new StockService(env.Db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
@@ -426,9 +403,8 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.Contains("isRefunded", top);
 
         // Payment panels must never render for refunded/cancelled orders.
-        var momoLine = top.Split('\n').Single(l => l.Contains("var isPendingMoMo", StringComparison.Ordinal));
-        Assert.Contains("!isPaid", momoLine);
-        Assert.Contains("!isRefunded", momoLine);
+        Assert.DoesNotContain("isPendingMoMo", top);
+        Assert.DoesNotContain("MoMoPayPanel", view);
         var vietQrLine = top.Split('\n').Single(l => l.Contains("var isPendingVietQr", StringComparison.Ordinal));
         Assert.Contains("!isPaid", vietQrLine);
         Assert.Contains("!isRefunded", vietQrLine);
@@ -483,7 +459,7 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.DoesNotContain("status !== 'Pending'", script);
         Assert.DoesNotContain("status !== \"Pending\"", script);
 
-        var checkStatus = ExtractBetween(script, "async function checkStatus(evt)", "if (btnCheck)");
+        var checkStatus = ExtractBetween(script, "async function checkStatus(evt)", "window.addEventListener('focus', checkStatus)");
         Assert.Contains("fetch(statusUrl", checkStatus);
         Assert.Contains("if (inFlight) return;", checkStatus);
         Assert.Contains("res.ok", checkStatus);
@@ -548,7 +524,8 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.DoesNotContain("Thanh toán thành công", markUnpaid);
 
         // ISSUE-PAYMENT-010: bounded recursive polling with backoff, in-flight guard,
-        // explicit bounded sync POST, and focus/visibility refresh remain in place.
+        // read-only GET status poll, and focus/visibility refresh remain in place.
+        // MoMo sync POST/panel was removed with the MoMo integration.
         Assert.DoesNotContain("setInterval", script);
         Assert.Contains("setTimeout", script);
         Assert.Contains("3000", script);
@@ -556,13 +533,12 @@ public class AuditFix_ISSUE_PAYMENT_006_Tests
         Assert.Contains("10000", script);
         Assert.Contains("30000", script);
         Assert.Contains("inFlight", script);
-        Assert.Contains("syncUrl", script);
-        Assert.Contains("method: 'POST'", script);
-        Assert.Contains("RequestVerificationToken", script);
+        Assert.DoesNotContain("syncUrl", script);
+        Assert.DoesNotContain("method: 'POST'", script);
+        Assert.DoesNotContain("MoMoIpn", script);
         Assert.Contains("window.addEventListener('focus', checkStatus)", script);
         Assert.Contains("visibilitychange", script);
         Assert.Contains("document.hidden", script);
-        Assert.Contains("btnCheck.addEventListener('click', checkStatus)", script);
         Assert.Contains("paymentStatusLabels", script);
         Assert.Contains("paymentStatusBadge", script);
         Assert.Contains("orderStatusLabels", script);

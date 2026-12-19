@@ -51,16 +51,15 @@ public class AuditFix_ISSUE_ADMIN_015_Tests
     }
 
     [Fact]
-    public void HomeIndexView_RendersModelBanners_WithImageTitleSubtitleAndSafeLink()
+    public void HomeIndexView_DoesNotRenderBannerCarousel_AfterStorefrontSimplification()
     {
+        // The storefront Home view intentionally no longer renders the banner carousel
+        // (#homeBanners / Model.Banners); HomeController still exposes active banners for API/other consumers.
         var view = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Home", "Index.cshtml"));
 
-        Assert.Contains("Model.Banners", view);
-        Assert.Contains("SafeBannerLink(banner.LinkUrl)", view);
-        Assert.Contains("banner.Title", view);
-        Assert.Contains("banner.Subtitle", view);
-        Assert.Contains("banner.ImageUrl", view);
-        Assert.Contains("href=\"@href\"", view);
+        Assert.DoesNotContain("Model.Banners", view);
+        Assert.DoesNotContain("homeBanners", view);
+        Assert.DoesNotContain("SafeBannerLink(banner.LinkUrl)", view);
     }
 
     [Fact]

@@ -85,7 +85,7 @@ public static class OrderMath
     /// True khi đơn là khoản phải thu thực sự: đã qua bước xác nhận fulfillment
     /// (Confirmed/Processing/Shipped/Delivered — theo <see cref="OrderStateMachine.IsFulfillmentStatus"/>)
     /// và trạng thái thanh toán vẫn chưa tất toán (<see cref="PaymentStatusHelper.IsOutstanding"/>).
-    /// Loại đơn Pending chưa xác nhận, Cancelled, và mọi đơn đã Paid/Refunded (MoMo/BankTransfer đã thu tiền).
+    /// Loại đơn Pending chưa xác nhận, Cancelled, và mọi đơn đã Paid/Refunded (đơn online đã thu tiền).
     /// </summary>
     public static bool IsReceivable(Order order)
     {

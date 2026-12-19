@@ -27,7 +27,7 @@ namespace TaiNgheVN.Tests;
 /// (IPaymentGateway/MockPaymentService + Checkout/CreatePayment + no-op anonymous
 /// Checkout/PaymentWebhook) must be removed, tracked appsettings must not contain the
 /// dev webhook secret, product comments/routes must not drift to non-existent api/payment/*
-/// endpoints, and the real MoMo/VietQR/COD checkout selection must remain intact.
+/// endpoints, and the real VietQR/COD checkout selection must remain intact (legacy MoMo rejected).
 /// The DB-backed harness uses the real EF migration pipeline (DB-011).
 /// </summary>
 public class AuditFix_ISSUE_PAYMENT_011_Tests
@@ -113,7 +113,6 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
     private static CheckoutController CreateCheckoutController(
         AppDbContext db,
         IWebHostEnvironment env,
-        MoMoOptions momoOptions,
         VietQrOptions vietQrOptions)
     {
         var cart = new FakeCartService();
@@ -130,8 +129,6 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
             "emailSender" => null!,
             "adminHub" => null!,
             "paymentGateway" => null!,
-            "momoPayment" => null!,
-            "momoOptions" => Options.Create(momoOptions),
             "stock" => new StockService(db),
             "configuration" => null!,
             "logger" => NullLogger<CheckoutController>.Instance,
@@ -150,11 +147,10 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
     private static PaymentMethodAvailability BuildAvailability(
         AppDbContext db,
         string environmentName,
-        MoMoOptions momoOptions,
         VietQrOptions vietQrOptions)
     {
         var env = new FakeWebHostEnvironment(environmentName);
-        var controller = CreateCheckoutController(db, env, momoOptions, vietQrOptions);
+        var controller = CreateCheckoutController(db, env, vietQrOptions);
         var method = typeof(CheckoutController).GetMethod(
             "BuildPaymentAvailability", BindingFlags.NonPublic | BindingFlags.Instance);
         Assert.NotNull(method);
@@ -308,16 +304,17 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
 
         var checkout = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");
         Assert.Contains("Checkout/PaymentStatus", checkout, StringComparison.Ordinal);
-        Assert.Contains("Checkout/SyncPaymentStatus", checkout, StringComparison.Ordinal);
-        Assert.Contains("MoMoIpn", checkout, StringComparison.Ordinal);
+        Assert.DoesNotContain("SyncPaymentStatus", checkout, StringComparison.Ordinal);
+        Assert.DoesNotContain("MoMoIpn", checkout, StringComparison.Ordinal);
+        Assert.DoesNotContain("MoMoReturn", checkout, StringComparison.Ordinal);
     }
 
     // ---------------------------------------------------------------------
-    // 5. Only MoMo IPN remains as the anonymous callback surface
+    // 5. CheckoutController has no anonymous/no-antiforgery action surface
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void CheckoutController_AnonymousSurface_IsOnlyMoMoIpn()
+    public void CheckoutController_HasNoAnonymousOrNoAntiforgeryActions()
     {
         var methods = typeof(CheckoutController)
             .GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
@@ -329,22 +326,22 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
             .Select(m => m.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(new[] { "MoMoIpn" }, anonymous);
+        Assert.Empty(anonymous);
 
         var noAntiforgery = methods
             .Where(m => m.GetCustomAttributes(typeof(IgnoreAntiforgeryTokenAttribute), inherit: true).Any())
             .Select(m => m.Name)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
-        Assert.Equal(new[] { "MoMoIpn" }, noAntiforgery);
+        Assert.Empty(noAntiforgery);
     }
 
     // ---------------------------------------------------------------------
-    // 6. MoMo polling/sync route contracts remain accurate (regression guard)
+    // 6. PaymentStatus route contract remains accurate (regression guard)
     // ---------------------------------------------------------------------
 
     [Fact]
-    public void PaymentStatusAndSyncPaymentStatus_RoutesAndRateLimits_RemainIntact()
+    public void PaymentStatus_RouteAndRateLimit_RemainsIntact_AndMoMoActionsRemoved()
     {
         const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
 
@@ -355,23 +352,19 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
             .OfType<EnableRateLimitingAttribute>().Single().PolicyName);
         Assert.Empty(status.GetCustomAttributes(typeof(AllowAnonymousAttribute), true));
 
-        var sync = typeof(CheckoutController).GetMethod("SyncPaymentStatus", publicInstance);
-        Assert.NotNull(sync);
-        Assert.NotNull(sync!.GetCustomAttributes(typeof(HttpPostAttribute), inherit: true).SingleOrDefault());
-        Assert.NotNull(sync.GetCustomAttributes(typeof(ValidateAntiForgeryTokenAttribute), inherit: true).SingleOrDefault());
-        Assert.Equal("payment-sync", sync.GetCustomAttributes(typeof(EnableRateLimitingAttribute), true)
-            .OfType<EnableRateLimitingAttribute>().Single().PolicyName);
-
-        Assert.NotNull(typeof(CheckoutController).GetMethod("MoMoIpn", publicInstance));
-        Assert.NotNull(typeof(CheckoutController).GetMethod("MoMoReturn", publicInstance));
+        const BindingFlags anyMethod = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
+        Assert.Null(typeof(CheckoutController).GetMethod("SyncPaymentStatus", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("MoMoIpn", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("MoMoReturn", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("PayWithMoMo", anyMethod));
     }
 
     // ---------------------------------------------------------------------
-    // 7. Real payment method selection stays intact (COD/MoMo/VietQR)
+    // 7. Real payment method selection stays intact (COD/VietQR; legacy MoMo rejected)
     // ---------------------------------------------------------------------
 
     [Fact]
-    public async Task PaymentMethodSelection_CodMoMoVietQr_StillWorks_WithRealMigratedDatabase()
+    public async Task PaymentMethodSelection_CodVietQr_StillWorks_AndLegacyMoMoRejected_WithRealMigratedDatabase()
     {
         var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
@@ -382,14 +375,6 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
             // DB-011 guard: use the real EF migration pipeline, never EnsureCreated.
             await db.Database.MigrateAsync();
 
-            var configuredMoMo = new MoMoOptions
-            {
-                PartnerCode = "MOMOTEST",
-                AccessKey = "test-access-key",
-                SecretKey = "test-secret-key",
-                Endpoint = "https://test-payment.momo.vn/v2/gateway/api/create"
-            };
-            var unconfiguredMoMo = new MoMoOptions();
             var configuredVietQr = new VietQrOptions
             {
                 BankId = "MB",
@@ -398,29 +383,30 @@ public class AuditFix_ISSUE_PAYMENT_011_Tests
             };
             var unconfiguredVietQr = new VietQrOptions();
 
-            // Production with both gateways configured: COD, MoMo, BankTransfer all selectable.
-            var allConfigured = BuildAvailability(db, "Production", configuredMoMo, configuredVietQr);
-            Assert.True(allConfigured.IsAvailable(PaymentMethod.COD));
-            Assert.True(allConfigured.IsAvailable(PaymentMethod.MoMo));
-            Assert.True(allConfigured.IsAvailable(PaymentMethod.BankTransfer));
-            Assert.Null(allConfigured.GetUnavailableMessage(PaymentMethod.COD));
-            Assert.Null(allConfigured.GetUnavailableMessage(PaymentMethod.MoMo));
-            Assert.Null(allConfigured.GetUnavailableMessage(PaymentMethod.BankTransfer));
+            // Production with VietQR configured: COD + BankTransfer selectable, MoMo never.
+            var configured = BuildAvailability(db, "Production", configuredVietQr);
+            Assert.True(configured.IsAvailable(PaymentMethod.COD));
+            Assert.True(configured.IsAvailable(PaymentMethod.BankTransfer));
+            Assert.False(configured.IsAvailable(PaymentMethod.MoMo));
+            Assert.Null(configured.GetUnavailableMessage(PaymentMethod.COD));
+            Assert.Null(configured.GetUnavailableMessage(PaymentMethod.BankTransfer));
+            Assert.Equal(PaymentMethodAvailability.LegacyMoMoUnavailableMessage, configured.GetUnavailableMessage(PaymentMethod.MoMo));
 
-            // Production with nothing configured: COD stays available; MoMo and BankTransfer fail closed.
-            var noneConfigured = BuildAvailability(db, "Production", unconfiguredMoMo, unconfiguredVietQr);
+            // Production with nothing configured: COD stays available; BankTransfer fails closed.
+            var noneConfigured = BuildAvailability(db, "Production", unconfiguredVietQr);
             Assert.True(noneConfigured.IsAvailable(PaymentMethod.COD));
-            Assert.False(noneConfigured.IsAvailable(PaymentMethod.MoMo));
             Assert.False(noneConfigured.IsAvailable(PaymentMethod.BankTransfer));
-            Assert.Equal(PaymentMethodAvailability.MoMoUnavailableMessage, noneConfigured.GetUnavailableMessage(PaymentMethod.MoMo));
+            Assert.False(noneConfigured.IsAvailable(PaymentMethod.MoMo));
             Assert.Equal(PaymentMethodAvailability.VietQrUnavailableMessage, noneConfigured.GetUnavailableMessage(PaymentMethod.BankTransfer));
+            Assert.Equal(PaymentMethodAvailability.LegacyMoMoUnavailableMessage, noneConfigured.GetUnavailableMessage(PaymentMethod.MoMo));
 
             // Development keeps the Development-only bank simulator fallback (PAYMENT-001),
-            // while MoMo still requires real credentials.
-            var devUnconfigured = BuildAvailability(db, "Development", unconfiguredMoMo, unconfiguredVietQr);
+            // while MoMo remains permanently unsupported.
+            var devUnconfigured = BuildAvailability(db, "Development", unconfiguredVietQr);
             Assert.True(devUnconfigured.IsAvailable(PaymentMethod.COD));
             Assert.True(devUnconfigured.IsAvailable(PaymentMethod.BankTransfer));
             Assert.False(devUnconfigured.IsAvailable(PaymentMethod.MoMo));
+            Assert.Equal(PaymentMethodAvailability.LegacyMoMoUnavailableMessage, devUnconfigured.GetUnavailableMessage(PaymentMethod.MoMo));
         }
         finally
         {

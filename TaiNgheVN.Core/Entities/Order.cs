@@ -94,7 +94,7 @@ public class Order
     public long? PaidAmount { get; set; }
 
     /// <summary>
-    /// UTC deadline for online payment (MoMo/BankTransfer) while the order is Pending.
+    /// UTC deadline for online payment (BankTransfer) while the order is Pending.
     /// Null for COD (never expires) and legacy/other orders without a reservation deadline.
     /// Overdue unpaid online Pending orders are cancelled by the expiry cleanup job.
     /// </summary>
@@ -107,10 +107,10 @@ public class Order
     /// </summary>
     public DateTime? TransferNotifiedAtUtc { get; set; }
 
-    /// <summary>Gateway/bank transaction reference code (MoMo transId or bank transaction code). Unique when present.</summary>
+    /// <summary>Gateway/bank transaction reference code (bank transaction code). Unique when present.</summary>
     public string? ProviderTransactionId { get; set; }
 
-    /// <summary>Provider-side order id (e.g. MoMo orderId TNV_{id}_{timestamp}). Unique when present.</summary>
+    /// <summary>Provider-side order id for legacy gateway transactions. Unique when present.</summary>
     public string? ProviderOrderId { get; set; }
 
     // User FK (nullable for guest/legacy orders)
@@ -136,6 +136,11 @@ public enum PaymentMethod
 {
     COD = 0,
     BankTransfer = 1,
+
+    /// <summary>
+    /// Legacy value retained only so existing orders persisted before the MoMo integration was
+    /// removed remain readable/displayable. Checkout and payment flows reject this method.
+    /// </summary>
     MoMo = 2
 }
 
@@ -145,7 +150,7 @@ public static class PaymentMethodHelper
     {
         PaymentMethod.COD => "Thanh toán khi nhận hàng (COD)",
         PaymentMethod.BankTransfer => "Chuyển khoản ngân hàng",
-        PaymentMethod.MoMo => "Ví MoMo (Sandbox)",
+        PaymentMethod.MoMo => "MoMo (ngừng hỗ trợ)",
         _ => method.ToString()
     };
 

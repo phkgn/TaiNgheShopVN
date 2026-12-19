@@ -969,9 +969,8 @@ public class AuditFix_ISSUE_DB_007_Tests
     {
         var sender = new CapturingEmailSender();
         var controller = new CheckoutController(
-            null!, null!, null!, null!, null!, sender, null!, null!,
-            Microsoft.Extensions.Options.Options.Create(new MoMoOptions()), null!,
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
+            null!, null!, null!, null!, null!, sender, null!,
+            null!, Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             null!, Microsoft.Extensions.Options.Options.Create(new VietQrOptions()));
 
         var product = new Product { Id = 501, Name = "DB007 Base Product Name", Price = 1_500_000, Stock = 10 };

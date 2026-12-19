@@ -69,7 +69,7 @@ public static class PaymentStatusHelper
 }
 
 /// <summary>
-/// Điều kiện để bắt đầu một phiên thanh toán trực tuyến mới (MoMo/BankTransfer).
+/// Điều kiện để bắt đầu một phiên thanh toán trực tuyến mới (chuyển khoản ngân hàng).
 /// Chỉ đơn Pending với payment state chưa chốt (Unpaid/Pending/Failed) mới được tạo phiên;
 /// PendingConfirmation đang chờ đối soát, Paid/Refunded là trạng thái cuối.
 /// </summary>

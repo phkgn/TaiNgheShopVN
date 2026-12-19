@@ -8,12 +8,12 @@ using TaiNgheVN.Infrastructure.Data;
 namespace TaiNgheVN.Web.Services;
 
 /// <summary>
-/// ISSUE-PAYMENT-007: đơn online Pending (MoMo/BankTransfer) giữ kho + lượt coupon + giao dịch
+/// ISSUE-PAYMENT-007: đơn online Pending (BankTransfer) giữ kho + lượt coupon + giao dịch
 /// chờ thanh toán vô thời hạn nếu khách bỏ ngang/lỗi cổng. Service này quét các đơn đã quá
 /// <see cref="Order.PaymentExpiresAtUtc"/> và hủy nguyên tử bằng conditional UPDATE
 /// (WHERE Status = Pending AND PaymentMethod != COD AND PaymentStatus NOT IN (Paid, Refunded)
 /// AND PaymentExpiresAtUtc &lt;= now), nên không bao giờ ghi đè đơn đã Confirmed/Paid/Refunded
-/// hoặc race với callback MoMo.
+/// hoặc race với callback/thanh toán.
 /// Mỗi đơn được xử lý trong transaction riêng: hoàn kho (StockService.ReturnOnCancelAsync),
 /// đối soát Coupon.TimesUsed (CouponUsageReconciler), retire PaymentTransactions Pending,
 /// ghi OrderLog + AuditLog. Gọi lại nhiều lần là no-op (idempotent).
@@ -120,7 +120,7 @@ public sealed class PendingOrderExpiryService
             if (relational)
             {
                 // Conditional CAS: chỉ đơn vẫn còn Pending, online, chưa Paid/Refunded và đã quá hạn
-                // mới bị hủy. Nếu MoMo confirm/admin vừa thắng race thì updated == 0 và thoát no-op.
+                // mới bị hủy. Nếu admin xác nhận thanh toán vừa thắng race thì updated == 0 và thoát no-op.
                 var updated = await _db.Orders
                     .Where(o => o.Id == orderId
                         && o.Status == OrderStatus.Pending
@@ -177,7 +177,7 @@ public sealed class PendingOrderExpiryService
             if (!string.IsNullOrWhiteSpace(order.CouponCode))
                 await CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode, cancellationToken);
 
-            // Retire mọi giao dịch cổng thanh toán còn Pending của đơn (MoMo QR/phiên chờ).
+            // Retire mọi giao dịch cổng thanh toán còn Pending của đơn.
             if (relational)
             {
                 await _db.PaymentTransactions

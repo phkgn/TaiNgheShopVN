@@ -106,7 +106,7 @@ description: Quy chuẩn Design System & Style Guide nội bộ cho dự án Tai
   - `--ease-expo: cubic-bezier(0.16, 1, 0.3, 1)` — chuyển động chính (reveal, tab chip, 3D settle, word rise, outro zoom).
   - `--ease-quart: cubic-bezier(0.25, 1, 0.5, 1)` — chuyển động phụ.
   - Wave Spring Pop: `cubic-bezier(0.22, 1.35, 0.36, 1)` — bật nảy có độ lướt nhẹ cho ký tự outro.
-- **Lenis Inertial Scroll:** `lerp: 0.085`, `wheelMultiplier: 1.15`, `touchMultiplier: 1.2`, `smoothWheel: true`. Bắt buộc `lenis.stop()` khi mở modal/offcanvas và đặt `data-lenis-prevent` cho vùng cuộn nội bộ.
+- **Lenis Inertial Scroll:** `lerp: 0.08`, `wheelMultiplier: 0.95`, `touchMultiplier: 1.0`, `smoothWheel: true` (sweetspot: `lerp` 0.08–0.1, `wheelMultiplier` 0.9–1.0 — không vượt 1.1 vì gây cảm giác vọt/overshoot). Bắt buộc `lenis.stop()` khi mở modal/offcanvas và đặt `data-lenis-prevent` cho vùng cuộn nội bộ.
 - **Scroll Inertia & Parallax:** `[data-vel-tilt]` nghiêng `skewY` tối đa `±1.2deg` theo `smoothVel`; ảnh trong `.feature-art` / `.ts-feature-art` dịch chuyển parallax `±26px`; 4 khối `.ts-feature` trượt xen kẽ từ trái (`-68px`) cho khối lẻ và từ phải (`+68px`) cho khối chẵn (`860ms --ease-expo`).
 - **Page-Leave Outro Choreography (Tổng ~840ms):**
   1. `0–280ms`: Toàn bộ `main, header, footer` blur tan biến (`filter: blur(18px); opacity: 0; scale(0.97)`).

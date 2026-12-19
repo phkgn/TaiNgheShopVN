@@ -111,20 +111,6 @@ public class AuditFix_ISSUE_DB_015_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in DB015 COD tests."));
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in DB015 COD tests."));
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            return false;
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -233,8 +219,6 @@ public class AuditFix_ISSUE_DB_015_Tests
             env.Services.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            new FakeMoMoPaymentService(),
-            Options.Create(new MoMoOptions()),
             new StockService(env.Db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Production"),

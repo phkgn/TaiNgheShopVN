@@ -111,50 +111,6 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public int CreateCallCount { get; private set; }
-        public int QueryCallCount { get; private set; }
-        public string? LastCreatedOrderId { get; private set; }
-
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order,
-            string redirectUrl,
-            string ipnUrl,
-            CancellationToken cancellationToken = default)
-        {
-            CreateCallCount++;
-            var seq = CreateCallCount;
-            var momoOrderId = $"TNV_{order.Id}_{900000 + seq}";
-            var requestId = $"REQ-{order.Id}-{seq}";
-            LastCreatedOrderId = momoOrderId;
-            return Task.FromResult(MoMoCreatePaymentResult.Success(
-                $"https://pay.momo.test/{order.Id}/{seq}",
-                momoOrderId,
-                requestId,
-                $"https://qr.momo.test/{order.Id}/{seq}",
-                $"momo://deep/{order.Id}/{seq}"));
-        }
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-        {
-            QueryCallCount++;
-            return Task.FromResult(MoMoQueryPaymentResult.FromResponse(1000, 0, 0, "pending"));
-        }
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => true;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            if (string.IsNullOrWhiteSpace(momoOrderId) || !momoOrderId.StartsWith("TNV_", StringComparison.Ordinal))
-                return false;
-            var parts = momoOrderId.Split('_');
-            if (parts.Length < 3) return false;
-            if (!int.TryParse(parts[1], out orderId) || orderId <= 0) return false;
-            return !string.IsNullOrWhiteSpace(parts[2]) && parts[2].All(char.IsDigit);
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -228,14 +184,12 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         services.AddSingleton<IWebHostEnvironment>(new FakeWebHostEnvironment(environmentName));
         services.AddSingleton<ICartService>(cart);
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-        services.Configure<MoMoOptions>(_ => { });
         // Default appsettings.json has empty VietQR AccountNo/AccountName -> unconfigured.
         services.Configure<VietQrOptions>(_ => { });
         services.AddScoped<IProductRepository, ProductRepository>();
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<StockService>();
         services.AddScoped<IEmailSender, NullEmailSender>();
-        services.AddScoped<IMoMoPaymentService, FakeMoMoPaymentService>();
         services.AddSingleton<IHubContext<AdminHub>, NoopHubContext<AdminHub>>();
         services.AddScoped<PaymentSimulatorController>();
 
@@ -318,19 +272,18 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         return order;
     }
 
-    private static async Task SeedPaidTransactionAsync(TestEnv env, Order order, string provider = "MoMo")
+    private static async Task SeedPaidTransactionAsync(TestEnv env, Order order, string provider = "BankTransfer")
     {
         env.Db.PaymentTransactions.Add(new PaymentTransaction
         {
             OrderId = order.Id,
             Provider = provider,
-            ProviderOrderId = $"TNV_{order.Id}_PAID_GUARD",
+            ProviderOrderId = $"BANK_{order.Id}_PAID_GUARD",
             RequestId = $"REQ-PAID-{order.Id}",
             Amount = order.DiscountedTotal,
             Status = PaymentTransactionStatus.Paid,
             TransId = $"PAID-{order.Id}-GUARD",
             ResultCode = 0,
-            PayUrl = "https://pay.momo.test/paid",
             CreatedAt = DateTime.UtcNow.AddMinutes(-5),
             CompletedAt = DateTime.UtcNow.AddMinutes(-4),
             Note = "Paid guard fixture"
@@ -339,34 +292,6 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         env.Db.ChangeTracker.Clear();
     }
 
-    private static CheckoutController BuildCheckoutController(
-        TestEnv env,
-        AppUser user,
-        DefaultHttpContext http,
-        FakeMoMoPaymentService momo,
-        string environmentName = "Development")
-    {
-        env.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = http;
-        var sp = env.Services;
-        var controller = new CheckoutController(
-            new ProductRepository(env.Db),
-            new OrderRepository(env.Db),
-            env.Cart,
-            env.Db,
-            sp.GetRequiredService<UserManager<AppUser>>(),
-            new NullEmailSender(),
-            new NoopHubContext<AdminHub>(),
-            momo,
-            Options.Create(new MoMoOptions()),
-            new StockService(env.Db),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
-            new FakeWebHostEnvironment(environmentName),
-            Options.Create(new VietQrOptions()));
-        controller.ControllerContext = new ControllerContext { HttpContext = http };
-        controller.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
-        controller.Url = new TestUrlHelper(new ActionContext { HttpContext = http, RouteData = new RouteData() });
-        return controller;
-    }
 
     private static T Attach<T>(T controller, DefaultHttpContext http) where T : Controller
     {
@@ -404,13 +329,11 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         var user = await CreateUserAsync(env, $"p4-status-{status}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, status, PaymentStatus.Unpaid);
-        var momo = new FakeMoMoPaymentService();
 
         var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
         var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
         Assert.IsType<NotFoundResult>(result);
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
@@ -433,13 +356,11 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         var user = await CreateUserAsync(env, $"p4-pay-{paymentStatus}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, paymentStatus);
-        var momo = new FakeMoMoPaymentService();
 
         var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
         var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
         Assert.IsType<NotFoundResult>(result);
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
@@ -459,97 +380,19 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         var user = await CreateUserAsync(env, "p4-bank-paid-tx@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Pending);
-        await SeedPaidTransactionAsync(env, order, "MoMo");
-        var momo = new FakeMoMoPaymentService();
+        await SeedPaidTransactionAsync(env, order);
 
         var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
         var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
         Assert.IsType<NotFoundResult>(result);
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(1, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
     }
 
-    [Fact]
-    public async Task PayWithMoMo_PaidTransactionBlocksStaleUnpaidOrder_BeforeGatewayOrNewTransaction()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "p4-momo-paid-tx@pay004.test");
-        var http = CreateHttp(user);
-        var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending);
-        await SeedPaidTransactionAsync(env, order, "MoMo");
-        var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, momo);
-
-        var result = await controller.PayWithMoMo(order.Id);
-
-        AssertBlockedRedirect(result, controller, "Info", expectNonEmpty: true);
-        Assert.Equal(0, momo.CreateCallCount);
-        var txCount = await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id);
-        Assert.Equal(1, txCount);
-    }
-
-    // ---------------------------------------------------------------------
-    // 4. MoMo path: invalid order/payment states rejected before gateway call
-    // ---------------------------------------------------------------------
-
-    [Theory]
-    [InlineData(OrderStatus.Confirmed, PaymentStatus.Pending)]
-    [InlineData(OrderStatus.Delivered, PaymentStatus.Paid)]
-    [InlineData(OrderStatus.Cancelled, PaymentStatus.Pending)]
-    [InlineData(OrderStatus.Pending, PaymentStatus.Paid)]
-    [InlineData(OrderStatus.Pending, PaymentStatus.Refunded)]
-    [InlineData(OrderStatus.Pending, PaymentStatus.PendingConfirmation)]
-    public async Task PayWithMoMo_InvalidState_RejectedBeforeGatewayOrTransaction(OrderStatus status, PaymentStatus paymentStatus)
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, $"p4-momo-{status}-{paymentStatus}@pay004.test");
-        var http = CreateHttp(user);
-        var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, status, paymentStatus);
-        var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, momo);
-
-        var result = await controller.PayWithMoMo(order.Id);
-
-        AssertBlockedRedirect(result, controller, "Info", expectNonEmpty: true);
-        Assert.Equal(0, momo.CreateCallCount);
-        var txCount = await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id);
-        Assert.Equal(0, txCount);
-
-        var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
-        Assert.Equal(status, reloaded.Status);
-        Assert.Equal(paymentStatus, reloaded.PaymentStatus);
-    }
 
     // ---------------------------------------------------------------------
     // 5. Valid flows preserved: pending MoMo and pending BankTransfer simulator
     // ---------------------------------------------------------------------
-
-    [Fact]
-    public async Task PayWithMoMo_PendingOrder_StillCreatesAndPersistsTransaction()
-    {
-        using var env = CreateEnv();
-        var user = await CreateUserAsync(env, "p4-momo-valid@pay004.test");
-        var http = CreateHttp(user);
-        var order = await SeedOrderAsync(env, user, PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending);
-        var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, momo);
-
-        var result = await controller.PayWithMoMo(order.Id);
-
-        Assert.IsType<RedirectToActionResult>(result);
-        Assert.True(string.IsNullOrWhiteSpace(controller.TempData["Error"] as string));
-        Assert.Equal(1, momo.CreateCallCount);
-
-        var tx = await env.Db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.OrderId == order.Id);
-        Assert.Equal("MoMo", tx.Provider);
-        Assert.Equal(PaymentTransactionStatus.Pending, tx.Status);
-        Assert.Equal(momo.LastCreatedOrderId, tx.ProviderOrderId);
-
-        var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
-        Assert.Equal(OrderStatus.Pending, reloaded.Status);
-        Assert.Equal(PaymentStatus.Pending, reloaded.PaymentStatus);
-    }
 
     [Theory]
     [InlineData(PaymentStatus.Unpaid)]
@@ -561,13 +404,11 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         var user = await CreateUserAsync(env, $"p4-bank-valid-{paymentStatus}@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.BankTransfer, OrderStatus.Pending, paymentStatus);
-        var momo = new FakeMoMoPaymentService();
 
         var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
         var result = await simulator.BankGateway(order.Id, order.DiscountedTotal, null);
 
         Assert.IsType<ViewResult>(result);
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
     }
 
@@ -578,21 +419,18 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         var user = await CreateUserAsync(env, "p4-cod@pay004.test");
         var http = CreateHttp(user);
         var order = await SeedOrderAsync(env, user, PaymentMethod.COD, OrderStatus.Pending, PaymentStatus.Unpaid);
-        var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(env, user, http, momo);
-
-        var result = await controller.PayWithMoMo(order.Id);
-
-        AssertBlockedRedirect(result, controller, "Error", expectNonEmpty: true);
-        Assert.Equal(0, momo.CreateCallCount);
-        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         var simulator = Attach(env.Services.GetRequiredService<PaymentSimulatorController>(), http);
         Assert.IsType<NotFoundResult>(await simulator.BankGateway(order.Id, order.DiscountedTotal, null));
+        Assert.Equal(0, await env.Db.PaymentTransactions.AsNoTracking().CountAsync(t => t.OrderId == order.Id));
 
         const BindingFlags anyMethod = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
         Assert.Null(typeof(CheckoutController).GetMethod("CreatePayment", anyMethod));
         Assert.Null(typeof(CheckoutController).GetMethod("PaymentWebhook", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("PayWithMoMo", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("MoMoReturn", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("MoMoIpn", anyMethod));
+        Assert.Null(typeof(CheckoutController).GetMethod("SyncPaymentStatus", anyMethod));
     }
 
     // ---------------------------------------------------------------------
@@ -605,9 +443,7 @@ public class AuditFix_ISSUE_PAYMENT_004_Tests
         const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
         foreach (var (name, expectedPolicy) in new[]
         {
-            ("PayWithMoMo", "checkout"),
             ("PaymentStatus", "payment-poll"),
-            ("SyncPaymentStatus", "payment-sync"),
             ("PlaceOrder", "checkout"),
             ("PlaceOrderJson", "checkout")
         })

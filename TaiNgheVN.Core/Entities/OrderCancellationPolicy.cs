@@ -1,7 +1,7 @@
 namespace TaiNgheVN.Core.Entities;
 
 /// <summary>
-/// Quy tắc hủy đơn đang Pending. Đơn thanh toán trực tuyến (MoMo/BankTransfer) có thể đang có
+/// Quy tắc hủy đơn đang Pending. Đơn thanh toán trực tuyến (chuyển khoản ngân hàng) có thể đang có
 /// giao dịch chờ xử lý ở cổng thanh toán; nếu hủy ngay thì hệ thống hoàn kho/coupon trong khi
 /// tiền có thể đã bị trừ. Vì vậy chỉ đơn COD Pending mới được hủy an toàn.
 /// </summary>

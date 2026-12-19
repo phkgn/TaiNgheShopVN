@@ -386,10 +386,12 @@ textarea.form-control { min-height: 104px; resize: vertical; }
 .badge.bg-ship,
 .badge.bg-purple { background: var(--info-soft) !important; border-color: var(--info-line); color: var(--info) !important; }
 .badge.bg-secondary { background: var(--sunken) !important; border-color: var(--line-strong); color: var(--ink-2) !important; }
+.badge.bg-dark { background: var(--ink) !important; border-color: var(--ink) !important; color: var(--surface) !important; }
 
 .badge--success { background: var(--success-soft); border-color: var(--success-line); color: var(--success); }
 .badge--warning { background: var(--warning-soft); border-color: var(--warning-line); color: var(--warning); }
 .badge--danger { background: var(--danger-soft); border-color: var(--danger-line); color: var(--danger); }
+.badge--info { background: var(--info-soft); border-color: var(--info-line); color: var(--info); }
 .badge--neutral { background: var(--sunken); border-color: var(--line-strong); color: var(--ink-2); }
 
 /* ---------- Tables ---------- */

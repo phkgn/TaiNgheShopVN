@@ -104,12 +104,12 @@ public class OrdersController : Controller
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
 
-        // Không hủy đơn Pending thanh toán trực tuyến (MoMo/BankTransfer): giao dịch có thể đang
+        // Không hủy đơn Pending thanh toán trực tuyến (BankTransfer): giao dịch có thể đang
         // chờ xử lý ở cổng thanh toán, hoàn kho/coupon ngay sẽ gây mất tiền khách (ISSUE-ORDER-001).
         if (newStatus == OrderStatus.Cancelled
             && OrderCancellationPolicy.IsPendingOnlinePayment(oldStatus, order.PaymentMethod))
         {
-            TempData["Error"] = "Đơn thanh toán trực tuyến đang chờ thanh toán (MoMo/Chuyển khoản) nên không thể hủy khi giao dịch có thể đang xử lý. " +
+            TempData["Error"] = "Đơn thanh toán trực tuyến đang chờ thanh toán (chuyển khoản ngân hàng) nên không thể hủy khi giao dịch có thể đang xử lý. " +
                 "Vui lòng đối soát thanh toán hoặc xác nhận đơn trước khi hủy.";
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
@@ -167,9 +167,7 @@ public class OrdersController : Controller
                 }
                 else
                 {
-                    TempData["Error"] = order.PaymentMethod == PaymentMethod.MoMo
-                        ? "Đơn MoMo chưa được xác nhận thanh toán thành công. Không thể xác nhận/giao hàng khi chưa có bằng chứng thanh toán."
-                        : "Đơn thanh toán trực tuyến chưa được xác nhận thanh toán. Vui lòng đối soát thanh toán trước khi xác nhận/giao hàng.";
+                    TempData["Error"] = "Đơn thanh toán trực tuyến chưa được xác nhận thanh toán. Vui lòng đối soát thanh toán trước khi xác nhận/giao hàng.";
                     return RedirectToAction(nameof(Details), new { id = orderId });
                 }
             }
@@ -224,17 +222,16 @@ public class OrdersController : Controller
             if (!string.IsNullOrEmpty(order.CouponCode))
                 await TaiNgheVN.Web.Services.CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode);
 
-            // ISSUE-PAYMENT-009: mọi giao dịch MoMo còn Pending của đơn bị hủy không được
+            // ISSUE-PAYMENT-009: mọi giao dịch cổng thanh toán còn Pending của đơn bị hủy không được
             // tiếp tục coi là phiên thanh toán hiệu lực; đánh dấu Failed idempotent trong cùng tx.
             var cancelledAtUtc = DateTime.UtcNow;
             await _db.PaymentTransactions
                 .Where(t => t.OrderId == orderId
-                    && t.Provider == "MoMo"
                     && t.Status == PaymentTransactionStatus.Pending)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(t => t.Status, PaymentTransactionStatus.Failed)
                     .SetProperty(t => t.CompletedAt, (DateTime?)cancelledAtUtc)
-                    .SetProperty(t => t.Note, "Đơn hàng đã hủy; giao dịch MoMo chờ thanh toán bị hủy."));
+                    .SetProperty(t => t.Note, "Đơn hàng đã hủy; giao dịch chờ thanh toán bị hủy."));
         }
 
         // Chỉ cộng điểm thành viên khi đơn được giao thành công (Delivered) — chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy
@@ -288,7 +285,7 @@ public class OrdersController : Controller
         OrderStateMachine.IsFulfillmentStatus(status);
 
     // POST: /Admin/Orders/ConfirmLegacyOnlinePayment — ghi nhận chứng từ thanh toán cho đơn online
-    // legacy (MoMo/BankTransfer) đã Confirmed/Processing/Shipped/Delivered nhưng chưa Paid.
+    // legacy (BankTransfer hoặc phương thức online cũ) đã Confirmed/Processing/Shipped/Delivered nhưng chưa Paid.
     // Không áp dụng cho đơn Pending (phải đi qua UpdateStatus kèm mã GD) hoặc đơn đã hủy.
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmLegacyOnlinePayment(int orderId, string? providerTransactionId)
@@ -310,7 +307,7 @@ public class OrdersController : Controller
         {
             TempData["Error"] = order.PaymentMethod == PaymentMethod.BankTransfer
                 ? "Đơn chuyển khoản đang chờ xác nhận — vui lòng dùng thao tác xác nhận đơn kèm mã giao dịch ngân hàng."
-                : "Đơn MoMo đang chờ thanh toán — vui lòng xác nhận qua cổng MoMo trước.";
+                : "Đơn trực tuyến đang chờ xác nhận thanh toán — vui lòng dùng thao tác xác nhận đơn phù hợp.";
             return RedirectToAction(nameof(Details), new { id = orderId });
         }
         if (order.PaymentStatus == PaymentStatus.Paid)

@@ -219,7 +219,7 @@ public class AuditFix_ISSUE_PRICING_005_Tests
 
     [Theory]
     [InlineData(PaymentMethod.COD, "Thanh toán khi nhận hàng (COD)")]
-    [InlineData(PaymentMethod.MoMo, "Ví MoMo (Sandbox)")]
+    [InlineData(PaymentMethod.MoMo, "MoMo (ngừng hỗ trợ)")]
     [InlineData(PaymentMethod.BankTransfer, "Chuyển khoản ngân hàng")]
     public async Task ZeroDiscountOrder_EmailOmitsDiscountLines_AndPreservesItemsPaymentAndShipping(
         PaymentMethod paymentMethod,
@@ -540,8 +540,6 @@ public class AuditFix_ISSUE_PRICING_005_Tests
             services.GetRequiredService<UserManager<AppUser>>(),
             sender,
             new NoopHubContext<AdminHub>(),
-            new UnusedMoMoService(),
-            Options.Create(new MoMoOptions()),
             new StockService(db),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
@@ -638,15 +636,6 @@ public class AuditFix_ISSUE_PRICING_005_Tests
         public long GetTotal() => Items.Sum(i => i.Subtotal);
     }
 
-    private sealed class UnusedMoMoService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in PRICING-005 tests."));
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in PRICING-005 tests."));
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId) { orderId = 0; return false; }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {

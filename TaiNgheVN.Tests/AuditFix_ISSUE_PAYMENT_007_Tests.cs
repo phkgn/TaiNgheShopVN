@@ -32,10 +32,10 @@ namespace TaiNgheVN.Tests;
 
 /// <summary>
 /// Regression tests for ISSUE-PAYMENT-007:
-/// Online Pending orders (MoMo/BankTransfer) must carry a configurable payment deadline
+/// Online Pending orders (BankTransfer) must carry a configurable payment deadline
 /// (Order.PaymentExpiresAtUtc) set at creation, and an idempotent cleanup service/hosted worker
 /// must atomically cancel only overdue unpaid online Pending orders, restore stock, release
-/// coupon usage, retire pending MoMo PaymentTransactions, append the expiry OrderLog/audit,
+/// coupon usage, retire pending payment PaymentTransactions, append the expiry OrderLog/audit,
 /// and never touch COD, future-deadline, Confirmed, Paid or Refunded orders.
 /// Every harness builds SQLite through the real EF migration pipeline (MigrateAsync).
 /// </summary>
@@ -127,28 +127,6 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Success(
-                $"https://pay.momo.test/{order.Id}",
-                $"TNV_{order.Id}_700001",
-                $"REQ-{order.Id}"));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("No pending gateway result in payment-expiry tests."));
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => true;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            if (string.IsNullOrWhiteSpace(momoOrderId) || !momoOrderId.StartsWith("TNV_", StringComparison.Ordinal))
-                return false;
-            var parts = momoOrderId.Split('_');
-            return parts.Length >= 3 && int.TryParse(parts[1], out orderId) && orderId > 0;
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -326,7 +304,6 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         ICartService cart,
         AppUser user,
         DefaultHttpContext http,
-        IMoMoPaymentService momo,
         PaymentOptions? paymentOptions = null,
         TimeProvider? timeProvider = null)
     {
@@ -339,14 +316,6 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             new NoopHubContext<AdminHub>(),
-            momo,
-            Options.Create(new MoMoOptions
-            {
-                PartnerCode = "MOMOTEST",
-                AccessKey = "test-access-key",
-                SecretKey = "test-secret-key",
-                Endpoint = "https://test-payment.momo.vn/v2/gateway/api/create"
-            }),
             new StockService(db),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
@@ -394,17 +363,17 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         return order;
     }
 
-    private static PaymentTransaction AddPendingMoMoTransaction(AppDbContext db, Order order, string suffix)
+    private static PaymentTransaction AddPendingPaymentTransaction(AppDbContext db, Order order, string suffix)
     {
         var tx = new PaymentTransaction
         {
             OrderId = order.Id,
-            Provider = "MoMo",
-            ProviderOrderId = $"TNV_{order.Id}_{suffix}",
+            Provider = "BankTransfer",
+            ProviderOrderId = $"BANK_{order.Id}_{suffix}",
             RequestId = $"REQ-{order.Id}-{suffix}",
             Amount = order.DiscountedTotal,
             Status = PaymentTransactionStatus.Pending,
-            PayUrl = $"https://pay.momo.test/{order.Id}/{suffix}",
+            PayUrl = $"https://pay.bank.test/{order.Id}/{suffix}",
             CreatedAt = FixedNow.AddMinutes(-5)
         };
         db.PaymentTransactions.Add(tx);
@@ -461,15 +430,17 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             var http = CreateHttp(user);
             AttachCouponSession(http, coupon);
             var controller = BuildCheckoutController(
-                sp, db, cart, user, http, new FakeMoMoPaymentService(),
+                sp, db, cart, user, http,
                 new PaymentOptions { PendingExpiryMinutes = 15 },
                 new FixedTimeProvider(now));
 
-            var result = await controller.PlaceOrder(NewCheckoutVm(PaymentMethod.MoMo), idempotencyKey: "pay007-idem-1");
+            var result = await controller.PlaceOrder(NewCheckoutVm(PaymentMethod.BankTransfer), idempotencyKey: "pay007-idem-1");
             Assert.IsType<RedirectToActionResult>(result);
 
             db.ChangeTracker.Clear();
             placed = await db.Orders.AsNoTracking().Include(o => o.OrderItems).SingleAsync();
+            AddPendingPaymentTransaction(db, placed, "101");
+            await db.SaveChangesAsync();
 
             Assert.Equal(OrderStatus.Pending, placed.Status);
             Assert.Equal(PaymentStatus.Pending, placed.PaymentStatus);
@@ -482,7 +453,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal("Payment Expiry User", placed.ShippingName);
             Assert.Equal("123 Expiry Street", placed.ShippingAddress);
             Assert.Equal("0901234567", placed.ShippingPhone);
-            Assert.Equal(PaymentMethod.MoMo, placed.PaymentMethod);
+            Assert.Equal(PaymentMethod.BankTransfer, placed.PaymentMethod);
             var item = Assert.Single(placed.OrderItems);
             Assert.Equal(1, item.Quantity);
             Assert.Equal(300_000, item.UnitPrice);
@@ -617,7 +588,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         var http = CreateHttp(user);
         AttachCouponSession(http, coupon);
         var controller = BuildCheckoutController(
-            sp, db, cart, user, http, new FakeMoMoPaymentService(),
+            sp, db, cart, user, http,
             new PaymentOptions { PendingExpiryMinutes = 15 },
             new FixedTimeProvider(now));
         var result = await controller.PlaceOrder(NewCheckoutVm(PaymentMethod.COD));
@@ -683,17 +654,17 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
                 return (p, o);
             }
 
-            var expirable = await Seed("expirable", PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending, now.AddMinutes(-1), 9);
+            var expirable = await Seed("expirable", PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Pending, now.AddMinutes(-1), 9);
             expirableId = expirable.Order.Id;
-            AddPendingMoMoTransaction(db, expirable.Order, "101");
+            AddPendingPaymentTransaction(db, expirable.Order, "101");
 
-            var confirmed = await Seed("confirmed", PaymentMethod.MoMo, OrderStatus.Confirmed, PaymentStatus.Paid, now.AddMinutes(-10), 5);
+            var confirmed = await Seed("confirmed", PaymentMethod.BankTransfer, OrderStatus.Confirmed, PaymentStatus.Paid, now.AddMinutes(-10), 5);
             confirmedId = confirmed.Order.Id;
             var pendingPaid = await Seed("pendingpaid", PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Paid, now.AddMinutes(-10), 6);
             pendingPaidId = pendingPaid.Order.Id;
             var refunded = await Seed("refunded", PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Refunded, now.AddMinutes(-10), 7);
             refundedId = refunded.Order.Id;
-            var future = await Seed("future", PaymentMethod.MoMo, OrderStatus.Pending, PaymentStatus.Pending, now.AddMinutes(5), 8);
+            var future = await Seed("future", PaymentMethod.BankTransfer, OrderStatus.Pending, PaymentStatus.Pending, now.AddMinutes(5), 8);
             futureId = future.Order.Id;
             var cod = await Seed("cod", PaymentMethod.COD, OrderStatus.Pending, PaymentStatus.Unpaid, null, 4);
             codId = cod.Order.Id;
@@ -710,7 +681,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             // Only the overdue unpaid online Pending order transitions.
             Assert.Equal(OrderStatus.Cancelled, (await db.Orders.AsNoTracking().SingleAsync(o => o.Id == expirableId)).Status);
             Assert.Equal(10, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == products["expirable"])).Stock);
-            Assert.Equal(PaymentTransactionStatus.Failed, (await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.ProviderOrderId == $"TNV_{expirableId}_101")).Status);
+            Assert.Equal(PaymentTransactionStatus.Failed, (await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.ProviderOrderId == $"BANK_{expirableId}_101")).Status);
 
             var confirmed = await db.Orders.AsNoTracking().SingleAsync(o => o.Id == confirmedId);
             Assert.Equal(OrderStatus.Confirmed, confirmed.Status);
@@ -780,7 +751,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
                 db, user, product, PaymentMethod.BankTransfer, now.AddMinutes(-5),
                 OrderStatus.Pending, PaymentStatus.PendingConfirmation, couponCode: "CONF10");
             orderId = order.Id;
-            var tx = AddPendingMoMoTransaction(db, order, "301");
+            var tx = AddPendingPaymentTransaction(db, order, "301");
             await db.SaveChangesAsync();
             txId = tx.Id;
         }
@@ -843,7 +814,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             order = await SeedPendingOnlineOrderAsync(
                 db, user, product, PaymentMethod.BankTransfer, now.AddMinutes(deadlineOffsetMinutes),
                 OrderStatus.Pending, PaymentStatus.Pending, couponCode: coupon.Code);
-            tx = AddPendingMoMoTransaction(db, order, $"40{deadlineOffsetMinutes}");
+            tx = AddPendingPaymentTransaction(db, order, $"40{deadlineOffsetMinutes}");
             await db.SaveChangesAsync();
         }
 
@@ -853,7 +824,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             var db = sp.GetRequiredService<AppDbContext>();
             var http = CreateHttp(user);
             var controller = BuildCheckoutController(
-                sp, db, new FakeCartService(), user, http, new FakeMoMoPaymentService(),
+                sp, db, new FakeCartService(), user, http,
                 new PaymentOptions { PendingExpiryMinutes = 20 }, new FixedTimeProvider(now));
 
             var result = await controller.ConfirmBankTransferNotice(order.Id);
@@ -912,7 +883,7 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
         int codOrderId = 0;
         int futureOrderId = 0;
         var expiredIds = new List<int>();
-        var existingMoMoTx = new Dictionary<int, string>();
+        var existingPaymentTx = new Dictionary<int, string>();
         int stockBefore;
 
         using (var scope = env.CreateScope())
@@ -934,14 +905,14 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             productId = product.Id;
             couponId = coupon.Id;
 
-            // 3 expired MoMo + 1 expired BankTransfer + 1 future MoMo + 1 COD (null deadline).
+            // 4 expired BankTransfer + 1 future BankTransfer + 1 COD (null deadline).
             var plans = new (PaymentMethod Method, DateTime? Deadline, string? Coupon, bool AddTx)[]
             {
-                (PaymentMethod.MoMo, now.AddMinutes(-3), "BATCH10", true),
-                (PaymentMethod.MoMo, now.AddMinutes(-1), null, true),
-                (PaymentMethod.MoMo, now.AddMinutes(-2), null, false),
+                (PaymentMethod.BankTransfer, now.AddMinutes(-3), "BATCH10", true),
+                (PaymentMethod.BankTransfer, now.AddMinutes(-1), null, true),
+                (PaymentMethod.BankTransfer, now.AddMinutes(-2), null, false),
                 (PaymentMethod.BankTransfer, now.AddMinutes(-4), null, false),
-                (PaymentMethod.MoMo, now.AddMinutes(30), null, false),
+                (PaymentMethod.BankTransfer, now.AddMinutes(30), null, false),
                 (PaymentMethod.COD, null, null, false)
             };
             for (var i = 0; i < plans.Length; i++)
@@ -956,8 +927,8 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
 
                 if (plan.AddTx)
                 {
-                    var tx = AddPendingMoMoTransaction(db, order, $"20{i}");
-                    existingMoMoTx[order.Id] = tx.ProviderOrderId;
+                    var tx = AddPendingPaymentTransaction(db, order, $"20{i}");
+                    existingPaymentTx[order.Id] = tx.ProviderOrderId;
                 }
             }
             // Simulate checkout reserving stock for the 4 expirable orders.
@@ -989,136 +960,12 @@ public class AuditFix_ISSUE_PAYMENT_007_Tests
             Assert.Equal(stockBefore + 4, (await db.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).Stock);
             Assert.Equal(0, (await db.Coupons.AsNoTracking().SingleAsync(c => c.Id == couponId)).TimesUsed);
 
-            // The pending MoMo transaction of an expired order is retired.
-            foreach (var kv in existingMoMoTx)
+            // The pending payment transaction of an expired order is retired.
+            foreach (var kv in existingPaymentTx)
             {
                 var tx = await db.PaymentTransactions.AsNoTracking().SingleAsync(t => t.ProviderOrderId == kv.Value);
                 Assert.Equal(PaymentTransactionStatus.Failed, tx.Status);
             }
-        }
-    }
-
-    // ---------------------------------------------------------------------
-    // 5. Confirm-vs-expiry race: conditional update yields exactly one winner.
-    // ---------------------------------------------------------------------
-
-    [Fact]
-    public async Task ConfirmVsExpiryRace_ConditionalUpdate_ExactlyOneWinner()
-    {
-        using var env = await SqliteEnv.CreateAsync();
-        var now = FixedNow;
-        AppUser user;
-        int orderId;
-        int productId;
-        int txId;
-        string providerOrderId;
-        long orderTotal;
-
-        using (var scope = env.CreateScope())
-        {
-            var sp = scope.ServiceProvider;
-            var db = sp.GetRequiredService<AppDbContext>();
-            user = await CreateUserAsync(sp, "pay007-race@test.vn");
-            var product = new Product { Name = "Pay007 Race Headphone", Price = 220_000, Stock = 10 };
-            db.Products.Add(product);
-            await db.SaveChangesAsync();
-            productId = product.Id;
-
-            var order = await SeedPendingOnlineOrderAsync(
-                db, user, product, PaymentMethod.MoMo, now.AddMinutes(-1),
-                OrderStatus.Pending, PaymentStatus.Pending, couponCode: null, total: 220_000);
-            orderId = order.Id;
-            orderTotal = order.DiscountedTotal;
-
-            // Simulate checkout stock deduction (10 -> 9).
-            product.Stock -= 1;
-            var tx = AddPendingMoMoTransaction(db, order, "777");
-            await db.SaveChangesAsync();
-            txId = tx.Id;
-            providerOrderId = tx.ProviderOrderId;
-        }
-
-        var payload = new MoMoCallbackPayload
-        {
-            PartnerCode = "MOMOTEST",
-            OrderId = providerOrderId,
-            RequestId = "REQ-RACE",
-            Amount = orderTotal,
-            TransId = 970001,
-            ResultCode = 0,
-            Message = "Successful."
-        };
-
-        var readyCount = 0;
-        var bothReady = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        void SignalReady()
-        {
-            if (Interlocked.Increment(ref readyCount) == 2)
-                bothReady.TrySetResult(true);
-        }
-
-        var confirmTask = Task.Run(async () =>
-        {
-            using var scope = env.CreateScope();
-            var sp = scope.ServiceProvider;
-            var db = sp.GetRequiredService<AppDbContext>();
-            var http = CreateHttp(user);
-            var controller = BuildCheckoutController(sp, db, new FakeCartService(), user, http, new FakeMoMoPaymentService());
-            SignalReady();
-            await bothReady.Task;
-            return (IActionResult)await controller.MoMoIpn(payload);
-        });
-
-        var expireTask = Task.Run(async () =>
-        {
-            using var scope = env.CreateScope();
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var service = NewExpiryService(db, now);
-            SignalReady();
-            await bothReady.Task;
-            return await service.ExpireOverdueOrdersAsync(now);
-        });
-
-        await Task.WhenAll(confirmTask, expireTask);
-        var confirmResult = await confirmTask;
-        var expireResult = await expireTask;
-        Assert.IsType<NoContentResult>(confirmResult);
-        Assert.InRange(expireResult, 0, 1);
-
-        using var verifyScope = env.CreateScope();
-        var verifyDb = verifyScope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var reloaded = await verifyDb.Orders.AsNoTracking().SingleAsync(o => o.Id == orderId);
-        var stock = (await verifyDb.Products.AsNoTracking().SingleAsync(p => p.Id == productId)).Stock;
-        var logs = await verifyDb.OrderLogs.AsNoTracking().Where(l => l.OrderId == orderId).ToListAsync();
-        var confirmLogs = logs.Count(l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Confirmed);
-        var expiryLogs = logs.Count(l => l.OldStatus == OrderStatus.Pending && l.NewStatus == OrderStatus.Cancelled);
-        var cancelReturnLogs = await verifyDb.StockLogs.AsNoTracking()
-            .Where(l => l.ReferenceId == $"Order#{orderId}" && l.Type == StockChangeType.CancelReturn)
-            .ToListAsync();
-        var txRow = await verifyDb.PaymentTransactions.AsNoTracking().SingleAsync(t => t.Id == txId);
-
-        // Exactly one state transition won the race; the conditional update prevents both.
-        Assert.Equal(1, confirmLogs + expiryLogs);
-
-        if (reloaded.Status == OrderStatus.Confirmed)
-        {
-            Assert.Equal(PaymentStatus.Paid, reloaded.PaymentStatus);
-            Assert.Equal(1, confirmLogs);
-            Assert.Equal(0, expiryLogs);
-            Assert.Equal(9, stock);
-            Assert.Empty(cancelReturnLogs);
-            Assert.Equal(PaymentTransactionStatus.Paid, txRow.Status);
-            Assert.Equal(0, expireResult);
-        }
-        else
-        {
-            Assert.Equal(OrderStatus.Cancelled, reloaded.Status);
-            Assert.Equal(0, confirmLogs);
-            Assert.Equal(1, expiryLogs);
-            Assert.Equal(10, stock);
-            Assert.Single(cancelReturnLogs);
-            Assert.NotEqual(PaymentTransactionStatus.Pending, txRow.Status);
-            Assert.Equal(1, expireResult);
         }
     }
 

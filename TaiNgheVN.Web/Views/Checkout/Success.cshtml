@@ -12,9 +12,6 @@
     var isRefunded = Model.PaymentStatus == PaymentStatus.Refunded;
     var isCancelled = Model.Status == OrderStatus.Cancelled;
     var isOnlineUnpaid = Model.PaymentMethod != PaymentMethod.COD && !isPaid && !isRefunded && !isCancelled && Model.Status != OrderStatus.Pending;
-    var isPendingMoMo = Model.PaymentMethod == PaymentMethod.MoMo && Model.Status == OrderStatus.Pending && !isPaid && !isRefunded;
-    var momoPayUrl = ViewBag.MoMoPayUrl as string;
-    var momoQrDataUri = ViewBag.MoMoQrDataUri as string;
     var vietQrImageUrl = ViewBag.VietQrImageUrl as string;
     var isPendingVietQr = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !isPaid && !isRefunded && !string.IsNullOrEmpty(vietQrImageUrl);
     var isPendingBankTransferUnconfigured = Model.PaymentMethod == PaymentMethod.BankTransfer && Model.Status == OrderStatus.Pending && !isPaid && !isRefunded && string.IsNullOrEmpty(vietQrImageUrl);
@@ -27,7 +24,6 @@
     var confirmIconClass =
         isCancelled ? "bi-x-circle"
         : isRefunded ? "bi-arrow-counterclockwise"
-        : isPendingMoMo ? "bi-wallet2"
         : isPendingVietQr ? "bi-qr-code-scan"
         : isPendingBankTransferUnconfigured ? "bi-hourglass-split"
         : isOnlineUnpaid ? "bi-exclamation-circle"
@@ -35,7 +31,6 @@
     var confirmHeadingText =
         isCancelled ? "Đơn hàng đã hủy"
         : isRefunded ? "Đơn hàng đã hoàn tiền"
-        : isPendingMoMo ? "Chờ thanh toán MoMo"
         : isPendingVietQr ? "Chuyển khoản qua VietQR"
         : isPendingBankTransferUnconfigured ? "Chờ xác nhận thanh toán"
         : showPaidSuccess ? "Thanh toán thành công"
@@ -48,27 +43,22 @@
                 : $"Đơn hàng #{Model.Id} đã bị hủy. Nếu bạn đã chuyển khoản hoặc thanh toán, vui lòng liên hệ shop để được hỗ trợ hoàn tiền.")
             : isRefunded
                 ? $"Đơn hàng #{Model.Id} đã được hoàn tiền. Nếu cần hỗ trợ thêm, vui lòng liên hệ shop."
-                : isPendingMoMo
-                    ? "Quét mã QR hoặc mở cổng MoMo ở tab mới để hoàn tất. Trang này sẽ tự cập nhật ngay khi thanh toán xong."
-                    : isPendingVietQr
-                        ? "Mở app ngân hàng bất kỳ và quét mã VietQR bên dưới — số tiền và nội dung chuyển khoản sẽ tự động điền sẵn."
-                        : isPendingBankTransferUnconfigured
-                            ? $"Đơn hàng #{Model.Id} đã được tạo nhưng chưa được xác nhận thanh toán. Đây không phải xác nhận đã thanh toán — shop sẽ kiểm tra và xác nhận đơn hàng."
-                            : showPaidSuccess
-                                ? $"Đơn hàng #{Model.Id} đã được xác nhận thanh toán. Cảm ơn bạn đã mua hàng tại TaiNgheVN."
-                                : isOnlineUnpaid
-                                    ? $"Đơn hàng #{Model.Id} đã được xác nhận nhưng chưa ghi nhận thanh toán. Nếu bạn đã thanh toán, vui lòng liên hệ shop để được đối soát."
-                                    : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.";
+                : isPendingVietQr
+                    ? "Mở app ngân hàng bất kỳ và quét mã VietQR bên dưới — số tiền và nội dung chuyển khoản sẽ tự động điền sẵn."
+                    : isPendingBankTransferUnconfigured
+                        ? $"Đơn hàng #{Model.Id} đã được tạo nhưng chưa được xác nhận thanh toán. Đây không phải xác nhận đã thanh toán — shop sẽ kiểm tra và xác nhận đơn hàng."
+                        : showPaidSuccess
+                            ? $"Đơn hàng #{Model.Id} đã được xác nhận thanh toán. Cảm ơn bạn đã mua hàng tại TaiNgheVN."
+                            : isOnlineUnpaid
+                                ? $"Đơn hàng #{Model.Id} đã được xác nhận nhưng chưa ghi nhận thanh toán. Nếu bạn đã thanh toán, vui lòng liên hệ shop để được đối soát."
+                                : "Cảm ơn bạn đã mua hàng tại TaiNgheVN. Chúng tôi sẽ liên hệ để xác nhận đơn hàng.";
     var orderStatusLabelsJson = System.Text.Json.JsonSerializer.Serialize(
         Enum.GetValues<OrderStatus>().ToDictionary(s => s.ToString(), s => OrderStateMachine.GetStatusName(s)));
     var fulfillmentStatusesJson = System.Text.Json.JsonSerializer.Serialize(
         OrderStateMachine.FulfillmentStatuses.Select(s => s.ToString()).ToArray());
-    var isPendingOnline = isPendingMoMo || isPendingVietQr;
+    var isPendingOnline = isPendingVietQr;
     var successMessage = TempData["Success"] as string;
     var errorMessage = TempData["Error"] as string;
-    var momoLastFailureNote = ViewBag.MoMoLastFailureNote as string;
-    var momoLastFailureCode = ViewBag.MoMoLastFailureCode as int?;
-    var momoLastFailureTransId = ViewBag.MoMoLastFailureTransId as string;
 }
 
 <div class="container-narrow page-section--tight">
@@ -165,76 +155,6 @@
                         </div>
                     </div>
                 </div>
-            </div>
-        }
-
-        @if (isPendingMoMo)
-        {
-            <div class="panel text-start mb-4" id="momoPayPanel">
-                <div class="panel-head">
-                    <h2>Thanh toán ví MoMo (Sandbox)</h2>
-                    <span class="badge bg-warning text-dark" id="momoStatusBadge">Chờ thanh toán</span>
-                </div>
-
-                @if (!string.IsNullOrEmpty(momoPayUrl))
-                {
-                    <div class="d-flex flex-column flex-md-row align-items-center gap-4 py-2">
-                        @if (!string.IsNullOrEmpty(momoQrDataUri))
-                        {
-                            <div class="p-2 bg-white rounded-3 border flex-shrink-0 text-center">
-                                <img src="@momoQrDataUri" alt="Mã QR thanh toán MoMo đơn #@Model.Id" width="176" height="176" class="checkout-qr" />
-                                <div class="small text-muted mt-1">Quét bằng MoMo Test App</div>
-                            </div>
-                        }
-                        <div class="flex-grow-1">
-                            <p class="mb-2">
-                                Số tiền cần thanh toán: <strong class="fs-5 text-danger">@Model.DiscountedTotal.ToString("N0")₫</strong>
-                            </p>
-                            <p class="text-muted small mb-3">
-                                Bấm nút bên dưới để mở cổng MoMo Sandbox ở tab mới. Bạn không cần chờ MoMo đếm ngược redirect — trang này sẽ tự động nhận kết quả ngay khi đơn được xác nhận.
-                            </p>
-                            <div class="d-flex flex-wrap gap-2">
-                                <a href="@momoPayUrl" target="_blank" rel="noopener noreferrer" class="btn btn-danger" id="btnOpenMoMoTab">
-                                    <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Mở cổng MoMo (tab mới)
-                                </a>
-                                <button type="button" class="btn btn-secondary" id="btnCheckMoMoStatus">
-                                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Kiểm tra trạng thái ngay
-                                </button>
-                            </div>
-                            <div class="small text-muted mt-2 d-flex align-items-center gap-2" id="momoPollNote">
-                                <span class="spinner-border spinner-border-sm text-danger" role="status" aria-hidden="true"></span>
-                                <span>Đang tự động kiểm tra trạng thái thanh toán…</span>
-                            </div>
-                        </div>
-                    </div>
-                }
-                else
-                {
-                    @if (!string.IsNullOrWhiteSpace(momoLastFailureNote))
-                    {
-                        <div class="alert alert-warning" id="momoLastFailure" role="status">
-                            <strong>Giao dịch MoMo gần nhất chưa hoàn tất.</strong>
-                            @if (momoLastFailureCode.HasValue)
-                            {
-                                <span class="badge bg-warning text-dark">Mã lỗi @momoLastFailureCode</span>
-                            }
-                            <div>@momoLastFailureNote</div>
-                            @if (!string.IsNullOrWhiteSpace(momoLastFailureTransId))
-                            {
-                                <div class="small">Mã giao dịch MoMo: <span class="mono">@momoLastFailureTransId</span></div>
-                            }
-                            <div class="small text-muted">Bạn có thể tạo mã thanh toán mới bên dưới.</div>
-                        </div>
-                    }
-                    <p class="text-muted small mb-3">Phiên mã QR MoMo đã hết hạn hoặc chưa được tạo. Bấm bên dưới để tạo mã thanh toán mới.</p>
-                    <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="d-inline">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="orderId" value="@Model.Id" />
-                        <button type="submit" class="btn btn-danger">
-                            <i class="bi bi-wallet2" aria-hidden="true"></i> Tạo mã thanh toán MoMo
-                        </button>
-                    </form>
-                }
             </div>
         }
 
@@ -378,16 +298,6 @@
         </div>
 
         <div class="d-flex justify-content-center flex-wrap gap-2 mt-4">
-            @if (isPendingMoMo && !string.IsNullOrEmpty(momoPayUrl))
-            {
-                <form asp-controller="Checkout" asp-action="PayWithMoMo" method="post" class="d-inline" id="retryMoMoForm">
-                    @Html.AntiForgeryToken()
-                    <input type="hidden" name="orderId" value="@Model.Id" />
-                    <button type="submit" class="btn btn-outline-danger">
-                        <i class="bi bi-arrow-repeat" aria-hidden="true"></i> Tạo lại mã MoMo
-                    </button>
-                </form>
-            }
             <a asp-controller="Products" asp-action="Index" class="btn btn-primary">
                 <i class="bi bi-arrow-left" aria-hidden="true"></i> Tiếp tục mua hàng
             </a>
@@ -407,18 +317,13 @@
 <script nonce="@Context.GetCspNonce()">
 (function () {
     const orderId = @Model.Id;
-    const isMoMoPending = @(isPendingMoMo ? "true" : "false");
     const statusUrl = '@Url.Action("PaymentStatus", "Checkout")?orderId=' + orderId;
-    const syncUrl = '@Url.Action("SyncPaymentStatus", "Checkout")?orderId=' + orderId;
-    const momoPanel = document.getElementById('momoPayPanel');
     const vietQrPanel = document.getElementById('vietQrPayPanel');
     const heading = document.getElementById('confirmHeading');
     const subtitle = document.getElementById('confirmSubtitle');
     const icon = document.getElementById('confirmIcon');
     const statusText = document.getElementById('orderStatusText');
     const paymentBadge = document.getElementById('paymentStatusBadge');
-    const retryForm = document.getElementById('retryMoMoForm');
-    const btnCheck = document.getElementById('btnCheckMoMoStatus');
     const orderStatusLabels = @Html.Raw(orderStatusLabelsJson);
     const paymentStatusLabels = {
         Unpaid: 'Chưa thanh toán',
@@ -506,9 +411,7 @@
     }
 
     function removePaymentPanels() {
-        if (momoPanel) momoPanel.remove();
         if (vietQrPanel) vietQrPanel.remove();
-        if (retryForm) retryForm.remove();
     }
 
     function markPaid(data) {
@@ -564,22 +467,9 @@
             pollStartedAt = Date.now();
             pollDelayIndex = 0;
         }
-        const useSync = manualSync || (isMoMoPending && pollDelayIndex >= pollBackoffMs.length);
         inFlight = true;
         try {
-            let res;
-            if (useSync) {
-                res = await fetch(syncUrl, {
-                    method: 'POST',
-                    headers: {
-                        'X-Requested-With': 'XMLHttpRequest',
-                        'RequestVerificationToken': csrfToken()
-                    },
-                    cache: 'no-store'
-                });
-            } else {
-                res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
-            }
+            const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
             if (!res.ok) {
                 stopAutoPolling();
                 return;
@@ -614,9 +504,6 @@
         }
     }
 
-    if (btnCheck) {
-        btnCheck.addEventListener('click', checkStatus);
-    }
     window.addEventListener('focus', checkStatus);
     document.addEventListener('visibilitychange', function () {
         if (!document.hidden) checkStatus();

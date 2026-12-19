@@ -31,10 +31,10 @@ namespace TaiNgheVN.Tests;
 
 /// <summary>
 /// Regression tests for ISSUE-PAYMENT-008: checkout UI/controller must derive payment-method
-/// availability from real configuration (MoMoOptions / VietQrOptions) instead of hard-coding
-/// COD + MoMo + BankTransfer, and PlaceOrder/PlaceOrderJson must fail closed BEFORE creating
+/// availability from real configuration (VietQrOptions) instead of hard-coding
+/// COD + BankTransfer, and PlaceOrder/PlaceOrderJson must reject unsupported MoMo and fail closed BEFORE creating
 /// an order, deducting stock, consuming a coupon, clearing the cart or sending notifications
-/// when the selected method is not configured. Configured flows (COD, MoMo, VietQR, Development
+/// when the selected method is not configured. Configured flows (COD, VietQR, Development
 /// bank simulator) must keep working.
 /// </summary>
 public class AuditFix_ISSUE_PAYMENT_008_Tests
@@ -115,30 +115,6 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         }
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public int CreateCallCount { get; private set; }
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-        {
-            CreateCallCount++;
-            var momoOrderId = $"TNV_{order.Id}_{800000 + CreateCallCount}";
-            return Task.FromResult(MoMoCreatePaymentResult.Success(
-                momoOrderId,
-                $"REQ-{order.Id}-{CreateCallCount}",
-                "https://pay.momo.test/checkout",
-                "https://pay.momo.test/qr",
-                "momo://pay"));
-        }
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in PAYMENT-008 tests."));
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            return false;
-        }
-    }
 
     private sealed class NoopClientProxy : IClientProxy
     {
@@ -309,13 +285,6 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         });
     }
 
-    private static MoMoOptions ConfiguredMoMoOptions() => new()
-    {
-        Endpoint = "https://test-payment.momo.vn/v2/gateway/api/create",
-        PartnerCode = "MOMOTEST",
-        AccessKey = "momo-access-key",
-        SecretKey = "momo-secret-key"
-    };
 
     private static VietQrOptions ConfiguredVietQrOptions() => new()
     {
@@ -339,10 +308,8 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
     private static CheckoutController BuildCheckoutController(
         TestEnv env,
         DefaultHttpContext http,
-        MoMoOptions momoOptions,
         VietQrOptions vietQrOptions,
         string environmentName = "Production",
-        FakeMoMoPaymentService? momoService = null,
         CountingEmailSender? emailSender = null)
     {
         env.Services.GetRequiredService<IHttpContextAccessor>().HttpContext = http;
@@ -355,8 +322,6 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             emailSender ?? new CountingEmailSender(),
             new NoopHubContext<AdminHub>(),
-            momoService ?? new FakeMoMoPaymentService(),
-            Options.Create(momoOptions),
             new StockService(env.Db),
             Microsoft.Extensions.Logging.Abstractions.NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment(environmentName),
@@ -398,53 +363,26 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
             .Replace("\r\n", "\n");
 
     // ---------------------------------------------------------------------
-    // 1. SSOT: MoMoOptions exposes IsConfigured like VietQrOptions
-    // ---------------------------------------------------------------------
-
-    [Fact]
-    public void MoMoOptions_ExposesPublicIsConfigured_ReflectingRequiredCredentials()
-    {
-        var prop = typeof(MoMoOptions).GetProperty("IsConfigured", BindingFlags.Public | BindingFlags.Instance);
-        Assert.NotNull(prop);
-        Assert.Equal(typeof(bool), prop!.PropertyType);
-
-        Assert.Equal(false, prop.GetValue(new MoMoOptions()));
-        Assert.Equal(false, prop.GetValue(new MoMoOptions
-        {
-            Endpoint = "https://test-payment.momo.vn/v2/gateway/api/create",
-            PartnerCode = "P",
-            AccessKey = "A",
-            SecretKey = "   "
-        }));
-        Assert.Equal(true, prop.GetValue(ConfiguredMoMoOptions()));
-    }
-
-    // ---------------------------------------------------------------------
     // 2. CheckoutViewModel/controller expose availability from real options
     // ---------------------------------------------------------------------
 
     [Theory]
-    [InlineData("Production", false, false, false, false)]
-    [InlineData("Development", false, false, false, true)]
-    [InlineData("Production", true, true, true, true)]
-    [InlineData("Production", false, true, false, true)]
-    [InlineData("Production", true, false, true, false)]
+    [InlineData("Production", false, false)]
+    [InlineData("Development", false, true)]
+    [InlineData("Production", true, true)]
     public async Task CheckoutIndex_ExposesAvailabilityFlags_FromOptionsAndEnvironment(
         string environmentName,
-        bool momoConfigured,
         bool vietQrConfigured,
-        bool expectedMoMo,
         bool expectedVietQr)
     {
         using var env = await CreateEnvAsync();
-        var user = await CreateUserAsync(env, $"p8-idx-{environmentName}-{momoConfigured}-{vietQrConfigured}@pay008.test");
+        var user = await CreateUserAsync(env, $"p8-idx-{environmentName}-{vietQrConfigured}@pay008.test");
         var product = await SeedProductAsync(env);
         AddProductToCart(env, product);
         var http = CreateHttp(user);
         var controller = BuildCheckoutController(
             env,
             http,
-            momoConfigured ? ConfiguredMoMoOptions() : new MoMoOptions(),
             vietQrConfigured ? ConfiguredVietQrOptions() : new VietQrOptions(),
             environmentName);
 
@@ -452,15 +390,11 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
 
         var view = Assert.IsType<ViewResult>(result);
         var vm = Assert.IsType<CheckoutViewModel>(view.Model);
-        var momoAvailable = ReadBoolProperty(vm, "MoMoAvailable");
+        Assert.Null(typeof(CheckoutViewModel).GetProperty("MoMoAvailable"));
         var vietQrAvailable = ReadBoolProperty(vm, "VietQrAvailable");
-        Assert.True(momoAvailable.HasValue, "CheckoutViewModel must expose a boolean MoMoAvailable flag.");
         Assert.True(vietQrAvailable.HasValue, "CheckoutViewModel must expose a boolean VietQrAvailable flag.");
-        Assert.Equal(expectedMoMo, momoAvailable!.Value);
         Assert.Equal(expectedVietQr, vietQrAvailable!.Value);
 
-        if (!expectedMoMo)
-            Assert.False(string.IsNullOrWhiteSpace(ReadStringProperty(vm, "MoMoUnavailableMessage")));
         if (!expectedVietQr)
             Assert.False(string.IsNullOrWhiteSpace(ReadStringProperty(vm, "VietQrUnavailableMessage")));
     }
@@ -480,31 +414,28 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         var section = view.Substring(sectionStart, sectionEnd - sectionStart);
 
         Assert.Contains("value=\"COD\"", section);
+        Assert.DoesNotContain("MoMo", section, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("value=\"MoMo\"", section, StringComparison.Ordinal);
+        Assert.DoesNotContain("MoMoAvailable", section);
+        Assert.DoesNotContain("MoMoUnavailableMessage", section);
 
-        var momoGuard = section.IndexOf("Model.MoMoAvailable", StringComparison.Ordinal);
-        var momoRadio = section.IndexOf("value=\"MoMo\"", StringComparison.Ordinal);
         var vietQrGuard = section.IndexOf("Model.VietQrAvailable", StringComparison.Ordinal);
         var bankRadio = section.IndexOf("value=\"BankTransfer\"", StringComparison.Ordinal);
-        Assert.True(momoGuard >= 0, "MoMo option must be guarded by Model.MoMoAvailable.");
         Assert.True(vietQrGuard >= 0, "BankTransfer/VietQR option must be guarded by Model.VietQrAvailable.");
-        Assert.True(momoRadio > momoGuard, "MoMo radio must render inside the Model.MoMoAvailable condition.");
-        Assert.True(vietQrGuard > momoRadio, "VietQR guard must follow the guarded MoMo block.");
         Assert.True(bankRadio > vietQrGuard, "BankTransfer radio must render inside the Model.VietQrAvailable condition.");
-
-        Assert.Contains("MoMoUnavailableMessage", section);
         Assert.Contains("VietQrUnavailableMessage", section);
-        Assert.Contains("!Model.MoMoAvailable", section);
         Assert.Contains("!Model.VietQrAvailable", section);
     }
 
     // ---------------------------------------------------------------------
-    // 4. Server fail-closed: unconfigured MoMo must be rejected BEFORE side effects
+    // 4. Server fail-closed: MoMo is no longer supported and must be rejected
+    //    BEFORE side effects in both form and JSON checkout.
     // ---------------------------------------------------------------------
 
     [Theory]
     [InlineData("Production")]
     [InlineData("Development")]
-    public async Task PlaceOrder_UnconfiguredMoMo_RejectedBeforeOrderStockCouponCartEmailOrGateway(string environmentName)
+    public async Task PlaceOrder_MoMoRejectedBeforeOrderStockCouponCartEmailOrGateway(string environmentName)
     {
         using var env = await CreateEnvAsync();
         var user = await CreateUserAsync(env, $"p8-momo-{environmentName}@pay008.test");
@@ -515,10 +446,9 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         http.Session.SetString("CouponCode", coupon.Code);
         http.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
         http.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
-        var momo = new FakeMoMoPaymentService();
         var email = new CountingEmailSender();
         var controller = BuildCheckoutController(
-            env, http, new MoMoOptions(), new VietQrOptions(), environmentName, momo, email);
+            env, http, new VietQrOptions(), environmentName, email);
 
         var result = await controller.PlaceOrder(NewVm(PaymentMethod.MoMo));
 
@@ -526,8 +456,7 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         Assert.False(controller.ModelState.IsValid);
         var pmErrors = controller.ModelState[nameof(CheckoutViewModel.PaymentMethod)]?.Errors
             .Select(e => e.ErrorMessage).ToList() ?? new List<string>();
-        Assert.Contains(pmErrors, m => m.Contains("MoMo", StringComparison.OrdinalIgnoreCase)
-            && m.Contains("cấu hình", StringComparison.OrdinalIgnoreCase));
+        Assert.Contains(pmErrors, m => m.Contains("ngừng hỗ trợ", StringComparison.OrdinalIgnoreCase));
 
         env.Db.ChangeTracker.Clear();
         Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
@@ -536,24 +465,22 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
         Assert.Equal(0, (await env.Db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
         Assert.Equal(1, env.Cart.GetItemCount());
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(0, email.SendCount);
     }
 
     [Theory]
     [InlineData("Production")]
     [InlineData("Development")]
-    public async Task PlaceOrderJson_UnconfiguredMoMo_RejectedBeforeOrderStockOrGateway(string environmentName)
+    public async Task PlaceOrderJson_MoMoRejectedBeforeOrderStockCartOrEmail(string environmentName)
     {
         using var env = await CreateEnvAsync();
         var user = await CreateUserAsync(env, $"p8-momo-json-{environmentName}@pay008.test");
         var product = await SeedProductAsync(env, stock: 5);
         AddProductToCart(env, product);
         var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
         var email = new CountingEmailSender();
         var controller = BuildCheckoutController(
-            env, http, new MoMoOptions(), new VietQrOptions(), environmentName, momo, email);
+            env, http, new VietQrOptions(), environmentName, email);
 
         var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
         {
@@ -570,80 +497,19 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         var element = JsonSerializer.SerializeToElement(json.Value);
         Assert.False(element.GetProperty("success").GetBoolean());
         var message = element.GetProperty("message").GetString() ?? "";
-        Assert.Contains("MoMo", message, StringComparison.OrdinalIgnoreCase);
-        Assert.Contains("cấu hình", message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("ngừng hỗ trợ", message, StringComparison.OrdinalIgnoreCase);
 
         env.Db.ChangeTracker.Clear();
         Assert.Equal(0, await env.Db.Orders.AsNoTracking().CountAsync());
         Assert.Equal(0, await env.Db.StockLogs.AsNoTracking().CountAsync());
         Assert.Equal(5, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
         Assert.Equal(1, env.Cart.GetItemCount());
-        Assert.Equal(0, momo.CreateCallCount);
         Assert.Equal(0, email.SendCount);
     }
 
     // ---------------------------------------------------------------------
-    // 5. Configured / always-available flows remain intact
+    // 5. Configured / always-available flows remain intact (COD + VietQR)
     // ---------------------------------------------------------------------
-
-    [Theory]
-    [InlineData("Production")]
-    [InlineData("Development")]
-    public async Task PlaceOrder_ConfiguredMoMo_StillCreatesOrderDeductsStockAndStartsPayment(string environmentName)
-    {
-        using var env = await CreateEnvAsync();
-        var user = await CreateUserAsync(env, $"p8-momo-ok-{environmentName}@pay008.test");
-        var product = await SeedProductAsync(env, stock: 5);
-        AddProductToCart(env, product);
-        var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var email = new CountingEmailSender();
-        var controller = BuildCheckoutController(
-            env, http, ConfiguredMoMoOptions(), new VietQrOptions(), environmentName, momo, email);
-
-        var result = await controller.PlaceOrder(NewVm(PaymentMethod.MoMo));
-
-        var redirect = Assert.IsType<RedirectToActionResult>(result);
-        Assert.Equal(nameof(CheckoutController.Success), redirect.ActionName);
-        env.Db.ChangeTracker.Clear();
-        Assert.Equal(1, await env.Db.Orders.AsNoTracking().CountAsync());
-        Assert.Equal(4, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
-        Assert.Equal(0, env.Cart.GetItemCount());
-        Assert.Equal(1, momo.CreateCallCount);
-        Assert.Equal(1, email.SendCount);
-    }
-
-    [Fact]
-    public async Task PlaceOrderJson_ConfiguredMoMo_StillWorks()
-    {
-        using var env = await CreateEnvAsync();
-        var user = await CreateUserAsync(env, "p8-momo-json-ok@pay008.test");
-        var product = await SeedProductAsync(env, stock: 5);
-        AddProductToCart(env, product);
-        var http = CreateHttp(user);
-        var momo = new FakeMoMoPaymentService();
-        var controller = BuildCheckoutController(
-            env, http, ConfiguredMoMoOptions(), new VietQrOptions(), "Production", momo);
-
-        var result = await controller.PlaceOrderJson(new CheckoutController.PlaceOrderJsonDto
-        {
-            ShippingName = "Payment 008 User",
-            ShippingProvince = "Thành phố Hồ Chí Minh",
-            ShippingDistrict = "Quận Tân Phú",
-            ShippingAddress = "123 Payment 008 Street",
-            ShippingPhone = "0901234567",
-            PaymentMethod = "MoMo",
-            SaveAddress = false
-        });
-
-        var json = Assert.IsType<JsonResult>(result);
-        var element = JsonSerializer.SerializeToElement(json.Value);
-        Assert.True(element.GetProperty("success").GetBoolean());
-        env.Db.ChangeTracker.Clear();
-        Assert.Equal(1, await env.Db.Orders.AsNoTracking().CountAsync());
-        Assert.Equal(4, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
-        Assert.Equal(1, momo.CreateCallCount);
-    }
 
     [Fact]
     public async Task PlaceOrder_ConfiguredVietQr_ProductionBankTransfer_StillCreatesOrder()
@@ -654,7 +520,7 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         AddProductToCart(env, product);
         var http = CreateHttp(user);
         var controller = BuildCheckoutController(
-            env, http, new MoMoOptions(), ConfiguredVietQrOptions(), "Production");
+            env, http, ConfiguredVietQrOptions(), "Production");
 
         var result = await controller.PlaceOrder(NewVm(PaymentMethod.BankTransfer));
 
@@ -675,7 +541,7 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         AddProductToCart(env, product);
         var http = CreateHttp(user);
         var controller = BuildCheckoutController(
-            env, http, new MoMoOptions(), new VietQrOptions(), "Production");
+            env, http, new VietQrOptions(), "Production");
 
         var result = await controller.PlaceOrder(NewVm(PaymentMethod.COD));
 
@@ -695,12 +561,235 @@ public class AuditFix_ISSUE_PAYMENT_008_Tests
         AddProductToCart(env, product);
         var http = CreateHttp(user);
         var controller = BuildCheckoutController(
-            env, http, new MoMoOptions(), new VietQrOptions(), "Development");
+            env, http, new VietQrOptions(), "Development");
 
         var result = await controller.Index();
 
         var vm = Assert.IsType<CheckoutViewModel>(Assert.IsType<ViewResult>(result).Model);
-        Assert.Equal(false, ReadBoolProperty(vm, "MoMoAvailable"));
+        Assert.Null(typeof(CheckoutViewModel).GetProperty("MoMoAvailable"));
         Assert.Equal(true, ReadBoolProperty(vm, "VietQrAvailable"));
+    }
+
+    // ---------------------------------------------------------------------
+    // 6. Regression (MoMo removal): COD + VietQR flows remain fully functional
+    //    (place order, VietQR payment display, transfer notice, cancel, expiry)
+    // ---------------------------------------------------------------------
+
+    [Fact]
+    public async Task CodFlow_PlaceOrder_SetsNoExpiry_AndExpiryCleanupNeverCancelsIt()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "p8-reg-cod@pay008.test");
+        var product = await SeedProductAsync(env, stock: 5);
+        AddProductToCart(env, product);
+        var http = CreateHttp(user);
+        var controller = BuildCheckoutController(env, http, ConfiguredVietQrOptions(), "Production");
+
+        var result = await controller.PlaceOrder(NewVm(PaymentMethod.COD), idempotencyKey: "p8-reg-cod");
+
+        var redirect = Assert.IsType<RedirectToActionResult>(result);
+        Assert.Equal(nameof(CheckoutController.Success), redirect.ActionName);
+        env.Db.ChangeTracker.Clear();
+        var order = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.UserId == user.Id);
+        Assert.Equal(PaymentMethod.COD, order.PaymentMethod);
+        Assert.Equal(OrderStatus.Pending, order.Status);
+        Assert.Equal(PaymentStatus.Unpaid, order.PaymentStatus);
+        Assert.Null(order.PaymentExpiresAtUtc);
+        Assert.Equal(4, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(0, env.Cart.GetItemCount());
+
+        var expiry = new PendingOrderExpiryService(
+            env.Db,
+            new StockService(env.Db),
+            TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PendingOrderExpiryService>.Instance);
+        Assert.Equal(0, await expiry.ExpireOverdueOrdersAsync(DateTime.UtcNow.AddDays(30)));
+        env.Db.ChangeTracker.Clear();
+        var reloaded = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(OrderStatus.Pending, reloaded.Status);
+        Assert.Equal(PaymentStatus.Unpaid, reloaded.PaymentStatus);
+        Assert.Equal(4, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+    }
+
+    [Fact]
+    public async Task VietQrFlow_PlaceOrder_ShowsQr_PersistsNotice_AndOnlyUnpaidOrdersExpire()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "p8-reg-vietqr@pay008.test");
+        var product = await SeedProductAsync(env, stock: 10);
+        var coupon = await SeedCouponAsync(env, "QR10");
+        var http = CreateHttp(user);
+        var controller = BuildCheckoutController(env, http, ConfiguredVietQrOptions(), "Production");
+
+        // 1) Place a BankTransfer order: QR payment is generated and expiry deadline is persisted.
+        AddProductToCart(env, product);
+        http.Session.SetString("CouponCode", coupon.Code);
+        http.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
+        http.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        var firstResult = await controller.PlaceOrder(NewVm(PaymentMethod.BankTransfer), idempotencyKey: "p8-reg-bank-1");
+        var firstRedirect = Assert.IsType<RedirectToActionResult>(firstResult);
+        Assert.Equal(nameof(CheckoutController.Success), firstRedirect.ActionName);
+
+        env.Db.ChangeTracker.Clear();
+        var confirmedOrder = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.UserId == user.Id);
+        Assert.Equal(PaymentMethod.BankTransfer, confirmedOrder.PaymentMethod);
+        Assert.Equal(OrderStatus.Pending, confirmedOrder.Status);
+        Assert.Equal(PaymentStatus.Pending, confirmedOrder.PaymentStatus);
+        Assert.NotNull(confirmedOrder.PaymentExpiresAtUtc);
+        Assert.True(confirmedOrder.PaymentExpiresAtUtc > DateTime.UtcNow);
+        Assert.Equal(9, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, (await env.Db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
+        Assert.Equal(0, env.Cart.GetItemCount());
+
+        // Success page must expose the VietQR image URL/content for the pending order.
+        var successResult = await controller.Success(confirmedOrder.Id);
+        var successView = Assert.IsType<ViewResult>(successResult);
+        var successModel = Assert.IsType<Order>(successView.Model);
+        Assert.Equal(confirmedOrder.Id, successModel.Id);
+        var qrUrl = controller.ViewBag.VietQrImageUrl as string;
+        Assert.False(string.IsNullOrWhiteSpace(qrUrl));
+        Assert.Contains("img.vietqr.io", qrUrl!, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains($"TAINGHEVN", controller.ViewBag.VietQrTransferContent as string ?? "");
+        Assert.Contains(confirmedOrder.Id.ToString(), controller.ViewBag.VietQrTransferContent as string ?? "");
+
+        // Customer reports bank transfer: state becomes PendingConfirmation and is protected from auto-expiry.
+        var noticeResult = await controller.ConfirmBankTransferNotice(confirmedOrder.Id);
+        Assert.IsType<RedirectToActionResult>(noticeResult);
+        env.Db.ChangeTracker.Clear();
+        var notified = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == confirmedOrder.Id);
+        Assert.Equal(PaymentStatus.PendingConfirmation, notified.PaymentStatus);
+        Assert.NotNull(notified.TransferNotifiedAtUtc);
+
+        // 2) Place a second BankTransfer order and seed a pending payment transaction.
+        http = CreateHttp(user);
+        controller = BuildCheckoutController(env, http, ConfiguredVietQrOptions(), "Production");
+        AddProductToCart(env, product);
+        http.Session.SetString("CouponCode", coupon.Code);
+        http.Session.SetInt32("CouponDiscount", coupon.DiscountPercent);
+        http.Session.SetString("CouponMaxDiscount", coupon.MaxDiscountAmount.ToString());
+        var secondResult = await controller.PlaceOrder(NewVm(PaymentMethod.BankTransfer), idempotencyKey: "p8-reg-bank-2");
+        Assert.IsType<RedirectToActionResult>(secondResult);
+        env.Db.ChangeTracker.Clear();
+        var expiringOrder = await env.Db.Orders.AsNoTracking()
+            .Where(o => o.UserId == user.Id && o.Id != confirmedOrder.Id)
+            .SingleAsync();
+        Assert.Equal(PaymentStatus.Pending, expiringOrder.PaymentStatus);
+        env.Db.PaymentTransactions.Add(new PaymentTransaction
+        {
+            OrderId = expiringOrder.Id,
+            Provider = PaymentMethod.BankTransfer.ToString(),
+            ProviderOrderId = $"BANK_{expiringOrder.Id}_REG",
+            RequestId = $"REQ-{expiringOrder.Id}-REG",
+            Amount = expiringOrder.DiscountedTotal,
+            Status = PaymentTransactionStatus.Pending,
+            CreatedAt = DateTime.UtcNow.AddMinutes(-5)
+        });
+        await env.Db.SaveChangesAsync();
+
+        // 3) Overdue cleanup cancels only the unpaid pending order, restores stock/coupon, retires tx.
+        var expiry = new PendingOrderExpiryService(
+            env.Db,
+            new StockService(env.Db),
+            TimeProvider.System,
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PendingOrderExpiryService>.Instance);
+        Assert.Equal(1, await expiry.ExpireOverdueOrdersAsync(DateTime.UtcNow.AddDays(1)));
+
+        env.Db.ChangeTracker.Clear();
+        var stillWaiting = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == confirmedOrder.Id);
+        Assert.Equal(OrderStatus.Pending, stillWaiting.Status);
+        Assert.Equal(PaymentStatus.PendingConfirmation, stillWaiting.PaymentStatus);
+
+        var expired = await env.Db.Orders.AsNoTracking().SingleAsync(o => o.Id == expiringOrder.Id);
+        Assert.Equal(OrderStatus.Cancelled, expired.Status);
+        Assert.Equal(PaymentStatus.Failed, expired.PaymentStatus);
+        // Only the expired order's stock/coupon reservation is restored; the PendingConfirmation order keeps its hold.
+        Assert.Equal(9, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
+        Assert.Equal(1, (await env.Db.Coupons.AsNoTracking().SingleAsync(c => c.Id == coupon.Id)).TimesUsed);
+        var retiredTx = await env.Db.PaymentTransactions.AsNoTracking()
+            .SingleAsync(t => t.ProviderOrderId == $"BANK_{expiringOrder.Id}_REG");
+        Assert.Equal(PaymentTransactionStatus.Failed, retiredTx.Status);
+    }
+
+    [Fact]
+    public async Task LegacyMoMoOrders_RemainReadable_InAdminOrdersAndCustomerMyOrders()
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, "p8-reg-legacy-momo@pay008.test");
+        var product = await SeedProductAsync(env, stock: 3);
+        var order = new Order
+        {
+            UserId = user.Id,
+            Status = OrderStatus.Confirmed,
+            PaymentMethod = PaymentMethod.MoMo,
+            PaymentStatus = PaymentStatus.Paid,
+            PaidAtUtc = DateTime.UtcNow.AddMinutes(-10),
+            PaidAmount = 200_000,
+            ProviderTransactionId = "LEGACY-MOMO-TX",
+            ProviderOrderId = "TNV_LEGACY_1",
+            Total = 200_000,
+            DiscountedTotal = 200_000,
+            ShippingName = user.FullName ?? "Legacy Customer",
+            ShippingAddress = "123 Legacy Street",
+            ShippingPhone = "0901234567",
+            OrderDate = DateTime.UtcNow.AddHours(-1),
+            OrderItems = new List<OrderItem>
+            {
+                new() { ProductId = product.Id, VariantId = null, Quantity = 1, UnitPrice = 200_000 }
+            }
+        };
+        env.Db.Orders.Add(order);
+        await env.Db.SaveChangesAsync();
+        env.Db.PaymentTransactions.Add(new PaymentTransaction
+        {
+            OrderId = order.Id,
+            Provider = "MoMo",
+            ProviderOrderId = "TNV_LEGACY_1",
+            RequestId = "REQ-LEGACY-1",
+            Amount = 200_000,
+            Status = PaymentTransactionStatus.Paid,
+            TransId = "LEGACY-MOMO-TX",
+            CreatedAt = DateTime.UtcNow.AddHours(-1),
+            CompletedAt = DateTime.UtcNow.AddMinutes(-10)
+        });
+        await env.Db.SaveChangesAsync();
+
+        var http = CreateHttp(user);
+        var accessor = env.Services.GetRequiredService<IHttpContextAccessor>();
+        accessor.HttpContext = http;
+
+        // Admin /Admin/Orders (Index + Details) must not crash reading legacy MoMo rows.
+        var admin = new TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController(
+            env.Db, null!, new StockService(env.Db), new AuditLogger(env.Db, accessor));
+        admin.ControllerContext = new ControllerContext { HttpContext = http };
+        admin.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
+        admin.Url = new TestUrlHelper(new ActionContext { HttpContext = http, RouteData = new RouteData() });
+        var adminIndex = Assert.IsType<ViewResult>(await admin.Index());
+        var adminVm = Assert.IsType<TaiNgheVN.Web.Areas.Admin.Models.AdminOrderListViewModel>(adminIndex.Model);
+        Assert.Contains(adminVm.Orders, o => o.Id == order.Id && o.PaymentMethod == PaymentMethod.MoMo);
+        var adminDetails = Assert.IsType<ViewResult>(await admin.Details(order.Id));
+        var adminDetailsOrder = Assert.IsType<Order>(adminDetails.Model);
+        Assert.Equal(PaymentMethod.MoMo, adminDetailsOrder.PaymentMethod);
+
+        // Account /Account/MyOrders + OrderDetails must not crash and must show legacy label.
+        var account = new AccountController(
+            env.Services.GetRequiredService<UserManager<AppUser>>(),
+            env.Services.GetRequiredService<SignInManager<AppUser>>(),
+            env.Db,
+            new DbCartService(accessor, env.Db),
+            new StockService(env.Db),
+            new CountingEmailSender(),
+            new ConfigurationBuilder().Build(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<AccountController>.Instance);
+        account.ControllerContext = new ControllerContext { HttpContext = http };
+        account.TempData = new TempDataDictionary(http, new DummyTempDataProvider());
+        account.Url = new TestUrlHelper(new ActionContext { HttpContext = http, RouteData = new RouteData() });
+        var myOrders = Assert.IsType<ViewResult>(await account.MyOrders());
+        var myOrdersModel = Assert.IsType<List<Order>>(myOrders.Model);
+        var listed = Assert.Single(myOrdersModel, o => o.Id == order.Id);
+        Assert.Equal(PaymentMethod.MoMo, listed.PaymentMethod);
+        var orderDetails = Assert.IsType<ViewResult>(await account.OrderDetails(order.Id));
+        var detailsOrder = Assert.IsType<Order>(orderDetails.Model);
+        Assert.Equal(PaymentMethod.MoMo, detailsOrder.PaymentMethod);
+        Assert.Contains("ngừng hỗ trợ", PaymentMethodHelper.GetDisplayName(detailsOrder.PaymentMethod));
     }
 }

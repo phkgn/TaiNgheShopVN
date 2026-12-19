@@ -143,22 +143,6 @@ public class AuditFix_ISSUE_PAYMENT_012_Tests
         public Task SendEmailAsync(string toEmail, string subject, string htmlBody) => Task.CompletedTask;
     }
 
-    private sealed class FakeMoMoPaymentService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("Not used in PAYMENT-012 tests."));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.Failure("Not used in PAYMENT-012 tests."));
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-
-        public bool TryParseOrderId(string? momoOrderId, out int orderId)
-        {
-            orderId = 0;
-            return false;
-        }
-    }
 
     private sealed record HubCall(string Group, string Method, object?[] Args);
 
@@ -371,13 +355,6 @@ public class AuditFix_ISSUE_PAYMENT_012_Tests
             sp.GetRequiredService<UserManager<AppUser>>(),
             new NullEmailSender(),
             hub,
-            new FakeMoMoPaymentService(),
-            Options.Create(new MoMoOptions
-            {
-                PartnerCode = "MOMOTEST",
-                AccessKey = "test-access-key",
-                SecretKey = "test-secret-key"
-            }),
             new StockService(db),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),

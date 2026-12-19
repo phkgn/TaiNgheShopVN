@@ -35,7 +35,7 @@ namespace TaiNgheVN.Tests;
 /// <summary>
 /// Regression tests for ISSUE-CART-002: signing out only cleared the auth cookie while the
 /// browser-scoped Session (30-minute idle cookie) kept the previous user's coupon, session cart,
-/// MoMo/idempotency keys and scratch state. The next user or guest on the same browser inherited
+/// idempotency keys and scratch state. The next user or guest on the same browser inherited
 /// that state. Logout must wipe all user-scoped Session state without deleting the persisted DB
 /// cart, and signing in as a different account on a still-live session must discard stale
 /// state before merging/using it.
@@ -232,18 +232,6 @@ public class AuditFix_ISSUE_CART_002_Tests
         public IGroupManager Groups { get; } = new NoopGroupManager();
     }
 
-    private sealed class NoopMoMoPaymentService : IMoMoPaymentService
-    {
-        public Task<MoMoCreatePaymentResult> CreatePaymentAsync(
-            Order order, string redirectUrl, string ipnUrl, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoCreatePaymentResult.Failure("not configured"));
-
-        public Task<MoMoQueryPaymentResult> QueryPaymentAsync(string momoOrderId, CancellationToken cancellationToken = default)
-            => Task.FromResult(MoMoQueryPaymentResult.FromResponse(1000, 0, 0, "not configured"));
-
-        public bool VerifyCallbackSignature(MoMoCallbackPayload payload) => false;
-        public bool TryParseOrderId(string? momoOrderId, out int orderId) { orderId = 0; return false; }
-    }
 
     private sealed record DisposableEnv(
         SqliteConnection Connection,
@@ -365,8 +353,6 @@ public class AuditFix_ISSUE_CART_002_Tests
             userManager,
             sender,
             new NoopHubContext<AdminHub>(),
-            new NoopMoMoPaymentService(),
-            Options.Create(new MoMoOptions()),
             new StockService(env.Db),
             NullLogger<CheckoutController>.Instance,
             new FakeWebHostEnvironment("Development"),
@@ -489,7 +475,7 @@ public class AuditFix_ISSUE_CART_002_Tests
             }
         });
         session.SetString(SessionCartKey, staleCart);
-        session.SetString("MoMoPay_999", "{\"orderId\":999}");
+        session.SetString("PaymentScratch_999", "{\"orderId\":999}");
         session.SetString("Idem_checkout_1", "stale-idempotency-key");
     }
 
@@ -501,7 +487,7 @@ public class AuditFix_ISSUE_CART_002_Tests
         Assert.Null(session.GetInt32(CouponDiscountKey));
         Assert.Null(session.GetString(CouponMaxDiscountKey));
         Assert.DoesNotContain(SessionCartKey, session.Keys);
-        Assert.DoesNotContain("MoMoPay_999", session.Keys);
+        Assert.DoesNotContain("PaymentScratch_999", session.Keys);
         Assert.DoesNotContain("Idem_checkout_1", session.Keys);
 
         // Stale session cart must not be merged into B's persisted cart.
@@ -561,7 +547,7 @@ public class AuditFix_ISSUE_CART_002_Tests
                 Quantity = 4
             }
         }));
-        session.SetString("MoMoPay_77", "{\"orderId\":77}");
+        session.SetString("PaymentScratch_77", "{\"orderId\":77}");
         session.SetString("Idem_order_77", "idem-value");
         session.SetString($"2fa-enable-stepup:{userA.Id}", "1");
 
@@ -578,7 +564,7 @@ public class AuditFix_ISSUE_CART_002_Tests
         Assert.Null(session.GetInt32(CouponDiscountKey));
         Assert.Null(session.GetString(CouponMaxDiscountKey));
         Assert.DoesNotContain(SessionCartKey, session.Keys);
-        Assert.DoesNotContain("MoMoPay_77", session.Keys);
+        Assert.DoesNotContain("PaymentScratch_77", session.Keys);
         Assert.DoesNotContain("Idem_order_77", session.Keys);
 
         // Persisted DB cart is preserved (logout must not call authenticated ClearCart()).

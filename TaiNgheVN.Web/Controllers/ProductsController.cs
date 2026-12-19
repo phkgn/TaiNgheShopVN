@@ -39,6 +39,7 @@ public class ProductsController : Controller
     {
     }
 
+    [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
     public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger)
     {
         _repo = repo;

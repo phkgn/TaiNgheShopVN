@@ -106,7 +106,7 @@ public class AccountController : Controller
             && !string.Equals(previousUserId, userId, StringComparison.Ordinal))
         {
             // Different account on the same browser session: wipe coupon keys, leftover session
-            // cart, MoMo/idempotency/2FA scratch keys. Persisted DB carts are untouched.
+            // cart, idempotency/2FA scratch keys. Persisted DB carts are untouched.
             session.Clear();
         }
 
@@ -491,7 +491,7 @@ public class AccountController : Controller
         await _signInManager.SignOutAsync();
 
         // ISSUE-CART-002: SignOutAsync chỉ xoá auth cookie; Session (IdleTimeout 30 phút) vẫn sống
-        // trên trình duyệt nên coupon/session cart/MoMo/idempotency/2FA keys của user vừa logout sẽ
+        // trên trình duyệt nên coupon/session cart/idempotency/2FA keys của user vừa logout sẽ
         // rò rỉ sang khách hoặc user kế tiếp. Xoá toàn bộ Session store — KHÔNG gọi
         // _cartService.ClearCart() vì nhánh authenticated sẽ xoá persisted DB cart (giỏ DB của
         // user phải được giữ lại cho lần đăng nhập sau).
@@ -637,7 +637,7 @@ public class AccountController : Controller
     }
 
     // POST: Account/CancelOrder — user tự hủy khi Pending và thanh toán COD.
-    // Đơn Pending thanh toán trực tuyến (MoMo/BankTransfer) có thể đang có giao dịch chờ xử lý;
+    // Đơn Pending thanh toán trực tuyến (BankTransfer) có thể đang có giao dịch chờ xử lý;
     // không hủy tự động để tránh hoàn kho/coupon trong khi tiền có thể đã bị trừ.
     [Authorize, HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> CancelOrder(int id)
