@@ -1,7 +1,8 @@
 /* ============================================================
    Storefront page transition (experiment): CSS-only, native View Transitions
    - Rời Home: khối hero tối ở đầu trang trượt lên & mờ dần
-   - Các trang còn lại: crossfade nhẹ 180ms
+   - Header/nav tách lớp đứng yên, crossfade nhẹ tại chỗ (không biến mất)
+   - Trang mới fade-in đè lên trang cũ (trang cũ giữ nguyên làm nền → không bị hụt/trống)
    Không JS, không chặn điều hướng.
    ============================================================ */
 
@@ -14,37 +15,43 @@
     --pt-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Nội dung trang: crossfade nhẹ, trang mới nhích lên 8px */
+/* Trang mới fade-in đè lên trang cũ; trang cũ giữ nguyên opacity 1 nên không bao giờ hụt nền */
 ::view-transition-old(root) {
-    animation: ptRootOut 180ms var(--pt-ease) both;
+    animation: none;
 }
 ::view-transition-new(root) {
-    animation: ptRootIn 260ms var(--pt-expo) both;
-}
-@keyframes ptRootOut {
-    to { opacity: 0; }
+    animation: ptRootIn 280ms var(--pt-expo) both;
 }
 @keyframes ptRootIn {
-    from { opacity: 0; transform: translateY(8px); }
-    to   { opacity: 1; transform: translateY(0); }
+    from { opacity: 0; }
+    to   { opacity: 1; }
 }
 
-/* Hero tối đầu trang Home: khi rời Home thì rút lên trên & mờ dần */
-body.page-home .home-hero-band {
-    view-transition-name: home-hero;
+/* Header/nav đứng yên, chỉ crossfade style on-hero <-> light tại chỗ */
+.site-header {
+    view-transition-name: z-site-header;
 }
-::view-transition-group(home-hero) {
+::view-transition-group(z-site-header) {
+    animation-duration: 240ms;
+    animation-timing-function: var(--pt-ease);
+}
+
+/* Hero tối đầu trang Home: khi rời Home thì rút lên trên & mờ dần (tên a-* để vẽ dưới header) */
+body.page-home .home-hero-band {
+    view-transition-name: a-home-hero;
+}
+::view-transition-group(a-home-hero) {
     animation-duration: 420ms;
     animation-timing-function: var(--pt-expo);
 }
-::view-transition-old(home-hero) {
+::view-transition-old(a-home-hero) {
     animation: ptHeroOut 420ms var(--pt-expo) both;
 }
 @keyframes ptHeroOut {
     0%   { opacity: 1; transform: translateY(0) scale(1); }
     100% { opacity: 0; transform: translateY(-88px) scale(0.97); }
 }
-::view-transition-new(home-hero) {
+::view-transition-new(a-home-hero) {
     animation: ptHeroIn 420ms var(--pt-expo) both;
 }
 @keyframes ptHeroIn {
