@@ -163,6 +163,9 @@ html[data-palette="amber"] {
     --art-from: #8FDCFF;
     --art-mid: #C9EEFF;
     --art-to: #EEF8FF;
+    --stage-from: #ECF5FE;
+    --stage-to: #E1EFFD;
+    --thumb-bg: #EDF5FD;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(225, 243, 255, 0.58) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(228, 242, 255, 0.64) 100%);
     --hover-soft: rgba(165, 230, 255, 0.18);
@@ -174,6 +177,9 @@ html[data-palette="teal"] {
     --art-from: #99F6E4;
     --art-mid: #CCFBF1;
     --art-to: #F0FDFA;
+    --stage-from: #E6FFFB;
+    --stage-to: #CCFBF1;
+    --thumb-bg: #E6FFFB;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(204, 251, 241, 0.60) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(214, 250, 246, 0.64) 100%);
     --hover-soft: rgba(94, 234, 212, 0.18);
@@ -185,6 +191,9 @@ html[data-palette="emerald"] {
     --art-from: #A7F3D0;
     --art-mid: #D1FAE5;
     --art-to: #F0FDF4;
+    --stage-from: #ECFDF5;
+    --stage-to: #D1FAE5;
+    --thumb-bg: #ECFDF5;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(209, 250, 229, 0.60) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(220, 252, 231, 0.64) 100%);
     --hover-soft: rgba(110, 231, 183, 0.18);
@@ -196,6 +205,9 @@ html[data-palette="indigo"] {
     --art-from: #C7D2FE;
     --art-mid: #E0E7FF;
     --art-to: #F5F3FF;
+    --stage-from: #EEF0FF;
+    --stage-to: #E0E7FF;
+    --thumb-bg: #EEF0FF;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.76) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(224, 231, 255, 0.60) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.80) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(237, 233, 254, 0.64) 100%);
     --hover-soft: rgba(167, 139, 250, 0.18);
@@ -207,6 +219,9 @@ html[data-palette="rose"] {
     --art-from: #FECDD3;
     --art-mid: #FFE4E6;
     --art-to: #FFF7F8;
+    --stage-from: #FFF1F4;
+    --stage-to: #FFE4E6;
+    --thumb-bg: #FFF1F4;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(255, 228, 230, 0.60) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(255, 241, 244, 0.66) 100%);
     --hover-soft: rgba(253, 164, 175, 0.20);
@@ -218,6 +233,9 @@ html[data-palette="amber"] {
     --art-from: #FDE68A;
     --art-mid: #FEF3C7;
     --art-to: #FFFBEB;
+    --stage-from: #FFF8E6;
+    --stage-to: #FEF3C7;
+    --thumb-bg: #FFF8E6;
     --glass-card-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.78) 0%, rgba(255, 255, 255, 0.48) 55%, rgba(254, 243, 199, 0.62) 100%);
     --glass-tc-bg: linear-gradient(135deg, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.56) 52%, rgba(255, 251, 235, 0.66) 100%);
     --hover-soft: rgba(253, 224, 71, 0.22);
