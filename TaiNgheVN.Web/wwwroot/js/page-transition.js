@@ -1,135 +1,129 @@
 (function () {
-    var BURST_KEY = 'tnvn_pt_burst';
+    var WAVE_KEY = 'tnvn_pt_wave';
     var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    var supportsVT = typeof document.startViewTransition === 'function'
-        && !!(window.CSS && CSS.supports && CSS.supports('view-transition-name: none'));
+    var running = false;
 
-    function clearBurstFlag() {
-        try { sessionStorage.removeItem(BURST_KEY); } catch (e) { }
-        document.documentElement.removeAttribute('data-vt-burst');
+    function clearWaveState() {
+        try { sessionStorage.removeItem(WAVE_KEY); } catch (e) { }
+        document.documentElement.removeAttribute('data-pt-wave');
+        document.documentElement.classList.remove('pt-wave-open');
     }
 
-    // Trang đích (/Products): nếu đến từ CTA burst, dựng màn trắng trước khi trình duyệt chụp snapshot mới
-    function setupBurstDestination() {
-        if (reduceMotion || !supportsVT) {
-            clearBurstFlag();
-            return;
-        }
-        var pending = false;
-        try {
-            pending = sessionStorage.getItem(BURST_KEY) === '1';
-            if (pending) sessionStorage.removeItem(BURST_KEY);
-        } catch (e) { }
-        if (!pending || !document.body) return;
-        if (!document.body.classList.contains('page-inner')) return;
-        if (!document.querySelector('.catalog-page')) return;
-
-        var curtain = document.createElement('div');
-        curtain.className = 'vt-burst-curtain vt-burst-dest';
-        curtain.setAttribute('aria-hidden', 'true');
-        document.body.appendChild(curtain);
-
-        var revealed = false;
-        function reveal() {
-            if (revealed) return;
-            revealed = true;
-            document.documentElement.removeAttribute('data-vt-burst');
-            curtain.classList.add('is-opening');
-            window.setTimeout(function () {
-                if (curtain.parentNode) curtain.parentNode.removeChild(curtain);
-            }, 340);
-        }
-
-        var bound = false;
-        window.addEventListener('pagereveal', function (e) {
-            if (e.viewTransition && e.viewTransition.finished && e.viewTransition.finished.finally) {
-                bound = true;
-                e.viewTransition.finished.finally(reveal);
-            }
-        });
-        window.setTimeout(function () {
-            if (!bound) reveal();
-        }, 1600);
-        window.addEventListener('pageshow', function (e) {
-            if (!e.persisted) return;
-            clearBurstFlag();
-            if (curtain.parentNode) curtain.parentNode.removeChild(curtain);
-        });
-    }
-
-    // Trang chủ: cắt nút CTA thành 12 mảnh trước khi trình duyệt chụp snapshot cũ (không preventDefault)
-    var SHARD_COLS = 4;
-    var SHARD_ROWS = 3;
-
-    function removeShardLayers() {
-        var layers = document.querySelectorAll('.vt-shard-layer');
+    function cleanupSource() {
+        running = false;
+        var layers = document.querySelectorAll('.pt-wave-layer');
         for (var i = 0; i < layers.length; i++) {
             if (layers[i].parentNode) layers[i].parentNode.removeChild(layers[i]);
         }
-    }
-
-    function spawnShards(cta) {
-        var rect = cta.getBoundingClientRect();
-        if (rect.width < 40 || rect.height < 16) return;
-
-        removeShardLayers();
-        var layer = document.createElement('div');
-        layer.className = 'vt-shard-layer';
-        layer.setAttribute('aria-hidden', 'true');
-        var sw = rect.width / SHARD_COLS;
-        var sh = rect.height / SHARD_ROWS;
-
-        for (var r = 0; r < SHARD_ROWS; r++) {
-            for (var c = 0; c < SHARD_COLS; c++) {
-                var idx = r * SHARD_COLS + c + 1;
-                var shard = document.createElement('div');
-                shard.className = 'vt-shard vt-shard-' + idx;
-                shard.style.left = (rect.left + c * sw) + 'px';
-                shard.style.top = (rect.top + r * sh) + 'px';
-                shard.style.width = sw + 'px';
-                shard.style.height = sh + 'px';
-
-                var piece = cta.cloneNode(true);
-                piece.removeAttribute('id');
-                piece.removeAttribute('href');
-                piece.classList.remove('vt-burst-src');
-                piece.classList.add('vt-shard-piece');
-                piece.style.left = (-c * sw) + 'px';
-                piece.style.top = (-r * sh) + 'px';
-                piece.style.width = rect.width + 'px';
-                piece.style.height = rect.height + 'px';
-
-                shard.appendChild(piece);
-                layer.appendChild(shard);
-            }
+        var marks = document.querySelectorAll('.pt-wave-press, .pt-wave-hidden');
+        for (var j = 0; j < marks.length; j++) {
+            marks[j].classList.remove('pt-wave-press', 'pt-wave-hidden');
         }
-        document.body.appendChild(layer);
+        clearWaveState();
     }
 
-    function setupBurstSource() {
+    // Trang đích (/Products): màn trắng đã được phủ từ <head>; vén dần ra
+    function setupDestination() {
+        if (!document.documentElement.hasAttribute('data-pt-wave')) return;
+        try { sessionStorage.removeItem(WAVE_KEY); } catch (e) { }
+
+        window.requestAnimationFrame(function () {
+            window.requestAnimationFrame(function () {
+                document.documentElement.classList.add('pt-wave-open');
+                window.setTimeout(function () {
+                    document.documentElement.removeAttribute('data-pt-wave');
+                    document.documentElement.classList.remove('pt-wave-open');
+                }, 260);
+            });
+        });
+        window.addEventListener('pageshow', function (e) {
+            if (!e.persisted) return;
+            clearWaveState();
+        });
+    }
+
+    function playWave(cta, href) {
+        running = true;
+        var rect = cta.getBoundingClientRect();
+        var h = rect.height;
+        var cx = rect.left + rect.width / 2;
+        var cy = rect.top + rect.height / 2;
+        var maxR = Math.hypot(
+            Math.max(cx, window.innerWidth - cx),
+            Math.max(cy, window.innerHeight - cy)
+        ) + 48;
+        var targetDiameter = maxR * 2;
+
+        var layer = document.createElement('div');
+        layer.className = 'pt-wave-layer';
+        layer.setAttribute('aria-hidden', 'true');
+
+        for (var i = 1; i <= 3; i++) {
+            var ring = document.createElement('span');
+            ring.className = 'pt-wave-ring pt-wave-ring-' + i;
+            ring.style.left = cx + 'px';
+            ring.style.top = cy + 'px';
+            layer.appendChild(ring);
+        }
+
+        var disc = document.createElement('span');
+        disc.className = 'pt-wave-disc';
+        disc.style.left = cx + 'px';
+        disc.style.top = cy + 'px';
+        disc.style.width = rect.width + 'px';
+        disc.style.height = h + 'px';
+        disc.style.transition = 'opacity 70ms ease, width 120ms cubic-bezier(0.2, 0, 0, 1), height 120ms cubic-bezier(0.2, 0, 0, 1), border-radius 120ms ease';
+        layer.appendChild(disc);
+        document.body.appendChild(layer);
+
+        cta.classList.add('pt-wave-press');
+
+        // 60ms: nút bắt đầu nhún xong → 3 vòng sóng bung ra, đĩa trắng thay nút
+        window.setTimeout(function () {
+            cta.classList.add('pt-wave-hidden');
+            disc.style.opacity = '1';
+            disc.style.width = (h * 1.02) + 'px';
+            disc.style.height = (h * 1.02) + 'px';
+            disc.style.borderRadius = '50%';
+            layer.classList.add('is-active');
+        }, 60);
+
+        // 180ms: vòng tròn trắng mở rộng phủ kín màn hình
+        window.setTimeout(function () {
+            disc.style.transition = 'width 190ms cubic-bezier(0.45, 0, 0.25, 1), height 190ms cubic-bezier(0.45, 0, 0.25, 1)';
+            disc.style.width = targetDiameter + 'px';
+            disc.style.height = targetDiameter + 'px';
+        }, 180);
+
+        // 380ms: màn hình đã trắng → điều hướng sang /Products
+        window.setTimeout(function () {
+            try { sessionStorage.setItem(WAVE_KEY, '1'); } catch (e) { }
+            window.location.href = href;
+        }, 380);
+
+        // Fallback nếu vì lý do gì đó điều hướng không xảy ra
+        window.setTimeout(function () {
+            if (running) cleanupSource();
+        }, 4000);
+    }
+
+    function setupSource() {
         document.addEventListener('click', function (e) {
-            if (reduceMotion || !supportsVT) return;
+            if (running || reduceMotion) return;
             if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
             if (!document.body || !document.body.classList.contains('page-home')) return;
             var cta = e.target && e.target.closest ? e.target.closest('a.btn-hero-neon') : null;
             if (!cta) return;
             if (cta.target && cta.target !== '_self') return;
+            var href = cta.getAttribute('href');
+            if (!href || href.charAt(0) === '#') return;
 
-            cta.classList.add('vt-burst-src');
-            spawnShards(cta);
-            document.documentElement.setAttribute('data-vt-burst', '1');
-            try { sessionStorage.setItem(BURST_KEY, '1'); } catch (err) { }
-            // Dọn nếu vì lý do gì đó điều hướng không xảy ra
-            window.setTimeout(removeShardLayers, 1500);
+            e.preventDefault();
+            playWave(cta, href);
         });
-        window.addEventListener('pageshow', function () {
-            var marks = document.querySelectorAll('.vt-burst-src');
-            for (var i = 0; i < marks.length; i++) marks[i].classList.remove('vt-burst-src');
-            removeShardLayers();
-            clearBurstFlag();
-        });
+        window.addEventListener('pageshow', cleanupSource);
     }
 
-    setupBurstDestination();
-    setupBurstSource();
+    setupDestination();
+    setupSource();
 })();

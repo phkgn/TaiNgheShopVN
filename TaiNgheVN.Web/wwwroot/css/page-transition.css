@@ -1,169 +1,95 @@
 /* ============================================================
-   Home -> Products page transition (experiment)
-   Cross-document View Transitions, không chặn điều hướng.
+   Home -> Products CTA transition (experiment): speaker-wave circle reveal
    Chỉ load trên Home & Products (RenderSection "Styles").
+   Không dùng cho mọi link; chỉ CTA .btn-hero-neon trên Home.
    ============================================================ */
 
-@view-transition {
-    navigation: auto;
-}
-
 :root {
-    --pt-root-out: 160ms;
-    --pt-root-in: 220ms;
-    --pt-out-delay: 0ms;
-    --pt-in-delay: 0ms;
     --pt-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 
-/* Khi CTA "Khám phá sản phẩm" kích hoạt burst: root cũ tan nhanh, root mới hiện dưới lớp trắng */
-html[data-vt-burst="1"] {
-    --pt-root-out: 140ms;
-    --pt-root-in: 200ms;
-    --pt-in-delay: 360ms;
+/* Nút CTA nhún nhẹ khi nhấn rồi ẩn để nhường chỗ cho đĩa trắng */
+.btn-hero-neon.pt-wave-press {
+    transform: scale(0.95) !important;
+    transition: transform 80ms cubic-bezier(0.2, 0, 0, 1) !important;
+}
+.btn-hero-neon.pt-wave-hidden {
+    opacity: 0 !important;
+    pointer-events: none;
 }
 
-::view-transition-old(root) {
-    animation: ptRootOut var(--pt-root-out) var(--pt-ease) var(--pt-out-delay) both;
-}
-::view-transition-new(root) {
-    animation: ptRootIn var(--pt-root-in) var(--ease-expo) var(--pt-in-delay) both;
-}
-@keyframes ptRootOut {
-    to { opacity: 0; }
-}
-@keyframes ptRootIn {
-    from { opacity: 0; transform: translateY(6px); }
-    to { opacity: 1; transform: translateY(0); }
-}
-
-/* Header đứng yên giữa Home <-> Products */
-body.page-home .site-header,
-body.page-inner .site-header {
-    view-transition-name: site-header;
-}
-::view-transition-group(site-header) {
-    animation-duration: 1ms;
-}
-
-/* Nút CTA vỡ thành 12 mảnh -> trắng tràn màn hình -> vén ra trang Sản phẩm */
-.btn-hero-neon.vt-burst-src,
-.vt-burst-curtain.vt-burst-dest {
-    view-transition-name: vt-burst;
-}
-
-/* Các mảnh nút (chỉ tồn tại ở trang cũ, tạo bằng JS lúc click) */
-.vt-shard-layer {
+/* Lớp overlay vẽ vòng sóng + đĩa trắng mở rộng từ tâm nút (trang Home) */
+.pt-wave-layer {
     position: fixed;
     inset: 0;
     z-index: 99980;
     pointer-events: none;
-}
-.vt-shard {
-    position: fixed;
     overflow: hidden;
-    pointer-events: none;
 }
-.vt-shard-piece {
-    position: absolute;
-    margin: 0;
-    pointer-events: none;
+.pt-wave-ring {
+    position: fixed;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 2px solid rgba(126, 231, 255, 0.85);
+    box-shadow: 0 0 18px rgba(56, 210, 255, 0.5);
+    transform: translate(-50%, -50%);
+    opacity: 0;
 }
-.vt-shard-1  { view-transition-name: vt-shard-1; }
-.vt-shard-2  { view-transition-name: vt-shard-2; }
-.vt-shard-3  { view-transition-name: vt-shard-3; }
-.vt-shard-4  { view-transition-name: vt-shard-4; }
-.vt-shard-5  { view-transition-name: vt-shard-5; }
-.vt-shard-6  { view-transition-name: vt-shard-6; }
-.vt-shard-7  { view-transition-name: vt-shard-7; }
-.vt-shard-8  { view-transition-name: vt-shard-8; }
-.vt-shard-9  { view-transition-name: vt-shard-9; }
-.vt-shard-10 { view-transition-name: vt-shard-10; }
-.vt-shard-11 { view-transition-name: vt-shard-11; }
-.vt-shard-12 { view-transition-name: vt-shard-12; }
-
-/* Hướng bay cho từng mảnh */
-::view-transition-old(vt-shard-1)  { --sx: -1;    --sy: -1;   --sr: -32deg; }
-::view-transition-old(vt-shard-2)  { --sx: -0.35; --sy: -1.1; --sr: -14deg; }
-::view-transition-old(vt-shard-3)  { --sx: 0.35;  --sy: -1.1; --sr: 12deg; }
-::view-transition-old(vt-shard-4)  { --sx: 1;     --sy: -1;   --sr: 28deg; }
-::view-transition-old(vt-shard-5)  { --sx: -1.1;  --sy: -0.2; --sr: -24deg; }
-::view-transition-old(vt-shard-6)  { --sx: -0.35; --sy: -0.3; --sr: -8deg; }
-::view-transition-old(vt-shard-7)  { --sx: 0.35;  --sy: -0.3; --sr: 8deg; }
-::view-transition-old(vt-shard-8)  { --sx: 1.1;   --sy: -0.2; --sr: 22deg; }
-::view-transition-old(vt-shard-9)  { --sx: -0.95; --sy: 1;    --sr: -20deg; }
-::view-transition-old(vt-shard-10) { --sx: -0.35; --sy: 1.15; --sr: -10deg; }
-::view-transition-old(vt-shard-11) { --sx: 0.35;  --sy: 1.15; --sr: 10deg; }
-::view-transition-old(vt-shard-12) { --sx: 0.95;  --sy: 1;    --sr: 18deg; }
-
-::view-transition-old(vt-shard-1),
-::view-transition-old(vt-shard-2),
-::view-transition-old(vt-shard-3),
-::view-transition-old(vt-shard-4),
-::view-transition-old(vt-shard-5),
-::view-transition-old(vt-shard-6),
-::view-transition-old(vt-shard-7),
-::view-transition-old(vt-shard-8),
-::view-transition-old(vt-shard-9),
-::view-transition-old(vt-shard-10),
-::view-transition-old(vt-shard-11),
-::view-transition-old(vt-shard-12) {
-    animation: vtShardFly 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.pt-wave-ring-2 {
+    border-color: rgba(255, 255, 255, 0.82);
+    box-shadow: 0 0 16px rgba(255, 255, 255, 0.45);
 }
-@keyframes vtShardFly {
-    0% {
-        opacity: 1;
-        transform: translate(0, 0) rotate(0deg) scale(1);
-    }
-    15% {
-        opacity: 1;
-        transform: translate(calc(var(--sx) * 12px), calc(var(--sy) * 8px - 2px)) rotate(calc(var(--sr) * 0.2)) scale(0.98);
-    }
-    100% {
-        opacity: 0;
-        transform: translate(calc(var(--sx) * 78px), calc(var(--sy) * 56px + 28px)) rotate(var(--sr)) scale(0.62);
-    }
+.pt-wave-ring-3 {
+    border-color: rgba(126, 231, 255, 0.65);
+    box-shadow: 0 0 14px rgba(56, 210, 255, 0.4);
+}
+.pt-wave-layer.is-active .pt-wave-ring-1 {
+    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 0ms forwards;
+}
+.pt-wave-layer.is-active .pt-wave-ring-2 {
+    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 55ms forwards;
+}
+.pt-wave-layer.is-active .pt-wave-ring-3 {
+    animation: ptRingExpand 320ms cubic-bezier(0.16, 1, 0.3, 1) 110ms forwards;
+}
+@keyframes ptRingExpand {
+    0%   { opacity: 0; width: 46px; height: 46px; }
+    16%  { opacity: 0.95; }
+    100% { opacity: 0; width: 560px; height: 560px; }
 }
 
-/* Nền trắng mở rộng từ vị trí nút sau khi các mảnh đã văng ra */
-::view-transition-group(vt-burst) {
-    animation-duration: 580ms;
-    animation-timing-function: cubic-bezier(0.7, 0, 0.84, 0);
-}
-::view-transition-old(vt-burst) {
-    animation: vtBurstOld 580ms linear both;
-}
-::view-transition-new(vt-burst) {
-    animation: vtBurstNew 580ms linear both;
-}
-@keyframes vtBurstOld {
-    0%, 100% { opacity: 0; }
-}
-@keyframes vtBurstNew {
-    0%, 34% { opacity: 0; }
-    54%, 100% { opacity: 1; }
+/* Đĩa trắng: pill → vòng tròn → phủ kín màn hình */
+.pt-wave-disc {
+    position: fixed;
+    display: block;
+    border-radius: 999px;
+    background: #FFFFFF;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.9), 0 0 28px rgba(126, 231, 255, 0.45);
+    transform: translate(-50%, -50%);
+    opacity: 0;
 }
 
-.vt-burst-curtain {
+/* Trang đích (/Products): phủ trắng ngay từ paint đầu tiên rồi mờ dần lộ trang */
+html[data-pt-wave="1"] body::before {
+    content: "";
     position: fixed;
     inset: 0;
     z-index: 99990;
     background: #FFFFFF;
     opacity: 1;
-    transition: opacity 250ms var(--pt-ease);
-}
-.vt-burst-curtain.is-opening {
-    opacity: 0;
+    transition: opacity 200ms var(--pt-ease);
     pointer-events: none;
+}
+html[data-pt-wave="1"].pt-wave-open body::before {
+    opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-    ::view-transition-old(*),
-    ::view-transition-new(*),
-    ::view-transition-group(*) {
-        animation: none !important;
+    .pt-wave-layer {
+        display: none !important;
     }
-    .vt-burst-curtain {
+    html[data-pt-wave="1"] body::before {
         display: none !important;
     }
 }
