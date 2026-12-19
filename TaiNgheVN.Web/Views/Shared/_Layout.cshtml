@@ -47,7 +47,7 @@
     <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/storefront.css" asp-append-version="true" />
-    @await RenderSectionAsync("Styles", required: false)
+    <link rel="stylesheet" href="~/css/page-transition.css" asp-append-version="true" />
 </head>
 <body class="site-body @(onHome ? "page-home" : "page-inner")">
     <div class="prism-glare" aria-hidden="true"></div>
@@ -330,7 +330,6 @@
     </script>
     <script src="~/lib/lenis/lenis.min.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-    <script src="~/js/page-transition.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -1,8 +1,8 @@
 /* ============================================================
-   Home -> Products transition (experiment): native cross-document View Transition
-   - CTA "Khám phá sản phẩm": circle reveal + sóng âm lan từ tâm nút (không chặn điều hướng)
-   - Các link khác giữa Home <-> Products: crossfade nhẹ
-   Chỉ load trên Home & Products qua RenderSection "Styles".
+   Storefront page transition (experiment): CSS-only, native View Transitions
+   - Rời Home: khối hero tối ở đầu trang trượt lên & mờ dần
+   - Các trang còn lại: crossfade nhẹ 180ms
+   Không JS, không chặn điều hướng.
    ============================================================ */
 
 @view-transition {
@@ -12,85 +12,44 @@
 :root {
     --pt-ease: cubic-bezier(0.2, 0, 0, 1);
     --pt-expo: cubic-bezier(0.16, 1, 0.3, 1);
-    --pt-origin-x: 50vw;
-    --pt-origin-y: 50vh;
-    --pt-origin-r: 150vmax;
 }
 
-/* Mặc định cho các điều hướng Home <-> Products không phải CTA wave */
+/* Nội dung trang: crossfade nhẹ, trang mới nhích lên 8px */
 ::view-transition-old(root) {
     animation: ptRootOut 180ms var(--pt-ease) both;
 }
 ::view-transition-new(root) {
-    animation: ptRootIn 220ms var(--pt-expo) both;
+    animation: ptRootIn 260ms var(--pt-expo) both;
 }
-@keyframes ptRootOut { to { opacity: 0; } }
+@keyframes ptRootOut {
+    to { opacity: 0; }
+}
 @keyframes ptRootIn {
-    from { opacity: 0; transform: translateY(6px); }
+    from { opacity: 0; transform: translateY(8px); }
     to   { opacity: 1; transform: translateY(0); }
 }
 
-/* ===== CTA wave: trang cũ đứng yên, trang mới (màn trắng) mở bằng vòng tròn từ tâm nút ===== */
-html[data-pt-wave="1"]::view-transition-old(root) {
-    animation: none;
+/* Hero tối đầu trang Home: khi rời Home thì rút lên trên & mờ dần */
+body.page-home .home-hero-band {
+    view-transition-name: home-hero;
 }
-html[data-pt-wave="1"]::view-transition-new(root) {
-    animation: ptCircleReveal 520ms cubic-bezier(0.65, 0, 0.35, 1) both;
+::view-transition-group(home-hero) {
+    animation-duration: 420ms;
+    animation-timing-function: var(--pt-expo);
 }
-@keyframes ptCircleReveal {
-    from { clip-path: circle(0px at var(--pt-origin-x) var(--pt-origin-y)); }
-    to   { clip-path: circle(var(--pt-origin-r) at var(--pt-origin-x) var(--pt-origin-y)); }
+::view-transition-old(home-hero) {
+    animation: ptHeroOut 420ms var(--pt-expo) both;
 }
-
-/* Màn trắng phủ trang đích (nằm trong snapshot new(root) + live cho tới khi vén) */
-html[data-pt-wave="1"] body.page-inner::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    z-index: 99990;
-    background: #FFFFFF;
-    opacity: 1;
-    transition: opacity 300ms var(--pt-expo);
-    pointer-events: none;
+@keyframes ptHeroOut {
+    0%   { opacity: 1; transform: translateY(0) scale(1); }
+    100% { opacity: 0; transform: translateY(-88px) scale(0.97); }
 }
-html[data-pt-wave="1"].pt-wave-open body.page-inner::before {
-    opacity: 0;
+::view-transition-new(home-hero) {
+    animation: ptHeroIn 420ms var(--pt-expo) both;
 }
-html[data-pt-wave="1"].pt-wave-open .catalog-page {
-    animation: ptContentIn 420ms var(--pt-expo);
-}
-@keyframes ptContentIn {
-    from { opacity: 0; transform: translateY(14px); }
-    to   { opacity: 1; transform: translateY(0); }
-}
-
-/* 5 vòng sóng âm: phần tử new-only (chỉ có ở snapshot trang đích) bay ra từ tâm nút */
-.pt-wave-ring {
-    position: fixed;
-    width: 420px;
-    height: 420px;
-    border-radius: 50%;
-    border: 1.5px solid var(--ring, rgba(126, 231, 255, 0.85));
-    box-shadow: 0 0 18px var(--ring-glow, rgba(56, 210, 255, 0.45));
-    pointer-events: none;
-    opacity: 1;
-}
-.pt-wave-ring-1 { --ring: rgba(255, 255, 255, 0.92); --ring-glow: rgba(255, 255, 255, 0.5); view-transition-name: pt-ring-1; }
-.pt-wave-ring-2 { --ring: rgba(126, 231, 255, 0.85); --ring-glow: rgba(56, 210, 255, 0.5); view-transition-name: pt-ring-2; }
-.pt-wave-ring-3 { --ring: rgba(255, 255, 255, 0.7);  --ring-glow: rgba(255, 255, 255, 0.38); view-transition-name: pt-ring-3; }
-.pt-wave-ring-4 { --ring: rgba(126, 231, 255, 0.6); --ring-glow: rgba(56, 210, 255, 0.36); view-transition-name: pt-ring-4; }
-.pt-wave-ring-5 { --ring: rgba(255, 255, 255, 0.45); --ring-glow: rgba(255, 255, 255, 0.28); view-transition-name: pt-ring-5; }
-
-html[data-pt-wave="1"]::view-transition-new(pt-ring-1) { animation: ptRingFly 460ms var(--pt-expo) 0ms both; }
-html[data-pt-wave="1"]::view-transition-new(pt-ring-2) { animation: ptRingFly 470ms var(--pt-expo) 40ms both; }
-html[data-pt-wave="1"]::view-transition-new(pt-ring-3) { animation: ptRingFly 480ms var(--pt-expo) 80ms both; }
-html[data-pt-wave="1"]::view-transition-new(pt-ring-4) { animation: ptRingFly 490ms var(--pt-expo) 120ms both; }
-html[data-pt-wave="1"]::view-transition-new(pt-ring-5) { animation: ptRingFly 500ms var(--pt-expo) 160ms both; }
-@keyframes ptRingFly {
-    0%   { opacity: 0; transform: scale(0.11); }
-    14%  { opacity: 0.95; }
-    60%  { opacity: 0.36; }
-    100% { opacity: 0; transform: scale(1.55); }
+@keyframes ptHeroIn {
+    0%   { opacity: 0; transform: translateY(26px) scale(0.985); }
+    100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -98,14 +57,5 @@ html[data-pt-wave="1"]::view-transition-new(pt-ring-5) { animation: ptRingFly 50
     ::view-transition-new(*),
     ::view-transition-group(*) {
         animation: none !important;
-    }
-    html[data-pt-wave="1"] body.page-inner::before {
-        display: none !important;
-    }
-    html[data-pt-wave="1"].pt-wave-open .catalog-page {
-        animation: none !important;
-    }
-    .pt-wave-ring {
-        display: none !important;
     }
 }
