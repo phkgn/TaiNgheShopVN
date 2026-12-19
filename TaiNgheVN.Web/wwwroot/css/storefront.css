@@ -3592,6 +3592,38 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     .bento-hero { grid-column: span 1; padding: 18px; }
     .bento-hero__stage { min-height: 210px; }
     .site-header { top: 10px; width: calc(100% - 20px); max-width: calc(100vw - 20px); }
+    .site-nav__actions #cartNavLink {
+        position: relative;
+        width: 40px;
+        height: 40px;
+        min-height: 40px;
+        margin-left: 0;
+        padding: 0;
+        gap: 0;
+        justify-content: center;
+        border-radius: 50%;
+    }
+    .site-nav__actions #cartNavLink > span:not(.cart-badge-nav) { display: none !important; }
+    .site-nav__actions #cartNavLink > i {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 16px;
+        height: 16px;
+        font-size: 16px;
+        line-height: 1;
+    }
+    .site-nav__actions #cartNavLink .cart-badge-nav {
+        position: absolute;
+        top: -4px;
+        right: -4px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 4px;
+        font-size: 10px;
+        line-height: 1;
+        box-shadow: 0 0 0 2px var(--surface);
+    }
     .hero-tabs-wrap { justify-content: flex-start; }
     .site-nav__inner { gap: 10px; min-height: 52px; }
     .brand-name { font-size: 16.5px; }
