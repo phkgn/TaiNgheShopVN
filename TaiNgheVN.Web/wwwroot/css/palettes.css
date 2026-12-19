@@ -1,0 +1,97 @@
+/* ============================================================
+   Random Color Palette experiment (branch feat/random-color-theme)
+   _Layout chọn ngẫu nhiên 1 palette mỗi lần load trang và gắn
+   <html data-palette="...">. Ép thử bằng ?palette=ocean|teal|emerald|indigo|rose|amber
+   ============================================================ */
+
+:root {
+    --hero-glow: rgba(56, 210, 255, 0.42);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #020714 0%, #071636 28%, #0B2A6B 56%, #0057CC 74%, #7CC8FF 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(64, 212, 255, 0.58) 0%, rgba(0, 149, 255, 0.44) 26%, rgba(14, 95, 220, 0.18) 52%, transparent 74%);
+}
+
+/* 1. Ocean — bản gốc xanh cobalt */
+html[data-palette="ocean"] {
+    --accent: #0055D4;
+    --accent-hover: #0041A8;
+    --accent-neon: #38D2FF;
+    --accent-soft: #E5F1FF;
+    --accent-ring: rgba(0, 85, 212, 0.24);
+    --hero-glow: rgba(56, 210, 255, 0.42);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #020714 0%, #071636 28%, #0B2A6B 56%, #0057CC 74%, #7CC8FF 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(64, 212, 255, 0.58) 0%, rgba(0, 149, 255, 0.44) 26%, rgba(14, 95, 220, 0.18) 52%, transparent 74%);
+}
+
+/* 2. Teal — xanh ngọc đậm */
+html[data-palette="teal"] {
+    --accent: #0F766E;
+    --accent-hover: #0B5F59;
+    --accent-neon: #2DD4BF;
+    --accent-soft: #E6FFFB;
+    --accent-ring: rgba(15, 118, 110, 0.24);
+    --hero-glow: rgba(45, 212, 191, 0.4);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #020B0F 0%, #062B2C 28%, #0B4A4A 56%, #0E8A86 74%, #6FE7DF 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(94, 234, 212, 0.55) 0%, rgba(20, 184, 166, 0.42) 26%, rgba(13, 116, 110, 0.18) 52%, transparent 74%);
+}
+
+/* 3. Emerald — xanh lục */
+html[data-palette="emerald"] {
+    --accent: #047857;
+    --accent-hover: #036347;
+    --accent-neon: #34D399;
+    --accent-soft: #ECFDF5;
+    --accent-ring: rgba(4, 120, 87, 0.24);
+    --hero-glow: rgba(52, 211, 153, 0.38);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #020C08 0%, #062B1B 28%, #0B4D2E 56%, #048A5E 74%, #7FE3BE 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(110, 231, 183, 0.55) 0%, rgba(16, 185, 129, 0.42) 26%, rgba(5, 122, 85, 0.18) 52%, transparent 74%);
+}
+
+/* 4. Indigo — tím chàm */
+html[data-palette="indigo"] {
+    --accent: #4F46E5;
+    --accent-hover: #3D35C4;
+    --accent-neon: #A78BFA;
+    --accent-soft: #EEF0FF;
+    --accent-ring: rgba(79, 70, 229, 0.24);
+    --hero-glow: rgba(167, 139, 250, 0.42);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #050414 0%, #150E3D 28%, #2B1D7A 56%, #5B4BD6 74%, #B4A7FF 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(196, 181, 253, 0.55) 0%, rgba(124, 58, 237, 0.42) 26%, rgba(67, 56, 202, 0.18) 52%, transparent 74%);
+}
+
+/* 5. Rose — hồng đỏ */
+html[data-palette="rose"] {
+    --accent: #BE123C;
+    --accent-hover: #9F0E32;
+    --accent-neon: #FB7185;
+    --accent-soft: #FFF1F4;
+    --accent-ring: rgba(190, 18, 60, 0.24);
+    --hero-glow: rgba(251, 113, 133, 0.4);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #12030A 0%, #3A0A1D 28%, #6B1030 56%, #B81D47 74%, #FF9DB0 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(253, 164, 175, 0.55) 0%, rgba(244, 63, 94, 0.42) 26%, rgba(190, 18, 60, 0.18) 52%, transparent 74%);
+}
+
+/* 6. Amber — hổ phách */
+html[data-palette="amber"] {
+    --accent: #B45309;
+    --accent-hover: #92400E;
+    --accent-neon: #FBBF24;
+    --accent-soft: #FFFBEB;
+    --accent-ring: rgba(180, 83, 9, 0.24);
+    --hero-glow: rgba(251, 191, 36, 0.36);
+    --hero-background:
+        radial-gradient(58% 34% at 50% 80%, var(--hero-glow), transparent 70%),
+        linear-gradient(180deg, #0D0702 0%, #2B1806 28%, #4F2A0B 56%, #9A5A0F 74%, #FFD58A 90%, var(--bench) 100%);
+    --hero-sun-bg: radial-gradient(closest-side, rgba(253, 224, 71, 0.5) 0%, rgba(245, 158, 11, 0.42) 26%, rgba(180, 83, 9, 0.18) 52%, transparent 74%);
+}

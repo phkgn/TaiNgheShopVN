@@ -9,9 +9,14 @@
     var onProducts = currentController == "Products" && currentAction == "Index" && !ProductSort.IsSale(currentSort);
     var onSale = currentController == "Products" && currentAction == "Index" && ProductSort.IsSale(currentSort);
     var onCompare = currentController == "Compare";
+    var colorPalettes = new[] { "ocean", "teal", "emerald", "indigo", "rose", "amber" };
+    var forcedPalette = Context.Request.Query["palette"].ToString();
+    var palette = Array.IndexOf(colorPalettes, forcedPalette) >= 0
+        ? forcedPalette
+        : colorPalettes[Random.Shared.Next(colorPalettes.Length)];
 }
 <!DOCTYPE html>
-<html lang="vi">
+<html lang="vi" data-palette="@palette">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -44,6 +49,7 @@
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/palettes.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/storefront.css" asp-append-version="true" />
