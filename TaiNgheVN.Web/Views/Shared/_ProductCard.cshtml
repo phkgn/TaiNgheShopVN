@@ -84,22 +84,6 @@
             <span class="sale-badge">-@Model.DisplayDiscountPercentage%</span>
         }
 
-        <div class="product-media-actions">
-            @if (User.Identity?.IsAuthenticated == true && wishlistIds != null)
-            {
-                <button type="button" class="wishlist-heart-btn js-wishlist-toggle @(inWishlist ? "active" : "")" data-product-id="@Model.Id" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @Model.Name" aria-pressed="@(inWishlist ? "true" : "false")">
-                    <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
-                </button>
-            }
-            <button type="button" class="compare-toggle-btn js-compare-toggle" data-product-id="@Model.Id" title="Thêm vào so sánh" aria-label="So sánh @Model.Name" aria-pressed="false">
-                <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
-            </button>
-            <button type="button" class="btn-quick-view" data-quickview-url="/Products/QuickView?id=@Model.Id" aria-label="Xem nhanh @Model.Name" title="Xem nhanh">
-                <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
-                <span>Xem nhanh</span>
-            </button>
-        </div>
-
         <a class="product-media-link" asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id" aria-label="@Model.Name">
             @if (!string.IsNullOrEmpty(Model.ImageUrl))
             {
@@ -110,6 +94,22 @@
                 <i class="bi bi-headphones no-image" aria-hidden="true"></i>
             }
         </a>
+    </div>
+
+    <div class="product-media-actions">
+        @if (User.Identity?.IsAuthenticated == true && wishlistIds != null)
+        {
+            <button type="button" class="wishlist-heart-btn js-wishlist-toggle @(inWishlist ? "active" : "")" data-product-id="@Model.Id" title="@(inWishlist ? "Xóa khỏi yêu thích" : "Thêm vào yêu thích")" aria-label="Yêu thích @Model.Name" aria-pressed="@(inWishlist ? "true" : "false")">
+                <i class="bi @(inWishlist ? "bi-heart-fill" : "bi-heart")" aria-hidden="true"></i>
+            </button>
+        }
+        <button type="button" class="compare-toggle-btn js-compare-toggle" data-product-id="@Model.Id" title="Thêm vào so sánh" aria-label="So sánh @Model.Name" aria-pressed="false">
+            <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
+        </button>
+        <button type="button" class="btn-quick-view" data-quickview-url="/Products/QuickView?id=@Model.Id" aria-label="Xem nhanh @Model.Name" title="Xem nhanh">
+            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+            <span>Xem nhanh</span>
+        </button>
     </div>
 
     <div class="card-body">

@@ -450,7 +450,13 @@ document.addEventListener('DOMContentLoaded', function () {
         const compareBar = document.getElementById('stickyCompareBar');
         if (!compareBar) return;
         const count = getCompareCount();
-        if (count > 0) {
+        // Ẩn thanh so sánh nổi ở các trang đã có luồng giỏ/thanh toán/tài khoản hoặc
+        // trang chi tiết mobile (đã có sticky buy bar) để không che CTA chính.
+        const path = (window.location.pathname || '').toLowerCase();
+        const excludedRoute = /^\/(cart|checkout|compare|account|admin|wishlist|returns|addresses)(\/|$)/.test(path);
+        const mobileBuyBarConflict = !!document.getElementById('stickyBuyBar')
+            && window.matchMedia('(max-width: 767.98px)').matches;
+        if (count > 0 && !excludedRoute && !mobileBuyBarConflict) {
             compareBar.classList.add('show');
             // Update slots visually
             const slots = document.querySelectorAll('.compare-preview-slot');
@@ -467,6 +473,11 @@ document.addEventListener('DOMContentLoaded', function () {
             compareBar.classList.remove('show');
         }
     }
+    let compareResizeTimer = null;
+    window.addEventListener('resize', function () {
+        clearTimeout(compareResizeTimer);
+        compareResizeTimer = setTimeout(checkStickyCompare, 150);
+    });
     
     function syncCompareUI() {
         updateCompareBadge();

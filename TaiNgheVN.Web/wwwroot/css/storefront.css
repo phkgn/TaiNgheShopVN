@@ -4378,3 +4378,133 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
 .live-search-item[data-idx="9"] { --si: 9; }
 .live-search-item[data-idx="10"] { --si: 10; }
 .live-search-item[data-idx="11"] { --si: 11; }
+
+/* ============================================================
+   MOBILE UI/UX HARDENING (≤767.98px)
+   - Xếp tầng floating controls (buy bar / compare bar / chat FAB / back-to-top / toast)
+   - Vùng chạm tối thiểu 36–40px cho link, toolbar, stepper
+   - Sửa account nav lệch do top sticky desktop
+   ============================================================ */
+@media (max-width: 767.98px) {
+    body { --float-lift: 0px; }
+    body:has(.mobile-buy-bar) { --float-lift: 63px; }
+    body:has(.sticky-compare-bar.show) { --float-lift: 66px; }
+    body:has(.mobile-buy-bar):has(.sticky-compare-bar.show) { --float-lift: 129px; }
+
+    body:has(.mobile-buy-bar) .sticky-compare-bar { display: none !important; }
+
+    .chat-fab { right: 16px; bottom: calc(16px + var(--float-lift, 0px)); }
+    #btnBackToTop { right: 16px; bottom: calc(78px + var(--float-lift, 0px)); }
+    .chat-panel {
+        right: 16px;
+        bottom: calc(76px + var(--float-lift, 0px));
+        height: min(500px, calc(100vh - 180px - var(--float-lift, 0px)));
+        height: min(500px, calc(100dvh - 180px - var(--float-lift, 0px)));
+    }
+    #toastContainer {
+        right: 16px;
+        bottom: calc(12px + var(--float-lift, 0px));
+    }
+    body:has(.chat-fab) #toastContainer { bottom: calc(80px + var(--float-lift, 0px)); }
+
+    /* Footer links đủ vùng chạm 40px */
+    .site-footer__grid li a,
+    .site-footer__grid li span {
+        display: inline-flex;
+        align-items: center;
+        min-height: 40px;
+        padding: 0;
+        font-size: 13px;
+    }
+
+    /* Account sub-nav: bỏ top:118px của sticky desktop khi chuyển sang relative */
+    .account-nav { top: auto; scroll-snap-type: x proximity; }
+    .account-nav a { min-height: 40px; padding: 0 13px; scroll-snap-align: start; }
+
+    /* Toolbar sản phẩm */
+    .catalog-toolbar .btn { min-height: 40px; }
+    .catalog-toolbar__controls .form-select { min-height: 38px; }
+    .catalog-sort-pills {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        width: 100%;
+        max-width: 100%;
+        border-radius: 16px;
+    }
+    .catalog-sort-pills .sort-pill {
+        width: 100%;
+        min-height: 38px;
+        padding: 8px 4px;
+        font-size: 12px;
+        text-align: center;
+    }
+    .toolbar-price-pill { min-height: 36px; padding: 6px 12px; }
+    .catalog-pill { min-height: 38px; padding: 8px 14px; }
+    .catalog-quick-pills { padding-bottom: 4px; scroll-padding-inline: 16px; }
+    .pagination { gap: 6px; }
+    .pagination .page-link { min-width: 38px; height: 38px; padding: 0 9px; font-size: 12px; }
+    .breadcrumb { row-gap: 0; margin-bottom: 10px; }
+    .breadcrumb-item a { display: inline-block; padding: 7px 2px; }
+    .breadcrumb-item + .breadcrumb-item::before { padding-right: 3px; }
+
+    /* Chi tiết sản phẩm */
+    .buy-box__secondary .btn { min-height: 40px; padding: 0 12px; }
+    .rating-value { display: inline-flex; align-items: center; min-height: 36px; }
+
+    /* Stepper số lượng đủ lớn để bấm */
+    .qty { height: 40px; }
+    .qty button { width: 40px; }
+    .qty > span, .qty > input { min-width: 36px; }
+    .cart-line__qty .qty { height: 40px; }
+    .cart-line__remove .icon-btn { width: 40px; height: 40px; }
+    .mini-qty { min-width: 36px; min-height: 36px; padding: 0 10px; }
+    .mini-remove { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 36px; }
+
+    /* Auth links dễ chạm hơn */
+    .auth-card__links { gap: 4px 12px; }
+    .auth-card__links a,
+    .auth-card a.small { display: inline-flex; align-items: center; min-height: 36px; }
+
+    /* Filter panel */
+    .filter-rail { padding: 16px; border-radius: 18px; }
+    .filter-rail details summary { padding: 8px 0; }
+
+    /* Tránh sticky compare bar che nội dung cuối trang khi còn hiển thị */
+    body:has(.sticky-compare-bar.show) .site-footer { padding-bottom: 72px; }
+}
+
+@media (max-width: 991.98px) {
+    .catalog-toolbar .btn { min-height: 40px; }
+    .catalog-sort-pills .sort-pill { min-height: 38px; }
+    .toolbar-price-pill { min-height: 36px; }
+    .catalog-pill { min-height: 38px; }
+    .pagination .page-link { min-width: 38px; height: 38px; }
+    .breadcrumb-item a { display: inline-block; padding: 7px 2px; }
+}
+
+@media (max-width: 480px) {
+    /* 2 cột thẻ sản phẩm ở 375–480px: thu gọn nút để không tràn khỏi thẻ */
+    .product-card .card-footer { padding: 8px 8px 10px; }
+    .product-card__actions { gap: 5px; }
+    .product-card .card-footer .btn {
+        padding-inline: 4px;
+        gap: 3px;
+        font-size: 10.5px;
+    }
+    .product-card .card-footer .btn i { font-size: 12px; }
+    .product-card .card-footer .btn-primary { padding-inline: 7px; }
+    .product-card .card-footer form { min-width: 0; }
+
+    /* Nút phụ ở trang chi tiết + toggle mật khẩu dễ chạm hơn */
+    .buy-box__secondary button,
+    .buy-box__secondary a { min-height: 40px; padding: 6px 0; }
+    .password-field__toggle { width: 40px; height: 40px; right: 2px; }
+
+    /* Gợi ý so sánh */
+    .compare-page .btn.btn-ghost.btn-sm,
+    .cmp-suggest__add { min-height: 38px; }
+}
+
+@media (max-width: 400px) {
+    .catalog-sort-pills .sort-pill { font-size: 11.5px; padding-inline: 2px; }
+}
