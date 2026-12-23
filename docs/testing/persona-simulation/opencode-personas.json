@@ -1,0 +1,399 @@
+{
+  "manifest_path": ".sim-lanes/lanes-manifest.json",
+  "output_dir": "test-results/sim-functional",
+  "personas": [
+    {
+      "id": "F01",
+      "lane": 1,
+      "base_url": "http://127.0.0.1:5101",
+      "role": "Guest",
+      "persona_name": "Bounce Visitor",
+      "account_email": null,
+      "account_password": null,
+      "target_products": [1, 2],
+      "steps": [
+        "GET / and /Home",
+        "GET /Products and /Products/Details/1 and /Products/Details/2",
+        "GET static pages: /Home/About, /Home/FAQ, /Home/ShippingPolicy, /Home/ReturnPolicy, /Home/Privacy",
+        "GET /sitemap.xml and a non-existent route /Products/Details/999999"
+      ],
+      "edge_cases": ["Non-existent product ID returns friendly 404 without stack trace", "Zero 500 responses"],
+      "invariants": ["All valid pages return 200 OK", "sitemap.xml is valid XML"],
+      "output_path": "test-results/sim-functional/F01.json"
+    },
+    {
+      "id": "F02",
+      "lane": 1,
+      "base_url": "http://127.0.0.1:5101",
+      "role": "Guest",
+      "persona_name": "Heavy Filter & Search Shopper",
+      "account_email": null,
+      "account_password": null,
+      "target_products": [],
+      "steps": [
+        "GET /Products with combined filters (category, brand, minPrice, maxPrice, sort, page=1)",
+        "GET /Products?page=99 (out-of-bounds pagination)",
+        "GET /Products/SearchSuggest?term=sony and GET /api/suggest?q=sony"
+      ],
+      "edge_cases": ["page=99 clamps gracefully or returns empty state without 500", "Empty/special char query ?q=%27%22"],
+      "invariants": ["Suggest endpoints return valid JSON", "Filter query params do not throw 500"],
+      "output_path": "test-results/sim-functional/F02.json"
+    },
+    {
+      "id": "F03",
+      "lane": 1,
+      "base_url": "http://127.0.0.1:5101",
+      "role": "Guest",
+      "persona_name": "Compare & QuickView Explorer",
+      "account_email": null,
+      "account_password": null,
+      "target_products": [1, 2, 3, 5],
+      "steps": [
+        "GET /Products/QuickView/1 and /Products/QuickView/2",
+        "Add products 1, 2, 3 to Compare, GET /Compare, reload with same cookie jar",
+        "Try adding 4th product (5) to Compare, then remove 1 and clear Compare"
+      ],
+      "edge_cases": ["Exceeding max compare limit is handled cleanly without 500"],
+      "invariants": ["QuickView returns 200 HTML partial", "Compare state persists across requests via cookie"],
+      "output_path": "test-results/sim-functional/F03.json"
+    },
+    {
+      "id": "F04",
+      "lane": 1,
+      "base_url": "http://127.0.0.1:5101",
+      "role": "Guest/API",
+      "persona_name": "Public & Mobile API Consumer",
+      "account_email": "sim-f04@test.local",
+      "account_password": "User@123",
+      "target_products": [1],
+      "steps": [
+        "GET /api/products and /api/products/1",
+        "GET /api/suggest?q=airpods",
+        "GET /api/locations/provinces (and districts/wards if exposed)",
+        "POST /api/auth/token with sim-f04@test.local / User@123 then GET /api/orders with Bearer token"
+      ],
+      "edge_cases": ["GET /api/orders without token returns 401", "Non-existent /api/products/999999 returns 404 JSON"],
+      "invariants": ["JSON responses have no stack trace or internal exception details", "JWT auth works end-to-end"],
+      "output_path": "test-results/sim-functional/F04.json"
+    },
+    {
+      "id": "F05",
+      "lane": 2,
+      "base_url": "http://127.0.0.1:5102",
+      "role": "Guest",
+      "persona_name": "Cart Abandoner",
+      "account_email": null,
+      "account_password": null,
+      "target_products": [
+        {"productId": 1, "variantId": 1},
+        {"productId": 7, "variantId": 0}
+      ],
+      "steps": [
+        "Add Product 1 (Variant 1) qty 2 and Product 7 (no variant) qty 1 to Session Cart",
+        "Update qty of Product 1 to 1, remove Product 7, GET /Cart"
+      ],
+      "edge_cases": ["Cart subtotal & badge count match remaining item"],
+      "invariants": ["No orphan UserCart rows created in Lane 2 DB for anonymous session"],
+      "output_path": "test-results/sim-functional/F05.json"
+    },
+    {
+      "id": "F06",
+      "lane": 2,
+      "base_url": "http://127.0.0.1:5102",
+      "role": "Guest -> Customer",
+      "persona_name": "Convert-to-Buyer (Register + Cart Merge)",
+      "account_email": "sim-f06@test.local",
+      "account_password": "SimUser@123",
+      "target_products": [{"productId": 2, "variantId": 3}],
+      "steps": [
+        "As Guest, add Product 2 (Variant 3) qty 1 to Session Cart",
+        "POST /Account/Register creating sim-f06@test.local / SimUser@123",
+        "GET /Cart and verify Product 2 (Variant 3) merged into UserCart",
+        "Complete COD Checkout and verify Order + OrderItems in DB"
+      ],
+      "edge_cases": ["Session cart item & variantId survive registration redirect"],
+      "invariants": ["UserCartItems contains merged item", "Order created and stock decremented"],
+      "output_path": "test-results/sim-functional/F06.json"
+    },
+    {
+      "id": "F07",
+      "lane": 2,
+      "base_url": "http://127.0.0.1:5102",
+      "role": "Guest -> Customer",
+      "persona_name": "Existing User Cart Merge",
+      "account_email": "sim-f07@test.local",
+      "account_password": "User@123",
+      "target_products": [
+        {"productId": 12, "variantId": 20, "note": "pre-seeded in DB cart"},
+        {"productId": 3, "variantId": 5, "note": "added as guest before login"}
+      ],
+      "steps": [
+        "As Guest, add Product 3 (Variant 5) qty 1 AND Product 12 (Variant 20) qty 1 to Session Cart",
+        "Login as sim-f07@test.local / User@123",
+        "GET /Cart and inspect UserCartItems in Lane 2 DB"
+      ],
+      "edge_cases": ["Pre-existing DB cart item (12/20) is NOT wiped; quantities merge without exceeding stock"],
+      "invariants": ["Both Product 12 (qty >= 2) and Product 3 (qty 1) exist in DB UserCartItems"],
+      "output_path": "test-results/sim-functional/F07.json"
+    },
+    {
+      "id": "F08",
+      "lane": 2,
+      "base_url": "http://127.0.0.1:5102",
+      "role": "Customer",
+      "persona_name": "Account & Security Hygiene",
+      "account_email": "sim-f08@test.local",
+      "account_password": "User@123",
+      "target_products": [],
+      "steps": [
+        "Login as sim-f08@test.local",
+        "Update Profile FullName/Phone, reload and verify persisted",
+        "Create a new UserAddress, SetDefault to it, then delete the old address",
+        "Enable 2FA / inspect recovery codes flow (or disable back cleanly), change password and login with new password"
+      ],
+      "edge_cases": ["SetDefault ensures only 1 default address per user"],
+      "invariants": ["Profile & address changes persist in DB", "Password change invalidates old password"],
+      "output_path": "test-results/sim-functional/F08.json"
+    },
+    {
+      "id": "F09",
+      "lane": 3,
+      "base_url": "http://127.0.0.1:5103",
+      "role": "Customer",
+      "persona_name": "Happy Buyer (COD + Coupon + Points)",
+      "account_email": "sim-f09@test.local",
+      "account_password": "User@123",
+      "target_products": [{"productId": 1, "variantId": 1}],
+      "coupon": "WELCOME10",
+      "steps": [
+        "Login as sim-f09@test.local, record initial Product/Variant stock and Coupon TimesUsed in DB",
+        "Add Product 1 (Variant 1) qty 1, apply coupon WELCOME10, submit COD Checkout",
+        "Verify /Account/MyOrders and OrderDetails"
+      ],
+      "edge_cases": ["WELCOME10 respects MaxDiscountAmount=60000"],
+      "invariants": ["Stock decremented by 1", "StockLog created", "Coupon TimesUsed incremented by 1", "Order total math accurate"],
+      "output_path": "test-results/sim-functional/F09.json"
+    },
+    {
+      "id": "F10",
+      "lane": 3,
+      "base_url": "http://127.0.0.1:5103",
+      "role": "Customer",
+      "persona_name": "BankTransfer Buyer (PaymentSimulator)",
+      "account_email": "sim-f10@test.local",
+      "account_password": "User@123",
+      "target_products": [{"productId": 2, "variantId": 3}],
+      "steps": [
+        "Login as sim-f10@test.local, create BankTransfer order A -> go to PaymentSimulator -> abandon/cancel payment",
+        "Verify Order A remains Pending/Unpaid and MembershipPoints NOT awarded yet",
+        "Create BankTransfer order B -> go to PaymentSimulator -> confirm successful payment",
+        "Verify Order B PaymentStatus=Paid"
+      ],
+      "edge_cases": ["Abandoned BankTransfer does not mark Paid"],
+      "invariants": ["PaymentStatus transitions accurately on callback", "Points not awarded on unpaid order"],
+      "output_path": "test-results/sim-functional/F10.json"
+    },
+    {
+      "id": "F11",
+      "lane": 3,
+      "base_url": "http://127.0.0.1:5103",
+      "role": "Customer",
+      "persona_name": "Buyer's Remorse (Cancel + Reorder)",
+      "account_email": "sim-f11@test.local",
+      "account_password": "User@123",
+      "target_products": [{"productId": 3, "variantId": 5}],
+      "coupon": "NEWBIE5",
+      "steps": [
+        "Login as sim-f11@test.local, place COD order with Product 3 (Variant 5) + coupon NEWBIE5",
+        "Cancel the Pending order immediately",
+        "Verify stock & coupon TimesUsed & points are 100% restored in DB",
+        "Click Reorder on that cancelled order and verify items are added back to Cart"
+      ],
+      "edge_cases": ["Verify cancelling an already-Delivered order is rejected"],
+      "invariants": ["Stock + Coupon usage restored on Pending cancel", "Reorder repopulates Cart"],
+      "output_path": "test-results/sim-functional/F11.json"
+    },
+    {
+      "id": "F12",
+      "lane": 3,
+      "base_url": "http://127.0.0.1:5103",
+      "role": "Customer",
+      "persona_name": "Wishlist & Verified Reviewer",
+      "account_email": "sim-f12@test.local",
+      "account_password": "User@123",
+      "target_products": [{"deliveredProductId": 8}, {"unpurchasedProductId": 7}],
+      "steps": [
+        "Login as sim-f12@test.local (has seeded Delivered order for Product 8)",
+        "Toggle Wishlist on Product 7, Move All to Cart, verify DB WishlistItems & UserCartItems",
+        "Try submitting Review for unpurchased Product 7 (must be rejected)",
+        "Submit Review for purchased Product 8 (succeeds as Pending), then submit 2nd Review for Product 8 (must be rejected as duplicate)"
+      ],
+      "edge_cases": ["Verified-purchase gate blocks unpurchased review", "Duplicate review blocked"],
+      "invariants": ["Only 1 review created for Product 8 with IsApproved=0"],
+      "output_path": "test-results/sim-functional/F12.json"
+    },
+    {
+      "id": "F13",
+      "lane": 4,
+      "base_url": "http://127.0.0.1:5104",
+      "role": "Customer <-> Manager",
+      "persona_name": "Wrong Order -> Chat -> Manager Resolution",
+      "account_email": "sim-f13-cust@test.local",
+      "account_password": "User@123",
+      "manager_email": "sim-f13-mgr@test.local",
+      "manager_password": "Admin@123",
+      "target_products": [{"productId": 11, "variantId": 19}],
+      "steps": [
+        "Customer places COD order for Product 11 (Variant 19)",
+        "Customer sends Chat message referencing the order",
+        "Manager logs into Admin/Chat, verifies message appears, replies to Customer, marks notification read",
+        "Manager updates order status via Admin/Orders following OrderStateMachine (e.g. Pending -> Cancelled or Confirmed)"
+      ],
+      "edge_cases": ["Invalid state transition (e.g. Pending -> Delivered directly) is blocked"],
+      "invariants": ["2-way ChatMessages persisted in DB", "OrderStateMachine enforced"],
+      "output_path": "test-results/sim-functional/F13.json"
+    },
+    {
+      "id": "F14",
+      "lane": 4,
+      "base_url": "http://127.0.0.1:5104",
+      "role": "Customer <-> Manager <-> Admin",
+      "persona_name": "RMA Return Lifecycle End-to-End",
+      "account_email": "sim-f14-cust@test.local",
+      "account_password": "User@123",
+      "manager_email": "sim-f14-mgr@test.local",
+      "manager_password": "Admin@123",
+      "admin_email": "sim-f14-admin@test.local",
+      "admin_password": "Admin@123",
+      "target_products": [{"eligibleProductId": 9}, {"expiredProductId": 10}],
+      "steps": [
+        "Read manifest fixtures for f14_eligible_order_id (<7d) and f14_expired_order_id (>7d)",
+        "Customer tries ReturnRequest on expired order (must fail) and with reason <10 chars (must fail)",
+        "Customer submits valid ReturnRequest on eligible order",
+        "Manager logs in, Approves the ReturnRequest, then tries to Complete it (must be blocked for Manager)",
+        "Admin logs in and Completes the ReturnRequest; verify stock restored, StockLog created, Points clawed back without double refund"
+      ],
+      "edge_cases": ["7-day return window enforced", "Manager cannot Complete RMA", "No double refund on repeat Complete"],
+      "invariants": ["Stock +1, StockLog present, PointsEarned clawed back"],
+      "output_path": "test-results/sim-functional/F14.json"
+    },
+    {
+      "id": "F15",
+      "lane": 4,
+      "base_url": "http://127.0.0.1:5104",
+      "role": "Manager -> Customer",
+      "persona_name": "Catalog & Promo Live Flow",
+      "account_email": "sim-f15-cust@test.local",
+      "account_password": "User@123",
+      "manager_email": "sim-f15-mgr@test.local",
+      "manager_password": "Admin@123",
+      "target_products": [],
+      "steps": [
+        "Manager creates a new Product (with stock 10 and 1 variant) and a new active Coupon (SIMLIVE10)",
+        "Customer finds the new Product on /Products, adds to cart, applies SIMLIVE10, places COD order",
+        "Manager advances order to Delivered, Customer submits Review, Manager approves Review",
+        "Verify Review now appears on /Products/Details/{newId}"
+      ],
+      "edge_cases": ["Unapproved review is hidden from public product page until Manager approves"],
+      "invariants": ["Full Manager->Customer->Manager loop works without 500"],
+      "output_path": "test-results/sim-functional/F15.json"
+    },
+    {
+      "id": "F16",
+      "lane": 5,
+      "base_url": "http://127.0.0.1:5105",
+      "role": "Manager",
+      "persona_name": "Bulk Catalog & Staff Boundary",
+      "account_email": "sim-f16-mgr@test.local",
+      "account_password": "Admin@123",
+      "target_products": [],
+      "steps": [
+        "Manager logs in and tests /Admin/Products/Import + ImportPreview with both a valid CSV/XLSX and an invalid one (negative price / duplicate SKU)",
+        "Manager attempts to access Admin-only routes: /Admin/Users, /Admin/Banners, /Admin/AuditLogs, /Admin/Inventory/Adjust, /Admin/Reports/Export"
+      ],
+      "edge_cases": ["Invalid import rows reported clearly without partial corrupt writes"],
+      "invariants": ["All Admin-only routes return 403 or stealth 404 for Manager"],
+      "output_path": "test-results/sim-functional/F16.json"
+    },
+    {
+      "id": "F17",
+      "lane": 5,
+      "base_url": "http://127.0.0.1:5105",
+      "role": "Admin",
+      "persona_name": "Inventory & Purchase Order Ops",
+      "account_email": "sim-f17-admin@test.local",
+      "account_password": "Admin@123",
+      "target_products": [{"productId": 13, "variantId": 22}],
+      "steps": [
+        "Admin creates a PurchaseOrder for Product 13 (Variant 22) qty +5 and Completes it",
+        "Verify Product & Variant stock increased by 5 and StockLog + AuditLog recorded",
+        "Admin creates a 2nd PO and Cancels it (stock unchanged)",
+        "Admin performs Inventory/Adjust (-2) and exports Reports (CSV/Excel/PDF)"
+      ],
+      "edge_cases": ["Cancelled PO does not alter stock"],
+      "invariants": ["Stock invariant between Product and Variants holds", "Every stock change has StockLog"],
+      "output_path": "test-results/sim-functional/F17.json"
+    },
+    {
+      "id": "F18",
+      "lane": 5,
+      "base_url": "http://127.0.0.1:5105",
+      "role": "Admin",
+      "persona_name": "User Governance & Audit",
+      "account_email": "sim-f18-admin@test.local",
+      "account_password": "Admin@123",
+      "victim_email": "sim-f18-victim@test.local",
+      "victim_password": "User@123",
+      "target_products": [],
+      "steps": [
+        "Admin creates a new Manager user, edits role, then Locks sim-f18-victim@test.local",
+        "Verify locked victim cannot login and active session is invalidated (SecurityStamp 30s)",
+        "Admin unlocks victim, tries deleting the last Admin (must be blocked)",
+        "Admin performs Banner CRUD + checks /Admin/AuditLogs for recorded diffs"
+      ],
+      "edge_cases": ["Last-admin protection prevents self/last-admin deletion"],
+      "invariants": ["AuditLogs contain structured diff for role/lock/banner actions"],
+      "output_path": "test-results/sim-functional/F18.json"
+    },
+    {
+      "id": "F19",
+      "lane": 6,
+      "base_url": "http://127.0.0.1:5106",
+      "role": "Customer (Adversarial)",
+      "persona_name": "Feature & Pricing Breaker",
+      "account_email": "sim-f19@test.local",
+      "account_password": "User@123",
+      "target_products": [{"productId": 14, "variantId": 23}],
+      "steps": [
+        "Login as sim-f19@test.local",
+        "Test Cart/Add with quantity 0, -5, 999999; test Checkout with empty cart",
+        "Test applying coupons SIMEXPIRED, SIMMAXED, and VIP20 on an order below MinOrderAmount (5,000,000)",
+        "Send XSS payload <script>alert(1)</script> into Review/Chat/Profile and upload an invalid .exe/.txt or >5MB file"
+      ],
+      "edge_cases": ["Zero 500 Internal Server Error responses on any malformed input"],
+      "invariants": ["XSS payloads are HTML-encoded/sanitized", "Invalid coupons/quantities/uploads cleanly rejected (400/validation)"],
+      "output_path": "test-results/sim-functional/F19.json"
+    },
+    {
+      "id": "F20",
+      "lane": 6,
+      "base_url": "http://127.0.0.1:5106",
+      "role": "Attacker / Security",
+      "persona_name": "Auth, IDOR & Rate Limit",
+      "account_email": "sim-f20-a@test.local",
+      "account_password": "User@123",
+      "victim_email": "sim-f20-b@test.local",
+      "target_products": [],
+      "steps": [
+        "Verify IDOR: logged in as sim-f20-a, try viewing/cancelling/reordering f20_victim_order_id and editing/deleting f20_victim_address_id",
+        "Verify CSRF: send state-changing POST without Antiforgery token",
+        "Verify JWT /api/orders with invalid/expired token and IDOR order ID",
+        "Verify Payment webhook with wrong secret returns 401",
+        "LAST STEP: spam /Account/Login with wrong password on a dummy email (sim-ratelimit-probe@test.local) >12 times in 10s to verify 429 Too Many Requests, plus 5 wrong attempts on sim-f20-a to verify Lockout"
+      ],
+      "edge_cases": ["Run Rate Limit flood as the LAST step so Lane 6 IP isn't throttled during earlier IDOR/CSRF checks"],
+      "invariants": ["IDOR returns 403/404", "Missing CSRF returns 400", "RateLimit returns 429", "Lockout blocks after 5 failed logins"],
+      "output_path": "test-results/sim-functional/F20.json"
+    }
+  ]
+}
