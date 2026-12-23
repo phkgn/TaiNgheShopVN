@@ -104,16 +104,18 @@
     <div class="hero-prism" aria-hidden="true"></div>
     <div class="home-hero-band__wrap">
         <a class="hero-kicker-pill" href="#showcase">Sản phẩm chính hãng — Bảo hành điện tử &amp; đổi mới 7 ngày</a>
-        <h1 id="home-hero-title" aria-label="Nghe đúng gu, chọn đúng tai">
-            <span class="hero-word"><span>Nghe</span></span>
-            <span class="hero-word"><span>đúng</span></span>
-            <span class="hero-word"><span>gu,</span></span><br />
-            <span class="hero-word"><span>chọn</span></span>
-            <span class="hero-word"><span>đúng</span></span>
-            <span class="hero-word"><span>tai</span></span>
+        <h1 id="home-hero-title" aria-label="Chính hãng, giá tốt. Bảo hành 12 tháng.">
+            <span class="hero-word"><span>Chính</span></span>
+            <span class="hero-word"><span>hãng,</span></span>
+            <span class="hero-word"><span>giá</span></span>
+            <span class="hero-word"><span>tốt.</span></span><br />
+            <span class="hero-word"><span>Bảo</span></span>
+            <span class="hero-word"><span>hành</span></span>
+            <span class="hero-word"><span>12</span></span>
+            <span class="hero-word"><span>tháng.</span></span>
         </h1>
         <p class="home-hero-band__dek">
-            Lọc theo thời lượng pin, chống ồn ANC, so sánh song song 3 mẫu và đặt giao nhanh toàn quốc.
+            Tai nghe nguyên seal từ Sony, Apple, Samsung, Bose, Sennheiser — thông số rõ ràng, đổi mới 7 ngày nếu lỗi kỹ thuật.
         </p>
         <div class="home-hero-band__actions">
             <a asp-controller="Products" asp-action="Index" class="btn-hero-neon">
@@ -139,7 +141,6 @@
                     var pStock = p.EffectiveStock;
                     var pReadouts = BuildReadouts(p);
                     var pImg = p.ImageUrl ?? "";
-                    var shortLabel = p.Name.Length > 22 ? p.Name.Substring(0, 21).TrimEnd() + "…" : p.Name;
                     <button type="button"
                             class="hero-tab @(i == 0 ? "is-active" : null)"
                             role="tab"
@@ -155,7 +156,7 @@
                             data-url="@Url.Action("Details", "Products", new { id = p.Id })"
                             data-stock="@(pStock > 0 ? $"Còn {pStock}" : "Hết hàng")"
                             data-specs="@JsonSerializer.Serialize(pReadouts.Select(r => new { k = r.Label, v = r.Value }))">
-                        @shortLabel
+                        @p.Name
                     </button>
                 }
             </div>
@@ -268,44 +269,44 @@
     <div class="ts-wrap-wide">
         <div class="ts-sec-head" data-ts-reveal>
             <span class="sec-kicker">QUY TRÌNH CHỌN TAI NGHE</span>
-            <h2>Bốn bước để không bao giờ mua nhầm tai nghe.</h2>
-            <p>Thông số trên mạng chỉ nói một nửa câu chuyện. Cảm giác đeo, độ kín và phối ghép nguồn phát mới quyết định bạn có nghe mỗi ngày hay không.</p>
+            <h2>Bốn bước chọn tai nghe đúng nhu cầu.</h2>
+            <p>Bắt đầu từ cách bạn nghe và thiết bị đang dùng, rồi mới đến thông số, cảm giác đeo và chính sách mua. Bốn bước dưới đây giúp bạn loại dần những lựa chọn không phù hợp.</p>
         </div>
 
         <div class="ts-feats" data-vel-tilt>
             <article class="ts-feature" data-fdir="-1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p01-sony-xm5.png" alt="Sony WH-1000XM5" loading="lazy" /></div>
                 <div class="ts-feature-copy">
-                    <span class="sec-kicker">01 — SO SÁNH SONG SONG</span>
-                    <h3>Đặt cạnh nhau nhiều mẫu trên cùng một bảng thông số.</h3>
-                    <p>So trực tiếp Sony WH-1000XM5, Bose QC Ultra và Sennheiser Momentum 4 về thời lượng pin, trọng lượng, chống ồn ANC và mức giá.</p>
+                    <span class="sec-kicker">01 — XÁC ĐỊNH NHU CẦU</span>
+                    <h3>Nghe ở đâu và ưu tiên điều gì?</h3>
+                    <p>Nghe tại nhà, ở văn phòng hay khi di chuyển? Chọn kiểu tai nghe (over-ear, in-ear hoặc TWS) và xác định ưu tiên: chống ồn, thời lượng pin hay chất âm.</p>
                 </div>
             </article>
 
             <article class="ts-feature ts-feature--flip" data-fdir="1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p39-fiio-k11.png" alt="FiiO K11 Balanced" loading="lazy" /></div>
                 <div class="ts-feature-copy">
-                    <span class="sec-kicker">02 — PHỐI GHÉP DAC / AMP</span>
-                    <h3>Đủ công suất để mở hết âm trường tai nghe.</h3>
-                    <p>Chọn nhanh FiiO K11, iFi Zen DAC V3 hoặc dongle Moondrop Dawn Pro qua cổng 4.4 mm Balanced để khai thác trọn vẹn tai nghe của bạn.</p>
+                    <span class="sec-kicker">02 — KIỂM TRA NGUỒN PHÁT</span>
+                    <h3>Thiết bị của bạn cần kết nối gì?</h3>
+                    <p>Kiểm tra cổng kết nối (3.5 mm, 4.4 mm hay Bluetooth) và công suất của nguồn phát. Chỉ thêm DAC/amp rời khi tai nghe thực sự cần công suất hoặc cổng balanced.</p>
                 </div>
             </article>
 
             <article class="ts-feature" data-fdir="-1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p23-nothing-eara.png" alt="Nothing Ear (a)" loading="lazy" /></div>
                 <div class="ts-feature-copy">
-                    <span class="sec-kicker">03 — CHỌN EARTIPS CHUẨN TAI</span>
-                    <h3>Vừa khít ống tai giúp tăng chống ồn và dải bass.</h3>
-                    <p>Phụ kiện SpinFit CP100, Final Type E và foam Comply đầy đủ size S/M/L giúp đeo lâu nhiều giờ vẫn thoải mái không đau vành tai.</p>
+                    <span class="sec-kicker">03 — THỬ CẢM GIÁC ĐEO</span>
+                    <h3>Đeo thử trước khi quyết định.</h3>
+                    <p>Với in-ear và TWS, kích cỡ eartips ảnh hưởng trực tiếp đến độ kín, khả năng chống ồn và cảm giác thoải mái. Đeo thử 15–30 phút và đổi size nếu bị đau tai.</p>
                 </div>
             </article>
 
             <article class="ts-feature ts-feature--flip" data-fdir="1">
                 <div class="ts-feature-art"><img src="/user-uploads/products/real/p45-hiby-r3ii.png" alt="HiBy R3 II Lossless" loading="lazy" /></div>
                 <div class="ts-feature-copy">
-                    <span class="sec-kicker">04 — ĐỔI MỚI 7 NGÀY</span>
-                    <h3>Yên tâm sử dụng trong môi trường thật của bạn.</h3>
-                    <p>Nếu sản phẩm có lỗi kỹ thuật hoặc chưa phù hợp cảm giác đeo, hỗ trợ đổi mới nhanh gọn trong 7 ngày và bảo hành 12 tháng chính hãng.</p>
+                    <span class="sec-kicker">04 — SO SÁNH GIÁ &amp; HẬU MÃI</span>
+                    <h3>Chốt mẫu có chính sách rõ ràng.</h3>
+                    <p>Đặt các mẫu còn lại cạnh nhau để so giá, thời hạn bảo hành và điều kiện đổi trả. Tại TaiNgheVN, mọi sản phẩm đều nguyên seal, bảo hành điện tử 12 tháng và đổi mới 7 ngày nếu lỗi kỹ thuật.</p>
                 </div>
             </article>
         </div>

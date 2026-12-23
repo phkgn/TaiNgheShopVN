@@ -788,7 +788,7 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     overflow: hidden;
     border-bottom: 0;
     border-radius: 15px;
-    background: linear-gradient(180deg, #F0F6FD 0%, #E6F1FC 100%);
+    background: linear-gradient(180deg, var(--stage-from, #F0F6FD) 0%, var(--stage-to, #E6F1FC) 100%);
 }
 .product-media-link {
     display: grid;
@@ -802,7 +802,7 @@ textarea.form-control { min-height: 104px; resize: vertical; }
     height: 100%;
     object-fit: contain;
     border-radius: 10px;
-    mix-blend-mode: multiply;
+    mix-blend-mode: normal;
     transition: transform 480ms var(--ease-expo);
 }
 .product-card:hover .product-img-wrapper img { transform: scale(1.05); }
@@ -857,8 +857,8 @@ textarea.form-control { min-height: 104px; resize: vertical; }
 
 .product-media-actions {
     position: absolute;
-    top: 10px;
-    right: 10px;
+    top: 20px;
+    right: 20px;
     z-index: 3;
     display: flex;
     flex-direction: column;
@@ -1500,6 +1500,19 @@ p a:not(.btn):not(.badge),
     .product-grid,
     .product-grid.product-grid--4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .specs-editor .spec-row { grid-template-columns: 1fr; }
+    /* Mobile/tablet: đưa nút thao tác ảnh ra khỏi ảnh để không che nội dung sản phẩm */
+    .product-media-actions {
+        position: static;
+        flex-direction: row;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 6px;
+        padding: 8px 12px 0;
+    }
+    .wishlist-heart-btn,
+    .compare-toggle-btn { width: 40px; height: 40px; opacity: 1; }
+    .btn-quick-view { min-height: 40px; padding: 0 12px; opacity: 1; transform: none; }
+    .product-card .card-footer .btn { min-height: 40px; }
 }
 
 @media (max-width: 560px) {
@@ -1512,14 +1525,14 @@ p a:not(.btn):not(.badge),
     .btn-quick-view span { display: none; }
     .product-card .card-body { padding: 10px 10px 8px; }
     .product-card .product-name { font-size: 16px; margin: 3px 0 4px; }
-    .product-specs { font-size: 9.5px; margin-bottom: 5px; }
-    .brand-label, .product-cat { font-size: 9.5px; }
+    .product-specs { font-size: 10.5px; margin-bottom: 5px; }
+    .brand-label, .product-cat { font-size: 10px; }
     .product-price { gap: 2px 6px; margin: 3px 0 4px; }
     .product-price .current-price { font-size: 18px; }
     .product-price .original-price { font-size: 10px; }
     .stock-badge { font-size: 10.5px; gap: 4px; }
     .product-card .card-footer { padding: 8px 10px 10px; }
-    .product-card .card-footer .btn { min-height: 36px; font-size: 11.5px; padding-inline: 6px; }
+    .product-card .card-footer .btn { min-height: 40px; font-size: 11.5px; padding-inline: 6px; }
     .info-page { padding-top: var(--s-5); }
     .page-header { margin-bottom: var(--s-5); padding-bottom: var(--s-3); }
 }
