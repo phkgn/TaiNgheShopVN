@@ -94,6 +94,7 @@
     --font-body: 'Be Vietnam Pro', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace;
     --font-sans: var(--font-body);
+    --lh-display: 1.24; /* Clearance for stacked Vietnamese diacritics (e.g. ọ + ẩ) */
 
     /* Motion */
     --ease: cubic-bezier(0.2, 0, 0, 1);

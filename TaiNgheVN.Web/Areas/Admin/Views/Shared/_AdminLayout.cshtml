@@ -29,6 +29,9 @@
     @{
         var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
         var isAdmin = User.IsInRole("Admin");
+        var hasLogoMark = Context.RequestServices
+            .GetService(typeof(Microsoft.AspNetCore.Hosting.IWebHostEnvironment)) is Microsoft.AspNetCore.Hosting.IWebHostEnvironment env
+            && env.WebRootFileProvider.GetFileInfo("images/logo-mark.png").Exists;
     }
     <a class="skip-link" href="#admin-content">Bỏ qua điều hướng</a>
 
@@ -37,13 +40,23 @@
             <div class="admin-sidebar__brand">
                 <a asp-area="Admin" asp-controller="Dashboard" asp-action="Index" aria-label="TaiNgheVN — quản trị">
                     <span class="admin-brand-mark admin-brand-mark--logo" aria-hidden="true">
-                        <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                        @if (hasLogoMark)
+                        {
+                            <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-headphones"></i>
+                        }
                     </span>
                     <span class="admin-brand-text">
                         <strong>TaiNgheVN</strong>
                         <small>Quản trị</small>
                     </span>
                 </a>
+                <button type="button" class="admin-sidebar__close" id="adminSidebarClose" aria-label="Đóng menu quản trị">
+                    <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </button>
             </div>
 
             <nav class="admin-nav">
@@ -75,9 +88,12 @@
                     <a class="admin-nav__link @(currentController == "Categories" ? "active" : "")" asp-area="Admin" asp-controller="Categories" asp-action="Index">
                         <i class="bi bi-tags"></i> Danh mục
                     </a>
-                    <a class="admin-nav__link @(currentController == "Banners" ? "active" : "")" asp-area="Admin" asp-controller="Banners" asp-action="Index">
-                        <i class="bi bi-image"></i> Banner
-                    </a>
+                    @if (isAdmin)
+                    {
+                        <a class="admin-nav__link @(currentController == "Banners" ? "active" : "")" asp-area="Admin" asp-controller="Banners" asp-action="Index">
+                            <i class="bi bi-image"></i> Banner
+                        </a>
+                    }
                     <a class="admin-nav__link @(currentController == "Coupons" ? "active" : "")" asp-area="Admin" asp-controller="Coupons" asp-action="Index">
                         <i class="bi bi-ticket-perforated"></i> Mã giảm giá
                     </a>
@@ -200,6 +216,11 @@
                 });
             }
             if (overlay) overlay.addEventListener('click', closeSidebar);
+            var sidebarClose = document.getElementById('adminSidebarClose');
+            if (sidebarClose) sidebarClose.addEventListener('click', closeSidebar);
+            document.addEventListener('keydown', function (e) {
+                if (e.key === 'Escape') closeSidebar();
+            });
 
             var root = document.documentElement;
             function syncTheme() {

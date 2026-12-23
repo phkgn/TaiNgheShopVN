@@ -158,6 +158,12 @@ public class CartController : Controller
     private static string InvalidUnitPriceMessage(Product product)
         => $"Giá sản phẩm \"{product.Name}\" không hợp lệ.";
 
+    private const string InvalidQuantityMessage = "Số lượng phải là số nguyên lớn hơn 0.";
+
+    private bool HasInvalidQuantity(int quantity)
+        => quantity <= 0
+           || (ModelState.TryGetValue(nameof(quantity), out var entry) && entry.Errors.Count > 0);
+
     private static (bool ok, string message, long unitPrice, string? variantInfo, int stock) ResolveLine(Product? product, int variantId)
     {
         // CartPricing.Resolve là SSOT: kiểm tra tồn tại sản phẩm/biến thể, bắt buộc chọn biến thể
@@ -178,7 +184,8 @@ public class CartController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> AddJson(int productId, int variantId = 0, int quantity = 1)
     {
-        if (quantity <= 0) quantity = 1;
+        if (HasInvalidQuantity(quantity))
+            return BadRequest(new { success = false, message = InvalidQuantityMessage });
         var resolved = await ResolvePriceAsync(productId, variantId);
         if (!resolved.ok) return Json(new { success = false, message = resolved.message });
         var product = await _productRepo.GetByIdAsync(productId);
@@ -277,7 +284,11 @@ public class CartController : Controller
             return RedirectToAction(nameof(Index));
         }
 
-        if (quantity <= 0) quantity = 1;
+        if (HasInvalidQuantity(quantity))
+        {
+            TempData["Error"] = InvalidQuantityMessage;
+            return RedirectBack();
+        }
 
         var resolved = ResolveLine(product, variantId);
         if (!resolved.ok)
@@ -320,7 +331,11 @@ public class CartController : Controller
             return RedirectToAction("Details", "Products", new { id = productId });
         }
 
-        if (quantity <= 0) quantity = 1;
+        if (HasInvalidQuantity(quantity))
+        {
+            TempData["Error"] = InvalidQuantityMessage;
+            return RedirectToAction("Details", "Products", new { id = productId });
+        }
 
         var resolved = ResolveLine(product, variantId);
         if (!resolved.ok)

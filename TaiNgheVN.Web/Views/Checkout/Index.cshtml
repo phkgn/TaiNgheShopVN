@@ -288,6 +288,7 @@
   async function refreshShip() {
     const province = prov ? prov.value : '';
     const district = dist ? dist.value : '';
+    if (!province || !district) return;
     try {
       const qs = new URLSearchParams({ province, district });
       const res = await fetch('/Checkout/SummaryJson?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });

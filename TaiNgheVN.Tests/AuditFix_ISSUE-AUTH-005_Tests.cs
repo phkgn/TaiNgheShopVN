@@ -199,6 +199,26 @@ public class AuditFix_ISSUE_AUTH_005_Tests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task DisableTwoFactor_WithCorrectPassword_ClearsStoredRecoveryCodes()
+    {
+        var user = await CreateUserAsync($"disable-clears-{Guid.NewGuid():N}@tainghevn.test");
+        Assert.True((await _userManager.SetTwoFactorEnabledAsync(user, true)).Succeeded);
+        Assert.True((await _userManager.ResetAuthenticatorKeyAsync(user)).Succeeded);
+        Assert.Equal(8, (await _userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 8))!.Count());
+        Assert.Equal(8, await _userManager.CountRecoveryCodesAsync(user));
+        var harness = BuildController(user);
+
+        var result = await harness.Controller.DisableTwoFactor(TestPassword);
+
+        Assert.IsType<RedirectToActionResult>(result);
+        var reloaded = await _userManager.FindByIdAsync(user.Id);
+        Assert.NotNull(reloaded);
+        Assert.False(reloaded!.TwoFactorEnabled);
+        Assert.Equal(0, await _userManager.CountRecoveryCodesAsync(reloaded));
+        Assert.Null(await GetRecoveryTokenAsync(user.Id));
+    }
+
+    [Fact]
     public async Task EnableAuthenticator_WithCorrectPassword_Enables2fa_IssuesRecoveryCodes_AndRotatesStamp()
     {
         var user = await CreateUserAsync($"enable-ok-{Guid.NewGuid():N}@tainghevn.test");

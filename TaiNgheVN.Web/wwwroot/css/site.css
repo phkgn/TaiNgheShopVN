@@ -81,7 +81,7 @@ html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--bo
 
 /* ===== HERO (static editorial — no autoplay) ===== */
 .hero-static { background: var(--bg-alt); border-bottom: 1px solid var(--border); }
-.hero-static h1 { font-size: clamp(2rem, 4.5vw, 3.5rem); font-weight: 800; letter-spacing: -0.035em; line-height: 1.05; color: var(--text); }
+.hero-static h1 { font-size: clamp(2rem, 4.5vw, 3.5rem); font-weight: 800; letter-spacing: -0.035em; line-height: var(--lh-display, 1.24); color: var(--text); }
 .hero-kicker { display: inline-block; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--primary); border-bottom: 2px solid var(--primary); padding-bottom: 0.25rem; }
 #heroCarousel .carousel-indicators [data-bs-target] { width: 24px; height: 3px; border-radius: 2px; border: none; background-color: var(--border-strong); }
 #heroCarousel .carousel-indicators .active { width: 40px; background-color: var(--primary); }
@@ -192,7 +192,7 @@ html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--bo
 
 /* ===== HERO (legacy .hero-section kept neutral) ===== */
 .hero-section { position:relative; display:flex; align-items:center; padding:4rem 0 3rem; overflow:hidden; background:var(--bg-alt); border-bottom:1px solid var(--border); }
-.hero-section h1 { font-size:clamp(2rem,4.5vw,3.5rem); font-weight:800; line-height:1.08; letter-spacing:-0.035em; color:var(--text); }
+.hero-section h1 { font-size:clamp(2rem,4.5vw,3.5rem); font-weight:800; line-height:var(--lh-display, 1.24); letter-spacing:-0.035em; color:var(--text); }
 .hero-section h1 .text-gradient { color:var(--primary); -webkit-text-fill-color:var(--primary); }
 .hero-section .lead { font-size:1.05rem; color:var(--text-secondary); max-width:480px; line-height:1.7; }
 
@@ -201,7 +201,7 @@ html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--bo
 .banner-slide { position:relative; min-height:360px; background:var(--bg-alt); display:flex; align-items:center; }
 .banner-overlay { display:none; }
 .banner-content { position:relative; z-index:2; color:var(--text); padding:3rem; }
-.banner-title { font-size:2.25rem; font-weight:800; line-height:1.1; letter-spacing:-0.03em; margin-bottom:0.75rem; color:var(--text); }
+.banner-title { font-size:2.25rem; font-weight:800; line-height:var(--lh-display, 1.24); letter-spacing:-0.03em; margin-bottom:0.75rem; color:var(--text); }
 .banner-subtitle { font-size:1.05rem; margin-bottom:1.5rem; color:var(--text-secondary); }
 @media (max-width:768px) { .banner-slide { min-height:240px; } .banner-content { padding:1.5rem; } .banner-title { font-size:1.6rem; } }
 

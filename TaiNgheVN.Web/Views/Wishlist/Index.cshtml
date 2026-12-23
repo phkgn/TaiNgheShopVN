@@ -54,6 +54,7 @@
             const forms = document.querySelectorAll('.js-add-cart-form');
             const skipped = parseInt(document.getElementById('btnMoveAll').dataset.variantCount || '0', 10);
             let ok = 0;
+            const movedIds = [];
             for (const f of forms) {
                 const fd = new FormData(f);
                 try {
@@ -63,7 +64,21 @@
                         body: new URLSearchParams({ productId: fd.get('productId'), quantity: 1 })
                     });
                     const data = await res.json();
-                    if (data.success) ok++;
+                    if (data.success) {
+                        ok++;
+                        const pid = Number(fd.get('productId'));
+                        if (pid > 0) movedIds.push(pid);
+                    }
+                } catch { }
+            }
+            if (movedIds.length > 0) {
+                try {
+                    const token = document.querySelector('#moveAllForm input[name="__RequestVerificationToken"]')?.value || '';
+                    await fetch('/Wishlist/RemoveMovedJson', {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': token },
+                        body: new URLSearchParams(movedIds.map(id => ['productIds', String(id)]))
+                    });
                 } catch { }
             }
             const extra = skipped > 0 ? ` ${skipped} sản phẩm cần chọn biến thể.` : '';

@@ -72,6 +72,33 @@ public class WishlistController : Controller
         return Json(new { success = true, added, message = added ? "Đã thêm vào yêu thích." : "Đã xóa khỏi yêu thích." });
     }
 
+    // POST: Wishlist/RemoveMovedJson — xóa các sản phẩm vừa được chuyển vào giỏ khỏi wishlist
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RemoveMovedJson([FromForm] List<int>? productIds)
+    {
+        var userId = _userManager.GetUserId(User);
+        if (userId is null) return Json(new { success = false, message = "Vui lòng đăng nhập." });
+
+        var ids = (productIds ?? new List<int>()).Where(id => id > 0).Distinct().ToList();
+        if (ids.Count == 0) return Json(new { success = true, removed = 0 });
+
+        var items = await _db.WishlistItems
+            .Where(w => w.UserId == userId && ids.Contains(w.ProductId))
+            .ToListAsync();
+        if (items.Count == 0) return Json(new { success = true, removed = 0 });
+
+        _db.WishlistItems.RemoveRange(items);
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            _db.ChangeTracker.Clear();
+        }
+        return Json(new { success = true, removed = items.Count });
+    }
+
     // POST: Wishlist/Remove
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Remove(int productId)

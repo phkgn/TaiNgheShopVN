@@ -10,12 +10,15 @@
         <p>Tổng cộng <strong>@Model.TotalOrders</strong> đơn hàng</p>
     </div>
     <div class="admin-page-head__actions">
-        <a asp-action="ExportCsv"
-           asp-route-status="@((int?)Model.FilterStatus)"
-           asp-route-q="@Model.SearchQuery"
-           class="btn btn-secondary btn-sm">
-            <i class="bi bi-download"></i> Xuất CSV
-        </a>
+        @if (User.IsInRole("Admin"))
+        {
+            <a asp-action="ExportCsv"
+               asp-route-status="@((int?)Model.FilterStatus)"
+               asp-route-q="@Model.SearchQuery"
+               class="btn btn-secondary btn-sm">
+                <i class="bi bi-download"></i> Xuất CSV
+            </a>
+        }
     </div>
 </div>
 

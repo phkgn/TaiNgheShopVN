@@ -64,7 +64,6 @@
                             <i class="bi bi-eye" aria-hidden="true"></i>
                         </button>
                     </div>
-                    <div class="pw-match" data-pw-match-for="registerPassword:registerConfirmPassword" aria-live="polite"></div>
                     <span asp-validation-for="ConfirmPassword" class="field-error d-block"></span>
                 </div>
             </div>
@@ -103,6 +102,7 @@
 
 @section Scripts {
     <partial name="_ValidationScriptsPartial" />
+    <script src="~/js/vn-phone-validation.js" asp-append-version="true"></script>
     <script nonce="@Context.GetCspNonce()">
         (function () {
             var form = document.getElementById('registerForm');

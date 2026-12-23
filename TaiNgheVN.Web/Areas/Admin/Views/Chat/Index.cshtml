@@ -39,7 +39,7 @@
         </form>
         <div class="admin-chat__summary small text-muted mb-2">
             <span>@totalRooms hội thoại · trang @(page)/@totalPages</span>
-            <span class="ms-2">Chưa đọc toàn hệ thống: <strong>@totalUnread</strong></span>
+            <span class="ms-2">Chưa đọc toàn hệ thống: <strong id="chatTotalUnread">@totalUnread</strong></span>
         </div>
         <div class="admin-chat__room-list" id="chatRoomList" aria-label="Danh sách hội thoại">
             @foreach (var r in roomsList)
@@ -129,6 +129,8 @@
             var oldestId = @messagesOldestId;
             var hasMore = @(messagesHasMore ? "true" : "false");
             var loadingOlder = false;
+            var totalUnread = @totalUnread;
+            var totalUnreadEl = document.getElementById('chatTotalUnread');
 
             function scroll() { box.scrollTop = box.scrollHeight; }
             scroll();
@@ -174,20 +176,36 @@
                 box.scrollTop = prevTop + (box.scrollHeight - prevHeight);
             }
 
-            function setRoomUnread(roomId, count) {
+            function setTotalUnread(value) {
+                totalUnread = Math.max(0, parseInt(value, 10) || 0);
+                if (totalUnreadEl) totalUnreadEl.textContent = String(totalUnread);
+            }
+            function setRoomUnread(roomId, count, total) {
                 var link = document.querySelector('#chatRoomList a[data-room-id="' + (window.CSS && CSS.escape ? CSS.escape(roomId) : roomId) + '"]');
-                if (!link) return;
-                var badge = link.querySelector('.js-room-unread');
-                if (!badge) return;
-                if (count <= 0) { badge.classList.add('d-none'); badge.textContent = '0'; }
-                else { badge.textContent = count; badge.classList.remove('d-none'); }
+                var previous = 0;
+                if (link) {
+                    var badge = link.querySelector('.js-room-unread');
+                    if (badge) {
+                        previous = badge.classList.contains('d-none') ? 0 : (parseInt(badge.textContent || '0', 10) || 0);
+                        if (count <= 0) { badge.classList.add('d-none'); badge.textContent = '0'; }
+                        else { badge.textContent = count; badge.classList.remove('d-none'); }
+                    }
+                }
+                if (typeof total === 'number') {
+                    setTotalUnread(total);
+                } else {
+                    var next = Math.max(0, parseInt(count, 10) || 0);
+                    setTotalUnread(totalUnread + next - previous);
+                }
             }
             function bumpRoomUnread(roomId) {
                 var link = document.querySelector('#chatRoomList a[data-room-id="' + (window.CSS && CSS.escape ? CSS.escape(roomId) : roomId) + '"]');
-                if (!link) return;
-                var badge = link.querySelector('.js-room-unread');
-                if (!badge) return;
-                var cur = parseInt(badge.textContent || '0', 10) || 0;
+                var badge = link ? link.querySelector('.js-room-unread') : null;
+                if (!badge) {
+                    setTotalUnread(totalUnread + 1);
+                    return;
+                }
+                var cur = badge.classList.contains('d-none') ? 0 : (parseInt(badge.textContent || '0', 10) || 0);
                 setRoomUnread(roomId, cur + 1);
             }
 
@@ -208,7 +226,8 @@
                     return r.json();
                 }).then(function (data) {
                     var unread = (data && typeof data.unread === 'number' && data.unread > 0) ? data.unread : 0;
-                    setRoomUnread(room, unread);
+                    var total = (data && typeof data.totalUnread === 'number') ? data.totalUnread : undefined;
+                    setRoomUnread(room, unread, total);
                     return data;
                 });
             }
@@ -217,7 +236,8 @@
                     return conn.invoke('MarkRead', room)
                         .then(function (res) {
                             var unread = (res && typeof res.unread === 'number' && res.unread > 0) ? res.unread : 0;
-                            setRoomUnread(room, unread);
+                            var total = (res && typeof res.totalUnread === 'number') ? res.totalUnread : undefined;
+                            setRoomUnread(room, unread, total);
                         })
                         .catch(function () { return markReadHttp().catch(function () { }); });
                 }
@@ -248,7 +268,8 @@
                 conn.on('ChatRead', function (d) {
                     if (!d || !d.roomId || d.byStaff !== true) return;
                     var unread = (typeof d.unread === 'number' && d.unread > 0) ? d.unread : 0;
-                    setRoomUnread(d.roomId, unread);
+                    var total = (typeof d.totalUnread === 'number') ? d.totalUnread : undefined;
+                    setRoomUnread(d.roomId, unread, total);
                 });
                 conn.start().then(joinRoom).catch(function () { markRoomRead(); });
                 if (conn.onreconnected) conn.onreconnected(joinRoom);

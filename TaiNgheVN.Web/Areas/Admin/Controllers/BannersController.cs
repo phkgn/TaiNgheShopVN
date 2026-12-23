@@ -41,6 +41,9 @@ public class BannersController : Controller
     private string? CurrentUserId => User?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
     private string? CurrentUserName => User?.Identity?.Name;
 
+    private static DateTime? NormalizeUtc(DateTime? value)
+        => value.HasValue ? DateTime.SpecifyKind(value.Value, DateTimeKind.Utc) : null;
+
     private static object Snapshot(Banner b) => new
     {
         b.Title,
@@ -49,8 +52,8 @@ public class BannersController : Controller
         b.ImageUrl,
         b.IsActive,
         b.SortOrder,
-        b.StartDate,
-        b.EndDate
+        StartDate = NormalizeUtc(b.StartDate),
+        EndDate = NormalizeUtc(b.EndDate)
     };
 
     private void InvalidateHomeCache() => HomeCache.Invalidate(_cache);

@@ -122,14 +122,15 @@ public class ChatHub : Hub
         if (isAdmin)
         {
             var (updated, unread) = await ChatMessaging.MarkCustomerMessagesReadAsync(_db, roomId);
+            var totalUnread = await _db.ChatMessages.CountAsync(m => !m.IsRead && !m.IsFromAdmin);
             // Chỉ staff đọc tin khách mới làm giảm unread của phòng. Khách mở chat /
             // đọc tin admin không được phát ChatRead tới Staff (sẽ xóa nhầm badge chưa đọc).
             if (updated > 0)
             {
                 await Clients.Group(SignalRContract.StaffGroup)
-                    .SendAsync(SignalRContract.ChatRead, new { roomId, unread, byStaff = true });
+                    .SendAsync(SignalRContract.ChatRead, new { roomId, unread, totalUnread, byStaff = true });
             }
-            return new { roomId, unread, byStaff = true };
+            return new { roomId, unread, totalUnread, byStaff = true };
         }
 
         await _db.ChatMessages

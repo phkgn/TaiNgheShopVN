@@ -883,6 +883,7 @@ public class AccountController : Controller
 
         await _userManager.SetTwoFactorEnabledAsync(user, false);
         await _userManager.ResetAuthenticatorKeyAsync(user);
+        await _userManager.RemoveAuthenticationTokenAsync(user, "[AspNetUserStore]", "RecoveryCodes");
         var stampRevoked = await RotateSecurityStampAsync(user);
         await _signInManager.RefreshSignInAsync(user);
         ClearEnableTwoFactorStepUp(user);

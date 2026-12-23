@@ -1,4 +1,5 @@
 @model IEnumerable<Banner>
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @{
     ViewData["Title"] = "Banner";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
@@ -58,9 +59,16 @@
                 {
                     <tr>
                         <td>
-                            @if (!string.IsNullOrEmpty(b.ImageUrl))
+                            @if (!string.IsNullOrEmpty(b.ImageUrl) && ImageAssetResolver.IsAvailable(Env, b.ImageUrl))
                             {
                                 <img src="@b.ImageUrl" alt="@b.Title" class="thumb" />
+                            }
+                            else if (!string.IsNullOrEmpty(b.ImageUrl))
+                            {
+                                <span class="thumb d-inline-flex align-items-center justify-content-center text-muted"
+                                      title="Không tìm thấy file ảnh banner" aria-label="Không tìm thấy file ảnh banner">
+                                    <i class="bi bi-image" aria-hidden="true"></i>
+                                </span>
                             }
                             else
                             {

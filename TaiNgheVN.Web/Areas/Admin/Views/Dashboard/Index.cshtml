@@ -58,9 +58,12 @@
         <strong>@Model.TotalSubscribers</strong> người đăng ký
     </span>
     <span class="admin-toolbar__spacer"></span>
-    <a asp-controller="Orders" asp-action="ExportCsv" class="btn btn-secondary btn-sm">
-        <i class="bi bi-download"></i> Xuất CSV
-    </a>
+    @if (User.IsInRole("Admin"))
+    {
+        <a asp-controller="Orders" asp-action="ExportCsv" class="btn btn-secondary btn-sm">
+            <i class="bi bi-download"></i> Xuất CSV
+        </a>
+    }
     <a asp-controller="Coupons" asp-action="Index" class="btn btn-secondary btn-sm">
         Mã giảm giá
     </a>

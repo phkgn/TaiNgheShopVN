@@ -179,12 +179,13 @@ public class ChatController : Controller
             return BadRequest(new { error = "Room is required." });
 
         var (updated, unread) = await ChatMessaging.MarkCustomerMessagesReadAsync(_db, roomId);
+        var totalUnread = await _db.ChatMessages.CountAsync(m => !m.IsRead && !m.IsFromAdmin);
         if (updated > 0)
         {
             await _hub.Clients.Group(SignalRContract.StaffGroup)
-                .SendAsync(SignalRContract.ChatRead, new { roomId, unread, byStaff = true });
+                .SendAsync(SignalRContract.ChatRead, new { roomId, unread, totalUnread, byStaff = true });
         }
-        return Json(new { roomId, unread, byStaff = true });
+        return Json(new { roomId, unread, totalUnread, byStaff = true });
     }
 
     /// <summary>

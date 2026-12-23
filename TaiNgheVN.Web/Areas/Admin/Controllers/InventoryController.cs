@@ -155,6 +155,10 @@ public class InventoryController : Controller
         return RedirectToAction(nameof(PurchaseOrders));
     }
 
+    // GET: /Admin/Inventory/CompletePO — POST-only; GET probe trả 404 thay vì 405 lộ Allow: POST
+    [HttpGet]
+    public IActionResult CompletePO() => NotFound();
+
     // POST: /Admin/Inventory/CompletePO/5 — chỉ Admin (nhập kho thật + StockLog Import)
     // Transaction + conditional UPDATE (Draft -> Completed) bảo đảm chỉ một request thắng;
     // mọi dòng PO được validate trước khi mutate, lỗi sẽ rollback toàn bộ (không nhập một phần).
@@ -241,6 +245,10 @@ public class InventoryController : Controller
         return RedirectToAction(nameof(PurchaseOrders));
     }
 
+    // GET: /Admin/Inventory/CancelPO — POST-only; GET probe trả 404 thay vì 405 lộ Allow: POST
+    [HttpGet]
+    public IActionResult CancelPO() => NotFound();
+
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CancelPO(int id)
@@ -291,6 +299,10 @@ public class InventoryController : Controller
         TempData["Success"] = $"Đã hủy phiếu #{id}.";
         return RedirectToAction(nameof(PurchaseOrders));
     }
+
+    // GET: /Admin/Inventory/Adjust — POST-only; GET probe trả 404 thay vì 405 lộ Allow: POST
+    [HttpGet]
+    public IActionResult Adjust() => NotFound();
 
     // POST: /Admin/Inventory/Adjust — điều chỉnh thủ công (Admin only)
     [HttpPost, ValidateAntiForgeryToken]

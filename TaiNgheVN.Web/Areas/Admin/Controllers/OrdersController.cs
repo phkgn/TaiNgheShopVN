@@ -492,6 +492,7 @@ public class OrdersController : Controller
 
     // GET: /Admin/Orders/ExportCsv?status=&q= — xuất đơn/doanh thu
     [HttpGet]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> ExportCsv(OrderStatus? status = null, string? q = null)
     {
         IQueryable<Order> query = _db.Orders.Include(o => o.OrderItems);

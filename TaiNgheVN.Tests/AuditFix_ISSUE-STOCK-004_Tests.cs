@@ -362,6 +362,128 @@ public class AuditFix_ISSUE_STOCK_004_Tests
     }
 
     [Fact]
+    public async Task Edit_ManagerAddsNewVariantWithStock_IsAllowedAndLogsInitialAdjust()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            var seeded = await SeedVariantProductAsync(dbPath, "STK004 Manager New Variant", 10, 5);
+            var form = await LoadFormModelAsync(dbPath, seeded.ProductId);
+            form.Variants.Add(new ProductVariant
+            {
+                Id = 0,
+                Color = "Xanh",
+                OptionName = "Mặc định",
+                PriceType = "fixed",
+                Price = 1_200_000,
+                ExtraPrice = 0,
+                Stock = 7,
+                SKU = "STK004-MGR-NEW-SKU"
+            });
+
+            await using (var db = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var controller = BuildController(db, "Manager");
+                var result = await controller.Edit(form.Id, form, null, null);
+
+                Assert.IsType<RedirectToActionResult>(result);
+                Assert.True(controller.ModelState.IsValid,
+                    string.Join("; ", controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+                Assert.NotNull(controller.TempData["Success"]);
+            }
+
+            int newVariantId;
+            await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == seeded.ProductId);
+                var added = product.Variants.Single(v => v.SKU == "STK004-MGR-NEW-SKU");
+                newVariantId = added.Id;
+                Assert.Equal(7, added.Stock);
+                Assert.Equal(10, product.Variants.Single(v => v.Id == seeded.VariantAId).Stock);
+                Assert.Equal(5, product.Variants.Single(v => v.Id == seeded.VariantBId).Stock);
+                Assert.Equal(22, product.Stock);
+                Assert.Equal(product.TotalVariantStock, product.Stock);
+            }
+
+            var logs = await GetStockLogsAsync(dbPath, seeded.ProductId);
+            var adjustLogs = logs.Where(l => l.Type == StockChangeType.Adjust).ToList();
+            Assert.Contains(adjustLogs, l =>
+                l.VariantId == newVariantId &&
+                l.OldStock == 0 && l.NewStock == 7 && l.ChangeQty == 7);
+            Assert.Contains(adjustLogs, l =>
+                l.VariantId == null &&
+                l.OldStock == 15 && l.NewStock == 22 && l.ChangeQty == 7);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task Edit_ManagerAddsFirstVariantWithStock_OnPlainProduct_IsAllowedAndSyncsProductStock()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            var seeded = await SeedPlainProductAsync(dbPath, "STK004 Manager Plain New Variant", 0);
+            var form = await LoadFormModelAsync(dbPath, seeded.Id);
+            form.Variants = new List<ProductVariant>
+            {
+                new()
+                {
+                    Id = 0,
+                    Color = "Đỏ",
+                    OptionName = "Mặc định",
+                    PriceType = "fixed",
+                    Price = 1_000_000,
+                    ExtraPrice = 0,
+                    Stock = 4,
+                    SKU = "STK004-MGR-PLAIN-SKU"
+                }
+            };
+
+            await using (var db = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var controller = BuildController(db, "Manager");
+                var result = await controller.Edit(form.Id, form, null, null);
+
+                Assert.IsType<RedirectToActionResult>(result);
+                Assert.True(controller.ModelState.IsValid,
+                    string.Join("; ", controller.ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage)));
+            }
+
+            int newVariantId;
+            await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
+            {
+                var product = await verify.Products.AsNoTracking()
+                    .Include(p => p.Variants)
+                    .SingleAsync(p => p.Id == seeded.Id);
+                var added = Assert.Single(product.Variants);
+                newVariantId = added.Id;
+                Assert.Equal(4, added.Stock);
+                Assert.Equal(4, product.Stock);
+                Assert.Equal(product.TotalVariantStock, product.Stock);
+            }
+
+            var logs = await GetStockLogsAsync(dbPath, seeded.Id);
+            var adjustLogs = logs.Where(l => l.Type == StockChangeType.Adjust).ToList();
+            Assert.Contains(adjustLogs, l =>
+                l.VariantId == newVariantId &&
+                l.OldStock == 0 && l.NewStock == 4 && l.ChangeQty == 4);
+            Assert.Contains(adjustLogs, l =>
+                l.VariantId == null &&
+                l.OldStock == 0 && l.NewStock == 4 && l.ChangeQty == 4);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task Edit_MetadataOnlyChange_DoesNotWriteStockLogsAndPreservesStock()
     {
         var dbPath = NewDbPath();

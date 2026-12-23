@@ -59,6 +59,7 @@
     var isPendingOnline = isPendingVietQr;
     var successMessage = TempData["Success"] as string;
     var errorMessage = TempData["Error"] as string;
+    var infoMessage = TempData["Info"] as string;
 }
 
 <div class="container-narrow page-section--tight">
@@ -81,6 +82,12 @@
         {
             <div class="alert alert-danger mt-3" id="checkoutErrorFeedback" role="alert">
                 <i class="bi bi-exclamation-circle" aria-hidden="true"></i> @errorMessage
+            </div>
+        }
+        @if (!string.IsNullOrWhiteSpace(infoMessage))
+        {
+            <div class="alert alert-info mt-3" id="checkoutInfoFeedback" role="status">
+                <i class="bi bi-info-circle" aria-hidden="true"></i> @infoMessage
             </div>
         }
 

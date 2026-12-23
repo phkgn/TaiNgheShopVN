@@ -86,9 +86,9 @@
                                     <summary class="small text-muted">Xem thay đổi</summary>
                                     <div class="small mt-2">
                                         <div class="text-muted">Trước</div>
-                                        <pre class="mb-2 text-wrap">@(string.IsNullOrWhiteSpace(a.OldValuesJson) ? "—" : a.OldValuesJson)</pre>
+                                        <pre class="audit-diff-pre mb-2">@(string.IsNullOrWhiteSpace(a.OldValuesJson) ? "—" : a.OldValuesJson)</pre>
                                         <div class="text-muted">Sau</div>
-                                        <pre class="mb-0 text-wrap">@(string.IsNullOrWhiteSpace(a.NewValuesJson) ? "—" : a.NewValuesJson)</pre>
+                                        <pre class="audit-diff-pre mb-0">@(string.IsNullOrWhiteSpace(a.NewValuesJson) ? "—" : a.NewValuesJson)</pre>
                                     </div>
                                 </details>
                             }

@@ -573,12 +573,23 @@
 <!-- 11. SCROLL-PINNED LIGHT-FLOOD COMMITMENT -->
 <section class="lf-scene" id="lfScene" aria-labelledby="lf-heading">
     <div class="lf-sticky">
-        <div class="lf-sun" aria-hidden="true"></div>
-        <div class="lf-night" aria-hidden="true"></div>
+        <div class="lf-ground" aria-hidden="true"></div>
+        <div class="lf-ground lf-ground--core" aria-hidden="true"></div>
+        <div class="lf-sun" aria-hidden="true">
+            <div class="lf-halo"></div>
+            <div class="lf-core"></div>
+        </div>
+        <div class="lf-night" aria-hidden="true">
+            <div class="lf-night__fill"></div>
+        </div>
+        <div class="lf-ground lf-ground--night" aria-hidden="true"></div>
+        <div class="lf-grain" aria-hidden="true"></div>
         <div class="lf-content">
-            <p class="sec-kicker">CAM KẾT TỪ TAINGHEVN</p>
-            <h2 id="lf-heading">Chính hãng 100%, bảo hành rõ ràng và đồng hành trọn vòng đời sản phẩm.</h2>
-            <p class="lf-sub">Nguyên seal — Đổi mới 7 ngày — Bảo hành điện tử 12 tháng</p>
+            <p class="sec-kicker lf-lead">CAM KẾT TỪ TAINGHEVN</p>
+            <div class="lf-reveal">
+                <h2 id="lf-heading" class="lf-key">Chính hãng 100%, bảo hành rõ ràng và đồng hành trọn vòng đời sản phẩm.</h2>
+                <p class="lf-sub">Nguyên seal — Đổi mới 7 ngày — Bảo hành điện tử 12 tháng</p>
+            </div>
         </div>
     </div>
 </section>

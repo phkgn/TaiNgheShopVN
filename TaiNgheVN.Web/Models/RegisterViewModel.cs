@@ -18,7 +18,7 @@ public class RegisterViewModel
     public string? Address { get; set; }
 
     [Required(ErrorMessage = "Số điện thoại là bắt buộc.")]
-    [Phone(ErrorMessage = "Số điện thoại không hợp lệ.")]
+    [VnPhone]
     [StringLength(20, ErrorMessage = "Số điện thoại tối đa 20 ký tự.")]
     [Display(Name = "Số điện thoại")]
     public string PhoneNumber { get; set; } = string.Empty;

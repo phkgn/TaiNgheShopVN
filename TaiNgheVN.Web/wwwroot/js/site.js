@@ -342,7 +342,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 return;
             }
             searchTimeout = setTimeout(async () => {
-                searchDropdown.innerHTML = '<div class="live-search-empty"><div class="spinner-border spinner-border-sm text-primary me-1"></div> Đang tìm ứng viên...</div>';
+                searchDropdown.innerHTML = '<div class="live-search-empty"><div class="spinner-border spinner-border-sm text-primary me-1"></div> Đang tìm sản phẩm...</div>';
                 searchDropdown.classList.add('show');
                 searchInput.setAttribute('aria-expanded', 'true');
                 searchAbort = new AbortController();
@@ -363,7 +363,7 @@ document.addEventListener('DOMContentLoaded', function () {
                         return;
                     }
                     searchDropdown.innerHTML =
-                        `<div class="live-search-section-label">Ứng viên phù hợp (${merged.length})</div>` +
+                        `<div class="live-search-section-label">Gợi ý sản phẩm (${merged.length})</div>` +
                         merged.map((p, i) => `
                         <a href="${p.url}" class="live-search-item${i === activeIdx ? ' active' : ''}" data-idx="${i}" role="option">
                             ${p.imageUrl ? `<img src="${p.imageUrl}" alt="" width="42" height="42" />` : `<span class="live-search-noimg"><i class="bi bi-headphones"></i></span>`}
@@ -1452,17 +1452,55 @@ document.addEventListener('DOMContentLoaded', function () {
         }
 
         function updateVisualScroll(y, rawVel) {
-            // Light-Flood transition progress
+            // Light-Flood transition progress (3-phase sunrise -> flood -> night curtain)
             if (lfScene && !reduceMotion) {
                 var r = lfScene.getBoundingClientRect();
                 var span = Math.max(1, lfScene.offsetHeight - window.innerHeight);
                 var p = Math.min(1, Math.max(0, -r.top / span));
-                var sun = Math.min(1, p * 1.45);
-                var night = Math.min(1, Math.max(0, (p - 0.38) / 0.50));
-                lfScene.style.setProperty('--lf-sun', sun.toFixed(3));
-                lfScene.style.setProperty('--lf-night', night.toFixed(3));
-                lfScene.classList.toggle('is-dark', night > 0.35 || sun > 0.45);
-                currentLfNight = night;
+                var clamp01 = function (v) { return Math.min(1, Math.max(0, v)); };
+
+                // Phase 1: Sun rises & floods the stage in theme accent
+                var sunP = clamp01(p / 0.48);
+                var sunScale = 0.45 + sunP * 1.45;
+                var sunY = (1 - sunP) * 96;
+                var sunOp = 0.35 + sunP * 0.65;
+                var coreOp = clamp01((p - 0.34) / 0.16);
+
+                // Phase 2: Main commitment copy sharpens out of soft blur
+                var keyRevealP = clamp01((p - 0.14) / 0.24);
+                var keyBlur = (1 - keyRevealP) * 6;
+                var keyScale = 1.05 - keyRevealP * 0.05;
+
+                // Phase 3: Lead kicker fades & drifts upward
+                var leadOutP = clamp01((p - 0.48) / 0.14);
+                var leadOp = 1 - leadOutP;
+                var leadY = -leadOutP * 16;
+                var leadScale = 1 - leadOutP * 0.04;
+
+                // Phase 4: Night curtain sweeps down from top & centers main copy
+                var nightP = clamp01((p - 0.58) / 0.34);
+                var nightY = -105 + nightP * 105;
+                var nightOp = nightP > 0 ? 1 : 0;
+                var nightGroundOp = clamp01((p - 0.84) / 0.12);
+                var keyCenterP = clamp01((p - 0.56) / 0.28);
+                var keyY = 18 - keyCenterP * 46;
+
+                lfScene.style.setProperty('--lf-sun-scale', sunScale.toFixed(3));
+                lfScene.style.setProperty('--lf-sun-y', sunY.toFixed(1) + 'px');
+                lfScene.style.setProperty('--lf-sun-op', sunOp.toFixed(3));
+                lfScene.style.setProperty('--lf-core-op', coreOp.toFixed(3));
+                lfScene.style.setProperty('--lf-night-y', nightY.toFixed(2) + '%');
+                lfScene.style.setProperty('--lf-night-op', nightOp.toFixed(0));
+                lfScene.style.setProperty('--lf-night-ground-op', nightGroundOp.toFixed(3));
+                lfScene.style.setProperty('--lf-lead-op', leadOp.toFixed(3));
+                lfScene.style.setProperty('--lf-lead-y', leadY.toFixed(1) + 'px');
+                lfScene.style.setProperty('--lf-lead-scale', leadScale.toFixed(3));
+                lfScene.style.setProperty('--lf-key-op', keyRevealP.toFixed(3));
+                lfScene.style.setProperty('--lf-key-blur', keyBlur.toFixed(2) + 'px');
+                lfScene.style.setProperty('--lf-key-scale', keyScale.toFixed(3));
+                lfScene.style.setProperty('--lf-key-y', keyY.toFixed(1) + 'px');
+                lfScene.classList.toggle('is-dark', p > 0.28);
+                currentLfNight = nightP;
             }
 
             // Floating pill adaptive dark/light & auto-tuck

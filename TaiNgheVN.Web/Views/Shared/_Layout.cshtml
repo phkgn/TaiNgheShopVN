@@ -1,7 +1,9 @@
 @using TaiNgheVN.Core.Models
 @inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
+@inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @{
     var store = StoreOpts.Value;
+    var hasLogoMark = Env.WebRootFileProvider.GetFileInfo("images/logo-mark.png").Exists;
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     var currentAction = ViewContext.RouteData.Values["action"]?.ToString();
     var currentSort = ProductSort.Normalize(Context.Request.Query["sort"].ToString());
@@ -87,7 +89,14 @@
             <div class="site-nav__inner">
                 <a class="site-brand" asp-controller="Home" asp-action="Index" aria-label="TaiNgheVN — trang chủ">
                     <span class="brand-mark brand-mark--logo" aria-hidden="true">
-                        <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="28" height="28" />
+                        @if (hasLogoMark)
+                        {
+                            <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="28" height="28" />
+                        }
+                        else
+                        {
+                            <i class="bi bi-headphones"></i>
+                        }
                     </span>
                     <span class="brand-name">TaiNgheVN</span>
                     <span class="brand-sub">audio / 2026</span>
@@ -198,7 +207,14 @@
                 <div>
                     <a class="site-brand" asp-controller="Home" asp-action="Index" aria-label="TaiNgheVN — trang chủ">
                         <span class="brand-mark brand-mark--logo" aria-hidden="true">
-                            <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                            @if (hasLogoMark)
+                            {
+                                <img src="~/images/logo-mark.png" asp-append-version="true" alt="" width="26" height="26" />
+                            }
+                            else
+                            {
+                                <i class="bi bi-headphones"></i>
+                            }
                         </span>
                         <span class="brand-name">TaiNgheVN</span>
                     </a>

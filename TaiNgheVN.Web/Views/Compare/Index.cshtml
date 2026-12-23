@@ -17,6 +17,19 @@
         ["Connection"] = ("Kết nối", "bi-bluetooth"),
         ["ANC"] = ("Chống ồn", "bi-shield-check"),
         ["Battery"] = ("Pin", "bi-battery-full"),
+        ["Charge"] = ("Sạc", "bi-battery-charging"),
+        ["Sound"] = ("Âm thanh", "bi-music-note-beamed"),
+        ["Cable"] = ("Dây cáp", "bi-plug"),
+        ["Micro"] = ("Micro / Đàm thoại", "bi-mic"),
+        ["Mic"] = ("Micro / Đàm thoại", "bi-mic"),
+        ["Chip"] = ("Chip xử lý", "bi-cpu"),
+        ["App"] = ("Ứng dụng", "bi-phone"),
+        ["WaterResistance"] = ("Chống nước", "bi-droplet"),
+        ["Case"] = ("Hộp sạc", "bi-box-seam"),
+        ["Compatibility"] = ("Tương thích", "bi-controller"),
+        ["Lighting"] = ("Đèn LED", "bi-lightbulb"),
+        ["Foldable"] = ("Gấp gọn", "bi-arrows-collapse"),
+        ["Sensor"] = ("Cảm biến", "bi-broadcast"),
         ["Weight"] = ("Trọng lượng", "bi-feather"),
         ["Type"] = ("Kiểu dáng", "bi-earbuds")
     };
@@ -80,7 +93,7 @@
 
     @if (isEmpty)
     {
-        <section class="cmp-empty-stage" data-ts-reveal>
+        <section class="cmp-empty-stage">
             <div class="cmp-empty-slots" aria-hidden="true">
                 <div class="cmp-empty-slot">
                     <span class="mono">01</span>
@@ -110,7 +123,7 @@
         var prices = Model.Select(p => p.DisplayPrice).ToList();
         var minPrice = prices.Min();
 
-        <div class="compare-wrap" id="compareMatrix" data-ts-reveal>
+        <div class="compare-wrap" id="compareMatrix">
             <table class="compare-table" id="compareTable">
                 <thead>
                     <tr>
