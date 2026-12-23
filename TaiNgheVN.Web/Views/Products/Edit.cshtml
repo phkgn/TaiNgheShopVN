@@ -224,7 +224,7 @@
                         var isBase = v.PriceType == "base";
                         var isExtra = v.PriceType == "extra";
                         var isFixed = v.PriceType == "fixed";
-                        <tr class="variant-row">
+                        <tr class="variant-edit-row">
                             <td>
                                 <input type="hidden" data-field="Id" name="Variants[@vIndex].Id" value="@v.Id" />
                                 <input type="hidden" data-field="PriceType" name="Variants[@vIndex].PriceType" value="@v.PriceType" />
@@ -352,7 +352,7 @@
 
         function createRow() {
             var tr = document.createElement('tr');
-            tr.className = 'variant-row';
+            tr.className = 'variant-edit-row';
             tr.innerHTML = '<td>' +
                 '<input type="hidden" data-field="Id" value="0" />' +
                 '<input type="hidden" data-field="PriceType" value="fixed" />' +
@@ -378,7 +378,7 @@
 
         // Đánh lại index liên tục cho tên field Variants[i].X để MVC model binder bind đúng danh sách
         function reindexVariants() {
-            tbody.querySelectorAll('tr.variant-row').forEach(function(row, idx) {
+            tbody.querySelectorAll('tr.variant-edit-row').forEach(function(row, idx) {
                 row.querySelectorAll('[data-field]').forEach(function(el) {
                     el.name = 'Variants[' + idx + '].' + el.dataset.field;
                 });
