@@ -234,8 +234,8 @@ public class AuditFix_ISSUE_CATALOG_007_Tests
     public void DetailsVariantScript_UpdatesBadgeAndOriginalPriceOnVariantSwitch()
     {
         var content = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Products", "Details.cshtml"));
-        var scriptStart = content.IndexOf("function updateSelection()", StringComparison.Ordinal);
-        Assert.True(scriptStart >= 0, "Details view must contain updateSelection().");
+        var scriptStart = content.IndexOf("function applyVariantState(state)", StringComparison.Ordinal);
+        Assert.True(scriptStart >= 0, "Details view must contain applyVariantState(state).");
         var scriptEnd = content.IndexOf("// ===== Gallery =====", scriptStart, StringComparison.Ordinal);
         Assert.True(scriptEnd > scriptStart, "Could not isolate variant selection script block.");
         var variantScript = content[scriptStart..scriptEnd];
