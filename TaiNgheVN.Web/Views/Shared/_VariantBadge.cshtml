@@ -1,0 +1,8 @@
+@model string?
+@if (!string.IsNullOrWhiteSpace(Model))
+{
+    <span class="variant-pill" title="Phân loại: @Model">
+        <i class="bi bi-sliders2" aria-hidden="true"></i>
+        <span>@Model</span>
+    </span>
+}

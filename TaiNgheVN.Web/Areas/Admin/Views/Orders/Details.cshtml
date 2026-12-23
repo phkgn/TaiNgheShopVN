@@ -176,10 +176,7 @@
                                         }
                                         <div>
                                             <div class="fw-medium">@(item.Product?.Name ?? $"SP #{item.ProductId}")</div>
-                                            @if (!string.IsNullOrEmpty(item.VariantInfo))
-                                            {
-                                                <div class="text-muted small">@item.VariantInfo</div>
-                                            }
+                                            <partial name="_VariantBadge" model="item.VariantInfo" />
                                             @if (item.ReturnedQuantity > 0)
                                             {
                                                 <span class="badge bg-secondary mt-1">Đã đổi trả: @item.ReturnedQuantity/@item.Quantity</span>

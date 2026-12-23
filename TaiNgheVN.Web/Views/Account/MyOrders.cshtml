@@ -107,6 +107,7 @@
                                         </div>
                                         <div class="flex-grow-1 pe-2">
                                             <div class="small fw-medium">@(item.Product?.Name ?? "N/A")</div>
+                                            <partial name="_VariantBadge" model="item.VariantInfo" />
                                             <div class="text-muted small">@item.UnitPrice.ToString("N0")₫ × @item.Quantity</div>
                                         </div>
                                         <div class="small fw-semibold tnum">@((item.UnitPrice * item.Quantity).ToString("N0"))₫</div>

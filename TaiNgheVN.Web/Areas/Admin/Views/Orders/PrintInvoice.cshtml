@@ -135,7 +135,7 @@
                                 @(item.Product?.Name ?? $"Sản phẩm #{item.ProductId}")
                                 @if (!string.IsNullOrEmpty(item.VariantInfo))
                                 {
-                                    <div><small>@item.VariantInfo</small></div>
+                                    <div><small>Phân loại: @item.VariantInfo</small></div>
                                 }
                             </td>
                             <td class="num">@item.Quantity</td>

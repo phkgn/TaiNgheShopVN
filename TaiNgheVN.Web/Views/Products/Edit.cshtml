@@ -202,6 +202,45 @@
         }
     </p>
 
+    <div id="variantMatrixWarning" class="alert alert-warning d-none py-2 px-3 mb-3" role="status">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div class="small">
+                <i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>
+                <strong>Ma trận biến thể đang khuyết:</strong>
+                <span id="variantMatrixMissingText"></span>
+            </div>
+            <button type="button" id="btnFillMissingVariants" class="btn btn-sm btn-warning">
+                <i class="bi bi-magic me-1" aria-hidden="true"></i>Tự thêm <span id="variantMatrixMissingCount">0</span> tổ hợp còn thiếu
+            </button>
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <button type="button" id="btnToggleMatrixGen" class="btn btn-ghost btn-sm" aria-expanded="false" aria-controls="variantMatrixGenerator">
+            <i class="bi bi-grid-3x3-gap me-1" aria-hidden="true"></i>Tạo nhanh ma trận Màu × Tùy chọn
+        </button>
+        <div id="variantMatrixGenerator" class="border rounded-3 p-3 mt-2 d-none bg-light">
+            <div class="row g-2 align-items-end">
+                <div class="col-md-5">
+                    <label for="matrixColorsInput" class="form-label form-label-sm mb-1">Danh sách màu (cách nhau bằng dấu phẩy)</label>
+                    <input type="text" id="matrixColorsInput" class="form-control form-control-sm" placeholder="VD: Đen, Xanh, Trắng" />
+                </div>
+                <div class="col-md-5">
+                    <label for="matrixOptionsInput" class="form-label form-label-sm mb-1">Danh sách tùy chọn (cách nhau bằng dấu phẩy)</label>
+                    <input type="text" id="matrixOptionsInput" class="form-control form-control-sm" placeholder="VD: Không Mic, Có Mic" />
+                </div>
+                <div class="col-md-2">
+                    <button type="button" id="btnGenerateMatrix" class="btn btn-primary btn-sm w-100">
+                        <i class="bi bi-plus-circle me-1" aria-hidden="true"></i>Sinh tổ hợp
+                    </button>
+                </div>
+            </div>
+            <div class="form-text mt-1 mb-0">
+                Chỉ thêm các cặp chưa có trong bảng (không ghi đè dòng cũ). Tổ hợp mới mặc định tồn kho = 0 và kế thừa phụ thu theo cùng tùy chọn.
+            </div>
+        </div>
+    </div>
+
     <div class="admin-table-wrap">
         <table class="admin-table" id="variantsTable">
             <thead>
@@ -350,22 +389,24 @@
         var addBtn = document.getElementById('btnAddVariant');
         var canAdjustStock = @(canAdjustStock ? "true" : "false");
 
-        function createRow() {
+        function createRow(defaults) {
+            var d = defaults || {};
+            var pt = d.priceType || 'fixed';
             var tr = document.createElement('tr');
             tr.className = 'variant-edit-row';
             tr.innerHTML = '<td>' +
                 '<input type="hidden" data-field="Id" value="0" />' +
-                '<input type="hidden" data-field="PriceType" value="fixed" />' +
+                '<input type="hidden" data-field="PriceType" value="' + pt + '" />' +
                 '<input type="text" data-field="Color" class="form-control form-control-sm" placeholder="Đen, Trắng..." aria-label="Màu sắc" required />' +
                 '</td>' +
                 '<td><input type="text" data-field="OptionName" class="form-control form-control-sm" placeholder="Có Mic - 3.5mm" aria-label="Tùy chọn" required /></td>' +
                 '<td><select class="form-select form-select-sm variant-price-type" aria-label="Kiểu giá">' +
                     '<option value="base">Theo giá gốc</option>' +
                     '<option value="extra">+ Phụ thu</option>' +
-                    '<option value="fixed" selected>Giá riêng</option>' +
+                    '<option value="fixed">Giá riêng</option>' +
                 '</select></td>' +
                 '<td>' +
-                    '<input type="number" data-field="Price" class="form-control form-control-sm variant-price-input" step="1000" min="1" aria-label="Giá riêng" />' +
+                    '<input type="number" data-field="Price" value="0" class="form-control form-control-sm variant-price-input" step="1000" min="1" aria-label="Giá riêng" />' +
                     '<input type="number" data-field="ExtraPrice" value="0" class="form-control form-control-sm variant-extra-input d-none" step="1000" min="0" placeholder="+50,000" aria-label="Phụ thu" />' +
                     '<span class="variant-base-label text-success small d-none"><i class="bi bi-link-45deg"></i> = Giá sản phẩm</span>' +
                     '<span class="variant-extra-label text-info small d-none"><i class="bi bi-plus-circle"></i> + phụ thu so với giá sản phẩm</span>' +
@@ -373,7 +414,155 @@
                 '<td><input type="number" data-field="Stock" class="form-control form-control-sm" min="0" value="0" aria-label="Tồn kho" required' + (canAdjustStock ? '' : ' readonly') + ' /></td>' +
                 '<td><input type="text" data-field="SKU" class="form-control form-control-sm" placeholder="SKU-001" aria-label="SKU" required /></td>' +
                 '<td class="text-end"><button type="button" class="btn btn-ghost btn-sm text-danger btn-remove-variant" title="Xóa" aria-label="Xóa biến thể"><i class="bi bi-trash"></i></button></td>';
+
+            if (d.color) tr.querySelector('input[data-field="Color"]').value = d.color;
+            if (d.optionName) tr.querySelector('input[data-field="OptionName"]').value = d.optionName;
+            if (d.stock !== undefined && d.stock !== null) tr.querySelector('input[data-field="Stock"]').value = String(d.stock);
+            if (d.sku) tr.querySelector('input[data-field="SKU"]').value = d.sku;
+            var sel = tr.querySelector('select.variant-price-type');
+            sel.value = pt;
+            if (d.price !== undefined && d.price !== null) tr.querySelector('input[data-field="Price"]').value = String(d.price);
+            if (d.extraPrice !== undefined && d.extraPrice !== null) tr.querySelector('input[data-field="ExtraPrice"]').value = String(d.extraPrice);
+            onPriceTypeChange(sel);
             return tr;
+        }
+
+        function slugifyToken(text) {
+            return String(text || '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .toUpperCase()
+                .replace(/[^A-Z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '')
+                .slice(0, 12);
+        }
+
+        function collectRowsState() {
+            var rows = [];
+            var existingSkus = new Set();
+            tbody.querySelectorAll('tr.variant-edit-row').forEach(function(row) {
+                var color = (row.querySelector('input[data-field="Color"]')?.value || '').trim();
+                var optionName = (row.querySelector('input[data-field="OptionName"]')?.value || '').trim();
+                var priceType = row.querySelector('input[data-field="PriceType"]')?.value || 'base';
+                var price = parseInt(row.querySelector('input[data-field="Price"]')?.value || '0', 10) || 0;
+                var extraPrice = parseInt(row.querySelector('input[data-field="ExtraPrice"]')?.value || '0', 10) || 0;
+                var sku = (row.querySelector('input[data-field="SKU"]')?.value || '').trim();
+                if (sku) existingSkus.add(sku.toUpperCase());
+                rows.push({ color: color, optionName: optionName, priceType: priceType, price: price, extraPrice: extraPrice, sku: sku });
+            });
+            return { rows: rows, existingSkus: existingSkus };
+        }
+
+        function buildUniqueSku(color, optionName, existingSkus) {
+            var nameInput = document.querySelector('input[name="Name"]');
+            var baseSlug = slugifyToken(nameInput ? nameInput.value : 'SP') || 'SP';
+            var colorSlug = slugifyToken(color) || 'CLR';
+            var optSlug = slugifyToken(optionName) || 'OPT';
+            var candidate = baseSlug + '-' + colorSlug + '-' + optSlug;
+            var n = 2;
+            while (existingSkus.has(candidate.toUpperCase())) {
+                candidate = baseSlug + '-' + colorSlug + '-' + optSlug + '-' + n;
+                n++;
+            }
+            existingSkus.add(candidate.toUpperCase());
+            return candidate;
+        }
+
+        function analyzeMatrix() {
+            var warnEl = document.getElementById('variantMatrixWarning');
+            var missingTextEl = document.getElementById('variantMatrixMissingText');
+            var missingCountEl = document.getElementById('variantMatrixMissingCount');
+            if (!warnEl || !missingTextEl || !missingCountEl) return [];
+
+            var state = collectRowsState();
+            var colorMap = new Map();
+            var optionMap = new Map();
+            var pairSet = new Set();
+
+            state.rows.forEach(function(r) {
+                if (!r.color || !r.optionName) return;
+                var ck = r.color.toLowerCase();
+                var ok = r.optionName.toLowerCase();
+                if (!colorMap.has(ck)) colorMap.set(ck, r.color);
+                if (!optionMap.has(ok)) optionMap.set(ok, r.optionName);
+                pairSet.add(ck + '||' + ok);
+            });
+
+            if (colorMap.size <= 1 || optionMap.size <= 1) {
+                warnEl.classList.add('d-none');
+                return [];
+            }
+
+            var missingPairs = [];
+            var grouped = [];
+            colorMap.forEach(function(colorLabel, ck) {
+                var missingOpts = [];
+                optionMap.forEach(function(optLabel, ok) {
+                    if (!pairSet.has(ck + '||' + ok)) {
+                        missingPairs.push({ color: colorLabel, optionName: optLabel });
+                        missingOpts.push(optLabel);
+                    }
+                });
+                if (missingOpts.length > 0) {
+                    grouped.push('Màu ' + colorLabel + ' chưa có: ' + missingOpts.join(', '));
+                }
+            });
+
+            if (missingPairs.length === 0) {
+                warnEl.classList.add('d-none');
+                return [];
+            }
+
+            missingTextEl.textContent = grouped.join('; ');
+            missingCountEl.textContent = String(missingPairs.length);
+            warnEl.classList.remove('d-none');
+            return missingPairs;
+        }
+
+        function appendGeneratedPairs(pairs) {
+            if (!pairs || pairs.length === 0) return 0;
+            var state = collectRowsState();
+            var pairSet = new Set();
+            var pricingByOption = new Map();
+
+            state.rows.forEach(function(r) {
+                if (!r.color || !r.optionName) return;
+                var ck = r.color.toLowerCase();
+                var ok = r.optionName.toLowerCase();
+                pairSet.add(ck + '||' + ok);
+                if (!pricingByOption.has(ok)) {
+                    pricingByOption.set(ok, { priceType: r.priceType, price: r.price, extraPrice: r.extraPrice });
+                }
+            });
+
+            var added = 0;
+            pairs.forEach(function(p) {
+                var ck = p.color.toLowerCase();
+                var ok = p.optionName.toLowerCase();
+                if (pairSet.has(ck + '||' + ok)) return;
+                pairSet.add(ck + '||' + ok);
+                var inherited = pricingByOption.get(ok) || { priceType: 'base', price: 0, extraPrice: 0 };
+                var sku = buildUniqueSku(p.color, p.optionName, state.existingSkus);
+                tbody.appendChild(createRow({
+                    color: p.color,
+                    optionName: p.optionName,
+                    priceType: inherited.priceType,
+                    price: inherited.price,
+                    extraPrice: inherited.extraPrice,
+                    stock: 0,
+                    sku: sku
+                }));
+                added++;
+            });
+
+            if (added > 0) {
+                reindexVariants();
+                updateStockTotal();
+                analyzeMatrix();
+            }
+            return added;
         }
 
         // Đánh lại index liên tục cho tên field Variants[i].X để MVC model binder bind đúng danh sách
@@ -402,10 +591,14 @@
             tbody.appendChild(createRow());
             reindexVariants();
             updateStockTotal();
+            analyzeMatrix();
         });
         tbody.addEventListener('input', function (e) {
             if (e.target && e.target.matches && e.target.matches('input[data-field="Stock"]')) {
                 updateStockTotal();
+            }
+            if (e.target && e.target.matches && (e.target.matches('input[data-field="Color"]') || e.target.matches('input[data-field="OptionName"]'))) {
+                analyzeMatrix();
             }
         });
         tbody.addEventListener('click', function (e) {
@@ -415,6 +608,7 @@
                 btn.closest('tr').remove();
                 reindexVariants();
                 updateStockTotal();
+                analyzeMatrix();
             }
         });
         tbody.addEventListener('change', function (e) {
@@ -422,8 +616,46 @@
                 onPriceTypeChange(e.target);
             }
         });
+
+        var fillMissingBtn = document.getElementById('btnFillMissingVariants');
+        if (fillMissingBtn) {
+            fillMissingBtn.addEventListener('click', function () {
+                var missing = analyzeMatrix();
+                appendGeneratedPairs(missing);
+            });
+        }
+
+        var toggleGenBtn = document.getElementById('btnToggleMatrixGen');
+        var genPanel = document.getElementById('variantMatrixGenerator');
+        if (toggleGenBtn && genPanel) {
+            toggleGenBtn.addEventListener('click', function () {
+                var hidden = genPanel.classList.toggle('d-none');
+                toggleGenBtn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+            });
+        }
+
+        var genBtn = document.getElementById('btnGenerateMatrix');
+        if (genBtn) {
+            genBtn.addEventListener('click', function () {
+                var colorsRaw = (document.getElementById('matrixColorsInput')?.value || '').split(',');
+                var optsRaw = (document.getElementById('matrixOptionsInput')?.value || '').split(',');
+                var colors = colorsRaw.map(function (s) { return s.trim(); }).filter(Boolean);
+                var opts = optsRaw.map(function (s) { return s.trim(); }).filter(Boolean);
+                if (colors.length === 0) return;
+                if (opts.length === 0) opts = ['Mặc định'];
+                var pairs = [];
+                colors.forEach(function (c) {
+                    opts.forEach(function (o) {
+                        pairs.push({ color: c, optionName: o });
+                    });
+                });
+                appendGeneratedPairs(pairs);
+            });
+        }
+
         reindexVariants();
         updateStockTotal();
+        analyzeMatrix();
     })();
 
     // ===== Discount Calculator =====

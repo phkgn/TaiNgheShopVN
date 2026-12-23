@@ -80,7 +80,7 @@ public class CartController : Controller
         var membershipLevel = summaryService.GetMembershipLevel(User);
         var result = summaryService.Build(items, membershipLevel);
         if (result.CouponCleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
-        return BuildCartJson(items, result.Summary);
+        return BuildCartJson(items, result.Summary, MembershipHelper.GetFreeShippingThreshold(membershipLevel));
     }
 
     private async Task<object> BuildCartSummaryAsync()
@@ -90,10 +90,13 @@ public class CartController : Controller
         var membershipLevel = await summaryService.GetMembershipLevelAsync(User);
         var result = await summaryService.BuildAsync(items, membershipLevel);
         if (result.CouponCleared) TempData["Info"] = CartSummaryService.StaleCouponMessage;
-        return BuildCartJson(items, result.Summary);
+        return BuildCartJson(items, result.Summary, MembershipHelper.GetFreeShippingThreshold(membershipLevel));
     }
 
-    private static object BuildCartJson(List<TaiNgheVN.Core.Models.CartItem> items, CartPricingSummary summary)
+    private static object BuildCartJson(
+        List<TaiNgheVN.Core.Models.CartItem> items,
+        CartPricingSummary summary,
+        long freeShippingThreshold = MembershipHelper.BronzeFreeShippingThreshold)
     {
         var finalTotal = summary.GoodsTotal;
         return new
@@ -115,6 +118,7 @@ public class CartController : Controller
             itemCount = items.Sum(i => i.Quantity),
             subtotal = summary.Subtotal,
             subtotalFormatted = summary.Subtotal.ToString("N0") + " ₫",
+            freeShippingThreshold,
             discountPercent = summary.MembershipDiscountPercent,
             discountAmount = summary.MembershipDiscountAmount,
             discountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
@@ -452,13 +456,14 @@ public class CartController : Controller
     public async Task<IActionResult> ChangeVariantJson(int productId, int oldVariantId, int newVariantId)
     {
         if (oldVariantId == newVariantId)
-            return Json(new { success = true, message = "Không đổi.", cart = await BuildCartSummaryAsync() });
+            return Json(new { success = true, message = "Không đổi.", merged = false, activeVariantId = newVariantId, cart = await BuildCartSummaryAsync() });
         var product = await _productRepo.GetByIdAsync(productId);
         if (product is null) return Json(new { success = false, message = "Sản phẩm không tồn tại." });
         var cart = _cart.GetCart();
         var oldItem = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == oldVariantId);
         if (oldItem is null) return Json(new { success = false, message = "Không tìm thấy sản phẩm trong giỏ." });
         int qty = oldItem.Quantity;
+        bool merged = false;
         if (newVariantId > 0)
         {
             var nv = await _db.ProductVariants.Include(v => v.Product).FirstOrDefaultAsync(v => v.Id == newVariantId && v.ProductId == productId);
@@ -468,6 +473,7 @@ public class CartController : Controller
             var existingQty = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == newVariantId)?.Quantity ?? 0;
             if ((long)existingQty + qty > nv.Stock)
                 return Json(new { success = false, message = $"Không đủ hàng cho biến thể mới. Tồn kho: {nv.Stock}." });
+            merged = existingQty > 0;
             _cart.RemoveItem(productId, oldVariantId);
             _cart.AddItem(productId, product.Name, price, product.ImageUrl, qty, newVariantId, $"{nv.Color} - {nv.OptionName}");
         }
@@ -479,10 +485,11 @@ public class CartController : Controller
             var basePrice = CartPricing.ResolveUnitPrice(product, null);
             if (basePrice <= 0) return Json(new { success = false, message = InvalidUnitPriceMessage(product) });
             if (qty > product.Stock) return Json(new { success = false, message = $"Không đủ hàng. Tồn kho: {product.Stock}." });
+            merged = cart.Any(c => c.ProductId == productId && c.VariantId == 0);
             _cart.RemoveItem(productId, oldVariantId);
             _cart.AddItem(productId, product.Name, basePrice, product.ImageUrl, qty);
         }
-        return Json(new { success = true, message = "Đã đổi biến thể.", cart = await BuildCartSummaryAsync() });
+        return Json(new { success = true, message = "Đã đổi biến thể.", merged, activeVariantId = newVariantId, cart = await BuildCartSummaryAsync() });
     }
 
     // POST: Cart/UpdateQuantity

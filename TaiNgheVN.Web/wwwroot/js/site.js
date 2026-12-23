@@ -572,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function () {
                     ${it.imageUrl ? `<img src="${escapeHtml(it.imageUrl)}" width="60" height="60" class="rounded me-3 border mini-cart-thumb" alt="" />` : `<div class="rounded me-3 border d-flex align-items-center justify-content-center mini-cart-thumb-placeholder"><i class="bi bi-headphones"></i></div>`}
                     <div class="flex-grow-1">
                         <h6 class="mb-0 fs-6 text-truncate mini-cart-name">${escapeHtml(it.productName)}</h6>
-                        ${it.variantInfo ? `<small class="text-muted d-block">${escapeHtml(it.variantInfo)}</small>` : ``}
+                        ${it.variantInfo ? `<span class="variant-pill variant-pill--sm"><i class="bi bi-sliders2" aria-hidden="true"></i><span>${escapeHtml(it.variantInfo)}</span></span>` : ``}
                         <div class="fw-bold mini-cart-price">${escapeHtml(it.unitPriceFormatted)}</div>
                         <div class="d-flex align-items-center gap-1 mt-1">
                             <button class="btn btn-sm btn-outline-secondary mini-qty" data-act="dec" aria-label="Giảm">−</button>
@@ -644,7 +644,367 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // --- 7. QUICK VIEW (single global handler, reuse modal instance) ---
+    // --- 7. SHARED 2-WAY VARIANT PICKER (SSOT for Details + QuickView) ---
+    window.TaiNgheVariantPicker = (function () {
+        function pickBestVariant(list) {
+            if (!Array.isArray(list) || list.length === 0) return null;
+            var sorted = list.slice().sort(function (a, b) {
+                var aIn = Number(a.stock || 0) > 0 ? 1 : 0;
+                var bIn = Number(b.stock || 0) > 0 ? 1 : 0;
+                if (aIn !== bIn) return bIn - aIn;
+                return Number(a.price || 0) - Number(b.price || 0);
+            });
+            return sorted[0];
+        }
+
+        function init(cfg) {
+            var variants = Array.isArray(cfg.variants) ? cfg.variants : [];
+            var colorBtns = Array.prototype.slice.call(cfg.colorBtns || []);
+            var optionBtns = Array.prototype.slice.call(cfg.optionBtns || []);
+            var selectedColor = cfg.initialColor || null;
+            var selectedOption = cfg.initialOption || null;
+            var onChange = typeof cfg.onChange === 'function' ? cfg.onChange : function () { };
+
+            if (optionBtns.length === 0 && selectedColor) {
+                var cm = variants.find(function (v) { return v.color === selectedColor; });
+                selectedOption = cm ? cm.optionName : 'Mặc định';
+            }
+
+            function findMatch(c, o) {
+                if (!c || !o) return null;
+                return variants.find(function (v) { return v.color === c && v.optionName === o; }) || null;
+            }
+
+            function syncUi() {
+                colorBtns.forEach(function (btn) {
+                    var c = btn.dataset.color || '';
+                    var active = c === selectedColor;
+                    btn.classList.toggle('active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    var compatible = !selectedOption || variants.some(function (v) {
+                        return v.color === c && v.optionName === selectedOption;
+                    });
+                    btn.classList.toggle('is-alt-combo', !compatible);
+                    if (!compatible) {
+                        btn.setAttribute('title', 'Màu này đi kèm tùy chọn khác — bấm để tự chuyển');
+                    } else {
+                        btn.removeAttribute('title');
+                    }
+                });
+
+                optionBtns.forEach(function (btn) {
+                    var o = btn.dataset.option || '';
+                    var active = o === selectedOption;
+                    btn.classList.toggle('active', active);
+                    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+                    var compatible = !selectedColor || variants.some(function (v) {
+                        return v.color === selectedColor && v.optionName === o;
+                    });
+                    btn.classList.toggle('is-alt-combo', !compatible);
+                    btn.disabled = false;
+                    btn.classList.remove('opacity-50');
+                    if (!compatible) {
+                        btn.setAttribute('title', 'Tùy chọn này có ở màu khác — bấm để tự chuyển màu');
+                    } else {
+                        btn.removeAttribute('title');
+                    }
+                });
+
+                var match = findMatch(selectedColor, selectedOption);
+                onChange({ color: selectedColor, option: selectedOption, match: match });
+            }
+
+            function selectColor(color) {
+                var hadOption = !!selectedOption;
+                selectedColor = color;
+                var forColor = variants.filter(function (v) { return v.color === selectedColor; });
+                if (optionBtns.length === 0) {
+                    selectedOption = forColor.length ? forColor[0].optionName : 'Mặc định';
+                } else if (!findMatch(selectedColor, selectedOption)) {
+                    if (forColor.length === 1) {
+                        selectedOption = forColor[0].optionName;
+                    } else if (hadOption && forColor.length > 0) {
+                        var best = pickBestVariant(forColor);
+                        selectedOption = best ? best.optionName : null;
+                    } else {
+                        selectedOption = null;
+                    }
+                }
+                syncUi();
+            }
+
+            function selectOption(option) {
+                var hadColor = !!selectedColor;
+                selectedOption = option;
+                var forOption = variants.filter(function (v) { return v.optionName === selectedOption; });
+                if (!findMatch(selectedColor, selectedOption)) {
+                    if (forOption.length === 1) {
+                        selectedColor = forOption[0].color;
+                    } else if (hadColor && forOption.length > 0) {
+                        var best = pickBestVariant(forOption);
+                        selectedColor = best ? best.color : null;
+                    } else {
+                        selectedColor = null;
+                    }
+                }
+                syncUi();
+            }
+
+            colorBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    selectColor(btn.dataset.color || null);
+                });
+            });
+
+            optionBtns.forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    selectOption(btn.dataset.option || null);
+                });
+            });
+
+            if (selectedColor && !findMatch(selectedColor, selectedOption)) {
+                var initForColor = variants.filter(function (v) { return v.color === selectedColor; });
+                if (initForColor.length === 1) {
+                    selectedOption = initForColor[0].optionName;
+                } else if (selectedOption && initForColor.length > 0) {
+                    var initBest = pickBestVariant(initForColor);
+                    selectedOption = initBest ? initBest.optionName : null;
+                }
+            }
+
+            syncUi();
+
+            return {
+                selectColor: selectColor,
+                selectOption: selectOption,
+                getState: function () {
+                    return { color: selectedColor, option: selectedOption, match: findMatch(selectedColor, selectedOption) };
+                }
+            };
+        }
+
+        return { init: init, pickBestVariant: pickBestVariant };
+    })();
+
+    // --- 7b. QUICK VIEW & MANDATORY VARIANT PICKER (single global handler, reuse modal instance) ---
+    function openQuickViewModal(url, titleText) {
+        const modalEl = document.getElementById('quickViewModal');
+        const body = document.getElementById('quickViewModalBody');
+        const titleEl = document.getElementById('quickViewLabel');
+        if (!modalEl || !body || !url) {
+            if (url) window.location.href = url.replace(/\/QuickView\?id=(\d+).*/, '/Details/$1');
+            return;
+        }
+        if (titleEl) titleEl.textContent = titleText || 'Xem nhanh sản phẩm';
+        body.innerHTML = '<div class="d-flex justify-content-center p-5"><div class="spinner-border text-primary" role="status"></div></div>';
+        bootstrap.Modal.getOrCreateInstance(modalEl).show();
+        fetch(url, { headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+            .then(res => {
+                if (!res.ok) throw new Error('HTTP ' + res.status);
+                return res.text();
+            })
+            .then(html => {
+                body.innerHTML = html;
+                syncCompareUI();
+                initQuickViewVariants(body, modalEl);
+            })
+            .catch(() => {
+                const fallbackUrl = url.replace(/\/QuickView\?id=(\d+).*/, '/Details/$1');
+                body.innerHTML = '<div class="p-4 text-center text-danger">Không tải được. <a href="' + escapeHtml(fallbackUrl) + '">Mở trang chi tiết</a></div>';
+            });
+    }
+
+    function initQuickViewVariants(container, modalEl) {
+        const root = container.querySelector('.js-qv-root');
+        if (!root) return;
+
+        const hasVariants = root.dataset.hasVariants === 'true';
+        const intent = root.dataset.intent || '';
+        const lowStockThreshold = parseInt(root.dataset.lowStockThreshold || '5', 10) || 5;
+        const addForm = root.querySelector('.js-qv-add-form');
+        const addBtn = root.querySelector('.js-qv-add-btn');
+        const buyNowBtn = root.querySelector('.js-qv-buynow-btn');
+        const variantIdInput = root.querySelector('.js-qv-variant-id');
+
+        if (hasVariants) {
+            let variants = [];
+            try {
+                variants = JSON.parse(root.dataset.variants || '[]');
+            } catch (_) {
+                variants = [];
+            }
+
+            const colorBtns = root.querySelectorAll('.js-qv-color-btn');
+            const optionBtns = root.querySelectorAll('.js-qv-option-btn');
+            const priceEl = root.querySelector('.js-qv-price');
+            const origPriceEl = root.querySelector('.js-qv-orig-price');
+            const discountEl = root.querySelector('.js-qv-discount');
+            const stockBadgeEl = root.querySelector('.js-qv-stock-badge');
+            const promptEl = root.querySelector('.js-qv-prompt');
+            const promptTextEl = root.querySelector('.js-qv-prompt-text');
+            const skuWrapEl = root.querySelector('.js-qv-sku-wrap');
+            const skuEl = root.querySelector('.js-qv-sku');
+
+            const activeColor = root.querySelector('.js-qv-color-btn.active');
+            const activeOpt = root.querySelector('.js-qv-option-btn.active');
+
+            window.TaiNgheVariantPicker.init({
+                variants: variants,
+                colorBtns: colorBtns,
+                optionBtns: optionBtns,
+                initialColor: activeColor ? (activeColor.dataset.color || null) : null,
+                initialOption: activeOpt ? (activeOpt.dataset.option || null) : null,
+                onChange: function (state) {
+                    const match = state.match;
+                    if (!match) {
+                        if (variantIdInput) variantIdInput.value = '0';
+                        if (buyNowBtn) {
+                            buyNowBtn.setAttribute('data-variant-id', '0');
+                            buyNowBtn.disabled = true;
+                        }
+                        if (addBtn) addBtn.disabled = true;
+                        if (skuWrapEl) skuWrapEl.classList.add('d-none');
+                        if (promptEl) {
+                            promptEl.classList.remove('is-selected');
+                            const icon = promptEl.querySelector('i');
+                            if (icon) icon.className = 'bi bi-sliders2';
+                        }
+                        if (promptTextEl) {
+                            promptTextEl.textContent = state.color && !state.option
+                                ? 'Vui lòng chọn tùy chọn cho màu ' + state.color + '.'
+                                : (!state.color && state.option
+                                    ? 'Vui lòng chọn màu sắc cho tùy chọn ' + state.option + '.'
+                                    : 'Vui lòng chọn phân loại sản phẩm trước khi ' + (intent === 'buynow' ? 'mua ngay.' : 'thêm vào giỏ.'));
+                        }
+                        return;
+                    }
+
+                    if (priceEl) priceEl.textContent = Number(match.price).toLocaleString('vi') + '₫';
+                    if (origPriceEl) {
+                        const showOrig = match.isOnSale === true && match.originalPrice != null;
+                        origPriceEl.textContent = showOrig ? Number(match.originalPrice).toLocaleString('vi') + '₫' : '';
+                        origPriceEl.classList.toggle('d-none', !showOrig);
+                    }
+                    if (discountEl) {
+                        const disc = Number(match.discountPercentage) || 0;
+                        const showDisc = match.isOnSale === true && disc > 0;
+                        discountEl.textContent = showDisc ? '-' + disc + '%' : '';
+                        discountEl.classList.toggle('d-none', !showDisc);
+                    }
+                    if (stockBadgeEl) {
+                        if (match.stock <= 0) {
+                            stockBadgeEl.className = 'badge badge--neutral js-qv-stock-badge';
+                            stockBadgeEl.textContent = 'Hết hàng';
+                        } else if (match.stock < lowStockThreshold) {
+                            stockBadgeEl.className = 'badge badge--warning js-qv-stock-badge';
+                            stockBadgeEl.textContent = 'Chỉ còn ' + match.stock;
+                        } else {
+                            stockBadgeEl.className = 'badge badge--success js-qv-stock-badge';
+                            stockBadgeEl.textContent = 'Còn hàng (' + match.stock + ')';
+                        }
+                    }
+                    if (skuEl) skuEl.textContent = match.sku || '—';
+                    if (skuWrapEl) skuWrapEl.classList.remove('d-none');
+
+                    if (promptEl) {
+                        promptEl.classList.add('is-selected');
+                        const icon = promptEl.querySelector('i');
+                        if (icon) icon.className = match.stock > 0 ? 'bi bi-check-circle-fill text-success' : 'bi bi-x-circle text-danger';
+                    }
+                    if (promptTextEl) {
+                        promptTextEl.innerHTML = 'Đã chọn: <strong>' + escapeHtml(match.color + ' — ' + match.optionName) + '</strong>';
+                    }
+
+                    if (variantIdInput) variantIdInput.value = String(match.id);
+                    const available = match.stock > 0;
+                    if (addBtn) {
+                        addBtn.disabled = !available;
+                        const lbl = addBtn.querySelector('span');
+                        if (lbl) lbl.textContent = available ? 'Thêm vào giỏ' : 'Hết hàng';
+                    }
+                    if (buyNowBtn) {
+                        buyNowBtn.setAttribute('data-variant-id', String(match.id));
+                        buyNowBtn.disabled = !available;
+                    }
+                }
+            });
+        }
+
+        if (addForm) {
+            addForm.addEventListener('submit', function (e) {
+                e.preventDefault();
+                const pid = addForm.querySelector('[name="productId"]')?.value;
+                const vid = addForm.querySelector('[name="variantId"]')?.value || '0';
+                const qty = addForm.querySelector('[name="quantity"]')?.value || '1';
+                if (hasVariants && (!vid || Number(vid) <= 0)) {
+                    showToast('Vui lòng chọn phân loại sản phẩm trước khi thêm vào giỏ.', 'warning');
+                    return;
+                }
+                if (addBtn) addBtn.disabled = true;
+                fetch('/Cart/AddJson', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': getCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: new URLSearchParams({ productId: pid, quantity: qty, variantId: vid })
+                })
+                    .then(res => res.json().then(j => ({ ok: res.ok, data: j }), () => ({ ok: false, data: null })))
+                    .then(result => {
+                        const data = result.data;
+                        if (!result.ok || !data || !data.success) {
+                            showToast((data && data.message) || 'Không thể thêm vào giỏ', 'error');
+                            return;
+                        }
+                        if (data.cart && typeof data.cart.itemCount !== 'undefined') updateCartBadge(data.cart.itemCount);
+                        showToast(data.message || 'Đã thêm vào giỏ hàng.', 'success');
+                        if (window.refreshMiniCart) window.refreshMiniCart();
+                        if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+                    })
+                    .catch(() => showToast('Không thể thêm vào giỏ', 'error'))
+                    .finally(() => { if (addBtn) addBtn.disabled = false; });
+            });
+        }
+
+        if (buyNowBtn) {
+            buyNowBtn.addEventListener('click', function () {
+                if (buyNowBtn.disabled) return;
+                const pid = buyNowBtn.getAttribute('data-product-id');
+                const vid = buyNowBtn.getAttribute('data-variant-id') || '0';
+                if (hasVariants && (!vid || Number(vid) <= 0)) {
+                    showToast('Vui lòng chọn phân loại sản phẩm trước khi mua ngay.', 'warning');
+                    return;
+                }
+                buyNowBtn.disabled = true;
+                fetch('/Cart/AddJson', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded',
+                        'RequestVerificationToken': getCsrfToken(),
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: new URLSearchParams({ productId: pid, quantity: '1', variantId: vid })
+                })
+                    .then(res => res.json().then(j => ({ ok: res.ok, data: j }), () => ({ ok: false, data: null })))
+                    .then(result => {
+                        const data = result.data;
+                        if (!result.ok || !data || !data.success) {
+                            showToast((data && data.message) || 'Không thể mua ngay sản phẩm này', 'error');
+                            buyNowBtn.disabled = false;
+                            return;
+                        }
+                        if (data.cart && typeof data.cart.itemCount !== 'undefined') updateCartBadge(data.cart.itemCount);
+                        window.location.href = '/Checkout';
+                    })
+                    .catch(() => {
+                        showToast('Không thể mua ngay sản phẩm này', 'error');
+                        buyNowBtn.disabled = false;
+                    });
+            });
+        }
+    }
+
     // Safety net: never leave a stuck backdrop / frozen page after the last modal closes
     document.addEventListener('hidden.bs.modal', function () {
         if (document.querySelectorAll('.modal.show').length > 0) return;
@@ -658,25 +1018,7 @@ document.addEventListener('DOMContentLoaded', function () {
         const qvBtn = e.target.closest('[data-quickview-url]');
         if (qvBtn) {
             e.preventDefault();
-            const url = qvBtn.dataset.quickviewUrl;
-            const modalEl = document.getElementById('quickViewModal');
-            const body = document.getElementById('quickViewModalBody');
-            if (!modalEl || !body || !url) {
-                if (url) window.location.href = url.replace('/QuickView?id=', '/Details/');
-                return;
-            }
-            body.innerHTML = '<div class="d-flex justify-content-center p-5"><div class="spinner-border text-primary" role="status"></div></div>';
-            bootstrap.Modal.getOrCreateInstance(modalEl).show();
-            fetch(url)
-                .then(res => {
-                    if (!res.ok) throw new Error('HTTP ' + res.status);
-                    return res.text();
-                })
-                .then(html => {
-                    body.innerHTML = html;
-                    syncCompareUI();
-                })
-                .catch(() => { body.innerHTML = '<div class="p-4 text-center text-danger">Không tải được. <a href="' + url.replace('/QuickView?id=', '/Details/') + '">Mở trang chi tiết</a></div>'; });
+            openQuickViewModal(qvBtn.dataset.quickviewUrl, 'Xem nhanh sản phẩm');
             return;
         }
 
@@ -772,14 +1114,21 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Buy Now directly from any product card -> add to cart and jump straight to /Checkout
+    // Buy Now directly from any product card -> require variant picker if product has variants
     document.addEventListener('click', function (e) {
         const buyBtn = e.target.closest('.js-buy-now-btn');
         if (!buyBtn || buyBtn.disabled) return;
         e.preventDefault();
-        const token = getCsrfToken();
         const pid = buyBtn.getAttribute('data-product-id');
         const vid = buyBtn.getAttribute('data-variant-id') || '0';
+        const card = buyBtn.closest('[data-has-variants]');
+        const hasVariants = buyBtn.getAttribute('data-has-variants') === 'true'
+            || (card && card.getAttribute('data-has-variants') === 'true');
+        if (hasVariants && (!vid || Number(vid) <= 0)) {
+            openQuickViewModal('/Products/QuickView?id=' + encodeURIComponent(pid) + '&intent=buynow', 'Chọn phân loại để mua ngay');
+            return;
+        }
+        const token = getCsrfToken();
         buyBtn.disabled = true;
         fetch('/Cart/AddJson', {
             method: 'POST',
@@ -807,15 +1156,22 @@ document.addEventListener('DOMContentLoaded', function () {
             });
     });
 
-    // Add to cart from any product card, without a full page reload.
+    // Add to cart from any product card, without a full page reload (opens variant picker when needed).
     document.addEventListener('submit', function (e) {
         const form = e.target.closest('.js-add-cart-form');
         if (!form) return;
         e.preventDefault();
-        const token = getCsrfToken();
         const pid = form.querySelector('[name="productId"]')?.value;
         const qty = form.querySelector('[name="quantity"]')?.value || '1';
         const vid = form.querySelector('[name="variantId"]')?.value || '0';
+        const card = form.closest('[data-has-variants]');
+        const hasVariants = form.getAttribute('data-has-variants') === 'true'
+            || (card && card.getAttribute('data-has-variants') === 'true');
+        if (hasVariants && (!vid || Number(vid) <= 0)) {
+            openQuickViewModal('/Products/QuickView?id=' + encodeURIComponent(pid) + '&intent=add', 'Chọn phân loại sản phẩm');
+            return;
+        }
+        const token = getCsrfToken();
         const btn = form.querySelector('button[type="submit"]');
         if (btn) btn.disabled = true;
         fetch('/Cart/AddJson', {

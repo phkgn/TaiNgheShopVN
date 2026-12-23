@@ -123,9 +123,6 @@
                         {
                             var p = Model[colIdx];
                             var hasVariants = p.Variants?.Any() == true;
-                            var defaultVariant = hasVariants
-                                ? (p.Variants!.FirstOrDefault(v => v.Stock > 0) ?? p.Variants!.First())
-                                : null;
                             var pStock = p.EffectiveStock;
                             var isLowest = p.DisplayPrice == minPrice && prices.Count(x => x == minPrice) < Model.Count;
 
@@ -167,10 +164,13 @@
                                 <div class="cmp-product-actions">
                                     @if (pStock > 0)
                                     {
-                                        <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form flex-fill">
+                                        <form asp-controller="Cart" asp-action="Add" method="post"
+                                              class="js-add-cart-form flex-fill"
+                                              data-has-variants="@(hasVariants ? "true" : "false")"
+                                              data-product-id="@p.Id">
                                             @Html.AntiForgeryToken()
                                             <input type="hidden" name="productId" value="@p.Id" />
-                                            <input type="hidden" name="variantId" value="@(defaultVariant?.Id ?? 0)" />
+                                            <input type="hidden" name="variantId" value="0" />
                                             <input type="hidden" name="quantity" value="1" />
                                             <button type="submit" class="btn btn-secondary btn-sm w-100">
                                                 <i class="bi bi-bag-plus me-1" aria-hidden="true"></i>Thêm giỏ
@@ -179,7 +179,8 @@
                                         <button type="button"
                                                 class="btn btn-primary btn-sm js-buy-now-btn"
                                                 data-product-id="@p.Id"
-                                                data-variant-id="@(defaultVariant?.Id ?? 0)">
+                                                data-variant-id="0"
+                                                data-has-variants="@(hasVariants ? "true" : "false")">
                                             Mua ngay
                                         </button>
                                     }

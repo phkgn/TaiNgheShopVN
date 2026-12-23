@@ -266,8 +266,22 @@
                         </div>
                     }
 
-                    <div id="variantInfo" class="form-text mt-3">
-                        SKU: <span id="variantSKU" class="mono">@(defaultVariant?.SKU ?? "—")</span>
+                    <div id="variantInfo" class="form-text mt-3 d-flex flex-wrap align-items-center gap-2">
+                        @if (defaultVariant != null)
+                        {
+                            <span class="variant-pill mt-0" id="selectedVariantLabel" title="Phân loại đang chọn">
+                                <i class="bi bi-sliders2" aria-hidden="true"></i>
+                                <span>@defaultVariant.Color — @defaultVariant.OptionName</span>
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="variant-pill mt-0 d-none" id="selectedVariantLabel" title="Phân loại đang chọn">
+                                <i class="bi bi-sliders2" aria-hidden="true"></i>
+                                <span></span>
+                            </span>
+                        }
+                        <span>SKU: <span id="variantSKU" class="mono">@(defaultVariant?.SKU ?? "—")</span></span>
                     </div>
                 </div>
             }
@@ -582,16 +596,13 @@
 
 @section Scripts {
 <script nonce="@Context.GetCspNonce()">
-// ===== Variant selection =====
+// ===== Variant selection (uses shared 2-way TaiNgheVariantPicker SSOT) =====
 (function () {
     var productId = @product.Id;
     var hasVariants = @(variants.Any() ? "true" : "false");
     if (!hasVariants) return;
 
-    var variants = [];
     var lowStockThreshold = @(StockService.LowStockThreshold);
-    var selectedColor = null;
-    var selectedOption = null;
     var colorBtns = document.querySelectorAll('.variant-color-btn');
     var optionBtns = document.querySelectorAll('.variant-option-btn');
     var priceEl = document.getElementById('displayPrice');
@@ -605,81 +616,15 @@
 
     var presetColorBtn = document.querySelector('.variant-color-btn.active');
     var presetOptionBtn = document.querySelector('.variant-option-btn.active');
-    if (presetColorBtn) selectedColor = presetColorBtn.dataset.color;
-    if (presetOptionBtn) selectedOption = presetOptionBtn.dataset.option;
-    else if (optionBtns.length === 0) selectedOption = 'Mặc định';
+    var initialColor = presetColorBtn ? presetColorBtn.dataset.color : (colorBtns.length === 1 ? colorBtns[0].dataset.color : null);
+    var initialOption = presetOptionBtn ? presetOptionBtn.dataset.option : (optionBtns.length === 0 ? 'Mặc định' : null);
 
-    fetch('/Products/Variants/' + productId, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
-        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(function (data) {
-            if (!Array.isArray(data)) return;
-            variants = data;
-            if (!selectedColor && colorBtns.length === 1) {
-                colorBtns[0].click();
-            } else if (selectedColor) {
-                updateSelection();
-            }
-        });
-
-    colorBtns.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            selectedColor = this.dataset.color;
-            colorBtns.forEach(function (b) {
-                var active = b.dataset.color === selectedColor;
-                b.classList.toggle('active', active);
-                b.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            var availableOptions = variants
-                .filter(function (v) { return v.color === selectedColor; })
-                .map(function (v) { return v.optionName; });
-            optionBtns.forEach(function (ob) {
-                var isAvailable = availableOptions.indexOf(ob.dataset.option) >= 0;
-                ob.disabled = !isAvailable;
-                ob.classList.toggle('opacity-50', !isAvailable);
-            });
-            updateSelection();
-        });
-    });
-
-    optionBtns.forEach(function (btn) {
-        btn.addEventListener('click', function () {
-            selectedOption = this.dataset.option;
-            optionBtns.forEach(function (b) {
-                var active = b.dataset.option === selectedOption;
-                b.classList.toggle('active', active);
-                b.setAttribute('aria-pressed', active ? 'true' : 'false');
-            });
-            updateSelection();
-        });
-    });
-
-    function updateSelection() {
-        if (!selectedColor) return;
-
-        if (optionBtns.length === 0) {
-            selectedOption = 'Mặc định';
-        } else if (optionBtns.length === 1) {
-            selectedOption = optionBtns[0].dataset.option;
-            optionBtns[0].classList.add('active');
-            optionBtns[0].setAttribute('aria-pressed', 'true');
-        }
-
-        if (!selectedOption) {
-            if (addBtn) {
-                addBtn.disabled = true;
-                addBtn.innerHTML = '<i class="bi bi-bag-plus"></i> Chọn tùy chọn';
-            }
-            return;
-        }
-
-        var match = variants.find(function (v) {
-            return v.color === selectedColor && v.optionName === selectedOption;
-        });
-
+    function applyVariantState(state) {
+        var match = state.match;
         if (!match) {
             if (addBtn) {
                 addBtn.disabled = true;
-                addBtn.innerHTML = '<i class="bi bi-bag-plus"></i> Không có sẵn';
+                addBtn.innerHTML = '<i class="bi bi-bag-plus"></i> ' + (state.color ? 'Chọn tùy chọn' : 'Chọn phân loại');
             }
             if (buyBtn) buyBtn.disabled = true;
             if (variantInfo) variantInfo.hidden = true;
@@ -687,8 +632,15 @@
         }
 
         if (priceEl) priceEl.textContent = Number(match.price).toLocaleString('vi') + '₫';
+        var stickyPriceEl = document.querySelector('#stickyBuyBar .price');
+        if (stickyPriceEl) stickyPriceEl.textContent = Number(match.price).toLocaleString('vi') + '₫';
+        var selectedVariantLabel = document.getElementById('selectedVariantLabel');
+        if (selectedVariantLabel) {
+            var labelSpan = selectedVariantLabel.querySelector('span');
+            if (labelSpan) labelSpan.textContent = match.color + ' — ' + match.optionName;
+            selectedVariantLabel.classList.remove('d-none');
+        }
 
-        // Badge sale + giá gốc theo đúng variant đang chọn (fixed không hưởng sale; extra có % riêng)
         var originalPriceEl = document.getElementById('displayOriginalPrice');
         var discountBadgeEl = document.getElementById('displayDiscountBadge');
         var variantOnSale = match.isOnSale === true;
@@ -736,6 +688,20 @@
         }
         if (buyBtn) buyBtn.disabled = !available;
     }
+
+    fetch('/Products/Variants/' + productId, { headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+        .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        .then(function (data) {
+            if (!Array.isArray(data) || !window.TaiNgheVariantPicker) return;
+            window.TaiNgheVariantPicker.init({
+                variants: data,
+                colorBtns: colorBtns,
+                optionBtns: optionBtns,
+                initialColor: initialColor,
+                initialOption: initialOption,
+                onChange: applyVariantState
+            });
+        });
 })();
 
 // ===== Gallery =====

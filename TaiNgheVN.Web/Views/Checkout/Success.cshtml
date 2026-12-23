@@ -223,10 +223,18 @@
                     {
                         <div class="checkout-summary__item">
                             <div class="checkout-summary__thumb">
-                                <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
+                                @if (!string.IsNullOrEmpty(item.Product?.ImageUrl))
+                                {
+                                    <img src="@item.Product.ImageUrl" alt="@(item.Product?.Name ?? "Sản phẩm")" />
+                                }
+                                else
+                                {
+                                    <i class="bi bi-headphones text-muted" aria-hidden="true"></i>
+                                }
                             </div>
                             <div class="overflow-hidden">
                                 <div class="checkout-summary__name">@(item.Product?.Name ?? "Sản phẩm")</div>
+                                <partial name="_VariantBadge" model="item.VariantInfo" />
                                 <div class="checkout-summary__meta">@item.UnitPrice.ToString("N0")₫ — Số lượng @item.Quantity</div>
                             </div>
                             <span class="checkout-summary__price">@((item.UnitPrice * item.Quantity).ToString("N0"))₫</span>

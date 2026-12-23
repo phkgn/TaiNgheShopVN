@@ -24,13 +24,14 @@
     long finalTotal = summary.GoodsTotal;
     var variantsMap = ViewBag.VariantsMap as Dictionary<int, List<ProductVariant>> ?? new Dictionary<int, List<ProductVariant>>();
     var availableCoupons = ViewBag.AvailableCoupons as List<Coupon> ?? new List<Coupon>();
+    var freeShipThreshold = ViewBag.FreeShippingThreshold is long t ? t : TaiNgheVN.Core.Entities.MembershipHelper.BronzeFreeShippingThreshold;
 }
 
 <div class="cart-page">
     <div class="page-header">
         <div>
             <h1>Giỏ hàng</h1>
-            <p class="page-subtitle mb-0">@Model.Sum(item => item.Quantity) sản phẩm trong giỏ của bạn.</p>
+            <p class="page-subtitle mb-0" id="cartItemCountSubtitle">@Model.Sum(item => item.Quantity) sản phẩm trong giỏ của bạn.</p>
         </div>
     </div>
 
@@ -48,12 +49,15 @@
     {
         <div class="cart-layout">
             <div>
-                <div class="cart-lines">
+                <div class="cart-lines" id="cartLines">
                     @foreach (var item in Model)
                     {
                         var hasVariants = variantsMap.ContainsKey(item.ProductId) && variantsMap[item.ProductId].Count > 0;
 
-                        <article class="cart-line">
+                        <article class="cart-line"
+                                 data-cart-line
+                                 data-product-id="@item.ProductId"
+                                 data-variant-id="@item.VariantId">
                             <div class="cart-line__image">
                                 @if (!string.IsNullOrEmpty(item.ImageUrl))
                                 {
@@ -69,54 +73,54 @@
                                 <div class="cart-line__name">
                                     <a asp-controller="Products" asp-action="Details" asp-route-id="@item.ProductId">@item.ProductName</a>
                                 </div>
-                                @if (!string.IsNullOrEmpty(item.VariantInfo))
-                                {
-                                    <div class="cart-line__variant">@item.VariantInfo</div>
-                                }
-                                <div class="cart-line__unit">@item.UnitPrice.ToString("N0")₫ / sản phẩm</div>
+                                <div class="js-cart-line-variant-wrap">
+                                    <partial name="_VariantBadge" model="item.VariantInfo" />
+                                </div>
+                                <div class="cart-line__unit js-cart-line-unit">@item.UnitPrice.ToString("N0")₫ / sản phẩm</div>
 
                                 @if (hasVariants)
                                 {
                                     var productVariants = variantsMap[item.ProductId];
-                                    <form asp-controller="Cart" asp-action="ChangeVariant" method="post" class="d-flex align-items-center gap-2 mt-2 w-100">
+                                    <form asp-controller="Cart" asp-action="ChangeVariant" method="post" class="js-change-variant-form d-flex align-items-center gap-2 mt-2 w-100">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="productId" value="@item.ProductId" />
                                         <input type="hidden" name="oldVariantId" value="@item.VariantId" />
-                                        <select name="newVariantId" class="form-select form-select-sm variant-select" aria-label="Chọn biến thể cho @item.ProductName">
+                                        <select name="newVariantId" class="form-select form-select-sm variant-select js-variant-select" aria-label="Chọn biến thể cho @item.ProductName">
                                             @foreach (var variant in productVariants)
                                             {
                                                 <option value="@variant.Id" selected="@(item.VariantId == variant.Id)"
+                                                        data-price="@variant.EffectivePrice"
                                                         title="@variant.EffectivePrice.ToString("N0")₫ — còn @variant.Stock">
-                                                    @variant.Color — @variant.OptionName
+                                                    @variant.Color — @variant.OptionName (@variant.EffectivePrice.ToString("N0")₫)
                                                 </option>
                                             }
                                         </select>
-                                        <button type="submit" class="btn btn-secondary btn-sm" title="Đổi biến thể" aria-label="Đổi biến thể">
-                                            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-                                        </button>
+                                        <noscript>
+                                            <button type="submit" class="btn btn-secondary btn-sm">Cập nhật</button>
+                                        </noscript>
                                     </form>
                                 }
                             </div>
 
                             <div class="cart-line__qty">
-                                <form asp-controller="Cart" asp-action="UpdateQuantity" method="post" class="qty" aria-label="Số lượng @item.ProductName">
+                                <form asp-controller="Cart" asp-action="UpdateQuantity" method="post" class="qty js-qty-form" aria-label="Số lượng @item.ProductName">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="productId" value="@item.ProductId" />
                                     <input type="hidden" name="variantId" value="@item.VariantId" />
-                                    <button type="submit" name="quantity" value="@(item.Quantity - 1)" aria-label="Giảm số lượng">
+                                    <button type="submit" name="quantity" value="@(item.Quantity - 1)" class="js-qty-dec" aria-label="Giảm số lượng">
                                         <i class="bi bi-dash" aria-hidden="true"></i>
                                     </button>
-                                    <span class="px-2 tnum" aria-live="polite">@item.Quantity</span>
-                                    <button type="submit" name="quantity" value="@(item.Quantity + 1)" aria-label="Tăng số lượng">
+                                    <span class="px-2 tnum js-qty-value" aria-live="polite">@item.Quantity</span>
+                                    <button type="submit" name="quantity" value="@(item.Quantity + 1)" class="js-qty-inc" aria-label="Tăng số lượng">
                                         <i class="bi bi-plus" aria-hidden="true"></i>
                                     </button>
                                 </form>
                             </div>
 
-                            <div class="cart-line__total"><span class="float-end">@item.Subtotal.ToString("N0")₫</span></div>
+                            <div class="cart-line__total"><span class="float-end js-cart-line-total">@item.Subtotal.ToString("N0")₫</span></div>
 
                             <div class="cart-line__remove">
-                                <form asp-controller="Cart" asp-action="Remove" method="post">
+                                <form asp-controller="Cart" asp-action="Remove" method="post" class="js-remove-form">
                                     @Html.AntiForgeryToken()
                                     <input type="hidden" name="productId" value="@item.ProductId" />
                                     <input type="hidden" name="variantId" value="@item.VariantId" />
@@ -142,22 +146,19 @@
                 </div>
             </div>
 
-            <aside class="cart-summary" aria-labelledby="cartSummaryTitle">
+            <aside class="cart-summary" aria-labelledby="cartSummaryTitle" data-freeship-threshold="@freeShipThreshold">
                 <h2 id="cartSummaryTitle">Tóm tắt đơn hàng</h2>
 
-                @{
-                    var freeShipThreshold = ViewBag.FreeShippingThreshold is long t ? t : TaiNgheVN.Core.Entities.MembershipHelper.BronzeFreeShippingThreshold;
-                }
-                <div class="freeship">
+                <div class="freeship" id="cartFreeshipBox">
                     @if (freeShipThreshold <= 0 || total >= freeShipThreshold)
                     {
-                        <p class="freeship__text text-success mb-0">
+                        <p class="freeship__text text-success mb-0" id="cartFreeshipText">
                             <i class="bi bi-truck" aria-hidden="true"></i> Đơn hàng được miễn phí giao hàng.
                         </p>
                     }
                     else
                     {
-                        <p class="freeship__text mb-0">
+                        <p class="freeship__text mb-0" id="cartFreeshipText">
                             Mua thêm <strong>@((freeShipThreshold - total).ToString("N0"))₫</strong> để được miễn phí giao hàng.
                         </p>
                     }
@@ -204,25 +205,19 @@
 
                 <div class="cart-summary__row mt-3">
                     <span>Tạm tính</span>
-                    <span>@total.ToString("N0")₫</span>
+                    <span id="cartSubtotal">@total.ToString("N0")₫</span>
                 </div>
-                @if (membershipPercent > 0 && membershipDiscount > 0)
-                {
-                    <div class="cart-summary__row text-success">
-                        <span>Giảm thành viên (@membershipPercent%)</span>
-                        <span>−@membershipDiscount.ToString("N0")₫</span>
-                    </div>
-                }
-                @if (couponDiscount > 0)
-                {
-                    <div class="cart-summary__row text-success">
-                        <span>Giảm giá (@couponDiscount%)</span>
-                        <span>−@couponAmount.ToString("N0")₫</span>
-                    </div>
-                }
+                <div class="cart-summary__row text-success @(membershipPercent > 0 && membershipDiscount > 0 ? "" : "d-none")" id="cartMemberRow">
+                    <span>Giảm thành viên (<span id="cartMemberPercent">@membershipPercent</span>%)</span>
+                    <span id="cartMemberDiscount">−@membershipDiscount.ToString("N0")₫</span>
+                </div>
+                <div class="cart-summary__row text-success @(couponDiscount > 0 ? "" : "d-none")" id="cartCouponRow">
+                    <span>Giảm giá (<span id="cartCouponPercent">@couponDiscount</span>%)</span>
+                    <span id="cartCouponDiscount">−@couponAmount.ToString("N0")₫</span>
+                </div>
                 <div class="cart-summary__row cart-summary__row--total">
                     <span>Tổng cộng</span>
-                    <strong>@finalTotal.ToString("N0")₫</strong>
+                    <strong id="cartFinalTotal">@finalTotal.ToString("N0")₫</strong>
                 </div>
                 <p class="cart-summary__note text-start mb-0">Tổng cộng chưa gồm phí vận chuyển — phí vận chuyển được tính ở bước thanh toán.</p>
 
@@ -239,9 +234,20 @@
 <script nonce="@Context.GetCspNonce()">
 (function() {
   function token() { const t = document.querySelector('input[name="__RequestVerificationToken"]'); return t ? t.value : ''; }
+  function fmtVnd(n) { return Number(n || 0).toLocaleString('vi-VN') + '₫'; }
+  function escHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
   async function post(url, params) {
     try {
-      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' }, body: new URLSearchParams(params) });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'RequestVerificationToken': token(),
+          'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: new URLSearchParams(params)
+      });
       let data = null;
       try { data = await res.json(); } catch (e) { data = null; }
       if (!res.ok) return data || { success: false, message: 'Có lỗi xảy ra, vui lòng tải lại trang.' };
@@ -250,30 +256,216 @@
       return { success: false, message: 'Không thể kết nối máy chủ, vui lòng thử lại.' };
     }
   }
-  function handleResult(data) {
-    if (data.success) { if (window.showToast) showToast(data.message, 'success'); setTimeout(() => location.reload(), 400); }
-    else if (window.showToast) showToast(data.message, 'error'); else alert(data.message);
+
+  function updateSummaryDom(cart) {
+    if (!cart) return;
+    const itemCount = Number(cart.itemCount || 0);
+    const subtitle = document.getElementById('cartItemCountSubtitle');
+    if (subtitle) subtitle.textContent = itemCount + ' sản phẩm trong giỏ của bạn.';
+
+    const badge = document.getElementById('cartBadgeNav');
+    if (badge) {
+      badge.textContent = String(itemCount);
+      badge.classList.toggle('d-none', itemCount <= 0);
+    }
+
+    const subtotalEl = document.getElementById('cartSubtotal');
+    if (subtotalEl) subtotalEl.textContent = fmtVnd(cart.subtotal);
+
+    const memberRow = document.getElementById('cartMemberRow');
+    const memberPct = document.getElementById('cartMemberPercent');
+    const memberAmt = document.getElementById('cartMemberDiscount');
+    const mAmt = Number(cart.membershipDiscountAmount || 0);
+    if (memberRow) memberRow.classList.toggle('d-none', mAmt <= 0);
+    if (memberPct) memberPct.textContent = String(cart.membershipDiscountPercent || 0);
+    if (memberAmt) memberAmt.textContent = '−' + fmtVnd(mAmt);
+
+    const couponRow = document.getElementById('cartCouponRow');
+    const couponPct = document.getElementById('cartCouponPercent');
+    const couponAmt = document.getElementById('cartCouponDiscount');
+    const cAmt = Number(cart.couponDiscountAmount || cart.couponAmount || 0);
+    if (couponRow) couponRow.classList.toggle('d-none', cAmt <= 0);
+    if (couponPct) couponPct.textContent = String(cart.couponDiscountPercent || 0);
+    if (couponAmt) couponAmt.textContent = '−' + fmtVnd(cAmt);
+
+    const finalEl = document.getElementById('cartFinalTotal');
+    if (finalEl) finalEl.textContent = fmtVnd(cart.finalTotal ?? cart.goodsTotal ?? cart.subtotal);
+
+    const summaryAside = document.querySelector('.cart-summary');
+    const threshold = Number(cart.freeShippingThreshold ?? summaryAside?.dataset.freeshipThreshold ?? 500000);
+    const fsText = document.getElementById('cartFreeshipText');
+    if (fsText) {
+      const subtotal = Number(cart.subtotal || 0);
+      if (threshold <= 0 || subtotal >= threshold) {
+        fsText.className = 'freeship__text text-success mb-0';
+        fsText.innerHTML = '<i class="bi bi-truck" aria-hidden="true"></i> Đơn hàng được miễn phí giao hàng.';
+      } else {
+        fsText.className = 'freeship__text mb-0';
+        fsText.innerHTML = 'Mua thêm <strong>' + fmtVnd(threshold - subtotal) + '</strong> để được miễn phí giao hàng.';
+      }
+    }
   }
-  document.querySelectorAll('form[action*="UpdateQuantity"]').forEach(f => {
-    f.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const q = (e.submitter && e.submitter.value);
-      const fd = new FormData(f);
-      const data = await post('/Cart/UpdateQuantityJson', { productId: fd.get('productId'), variantId: fd.get('variantId') || 0, quantity: q });
-      handleResult(data);
+
+  function updateCartLineDom(lineEl, item) {
+    if (!lineEl || !item) return;
+    lineEl.dataset.variantId = String(item.variantId);
+
+    const variantWrap = lineEl.querySelector('.js-cart-line-variant-wrap');
+    if (variantWrap) {
+      variantWrap.innerHTML = item.variantInfo
+        ? '<span class="variant-pill" title="Phân loại: ' + escHtml(item.variantInfo) + '"><i class="bi bi-sliders2" aria-hidden="true"></i><span>' + escHtml(item.variantInfo) + '</span></span>'
+        : '';
+    }
+
+    const unitEl = lineEl.querySelector('.js-cart-line-unit');
+    if (unitEl) unitEl.textContent = fmtVnd(item.unitPrice) + ' / sản phẩm';
+
+    const totalEl = lineEl.querySelector('.js-cart-line-total');
+    if (totalEl) totalEl.textContent = fmtVnd(item.subtotal);
+
+    const qtyVal = lineEl.querySelector('.js-qty-value');
+    if (qtyVal) qtyVal.textContent = String(item.quantity);
+    const decBtn = lineEl.querySelector('.js-qty-dec');
+    if (decBtn) decBtn.value = String(item.quantity - 1);
+    const incBtn = lineEl.querySelector('.js-qty-inc');
+    if (incBtn) incBtn.value = String(item.quantity + 1);
+
+    const oldVarInput = lineEl.querySelector('input[name="oldVariantId"]');
+    if (oldVarInput) oldVarInput.value = String(item.variantId);
+    lineEl.querySelectorAll('input[name="variantId"]').forEach(inp => { inp.value = String(item.variantId); });
+
+    const sel = lineEl.querySelector('.js-variant-select');
+    if (sel) sel.value = String(item.variantId);
+  }
+
+  function handleCouponResult(data) {
+    if (data.success) {
+      if (window.showToast) showToast(data.message, 'success');
+      setTimeout(() => location.reload(), 350);
+    } else if (window.showToast) {
+      showToast(data.message, 'error');
+    } else {
+      alert(data.message);
+    }
+  }
+
+  const cartLines = document.getElementById('cartLines');
+  if (cartLines) {
+    // Auto-update variant + price in-place on <select> change (no manual refresh button, no page reload)
+    cartLines.addEventListener('change', async (e) => {
+      const sel = e.target.closest('.js-variant-select');
+      if (!sel) return;
+      const form = sel.closest('.js-change-variant-form');
+      const lineEl = sel.closest('[data-cart-line]');
+      if (!form || !lineEl) return;
+
+      const productId = Number(form.querySelector('input[name="productId"]')?.value || 0);
+      const oldVariantId = Number(form.querySelector('input[name="oldVariantId"]')?.value || 0);
+      const newVariantId = Number(sel.value || 0);
+      if (oldVariantId === newVariantId) return;
+
+      lineEl.classList.add('is-updating');
+      sel.disabled = true;
+      const data = await post('/Cart/ChangeVariantJson', { productId, oldVariantId, newVariantId });
+      lineEl.classList.remove('is-updating');
+      sel.disabled = false;
+
+      if (!data.success) {
+        sel.value = String(oldVariantId);
+        if (window.showToast) showToast(data.message, 'error');
+        return;
+      }
+
+      const cart = data.cart;
+      const updatedItem = cart && Array.isArray(cart.items)
+        ? cart.items.find(i => Number(i.productId) === productId && Number(i.variantId) === newVariantId)
+        : null;
+
+      if (data.merged) {
+        const targetLine = cartLines.querySelector('[data-cart-line][data-product-id="' + productId + '"][data-variant-id="' + newVariantId + '"]');
+        if (targetLine && targetLine !== lineEl && updatedItem) {
+          updateCartLineDom(targetLine, updatedItem);
+          lineEl.remove();
+        } else if (updatedItem) {
+          updateCartLineDom(lineEl, updatedItem);
+        }
+      } else if (updatedItem) {
+        updateCartLineDom(lineEl, updatedItem);
+      }
+
+      updateSummaryDom(cart);
+      if (window.showToast) showToast(data.message || 'Đã cập nhật phân loại & giá.', 'success');
     });
-  });
-  document.querySelectorAll('form[action*="/Cart/Remove"]:not(.js-coupon-remove)').forEach(f => {
-    f.addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(f); handleResult(await post('/Cart/RemoveJson', { productId: fd.get('productId'), variantId: fd.get('variantId') || 0 })); });
-  });
-  document.querySelectorAll('form[action*="ChangeVariant"]').forEach(f => {
-    f.addEventListener('submit', async (e) => { e.preventDefault(); const fd = new FormData(f); handleResult(await post('/Cart/ChangeVariantJson', { productId: fd.get('productId'), oldVariantId: fd.get('oldVariantId'), newVariantId: fd.get('newVariantId') })); });
-  });
+
+    // Prevent full form post if user hits Enter inside variant form
+    cartLines.addEventListener('submit', async (e) => {
+      const changeForm = e.target.closest('.js-change-variant-form');
+      if (changeForm) {
+        e.preventDefault();
+        return;
+      }
+
+      const qtyForm = e.target.closest('.js-qty-form');
+      if (qtyForm) {
+        e.preventDefault();
+        const lineEl = qtyForm.closest('[data-cart-line]');
+        const q = Number(e.submitter && e.submitter.value);
+        const fd = new FormData(qtyForm);
+        const productId = Number(fd.get('productId') || 0);
+        const variantId = Number(fd.get('variantId') || 0);
+        if (lineEl) lineEl.classList.add('is-updating');
+        const data = await post('/Cart/UpdateQuantityJson', { productId, variantId, quantity: q });
+        if (lineEl) lineEl.classList.remove('is-updating');
+        if (!data.success) {
+          if (window.showToast) showToast(data.message, 'error');
+          return;
+        }
+        const cart = data.cart;
+        if (!cart || !cart.items || cart.items.length === 0) {
+          location.reload();
+          return;
+        }
+        const updatedItem = cart.items.find(i => Number(i.productId) === productId && Number(i.variantId) === variantId);
+        if (!updatedItem) {
+          if (lineEl) lineEl.remove();
+        } else {
+          updateCartLineDom(lineEl, updatedItem);
+        }
+        updateSummaryDom(cart);
+        return;
+      }
+
+      const rmForm = e.target.closest('.js-remove-form');
+      if (rmForm) {
+        e.preventDefault();
+        const lineEl = rmForm.closest('[data-cart-line]');
+        const fd = new FormData(rmForm);
+        const productId = Number(fd.get('productId') || 0);
+        const variantId = Number(fd.get('variantId') || 0);
+        if (lineEl) lineEl.classList.add('is-updating');
+        const data = await post('/Cart/RemoveJson', { productId, variantId });
+        if (!data.success) {
+          if (lineEl) lineEl.classList.remove('is-updating');
+          if (window.showToast) showToast(data.message, 'error');
+          return;
+        }
+        const cart = data.cart;
+        if (!cart || !cart.items || cart.items.length === 0) {
+          location.reload();
+          return;
+        }
+        if (lineEl) lineEl.remove();
+        updateSummaryDom(cart);
+        if (window.showToast) showToast(data.message || 'Đã xóa sản phẩm.', 'success');
+      }
+    });
+  }
+
   const applyForm = document.querySelector('.js-coupon-apply');
-  if (applyForm) applyForm.addEventListener('submit', async (e) => { e.preventDefault(); const code = document.getElementById('couponInput').value; handleResult(await post('/Cart/ApplyCouponJson', { code })); });
-  document.querySelectorAll('.js-apply-code').forEach(b => b.addEventListener('click', async () => { handleResult(await post('/Cart/ApplyCouponJson', { code: b.dataset.code })); }));
+  if (applyForm) applyForm.addEventListener('submit', async (e) => { e.preventDefault(); const code = document.getElementById('couponInput').value; handleCouponResult(await post('/Cart/ApplyCouponJson', { code })); });
+  document.querySelectorAll('.js-apply-code').forEach(b => b.addEventListener('click', async () => { handleCouponResult(await post('/Cart/ApplyCouponJson', { code: b.dataset.code })); }));
   const rmForm = document.querySelector('.js-coupon-remove');
-  if (rmForm) rmForm.addEventListener('submit', async (e) => { e.preventDefault(); handleResult(await post('/Cart/RemoveCouponJson', {})); });
+  if (rmForm) rmForm.addEventListener('submit', async (e) => { e.preventDefault(); handleCouponResult(await post('/Cart/RemoveCouponJson', {})); });
 })();
 </script>
 }

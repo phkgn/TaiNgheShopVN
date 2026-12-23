@@ -1009,7 +1009,7 @@ public class ProductsController : Controller
 
     // GET: Products/QuickView/5 (lightweight partial for modal)
     [HttpGet]
-    public async Task<IActionResult> QuickView(int id)
+    public async Task<IActionResult> QuickView(int id, string? intent = null)
     {
         var product = await _db.Products
             .Include(p => p.Category)
@@ -1023,6 +1023,9 @@ public class ProductsController : Controller
         var avg = approvedCount > 0 ? product.Reviews.Where(r => r.IsApproved).Average(r => r.Rating) : 0;
         ViewBag.AvgRating = avg;
         ViewBag.ReviewCount = approvedCount;
+        ViewBag.Intent = string.Equals(intent, "buynow", StringComparison.OrdinalIgnoreCase)
+            ? "buynow"
+            : (string.Equals(intent, "add", StringComparison.OrdinalIgnoreCase) ? "add" : null);
         return PartialView("_QuickView", product);
     }
 

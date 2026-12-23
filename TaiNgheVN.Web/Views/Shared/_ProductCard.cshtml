@@ -9,9 +9,6 @@
     var avgRating = reviews?.Any() == true ? reviews.Average(r => r.Rating) : 0;
     var reviewCount = reviews?.Count ?? 0;
     var hasVariants = Model.Variants?.Any() == true;
-    var defaultVariant = hasVariants
-        ? (Model.Variants!.FirstOrDefault(v => v.Stock > 0) ?? Model.Variants!.First())
-        : null;
     var cardStock = Model.EffectiveStock;
     var wishlistIds = ViewData["WishlistIds"] as List<int>;
     var inWishlist = wishlistIds?.Contains(Model.Id) == true;
@@ -184,10 +181,13 @@
         @if (cardStock > 0)
         {
             <div class="product-card__actions">
-                <form asp-controller="Cart" asp-action="Add" method="post" class="js-add-cart-form flex-fill">
+                <form asp-controller="Cart" asp-action="Add" method="post"
+                      class="js-add-cart-form flex-fill"
+                      data-has-variants="@(hasVariants ? "true" : "false")"
+                      data-product-id="@Model.Id">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="productId" value="@Model.Id" />
-                    <input type="hidden" name="variantId" value="@(defaultVariant?.Id ?? 0)" />
+                    <input type="hidden" name="variantId" value="0" />
                     <input type="hidden" name="quantity" value="1" />
                     <button type="submit" class="btn btn-secondary btn-sm btn-icon w-100">
                         <i class="bi bi-bag-plus" aria-hidden="true"></i>
@@ -197,7 +197,8 @@
                 <button type="button"
                         class="btn btn-primary btn-sm js-buy-now-btn"
                         data-product-id="@Model.Id"
-                        data-variant-id="@(defaultVariant?.Id ?? 0)">
+                        data-variant-id="0"
+                        data-has-variants="@(hasVariants ? "true" : "false")">
                     Mua ngay
                 </button>
             </div>

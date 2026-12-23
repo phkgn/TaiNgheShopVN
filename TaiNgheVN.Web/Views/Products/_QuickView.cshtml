@@ -1,15 +1,41 @@
+@using System.Text.Json
 @using TaiNgheVN.Core.Entities
 @using TaiNgheVN.Web.Services
 @model Product
 @{
     var avg = (double)(ViewBag.AvgRating ?? 0);
     var count = (int)(ViewBag.ReviewCount ?? 0);
-    var hasVariants = Model.Variants?.Any() == true;
+    var intent = ViewBag.Intent as string;
+    var variants = Model.Variants?.ToList() ?? new List<ProductVariant>();
+    var hasVariants = variants.Count > 0;
+    var singleVariant = variants.Count == 1 ? variants[0] : null;
     var stock = Model.EffectiveStock;
+    var colors = variants.Select(v => v.Color).Distinct().OrderBy(c => c).ToList();
+    var options = variants.Select(v => v.OptionName).Distinct().OrderBy(o => o).ToList();
+    var showOptionGroup = options.Count > 1 || (options.Count == 1 && options[0] != "Mặc định");
+    var variantsPayload = variants.Select(v => new
+    {
+        id = v.Id,
+        color = v.Color,
+        optionName = v.OptionName,
+        price = Model.GetVariantEffectivePrice(v),
+        originalPrice = Model.GetVariantOriginalPrice(v),
+        isOnSale = Model.IsVariantOnSale(v),
+        discountPercentage = Model.GetVariantDiscountPercentage(v),
+        stock = v.Stock,
+        sku = v.SKU
+    }).ToList();
+    var variantsJson = JsonSerializer.Serialize(variantsPayload);
 }
 
-<div class="row g-0">
-    <div class="col-md-6 p-3">
+<div class="row g-0 js-qv-root"
+     data-product-id="@Model.Id"
+     data-has-variants="@(hasVariants ? "true" : "false")"
+     data-intent="@(intent ?? "")"
+     data-low-stock-threshold="@StockService.LowStockThreshold"
+     data-variants="@(hasVariants ? variantsJson : "[]")">
+
+    <div class="col-md-5 p-3">
         <div class="detail-gallery__main">
             @if (!string.IsNullOrEmpty(Model.ImageUrl))
             {
@@ -22,7 +48,7 @@
         </div>
     </div>
 
-    <div class="col-md-6 p-4">
+    <div class="col-md-7 p-4">
         @if (Model.Category != null)
         {
             <div class="buy-box__brand">@Model.Category.Name</div>
@@ -42,12 +68,24 @@
             <span>(@count đánh giá)</span>
         </div>
 
-        <div class="buy-box__price">
-            @if (hasVariants)
+        <div class="buy-box__price js-qv-price-wrap">
+            @if (singleVariant != null)
+            {
+                var svPrice = Model.GetVariantEffectivePrice(singleVariant);
+                var svOrig = Model.GetVariantOriginalPrice(singleVariant);
+                var svDisc = Model.GetVariantDiscountPercentage(singleVariant);
+                var svSale = Model.IsVariantOnSale(singleVariant) && svDisc > 0;
+                <span class="old js-qv-orig-price @(svOrig.HasValue ? "" : "d-none")">@(svOrig.HasValue ? svOrig.Value.ToString("N0") + "₫" : "")</span>
+                <span class="current js-qv-price">@svPrice.ToString("N0")₫</span>
+                <span class="badge badge--danger js-qv-discount @(svSale ? "" : "d-none")">@(svSale ? $"-{svDisc}%" : "")</span>
+            }
+            else if (hasVariants)
             {
                 var min = Model.MinVariantPrice!.Value;
                 var max = Model.MaxVariantPrice!.Value;
-                <span class="current">@(min == max ? min.ToString("N0") : min.ToString("N0") + " – " + max.ToString("N0")) ₫</span>
+                <span class="old js-qv-orig-price d-none"></span>
+                <span class="current js-qv-price">@(min == max ? min.ToString("N0") : min.ToString("N0") + " – " + max.ToString("N0"))₫</span>
+                <span class="badge badge--danger js-qv-discount d-none"></span>
             }
             else if (Model.DisplayIsOnSale)
             {
@@ -61,40 +99,100 @@
             }
         </div>
 
-        <div class="mb-3">
+        <div class="mb-3 js-qv-stock-wrap" aria-live="polite">
             @if (StockService.IsOutOfStock(stock))
             {
-                <span class="badge badge--neutral">Hết hàng</span>
+                <span class="badge badge--neutral js-qv-stock-badge">Hết hàng</span>
             }
             else if (StockService.IsLowStock(stock))
             {
-                <span class="badge badge--warning">Chỉ còn @stock</span>
+                <span class="badge badge--warning js-qv-stock-badge">Chỉ còn @stock</span>
             }
             else
             {
-                <span class="badge badge--success">Còn hàng (@stock)</span>
+                <span class="badge badge--success js-qv-stock-badge">Còn hàng (@stock)</span>
             }
         </div>
 
         @if (hasVariants)
         {
-            <div class="text-muted small mb-3">@Model.Variants!.Count biến thể — chọn ở trang chi tiết.</div>
+            <div class="qv-variant-prompt js-qv-prompt @(singleVariant != null ? "is-selected" : "")">
+                <i class="bi @(singleVariant != null ? "bi-check-circle-fill text-success" : "bi-sliders2")" aria-hidden="true"></i>
+                <span class="js-qv-prompt-text">
+                    @if (singleVariant != null)
+                    {
+                        <text>Đã chọn: <strong>@singleVariant.Color — @singleVariant.OptionName</strong></text>
+                    }
+                    else
+                    {
+                        <text>Vui lòng chọn phân loại sản phẩm trước khi @(intent == "buynow" ? "mua ngay" : "thêm vào giỏ").</text>
+                    }
+                </span>
+            </div>
+
+            <div class="buy-box__variants mb-3">
+                <span class="label">Màu sắc</span>
+                <div class="variant-row" role="radiogroup" aria-label="Màu sắc">
+                    @foreach (var color in colors)
+                    {
+                        var isSingleColor = singleVariant != null && singleVariant.Color == color;
+                        <button type="button"
+                                class="variant-btn js-qv-color-btn @(isSingleColor ? "active" : "")"
+                                data-color="@color"
+                                aria-pressed="@(isSingleColor ? "true" : "false")">@color</button>
+                    }
+                </div>
+
+                @if (showOptionGroup)
+                {
+                    <span class="label mt-3">Tùy chọn</span>
+                    <div class="variant-row" role="radiogroup" aria-label="Tùy chọn">
+                        @foreach (var opt in options)
+                        {
+                            var isSingleOpt = singleVariant != null && singleVariant.OptionName == opt;
+                            <button type="button"
+                                    class="variant-btn js-qv-option-btn @(isSingleOpt ? "active" : "")"
+                                    data-option="@opt"
+                                    aria-pressed="@(isSingleOpt ? "true" : "false")">@opt</button>
+                        }
+                    </div>
+                }
+
+                <div class="form-text mt-2 @(singleVariant == null ? "d-none" : "") js-qv-sku-wrap">
+                    SKU: <span class="mono js-qv-sku">@(singleVariant?.SKU ?? "—")</span>
+                </div>
+            </div>
         }
 
         <div class="d-flex flex-wrap gap-2">
-            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-primary flex-grow-1">Xem chi tiết</a>
-            @if (stock > 0 && !hasVariants)
+            @if (stock > 0)
             {
-                <form asp-controller="Cart" asp-action="Add" method="post">
+                var initDisabled = hasVariants && (singleVariant == null || singleVariant.Stock <= 0);
+                var initVariantId = singleVariant?.Id ?? 0;
+                var addBtnClass = intent == "buynow" ? "btn-secondary" : "btn-primary";
+                var buyBtnClass = intent == "buynow" ? "btn-primary" : "btn-secondary";
+
+                <form asp-controller="Cart" asp-action="Add" method="post" class="js-qv-add-form flex-grow-1">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="productId" value="@Model.Id" />
+                    <input type="hidden" name="variantId" class="js-qv-variant-id" value="@initVariantId" />
                     <input type="hidden" name="quantity" value="1" />
-                    <button type="submit" class="btn btn-secondary btn-icon">
-                        <i class="bi bi-bag-plus" aria-hidden="true"></i> Thêm vào giỏ
+                    <button type="submit" class="btn @addBtnClass w-100 btn-icon js-qv-add-btn" disabled="@initDisabled">
+                        <i class="bi bi-bag-plus" aria-hidden="true"></i>
+                        <span>Thêm vào giỏ</span>
                     </button>
                 </form>
+
+                <button type="button"
+                        class="btn @buyBtnClass flex-grow-1 js-qv-buynow-btn"
+                        data-product-id="@Model.Id"
+                        data-variant-id="@initVariantId"
+                        disabled="@initDisabled">
+                    Mua ngay
+                </button>
             }
-            <button type="button" class="btn btn-secondary btn-icon js-compare-toggle" data-product-id="@Model.Id" title="Thêm vào so sánh" aria-label="So sánh @Model.Name" aria-pressed="false">
+            <a asp-action="Details" asp-route-id="@Model.Id" class="btn btn-ghost">Xem chi tiết</a>
+            <button type="button" class="btn btn-ghost btn-icon js-compare-toggle" data-product-id="@Model.Id" title="Thêm vào so sánh" aria-label="So sánh @Model.Name" aria-pressed="false">
                 <i class="bi bi-arrow-left-right" aria-hidden="true"></i>
                 <span class="js-compare-label">So sánh</span>
             </button>

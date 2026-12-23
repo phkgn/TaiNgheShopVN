@@ -117,10 +117,7 @@
                                     </td>
                                     <td>
                                         <div class="fw-medium">@productName</div>
-                                        @if (!string.IsNullOrEmpty(line.VariantInfo))
-                                        {
-                                            <div class="text-muted small">@line.VariantInfo</div>
-                                        }
+                                        <partial name="_VariantBadge" model="line.VariantInfo" />
                                         <div class="text-muted small">@line.UnitPrice.ToString("N0")₫</div>
                                         @if (line.RemainingQty == 0)
                                         {
