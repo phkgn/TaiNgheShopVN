@@ -1482,6 +1482,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 var nightY = -105 + nightP * 105;
                 var nightOp = nightP > 0 ? 1 : 0;
                 var nightGroundOp = clamp01((p - 0.84) / 0.12);
+                var grainOp = clamp01((p - 0.12) / 0.25) * 0.16;
                 var keyCenterP = clamp01((p - 0.56) / 0.28);
                 var keyY = 18 - keyCenterP * 46;
 
@@ -1492,6 +1493,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 lfScene.style.setProperty('--lf-night-y', nightY.toFixed(2) + '%');
                 lfScene.style.setProperty('--lf-night-op', nightOp.toFixed(0));
                 lfScene.style.setProperty('--lf-night-ground-op', nightGroundOp.toFixed(3));
+                lfScene.style.setProperty('--lf-grain-op', grainOp.toFixed(3));
                 lfScene.style.setProperty('--lf-lead-op', leadOp.toFixed(3));
                 lfScene.style.setProperty('--lf-lead-y', leadY.toFixed(1) + 'px');
                 lfScene.style.setProperty('--lf-lead-scale', leadScale.toFixed(3));
@@ -1581,10 +1583,10 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         }
 
-        if (!reduceMotion && typeof window.Lenis === 'function') {
+        if (!reduceMotion && document.body.classList.contains('page-home') && typeof window.Lenis === 'function') {
             var lenis = new window.Lenis({
-                lerp: 0.08,
-                wheelMultiplier: 0.95,
+                lerp: 0.14,
+                wheelMultiplier: 1.0,
                 touchMultiplier: 1.0,
                 smoothWheel: true
             });

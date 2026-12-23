@@ -13,30 +13,7 @@
     var onCompare = currentController == "Compare";
     var colorPalettes = new[] { "ocean", "teal", "emerald", "indigo", "rose", "amber" };
     var forcedPalette = Context.Request.Query["palette"].ToString();
-    var lastPalette = Context.Request.Cookies["tnvn_palette"];
-    string palette;
-    if (Array.IndexOf(colorPalettes, forcedPalette) >= 0)
-    {
-        palette = forcedPalette;
-    }
-    else
-    {
-        do
-        {
-            palette = colorPalettes[Random.Shared.Next(colorPalettes.Length)];
-        } while (colorPalettes.Length > 1 && palette == lastPalette);
-    }
-    if (!string.Equals(lastPalette, palette, StringComparison.Ordinal))
-    {
-        Context.Response.Cookies.Append("tnvn_palette", palette, new CookieOptions
-        {
-            Path = "/",
-            IsEssential = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = Context.Request.IsHttps,
-            HttpOnly = false
-        });
-    }
+    var palette = Array.IndexOf(colorPalettes, forcedPalette) >= 0 ? forcedPalette : "ocean";
 }
 <!DOCTYPE html>
 <html lang="vi" data-palette="@palette">

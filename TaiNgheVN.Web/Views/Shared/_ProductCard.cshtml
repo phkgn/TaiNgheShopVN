@@ -1,7 +1,5 @@
 @using TaiNgheVN.Core.Entities
 @using TaiNgheVN.Web.Services
-@using System.Text.Json
-@using System.Text.RegularExpressions
 @model Product
 
 @{
@@ -13,65 +11,16 @@
     var wishlistIds = ViewData["WishlistIds"] as List<int>;
     var inWishlist = wishlistIds?.Contains(Model.Id) == true;
 
-    // Bàn đo signature: compact spec line built from the product's real TechSpecsJson.
-    var highlights = new List<string>();
-    if (!string.IsNullOrWhiteSpace(Model.TechSpecsJson))
-    {
-        try
-        {
-            var specs = JsonSerializer.Deserialize<Dictionary<string, string>>(Model.TechSpecsJson);
-            if (specs != null)
-            {
-                string? Spec(string key) => specs.TryGetValue(key, out var value) ? value : null;
-
-                var battery = Spec("Battery");
-                if (!string.IsNullOrWhiteSpace(battery))
-                {
-                    var shortBattery = Regex.Replace(battery, @"\s*\(.*?\)", "").Trim();
-                    if (shortBattery.Length > 0) highlights.Add("Pin " + shortBattery);
-                }
-
-                var anc = Spec("ANC");
-                if (!string.IsNullOrWhiteSpace(anc))
-                {
-                    highlights.Add(anc.TrimStart().StartsWith("Không", StringComparison.OrdinalIgnoreCase) ? "Không ANC" : "ANC");
-                }
-
-                var weight = Spec("Weight");
-                if (!string.IsNullOrWhiteSpace(weight))
-                {
-                    var w = Regex.Replace(weight, @"\s*\(.*?\)", "");
-                    w = Regex.Replace(w, @"(?<=\d)(?=(g|kg)\b)", " ");
-                    w = w.Replace("mỗi bên", "", StringComparison.OrdinalIgnoreCase);
-                    w = Regex.Replace(w, @"\s+", " ").Trim();
-                    if (w.Length > 0) highlights.Add(w);
-                }
-
-                var connection = Spec("Connection");
-                if (!string.IsNullOrWhiteSpace(connection))
-                {
-                    var c = connection.Split('/')[0].Trim().Replace("Bluetooth", "BT");
-                    if (c.Length > 0) highlights.Add(c);
-                }
-            }
-        }
-        catch
-        {
-            // Malformed spec JSON should never break a product card.
-        }
-    }
-    if (highlights.Count == 0 && Model.Category != null)
-    {
-        highlights.Add(Model.Category.Name);
-    }
-    highlights = highlights.Take(3).ToList();
-
     var stockClass = StockService.IsOutOfStock(cardStock)
         ? "out-of-stock"
         : (StockService.IsLowStock(cardStock) ? "low-stock" : "in-stock");
     var stockText = StockService.IsOutOfStock(cardStock)
         ? "Hết hàng"
-        : "Còn " + cardStock;
+        : (StockService.IsLowStock(cardStock) ? $"Chỉ còn {cardStock}" : "Còn hàng");
+
+    var eyebrow = !string.IsNullOrEmpty(Model.Brand)
+        ? Model.Brand
+        : Model.Category?.Name;
 }
 
 <article class="product-card" data-product-id="@Model.Id" data-has-variants="@(hasVariants ? "true" : "false")">
@@ -110,36 +59,26 @@
     </div>
 
     <div class="card-body">
-        <div class="product-meta">
-            @if (!string.IsNullOrEmpty(Model.Brand))
-            {
-                <span class="brand-label">@Model.Brand</span>
-            }
-            @if (Model.Category != null)
-            {
-                <span class="product-cat">@Model.Category.Name</span>
-            }
-        </div>
+        @if (!string.IsNullOrEmpty(eyebrow) || reviewCount > 0)
+        {
+            <div class="product-meta">
+                @if (!string.IsNullOrEmpty(eyebrow))
+                {
+                    <span class="brand-label">@eyebrow</span>
+                }
+                @if (reviewCount > 0)
+                {
+                    <span class="product-rating-compact" aria-label="Đánh giá @avgRating.ToString("0.0") trên 5">
+                        <i class="bi bi-star-fill" aria-hidden="true"></i>
+                        <span>@avgRating.ToString("0.0")</span>
+                    </span>
+                }
+            </div>
+        }
 
         <h2 class="product-name">
             <a asp-controller="Products" asp-action="Details" asp-route-id="@Model.Id">@Model.Name</a>
         </h2>
-
-        @if (highlights.Any())
-        {
-            <p class="product-specs mono">@string.Join(" / ", highlights)</p>
-        }
-
-        @if (reviewCount > 0)
-        {
-            <div class="product-rating" aria-label="Đánh giá @avgRating.ToString("0.0") trên 5">
-                @for (int i = 1; i <= 5; i++)
-                {
-                    <i class="bi @(i <= Math.Round(avgRating) ? "bi-star-fill" : "bi-star")" aria-hidden="true"></i>
-                }
-                <small>@avgRating.ToString("0.0") (@reviewCount)</small>
-            </div>
-        }
 
         @if (hasVariants)
         {
@@ -147,18 +86,18 @@
             var vMax = Model.MaxVariantPrice!.Value;
             var isVariantSale = Model.DisplayIsOnSale && Model.DisplayOriginalPrice.HasValue && Model.DisplayOriginalPrice.Value > vMin;
             <div class="product-price @(isVariantSale ? "sale-price" : "")">
+                <span class="current-price">@(vMin == vMax ? $"{vMin:N0}₫" : $"{vMin:N0} – {vMax:N0}₫")</span>
                 @if (isVariantSale)
                 {
                     <span class="original-price">@Model.DisplayOriginalPrice!.Value.ToString("N0")₫</span>
                 }
-                <span class="current-price">@(vMin == vMax ? $"{vMin:N0}₫" : $"{vMin:N0} – {vMax:N0}₫")</span>
             </div>
         }
         else if (Model.DisplayIsOnSale)
         {
             <div class="product-price sale-price">
-                <span class="original-price">@Model.Price.ToString("N0")₫</span>
                 <span class="current-price">@Model.CurrentPrice.ToString("N0")₫</span>
+                <span class="original-price">@Model.Price.ToString("N0")₫</span>
             </div>
         }
         else
@@ -172,7 +111,7 @@
             <span class="stock-badge @stockClass">@stockText</span>
             @if (hasVariants && Model.Variants!.Count > 1)
             {
-                <span class="variant-count-pill">@Model.Variants.Count phiên bản</span>
+                <span class="variant-count-text">· @Model.Variants.Count phiên bản</span>
             }
         </div>
     </div>

@@ -238,9 +238,9 @@
                         <span class="catalog-toolbar__count">@firstOnPage–@lastOnPage / @Model.TotalCount</span>
                         <label class="form-label mb-0" for="pageSizeSelector">Hiển thị</label>
                         <select id="pageSizeSelector" class="form-select w-auto" aria-label="Số sản phẩm mỗi trang">
-                            <option value="9" selected="@(Model.PageSize == 9)">9</option>
-                            <option value="18" selected="@(Model.PageSize == 18)">18</option>
-                            <option value="27" selected="@(Model.PageSize == 27)">27</option>
+                            <option value="12" selected="@(Model.PageSize == 12)">12</option>
+                            <option value="24" selected="@(Model.PageSize == 24)">24</option>
+                            <option value="36" selected="@(Model.PageSize == 36)">36</option>
                             <option value="0" selected="@(Model.PageSize == 0)">Tất cả</option>
                         </select>
                     </div>
@@ -559,7 +559,7 @@
                     }
                 }
 
-                var pageSize = document.getElementById('pageSizeSelector')?.value || '9';
+                var pageSize = document.getElementById('pageSizeSelector')?.value || '12';
                 url.searchParams.set('pageSize', pageSize);
 
                 if (isLoadMore) {

@@ -1737,7 +1737,7 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
 .lf-scene {
     position: relative;
     height: 300svh;
-    margin-top: 24px;
+    margin-top: 0;
     --lf-sun-scale: 0.45;
     --lf-sun-y: 96px;
     --lf-sun-op: 0.35;
@@ -1745,6 +1745,7 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     --lf-night-y: -105%;
     --lf-night-op: 0;
     --lf-night-ground-op: 0;
+    --lf-grain-op: 0;
     --lf-lead-op: 1;
     --lf-lead-y: 0px;
     --lf-lead-scale: 1;
@@ -1768,7 +1769,7 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: var(--bench);
+    background: transparent;
 }
 .lf-ground--core {
     background: var(--accent);
@@ -1829,7 +1830,7 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
     inset: 0;
     z-index: 3;
     pointer-events: none;
-    opacity: 0.16;
+    opacity: var(--lf-grain-op);
     mix-blend-mode: overlay;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }

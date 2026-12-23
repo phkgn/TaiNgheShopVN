@@ -52,15 +52,15 @@ public class ProductsController : Controller
     }
 
     // GET: Products?keyword=&category=&sort=&page=&pageSize=
-    public async Task<IActionResult> Index(string? keyword, int? category, long? minPrice, long? maxPrice, string? brand, string? sort, int page = 1, int pageSize = 9)
+    public async Task<IActionResult> Index(string? keyword, int? category, long? minPrice, long? maxPrice, string? brand, string? sort, int page = 1, int pageSize = 12)
     {
         // Chuẩn hóa sort một lần tại biên vào (SSOT) để count, danh sách và view dùng cùng semantics.
         sort = ProductSort.Normalize(sort);
 
         // Validate pageSize
-        int[] allowedSizes = [9, 18, 27];
+        int[] allowedSizes = [12, 24, 36];
         if (!allowedSizes.Contains(pageSize) && pageSize != 0)
-            pageSize = 9;
+            pageSize = 12;
 
         // pageSize=0 means "All"
         int effectivePageSize = pageSize == 0 ? int.MaxValue : pageSize;
