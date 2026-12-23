@@ -21,6 +21,20 @@
         <a asp-area="" asp-controller="Products" asp-action="Index" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">
             <i class="bi bi-box-arrow-up-right"></i> Xem trang shop
         </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="Import" class="btn btn-primary btn-sm">
+            <i class="bi bi-file-earmark-arrow-up"></i> Nhập CSV/Excel
+        </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="Export" asp-route-format="csv"
+           asp-route-q="@q" asp-route-categoryId="@categoryId" asp-route-filter="@filter" class="btn btn-secondary btn-sm">
+            <i class="bi bi-filetype-csv"></i> Xuất CSV
+        </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="Export" asp-route-format="xlsx"
+           asp-route-q="@q" asp-route-categoryId="@categoryId" asp-route-filter="@filter" class="btn btn-secondary btn-sm">
+            <i class="bi bi-file-earmark-excel"></i> Xuất XLSX
+        </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="ImportTemplate" asp-route-format="xlsx" class="btn btn-secondary btn-sm">
+            <i class="bi bi-download"></i> File mẫu
+        </a>
         <a asp-area="" asp-controller="Products" asp-action="Create" class="btn btn-primary btn-sm">
             <i class="bi bi-plus-lg"></i> Thêm sản phẩm
         </a>
@@ -37,6 +51,13 @@
 {
     <div class="alert alert-danger" role="alert">
         <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+@if ((int)(ViewBag.ProductsWithoutVariantsCount ?? 0) > 0)
+{
+    <div class="alert alert-warning" role="status">
+        <i class="bi bi-info-circle"></i>
+        @ViewBag.ProductsWithoutVariantsCount sản phẩm chưa có biến thể (SKU) sẽ không có trong file xuất CSV/XLSX.
     </div>
 }
 

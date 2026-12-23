@@ -1,0 +1,152 @@
+@model TaiNgheVN.Web.Services.ProductImport.ProductImportPreviewInfo
+@using TaiNgheVN.Web.Services.ProductImport
+@{
+    ViewData["Title"] = "Xem trước nhập sản phẩm";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    int validCount = Model.CreateCount + Model.UpdateCount;
+    var imageByName = Model.Images
+        .GroupBy(i => i.OriginalName, StringComparer.OrdinalIgnoreCase)
+        .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
+
+    string ActionLabel(ImportRowAction action) => action switch
+    {
+        ImportRowAction.CreateProduct => "Tạo sản phẩm mới",
+        ImportRowAction.CreateVariant => "Thêm biến thể",
+        ImportRowAction.UpdateVariant => "Cập nhật biến thể",
+        _ => "Lỗi - bỏ qua"
+    };
+
+    string ActionBadge(ImportRowAction action) => action switch
+    {
+        ImportRowAction.CreateProduct => "bg-success",
+        ImportRowAction.CreateVariant => "bg-primary",
+        ImportRowAction.UpdateVariant => "bg-info text-dark",
+        _ => "bg-danger"
+    };
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Xem trước nhập sản phẩm</h1>
+        <p>File: <strong>@Model.DataFileName</strong> · Phiên hết hạn lúc @Model.ExpiresAtUtc.ToLocalTime().ToString("HH:mm dd/MM/yyyy")</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-area="Admin" asp-controller="Products" asp-action="Import" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Upload file khác
+        </a>
+    </div>
+</div>
+
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+<div class="d-flex flex-wrap gap-2 mb-3">
+    <span class="badge bg-secondary">@Model.Rows.Count dòng</span>
+    <span class="badge bg-success">@Model.CreateCount tạo mới</span>
+    <span class="badge bg-info text-dark">@Model.UpdateCount cập nhật</span>
+    <span class="badge bg-danger">@Model.ErrorCount lỗi</span>
+</div>
+
+@if (Model.Warnings.Any())
+{
+    <div class="alert alert-warning" role="status">
+        <div class="fw-semibold mb-1"><i class="bi bi-exclamation-triangle"></i> Ảnh bị bỏ qua</div>
+        <ul class="mb-0">
+            @foreach (var warning in Model.Warnings)
+            {
+                <li>@warning</li>
+            }
+        </ul>
+    </div>
+}
+
+<div class="admin-table-wrap mb-3">
+    <table class="admin-table">
+        <thead>
+            <tr>
+                <th>Dòng</th>
+                <th>SKU</th>
+                <th>Sản phẩm</th>
+                <th>Thao tác</th>
+                <th class="text-end">Giá thực tế</th>
+                <th class="text-center">Tồn</th>
+                <th>Ảnh chính</th>
+                <th>Lỗi / ghi chú</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var row in Model.Rows.OrderBy(r => r.RowNumber))
+            {
+                <tr>
+                    <td class="tnum">@row.RowNumber</td>
+                    <td class="fw-semibold">@row.Sku</td>
+                    <td>@row.ProductName</td>
+                    <td><span class="badge @ActionBadge(row.Action)">@ActionLabel(row.Action)</span></td>
+                    <td class="text-end tnum">
+                        @if (row.EffectivePrice.HasValue)
+                        {
+                            @row.EffectivePrice.Value.ToString("N0")<span>₫</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">—</span>
+                        }
+                    </td>
+                    <td class="text-center tnum">@row.Stock</td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(row.MainImageName) && imageByName.TryGetValue(row.MainImageName!, out var mainImage))
+                        {
+                            <img src="@Url.Action("ImportPreviewImage", "Products", new { area = "Admin", token = Model.Token, id = mainImage.Id })"
+                                 alt="Ảnh chính @row.Sku" width="44" height="44" class="admin-product-thumb" />
+                            <div class="small text-muted">@row.MainImageName</div>
+                        }
+                        else
+                        {
+                            <span class="text-muted small">—</span>
+                        }
+                    </td>
+                    <td>
+                        @if (row.Errors.Any())
+                        {
+                            <ul class="mb-0 ps-3 small text-danger">
+                                @foreach (var rowError in row.Errors)
+                                {
+                                    <li>@rowError</li>
+                                }
+                            </ul>
+                        }
+                        @if (row.Warnings.Any())
+                        {
+                            <ul class="mb-0 ps-3 small text-warning-emphasis">
+                                @foreach (var rowWarning in row.Warnings)
+                                {
+                                    <li>@rowWarning</li>
+                                }
+                            </ul>
+                        }
+                        @if (!row.Errors.Any() && !row.Warnings.Any())
+                        {
+                            <span class="text-success small">Hợp lệ</span>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<div class="d-flex flex-wrap align-items-center gap-2">
+    <form method="post" asp-area="Admin" asp-controller="Products" asp-action="ImportConfirm" asp-route-token="@Model.Token">
+        <button type="submit" class="btn btn-primary" disabled="@(validCount == 0)">
+            <i class="bi bi-check2-circle"></i> Ghi @validCount dòng hợp lệ, bỏ qua @Model.ErrorCount dòng lỗi
+        </button>
+    </form>
+    <form method="post" asp-area="Admin" asp-controller="Products" asp-action="ImportCancel" asp-route-token="@Model.Token">
+        <button type="submit" class="btn btn-secondary">Hủy phiên xem trước</button>
+    </form>
+    <span class="text-muted small">Khi xác nhận, hệ thống kiểm tra lại dữ liệu; nếu dữ liệu đã đổi từ lúc xem trước thì cả lượt bị hủy và cần upload lại. Dòng lỗi được đưa vào file kết quả CSV tải về.</span>
+</div>

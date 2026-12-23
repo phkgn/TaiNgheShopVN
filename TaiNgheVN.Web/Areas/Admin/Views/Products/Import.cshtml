@@ -1,0 +1,79 @@
+@{
+    ViewData["Title"] = "Nhập sản phẩm CSV/Excel";
+    Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
+    int withoutVariants = (int)(ViewBag.ProductsWithoutVariantsCount ?? 0);
+}
+
+<div class="admin-page-head">
+    <div>
+        <h1>Nhập sản phẩm CSV/Excel</h1>
+        <p>Thêm mới hoặc cập nhật giá, tồn, thuộc tính biến thể theo SKU.</p>
+    </div>
+    <div class="admin-page-head__actions">
+        <a asp-area="Admin" asp-controller="Products" asp-action="Index" class="btn btn-secondary btn-sm">
+            <i class="bi bi-arrow-left"></i> Danh sách sản phẩm
+        </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="ImportTemplate" asp-route-format="xlsx" class="btn btn-primary btn-sm">
+            <i class="bi bi-download"></i> Tải file mẫu XLSX
+        </a>
+        <a asp-area="Admin" asp-controller="Products" asp-action="ImportTemplate" asp-route-format="csv" class="btn btn-secondary btn-sm">
+            <i class="bi bi-download"></i> Tải file mẫu CSV
+        </a>
+    </div>
+</div>
+
+@if (TempData["Success"] is string success)
+{
+    <div class="alert alert-success" role="alert">
+        <i class="bi bi-check-circle"></i> @success
+    </div>
+}
+@if (TempData["Error"] is string error)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-exclamation-circle"></i> @error
+    </div>
+}
+
+@if (withoutVariants > 0)
+{
+    <div class="alert alert-warning" role="status">
+        <i class="bi bi-info-circle"></i> @withoutVariants sản phẩm hiện chưa có biến thể (SKU) nên sẽ không xuất hiện khi xuất dữ liệu.
+    </div>
+}
+
+<div class="admin-table-wrap p-3 mb-3">
+    <form method="post" asp-area="Admin" asp-controller="Products" asp-action="Import" enctype="multipart/form-data">
+        <div class="mb-3">
+            <label for="dataFile" class="form-label fw-semibold">1. File dữ liệu CSV hoặc XLSX <span class="text-danger">*</span></label>
+            <input id="dataFile" name="dataFile" type="file" class="form-control" accept=".csv,.xlsx" required />
+            <div class="form-text">Tối đa 2MB, 1.000 dòng dữ liệu. Mỗi dòng là một biến thể; cột <code>sku</code> là bắt buộc.</div>
+        </div>
+        <div class="mb-3">
+            <label for="imagesZip" class="form-label fw-semibold">2. File ZIP ảnh cho sản phẩm / SKU mới</label>
+            <input id="imagesZip" name="imagesZip" type="file" class="form-control" accept=".zip" />
+            <div class="form-text">Tối đa 100MB ZIP, tổng giải nén 200MB, tối đa 1.500 file ảnh. Không đặt file trong thư mục con.</div>
+        </div>
+        <div class="mb-3">
+            <label for="imageFiles" class="form-label fw-semibold">Hoặc chọn trực tiếp nhiều file ảnh</label>
+            <input id="imageFiles" name="imageFiles" type="file" class="form-control" accept=".jpg,.jpeg,.png,.gif,.webp" multiple />
+            <div class="form-text">Mỗi ảnh tối đa 5MB, chỉ nhận JPG, PNG, GIF, WebP.</div>
+        </div>
+        <button type="submit" class="btn btn-primary">
+            <i class="bi bi-search"></i> Xem trước dữ liệu
+        </button>
+    </form>
+</div>
+
+<div class="admin-table-wrap p-3">
+    <h2 class="h5 mb-2">Quy ước nhanh</h2>
+    <ul class="mb-0">
+        <li>Cột file mẫu: <code>sku, product_name, brand, category_name, description, tech_specs, product_price, color, option_name, price_type, price, extra_price, stock</code>.</li>
+        <li>Cập nhật SKU đã có: chỉ cần điền cột muốn đổi; ô trống giữ nguyên giá trị cũ. Muốn đổi thông tin cấp sản phẩm (tên, hãng, danh mục, mô tả, thông số, giá sản phẩm) thì sửa ở form Sửa sản phẩm.</li>
+        <li>Tạo sản phẩm mới cần <code>product_name</code>, <code>product_price</code>, <code>color</code>, <code>option_name</code>, <code>price</code> (khi <code>price_type=fixed</code>) và ít nhất một ảnh chính.</li>
+        <li>Danh mục phải nhập đúng tên đang có; xem sheet <code>DanhMuc</code> trong file mẫu XLSX.</li>
+        <li>Ảnh chính đặt tên <code>{SKU}.jpg/png/webp/gif</code>; ảnh thư viện đặt tên <code>{SKU}_gallery_1.jpg</code>, <code>_gallery_2.jpg</code>... Tối đa 1 ảnh chính và 20 ảnh thư viện mỗi SKU. Ảnh chỉ áp dụng cho sản phẩm/SKU tạo mới; ảnh cũ không bị thay thế.</li>
+        <li>Chỉ Admin được thay đổi tồn kho bằng file. File xuất CSV/XLSX không phải bản sao lưu ảnh hay giá sale.</li>
+        <li>Nên sửa file rồi upload lại bằng <strong>XLSX</strong> để Excel không đổi SKU thành số khoa học hoặc làm mất số 0 đầu.</li>
+    </ul>
+</div>

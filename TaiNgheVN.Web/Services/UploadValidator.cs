@@ -34,6 +34,16 @@ public static class UploadValidator
     private static bool HasValidImageSignature(IFormFile file, string extension)
     {
         using var stream = file.OpenReadStream();
+        return HasValidImageSignature(stream, extension);
+    }
+
+    /// <summary>
+    /// Shared magic-byte check for both IFormFile uploads and ZIP entry streams.
+    /// Restores stream position when seekable.
+    /// </summary>
+    public static bool HasValidImageSignature(Stream stream, string extension)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
         var originalPosition = stream.CanSeek ? stream.Position : 0;
         try
         {
@@ -46,7 +56,7 @@ public static class UploadValidator
                 totalRead += read;
             }
 
-            return extension switch
+            return extension.ToLowerInvariant() switch
             {
                 ".jpg" or ".jpeg" => totalRead >= 3
                     && header[0] == 0xFF && header[1] == 0xD8 && header[2] == 0xFF,
