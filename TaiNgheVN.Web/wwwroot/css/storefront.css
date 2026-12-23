@@ -4623,11 +4623,11 @@ img.photo-tile {
 .mini-cart-thumb.photo-tile { padding: 2px; border-radius: 8px; box-shadow: none; }
 
 @media (min-width: 768px) {
-    body:has(.sticky-compare-bar.show) > main { padding-bottom: 92px; }
+    body:not(.page-home):has(.sticky-compare-bar.show) > main { padding-bottom: 92px; }
 }
 
 @media (max-width: 767.98px) {
-    body:has(.sticky-compare-bar.show):not(:has(.mobile-buy-bar)) > main { padding-bottom: 76px; }
+    body:not(.page-home):has(.sticky-compare-bar.show):not(:has(.mobile-buy-bar)) > main { padding-bottom: 76px; }
 }
 
 @media (max-width: 1060px) {
