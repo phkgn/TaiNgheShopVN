@@ -11,10 +11,10 @@ Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng 
 
 ```text
 TaiNgheVN.sln
-├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, OrderMath, ShippingFeeCalculator
-├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations, Repositories, SmtpEmailSender
-├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, REST API, SignalR Hubs, Razor Views, wwwroot
-└── TaiNgheVN.Tests/           # xUnit automated test suite (190 unit & integration tests)
+├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, Pricing (OrderMath, CartPricing, ShippingFeeCalculator, ReturnRefundCalculator), OrderStateMachine, Security/HtmlSanitizer, Validation/VnPhone
+├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations (SQLite), ExtendedCatalogSeed, Repositories, SmtpEmailSender, LocalFileEmailSender, LocalFileStorageService
+├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Hubs (AdminHub, ChatHub), Services (ProductImport, SemanticSuggestService, PendingOrderExpiryHostedService, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views, wwwroot
+└── TaiNgheVN.Tests/           # xUnit automated test suite (unit & integration tests)
 ```
 
 ---
@@ -22,13 +22,13 @@ TaiNgheVN.sln
 ## Tính năng chính đã triển khai
 
 ### 1. Khách hàng & Mua sắm
-- **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), sản phẩm liên quan.
+- **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), bắt buộc chọn biến thể khi thêm vào giỏ, badge biến thể rõ ràng (`_VariantBadge`) xuyên suốt giỏ hàng/thanh toán/đơn hàng/hóa đơn/đổi trả, xem nhanh (`_QuickView`), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), sản phẩm liên quan.
 - **Tìm kiếm & So sánh:** Tìm kiếm ngữ nghĩa tiếng Việt offline (`SemanticSuggestService` TF-IDF + chuẩn hóa tiếng Việt + nhận diện khoảng giá), lọc/sắp xếp/phân trang, so sánh sản phẩm, Wishlist, đánh giá có kiểm duyệt.
-- **Giỏ hàng & Sổ địa chỉ:** Đồng bộ giỏ hàng Session → DB khi đăng nhập, sổ địa chỉ nhiều bản ghi, dropdown **63 Tỉnh/Thành → Quận/Huyện → Phường/Xã** (`/api/locations/*`).
+- **Giỏ hàng & Sổ địa chỉ:** Đồng bộ giỏ hàng Session → DB khi đăng nhập, cập nhật giá và tạm tính trực tiếp khi đổi biến thể/số lượng trong giỏ, sổ địa chỉ nhiều bản ghi, dropdown **63 Tỉnh/Thành → Quận/Huyện → Phường/Xã** (`/api/locations/*`).
 - **Phí vận chuyển theo vùng (xuất phát từ kho 31 Trịnh Đình Thảo, Q. Tân Phú):**
   - Lân cận kho Tân Phú (Tân Phú, Tân Bình, Bình Tân, Q.6, Q.10, Q.11, Q.12): `15.000₫` (`2–4 giờ`)
-  - Nội thành TP.HCM: `20.000₫` (`1 ngày`)
-  - Ngoại thành TP.HCM & đô thị lân cận: `25.000₫` (`1–3 ngày`)
+  - Nội thành TP.HCM (`1 ngày`) & Nội thành Hà Nội (`1–2 ngày`): `20.000₫`
+  - Ngoại thành TP.HCM (`1–2 ngày`) & Đô thị / vùng lân cận (`2–3 ngày`): `25.000₫`
   - Liên tỉnh tiêu chuẩn: `30.000₫` (`3–4 ngày`) · Vùng xa / Miền núi / Hải đảo: `35.000₫` (`4–5 ngày`)
   - Lưu snapshot `ShippingFee` trực tiếp vào `Order` và cộng vào tổng thanh toán (tích điểm & hoàn trả tự động tách riêng phí ship).
 - **Chương trình thành viên (`1 điểm / 10.000₫`):**
@@ -36,26 +36,35 @@ TaiNgheVN.sln
   - **Bạc** (`2.000 – 9.999 điểm`): `-3%` (tối đa `250.000₫`/đơn) · Freeship từ `300.000₫`
   - **Vàng** (`≥ 10.000 điểm`): `-5%` (tối đa `500.000₫`/đơn) · **Freeship mọi đơn (`0₫`)** + ưu tiên bảo hành
 - **Mã giảm giá (Coupon):** Hỗ trợ điều kiện đơn tối thiểu (`MinOrderAmount`), giới hạn lượt dùng, hạn sử dụng, và **trần giảm tối đa (`MaxDiscountAmount`, VD giảm 10% tối đa 60.000₫)**.
-- **Thanh toán đa phương thức:**
-  - **COD** (Thanh toán khi nhận hàng)
-  - **Thanh toán trực tuyến:** VietQR (chuyển khoản ngân hàng) với mã QR tự động điền số tiền/nội dung và luồng khách báo chuyển khoản cho Admin đối soát; COD luôn khả dụng.
-  - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`, nút báo đã chuyển khoản gửi thông báo realtime sang Admin.
+- **Thanh toán & Vòng đời đơn hàng:**
+  - **COD** (Thanh toán khi nhận hàng — luôn khả dụng).
+  - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`; nút báo đã chuyển khoản gửi thông báo realtime sang Admin. **Production/Staging bắt buộc cấu hình** `VietQR:AccountNo` & `VietQR:AccountName` (thiếu sẽ từ chối `BankTransfer` trước khi tạo đơn, **không** fallback `PaymentSimulator`); chỉ **Development** mới cho phép fallback `PaymentSimulator`. (MoMo đã ngừng hỗ trợ cho đơn mới.)
+  - **Tự động hủy đơn quá hạn:** Background worker `PendingOrderExpiryHostedService` tự động hủy các đơn `BankTransfer` đang `Pending` quá hạn `Payment:PendingExpiryMinutes` (mặc định `20` phút), hoàn kho và trả lượt coupon.
 
 ### 2. Tài khoản & Bảo mật
-- ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes.
+- ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes, kiểm tra `SecurityStamp` mỗi `30` giây để thu hồi session nhanh khi bị khóa hoặc hạ quyền, và stealth `404` khi truy cập trái phép.
 - **Đăng nhập bằng Google OAuth & Facebook OAuth** (tự động ẩn nút nếu chưa cấu hình credentials, tự tạo tài khoản & gộp giỏ hàng).
 - **Gửi email thật qua Gmail SMTP** (`SmtpEmailSender`) cho Quên mật khẩu, Xác thực email và Xác nhận đơn hàng. Chỉ **Development/Testing** mới fallback về `LocalFileEmailSender` ghi HTML vào `wwwroot/sent-emails/` khi thiếu credentials (HTTP bị chặn 404); **Production/Staging bắt buộc cấu hình SMTP** và fail-fast khi khởi động nếu thiếu — không ghi token/PII ra file.
-- Rate Limiting (`global`, `auth`, `checkout`) partition theo client IP thật (chỉ tin `X-Forwarded-For` từ reverse proxy được cấu hình tường minh; mặc định tắt cho Kestrel trực tiếp), Security Headers (`CSP`, `X-Frame-Options`, `X-Content-Type-Options`), chống Open Redirect & XSS.
+- Rate Limiting (`global`, `auth`, `checkout`) partition theo client IP thật (chỉ tin `X-Forwarded-For` từ reverse proxy được cấu hình tường minh; mặc định tắt cho Kestrel trực tiếp), Security Headers (CSP nghiêm ngặt không dùng `unsafe-inline` với nonce theo từng request, `X-Frame-Options`, `X-Content-Type-Options`, ẩn header `Server: Kestrel`), `HtmlSanitizer`, chống Open Redirect & XSS.
 
 ### 3. Quản trị (Admin) & API
 - **Admin Dashboard:** Thống kê doanh thu/đơn hàng/tồn kho, biểu đồ Chart.js, cảnh báo realtime qua SignalR (`AdminHub`).
-- **Quản lý nghiệp vụ:** Sản phẩm, Danh mục, Banner, Đơn hàng + **In hóa đơn A4 (`PrintInvoice`)**, Tồn kho & Phiếu nhập (`StockLog`, `PurchaseOrder`), Đổi trả RMA (`ReturnRequest` — tự tính tiền hoàn không gồm phí ship, thu hồi điểm & nhập lại kho), Coupon (+ xuất CSV), Đánh giá, Người dùng & Phân quyền, AuditLog, Chat hỗ trợ khách hàng realtime (`ChatHub`), Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)**.
-- **REST API (`/api/*` + `/swagger` ở Development):** `/api/auth/token`, `/api/products`, `/api/products/suggest`, `/api/orders` (JWT Bearer), `/api/locations/*`.
+- **Quản lý nghiệp vụ:**
+  - Sản phẩm: **Import/Export hàng loạt theo SKU (CSV/XLSX)** kèm bước xem trước (`ImportPreview`, kiểm tra fingerprint tránh ghi đè dữ liệu cũ) và upload **ZIP ảnh / nhiều file ảnh** (`ProductImportService`), **tạo ma trận biến thể (variant matrix generator)** khi chỉnh sửa sản phẩm.
+  - Danh mục, Banner, Đơn hàng + **In hóa đơn A4 (`PrintInvoice`)** (kèm dòng VAT đã bao gồm theo `Store:VatRatePercent`), Tồn kho & Phiếu nhập (`StockLog`, `PurchaseOrder`), Đổi trả RMA (`ReturnRequest` — tự tính tiền hoàn không gồm phí ship, thu hồi điểm & nhập lại kho), Coupon (+ xuất CSV), Đánh giá, Người dùng & Phân quyền, Subscriber (`SubscribersController`), AuditLog.
+  - Chat hỗ trợ khách hàng realtime (`ChatHub`, giao diện liquid glass), Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)** (`ReportExporter`).
+- **REST API (`/api/*` + `/swagger` ở Development) & Health Check:**
+  - `POST /api/auth/token`
+  - `GET /api/products`, `GET /api/products/{id}`, `GET /api/products/suggest`
+  - `GET /api/orders`, `GET /api/orders/{id}` (JWT Bearer)
+  - `GET /api/locations/provinces`, `GET /api/locations/provinces/{provinceCode}/districts`, `GET /api/locations/districts/{districtCode}/wards`, `GET /api/locations/shipping-fee`
+  - `GET /health` (kiểm tra kết nối SQLite)
 
 ---
 
 ## Yêu cầu & Cách chạy
 
+### Chạy local bằng .NET 8 SDK
 - **[.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)** (hoặc mới hơn)
 
 ```powershell
@@ -68,6 +77,15 @@ dotnet watch --project TaiNgheVN.Web
 ```
 
 Mở trình duyệt tại: **`http://localhost:5037`** (Swagger API: `http://localhost:5037/swagger`).
+
+### Chạy bằng Docker Compose
+
+```powershell
+docker compose up -d --build
+```
+
+- Truy cập tại `http://localhost:5037` (container map cổng `5037:8080`, dùng named volumes `sqlite-data`, `dataprotection-keys`, `user-uploads`).
+- Container mặc định chạy `ASPNETCORE_ENVIRONMENT=Production`, vì vậy bắt buộc truyền `Email__Smtp__Username` và `Email__Smtp__Password` qua biến môi trường (và khuyến nghị cấu hình `VietQR__*`, `Jwt__Key` nếu dùng chuyển khoản VietQR / Mobile API).
 
 ### Tài khoản demo (Development)
 - **Admin:** `admin@tainghe.vn` / `Admin@123`
@@ -92,7 +110,8 @@ dotnet user-secrets set "Authentication:Google:ClientSecret" "<client-secret>" -
 dotnet user-secrets set "Authentication:Facebook:AppId" "<app-id>" --project TaiNgheVN.Web
 dotnet user-secrets set "Authentication:Facebook:AppSecret" "<app-secret>" --project TaiNgheVN.Web
 
-# VietQR ngân hàng (tùy chọn — thiếu sẽ fallback sang PaymentSimulator)
+# VietQR ngân hàng (Production/Staging: BẮT BUỘC nếu bật chuyển khoản — thiếu sẽ từ chối BankTransfer;
+# chỉ Development mới fallback sang PaymentSimulator)
 dotnet user-secrets set "VietQR:BankId" "MB" --project TaiNgheVN.Web
 dotnet user-secrets set "VietQR:BankName" "MBBank" --project TaiNgheVN.Web
 dotnet user-secrets set "VietQR:AccountNo" "<so-tai-khoan>" --project TaiNgheVN.Web
@@ -132,7 +151,7 @@ $env:ForwardedHeaders__KnownProxies__0 = "127.0.0.1"
 ## Chạy kiểm thử tự động & EF Migrations
 
 ```powershell
-# Chạy toàn bộ 190 unit & integration tests
+# Chạy toàn bộ unit & integration tests
 dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj
 
 # Tạo EF Core migration mới (bộ migrations hiện tại build cho SQLite)
