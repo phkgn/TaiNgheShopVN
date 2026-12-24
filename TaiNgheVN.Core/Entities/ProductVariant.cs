@@ -42,6 +42,9 @@ public class ProductVariant
     [StringLength(50)]
     public string SKU { get; set; } = string.Empty;
 
+    /// <summary>Soft-archive flag: false hides discontinued variants from storefront while preserving order history.</summary>
+    public bool IsActive { get; set; } = true;
+
     /// <summary>
     /// Giá thực tế dựa trên PriceType và giá hiện tại của Product.
     /// Yêu cầu Product đã được Include/load.

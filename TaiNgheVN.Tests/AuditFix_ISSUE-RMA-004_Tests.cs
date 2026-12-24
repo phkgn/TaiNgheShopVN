@@ -135,7 +135,7 @@ public class AuditFix_RMA004_Tests
         string dbPath,
         int orderId,
         string userId,
-        string itemsJson,
+        (int OrderItemId, int Quantity)[] lines,
         ReturnStatus status = ReturnStatus.Pending,
         long refundAmount = 0)
     {
@@ -145,7 +145,11 @@ public class AuditFix_RMA004_Tests
         {
             OrderId = orderId,
             UserId = userId,
-            ItemsJson = itemsJson,
+            Items = lines.Select(l => new ReturnRequestItem
+            {
+                OrderItemId = l.OrderItemId,
+                Quantity = l.Quantity
+            }).ToList(),
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             Status = status,
             RefundAmount = refundAmount
@@ -155,8 +159,8 @@ public class AuditFix_RMA004_Tests
         return request.Id;
     }
 
-    private static string ItemsJson(params (int OrderItemId, int Quantity)[] lines)
-        => JsonSerializer.Serialize(lines.Select(l => new { OrderItemId = l.OrderItemId, Quantity = l.Quantity }));
+    private static (int OrderItemId, int Quantity)[] Items(params (int OrderItemId, int Quantity)[] lines)
+        => lines;
 
     private static AdminReturnsController BuildController(AppDbContext db, string adminId)
     {
@@ -262,7 +266,7 @@ public class AuditFix_RMA004_Tests
                 pointsEarned: 0);
 
             var requestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Items[0].Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Items[0].Id, 1)));
 
             var preview = await GetDetailsPreviewAsync(dbPath, requestId, seeded.AdminId);
             var expectedRefund = OrderMath.RefundAmount(690_000, 1, 690_000, 69_000);
@@ -313,7 +317,7 @@ public class AuditFix_RMA004_Tests
 
             var requestId = await AddReturnRequestAsync(
                 dbPath, seeded.Order.Id, seeded.BuyerId,
-                ItemsJson((seeded.Items[0].Id, 1), (seeded.Items[1].Id, 1)));
+                Items((seeded.Items[0].Id, 1), (seeded.Items[1].Id, 1)));
 
             var preview = await GetDetailsPreviewAsync(dbPath, requestId, seeded.AdminId);
             const long goodsPaidTotal = 1_700_000;
@@ -368,7 +372,7 @@ public class AuditFix_RMA004_Tests
                 shippingFee: 0);
 
             var approvedRequestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Items[0].Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Items[0].Id, 1)));
             await ApproveAsync(dbPath, approvedRequestId, seeded.AdminId);
 
             await using (var verifyFirst = new AppDbContext(SqliteOptions(dbPath)))
@@ -380,7 +384,7 @@ public class AuditFix_RMA004_Tests
 
             var pendingRequestId = await AddReturnRequestAsync(
                 dbPath, seeded.Order.Id, seeded.BuyerId,
-                ItemsJson((seeded.Items[1].Id, 1), (seeded.Items[2].Id, 1)));
+                Items((seeded.Items[1].Id, 1), (seeded.Items[2].Id, 1)));
 
             var preview = await GetDetailsPreviewAsync(dbPath, pendingRequestId, seeded.AdminId);
             Assert.Equal(101, GetLong(preview, "GoodsPaidTotal"));
@@ -432,11 +436,11 @@ public class AuditFix_RMA004_Tests
                 shippingFee: 0);
 
             var approvedRequestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Items[0].Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Items[0].Id, 1)));
             await ApproveAsync(dbPath, approvedRequestId, seeded.AdminId);
 
             var pendingRequestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Items[0].Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Items[0].Id, 1)));
 
             var preview = await GetDetailsPreviewAsync(dbPath, pendingRequestId, seeded.AdminId);
             Assert.True(GetBool(preview, "QuantityExceeded"));
@@ -474,13 +478,21 @@ public class AuditFix_RMA004_Tests
 
             var requestId = await AddReturnRequestAsync(
                 dbPath, seeded.Order.Id, seeded.BuyerId,
-                ItemsJson((seeded.Items[0].Id, 1), (seeded.Items[0].Id, 1)));
+                Items((seeded.Items[0].Id, 2)));
 
             var preview = await GetDetailsPreviewAsync(dbPath, requestId, seeded.AdminId);
             var line = Assert.Single(GetLines(preview));
             Assert.Equal(2, GetLong(line, "RequestedQuantity"));
             Assert.True(GetBool(preview, "QuantityExceeded"));
             Assert.Equal(0, GetLong(preview, "TotalRefund"));
+
+            // Pure calculator still merges duplicate ReturnRefundLine entries if passed in-memory.
+            var calcWithDups = ReturnRefundCalculator.Calculate(
+                seeded.Order,
+                new[] { new ReturnRefundLine(seeded.Items[0].Id, 1), new ReturnRefundLine(seeded.Items[0].Id, 1) },
+                Array.Empty<ReturnRequest>());
+            Assert.True(calcWithDups.QuantityExceeded);
+            Assert.Equal(0, calcWithDups.TotalRefund);
         }
         finally
         {

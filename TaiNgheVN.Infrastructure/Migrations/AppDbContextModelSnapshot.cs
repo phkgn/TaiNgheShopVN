@@ -225,7 +225,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsUnique()
                         .HasDatabaseName("UserNameIndex");
 
-                    b.ToTable("AspNetUsers", (string)null);
+                    b.ToTable("AspNetUsers", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_AspNetUsers_Points_NonNegative", "\"MembershipPoints\" >= 0 AND \"PointsDebt\" >= 0");
+                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.AuditLog", b =>
@@ -315,35 +318,6 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Banners");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            IsActive = true,
-                            LinkUrl = "/Products?sort=sale",
-                            SortOrder = 1,
-                            Subtitle = "Giảm đến 30% tai nghe cao cấp",
-                            Title = "Flash Sale Mùa Hè"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            IsActive = true,
-                            LinkUrl = "/Products?category=3",
-                            SortOrder = 2,
-                            Subtitle = "Tai nghe gaming đỉnh cao cho game thủ",
-                            Title = "Bộ Sưu Tập Gaming"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            IsActive = true,
-                            LinkUrl = "/Account/Register",
-                            SortOrder = 3,
-                            Subtitle = "Đăng ký ngay, nhận ưu đãi 10% mọi đơn hàng",
-                            Title = "Thành Viên Vàng"
-                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Category", b =>
@@ -370,36 +344,6 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("Categories");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Description = "Tai nghe trùm đầu, âm thanh rộng, thoải mái đeo lâu.",
-                            Name = "Over-ear",
-                            SortOrder = 1
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Description = "Tai nghe true wireless nhỏ gọn, tiện lợi di chuyển.",
-                            Name = "In-ear (TWS)",
-                            SortOrder = 2
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Description = "Tai nghe gaming với mic chống ồn, âm thanh vòm.",
-                            Name = "Gaming",
-                            SortOrder = 3
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Description = "Tai nghe thể thao chống nước, ôm khít tai.",
-                            Name = "Sport",
-                            SortOrder = 4
-                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.ChatMessage", b =>
@@ -454,7 +398,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<int>("DiscountPercent")
                         .HasColumnType("INTEGER");
@@ -483,41 +428,6 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Coupons");
-
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Code = "WELCOME10",
-                            DiscountPercent = 10,
-                            IsActive = true,
-                            MaxDiscountAmount = 0L,
-                            MaxUsage = 0,
-                            MinOrderAmount = 0L,
-                            TimesUsed = 0
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Code = "VIP20",
-                            DiscountPercent = 20,
-                            IsActive = true,
-                            MaxDiscountAmount = 0L,
-                            MaxUsage = 50,
-                            MinOrderAmount = 5000000L,
-                            TimesUsed = 0
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Code = "SALE15",
-                            DiscountPercent = 15,
-                            IsActive = true,
-                            MaxDiscountAmount = 0L,
-                            MaxUsage = 100,
-                            MinOrderAmount = 3000000L,
-                            TimesUsed = 0
-                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Order", b =>
@@ -642,16 +552,22 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("OrderDate");
+
                     b.HasIndex("ProviderOrderId")
                         .IsUnique();
 
                     b.HasIndex("ProviderTransactionId")
                         .IsUnique();
 
+                    b.HasIndex("Status", "OrderDate");
+
                     b.HasIndex("Status", "PaymentExpiresAtUtc");
 
                     b.HasIndex("UserId", "IdempotencyKey")
                         .IsUnique();
+
+                    b.HasIndex("UserId", "OrderDate");
 
                     b.ToTable("Orders");
                 });
@@ -668,6 +584,13 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<int>("ProductId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("ProductName")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("INTEGER");
 
@@ -675,6 +598,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER")
                         .HasDefaultValue(0);
+
+                    b.Property<string>("Sku")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
 
                     b.Property<long>("UnitPrice")
                         .HasColumnType("INTEGER");
@@ -693,7 +620,12 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasIndex("VariantId");
 
-                    b.ToTable("OrderItems");
+                    b.ToTable("OrderItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0");
+
+                            t.HasCheckConstraint("CK_OrderItems_ReturnedQuantity_Range", "\"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
+                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.OrderLog", b =>
@@ -903,6 +835,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -925,86 +862,17 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("Brand");
+
                     b.HasIndex("CategoryId");
 
-                    b.ToTable("Products");
+                    b.HasIndex("CreatedDate");
 
-                    b.HasData(
-                        new
+                    b.ToTable("Products", null, t =>
                         {
-                            Id = 1,
-                            Brand = "Sony",
-                            CategoryId = 1,
-                            ConcurrencyStamp = "a1ff3239-9365-462c-931f-fb1a6ec9aca1",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4353),
-                            Name = "Sony WH-1000XM5",
-                            Price = 8490000L,
-                            Stock = 35,
-                            TechSpecsJson = "{\"Driver\":\"Dynamic 30mm\",\"Impedance\":\"48 Ohm\",\"Sensitivity\":\"102dB\",\"Frequency\":\"4Hz - 40kHz\",\"Connection\":\"Bluetooth 5.2 / 3.5mm\",\"ANC\":\"Có (Auto NC Optimizer)\",\"Battery\":\"30 giờ (ANC bật)\",\"Weight\":\"250g\",\"Type\":\"Over-ear\"}"
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Brand = "Apple",
-                            CategoryId = 2,
-                            ConcurrencyStamp = "ab2ab781-bf14-400d-a349-149dcdb0a7f4",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4371),
-                            Name = "Apple AirPods Pro 2",
-                            Price = 6190000L,
-                            SaleEndDate = new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Unspecified),
-                            SalePrice = 5490000L,
-                            Stock = 40,
-                            TechSpecsJson = "{\"Driver\":\"Apple H2 Custom\",\"Impedance\":\"N/A\",\"Sensitivity\":\"N/A\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Có (Adaptive Transparency)\",\"Battery\":\"6 giờ (30 giờ với case)\",\"Weight\":\"5.3g mỗi bên\",\"Type\":\"In-ear (TWS)\"}"
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Brand = "Samsung",
-                            CategoryId = 2,
-                            ConcurrencyStamp = "f13dff63-6ccc-4480-afcf-987ac6c29bb7",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4386),
-                            Name = "Samsung Galaxy Buds2 Pro",
-                            Price = 4490000L,
-                            Stock = 30,
-                            TechSpecsJson = "{\"Driver\":\"Dynamic 10mm\",\"Impedance\":\"32 Ohm\",\"Sensitivity\":\"105dB\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Có (Intelligent ANC)\",\"Battery\":\"5 giờ (18 giờ với case)\",\"Weight\":\"5.5g mỗi bên\",\"Type\":\"In-ear (TWS)\"}"
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Brand = "SteelSeries",
-                            CategoryId = 3,
-                            ConcurrencyStamp = "fd70006d-a344-4517-b13f-13e3384a67ae",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4389),
-                            Name = "SteelSeries Arctis Nova Pro",
-                            Price = 7990000L,
-                            SaleEndDate = new DateTime(2026, 6, 30, 0, 0, 0, 0, DateTimeKind.Unspecified),
-                            SalePrice = 6990000L,
-                            Stock = 15,
-                            TechSpecsJson = "{\"Driver\":\"Planar Magnetic 40mm\",\"Impedance\":\"36 Ohm\",\"Sensitivity\":\"93dB\",\"Frequency\":\"10Hz - 40kHz\",\"Connection\":\"2.4GHz / Bluetooth / 3.5mm\",\"ANC\":\"Có (4 mic ANC)\",\"Battery\":\"22 giờ\",\"Weight\":\"338g\",\"Type\":\"Over-ear Gaming\"}"
-                        },
-                        new
-                        {
-                            Id = 5,
-                            Brand = "JBL",
-                            CategoryId = 4,
-                            ConcurrencyStamp = "ab4b10e3-9fd3-46ee-aaae-5daa9977da55",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4393),
-                            Name = "JBL Endurance Peak 3",
-                            Price = 2990000L,
-                            Stock = 50,
-                            TechSpecsJson = "{\"Driver\":\"Dynamic 10mm\",\"Impedance\":\"16 Ohm\",\"Sensitivity\":\"99dB\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Không\",\"Battery\":\"10 giờ (50 giờ với case)\",\"Weight\":\"6.2g mỗi bên\",\"Type\":\"In-ear Sport\",\"WaterResistance\":\"IP68\"}"
-                        },
-                        new
-                        {
-                            Id = 6,
-                            Brand = "Bose",
-                            CategoryId = 1,
-                            ConcurrencyStamp = "944209b5-3997-40ac-aaf5-c37d275a8c57",
-                            CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4396),
-                            Name = "Bose QuietComfort Ultra",
-                            Price = 9290000L,
-                            Stock = 20,
-                            TechSpecsJson = "{\"Driver\":\"TriPort 35mm\",\"Impedance\":\"N/A\",\"Sensitivity\":\"N/A\",\"Frequency\":\"N/A\",\"Connection\":\"Bluetooth 5.3 / 3.5mm\",\"ANC\":\"Có (CustomTune)\",\"Battery\":\"24 giờ\",\"Weight\":\"250g\",\"Type\":\"Over-ear\"}"
+                            t.HasCheckConstraint("CK_Products_Price_NonNegative", "\"Price\" >= 0");
+
+                            t.HasCheckConstraint("CK_Products_Stock_NonNegative", "\"Stock\" >= 0");
                         });
                 });
 
@@ -1045,6 +913,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<long>("ExtraPrice")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsActive")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("OptionName")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1064,7 +937,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<string>("SKU")
                         .IsRequired()
                         .HasMaxLength(50)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<int>("Stock")
                         .HasColumnType("INTEGER");
@@ -1076,152 +950,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("SKU")
                         .IsUnique();
 
-                    b.ToTable("ProductVariants");
+                    b.ToTable("ProductVariants", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "\"Price\" >= 0");
 
-                    b.HasData(
-                        new
-                        {
-                            Id = 1,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 8490000L,
-                            PriceType = "fixed",
-                            ProductId = 1,
-                            SKU = "SONY-XM5-BLK",
-                            Stock = 25
-                        },
-                        new
-                        {
-                            Id = 2,
-                            Color = "Bạc",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 8490000L,
-                            PriceType = "fixed",
-                            ProductId = 1,
-                            SKU = "SONY-XM5-SLV",
-                            Stock = 10
-                        },
-                        new
-                        {
-                            Id = 3,
-                            Color = "Trắng",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 6190000L,
-                            PriceType = "fixed",
-                            ProductId = 2,
-                            SKU = "APP-AIRPOD2-WHT",
-                            Stock = 20
-                        },
-                        new
-                        {
-                            Id = 4,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 5490000L,
-                            PriceType = "fixed",
-                            ProductId = 2,
-                            SKU = "APP-AIRPOD2-BLK",
-                            Stock = 20
-                        },
-                        new
-                        {
-                            Id = 5,
-                            Color = "Tím",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 4490000L,
-                            PriceType = "fixed",
-                            ProductId = 3,
-                            SKU = "SAM-BUDS2P-PRP",
-                            Stock = 15
-                        },
-                        new
-                        {
-                            Id = 6,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 4490000L,
-                            PriceType = "fixed",
-                            ProductId = 3,
-                            SKU = "SAM-BUDS2P-BLK",
-                            Stock = 15
-                        },
-                        new
-                        {
-                            Id = 7,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Có Mic - 3.5mm",
-                            Price = 7990000L,
-                            PriceType = "fixed",
-                            ProductId = 4,
-                            SKU = "STL-NOVA-MIC35",
-                            Stock = 8
-                        },
-                        new
-                        {
-                            Id = 8,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Có Mic - USB-C",
-                            Price = 8490000L,
-                            PriceType = "fixed",
-                            ProductId = 4,
-                            SKU = "STL-NOVA-MICUSB",
-                            Stock = 7
-                        },
-                        new
-                        {
-                            Id = 9,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 2990000L,
-                            PriceType = "fixed",
-                            ProductId = 5,
-                            SKU = "JBL-PEAK3-BLK",
-                            Stock = 30
-                        },
-                        new
-                        {
-                            Id = 10,
-                            Color = "Xanh",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 2990000L,
-                            PriceType = "fixed",
-                            ProductId = 5,
-                            SKU = "JBL-PEAK3-BLU",
-                            Stock = 20
-                        },
-                        new
-                        {
-                            Id = 11,
-                            Color = "Đen",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 9290000L,
-                            PriceType = "fixed",
-                            ProductId = 6,
-                            SKU = "BOSE-QCU-BLK",
-                            Stock = 12
-                        },
-                        new
-                        {
-                            Id = 12,
-                            Color = "Trắng",
-                            ExtraPrice = 0L,
-                            OptionName = "Mặc định",
-                            Price = 9290000L,
-                            PriceType = "fixed",
-                            ProductId = 6,
-                            SKU = "BOSE-QCU-WHT",
-                            Stock = 8
+                            t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", "\"Stock\" >= 0");
                         });
                 });
 
@@ -1316,12 +1049,15 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("IdempotencyKey")
-                        .HasMaxLength(64)
+                    b.Property<DateTime?>("CompletedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("ItemsJson")
-                        .IsRequired()
+                    b.Property<string>("CompletedBy")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(64)
                         .HasColumnType("TEXT");
 
                     b.Property<int>("OrderId")
@@ -1339,6 +1075,14 @@ namespace TaiNgheVN.Infrastructure.Migrations
 
                     b.Property<long>("RefundAmount")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("RefundMethod")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RefundTransactionRef")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
 
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("TEXT");
@@ -1368,6 +1112,34 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("ReturnRequests");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.ReturnRequestItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("OrderItemId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ReturnRequestId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderItemId");
+
+                    b.HasIndex("ReturnRequestId", "OrderItemId")
+                        .IsUnique();
+
+                    b.ToTable("ReturnRequestItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_ReturnRequestItems_Quantity_Positive", "\"Quantity\" > 0");
+                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Review", b =>
@@ -1403,7 +1175,10 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasIndex("UserId", "ProductId")
                         .IsUnique();
 
-                    b.ToTable("Reviews");
+                    b.ToTable("Reviews", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Reviews_Rating_Range", "\"Rating\" >= 1 AND \"Rating\" <= 5");
+                        });
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.StockLog", b =>
@@ -1469,7 +1244,8 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(200)
-                        .HasColumnType("TEXT");
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("INTEGER");
@@ -1578,15 +1354,22 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.Property<int>("UserCartId")
                         .HasColumnType("INTEGER");
 
-                    b.Property<int>("VariantId")
+                    b.Property<int?>("VariantId")
                         .HasColumnType("INTEGER");
 
                     b.HasKey("Id");
 
                     b.HasIndex("ProductId");
 
-                    b.HasIndex("UserCartId", "ProductId", "VariantId")
-                        .IsUnique();
+                    b.HasIndex("VariantId");
+
+                    b.HasIndex(new[] { "UserCartId", "ProductId" }, "UX_UserCartItems_Cart_Product_NoVariant")
+                        .IsUnique()
+                        .HasFilter("\"VariantId\" IS NULL");
+
+                    b.HasIndex(new[] { "UserCartId", "ProductId", "VariantId" }, "UX_UserCartItems_Cart_Product_Variant")
+                        .IsUnique()
+                        .HasFilter("\"VariantId\" IS NOT NULL");
 
                     b.ToTable("UserCartItems");
                 });
@@ -1754,7 +1537,7 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasOne("TaiNgheVN.Core.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");
@@ -1831,12 +1614,31 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     b.HasOne("TaiNgheVN.Core.Entities.AppUser", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.Navigation("Order");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.ReturnRequestItem", b =>
+                {
+                    b.HasOne("TaiNgheVN.Core.Entities.OrderItem", "OrderItem")
+                        .WithMany()
+                        .HasForeignKey("OrderItemId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TaiNgheVN.Core.Entities.ReturnRequest", "ReturnRequest")
+                        .WithMany("Items")
+                        .HasForeignKey("ReturnRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("OrderItem");
+
+                    b.Navigation("ReturnRequest");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.Review", b =>
@@ -1911,9 +1713,16 @@ namespace TaiNgheVN.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("TaiNgheVN.Core.Entities.ProductVariant", "Variant")
+                        .WithMany()
+                        .HasForeignKey("VariantId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.Navigation("Product");
 
                     b.Navigation("UserCart");
+
+                    b.Navigation("Variant");
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.WishlistItem", b =>
@@ -1970,6 +1779,11 @@ namespace TaiNgheVN.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("TaiNgheVN.Core.Entities.PurchaseOrder", b =>
+                {
+                    b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("TaiNgheVN.Core.Entities.ReturnRequest", b =>
                 {
                     b.Navigation("Items");
                 });

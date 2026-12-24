@@ -415,13 +415,21 @@ public class CheckoutController : Controller
         long finalShippingFee = Math.Max(0L, shippingFee);
         long grandTotal = goodsTotal + finalShippingFee;
 
-        var orderItems = lines.Select(l => new OrderItem
+        var orderItems = lines.Select(l =>
         {
-            ProductId = l.Product.Id,
-            VariantId = l.VariantId > 0 ? l.VariantId : null,
-            VariantInfo = l.VariantInfo,
-            Quantity = l.Quantity,
-            UnitPrice = l.UnitPrice
+            var variant = l.VariantId > 0 ? l.Product.Variants.FirstOrDefault(v => v.Id == l.VariantId) : null;
+            return new OrderItem
+            {
+                ProductId = l.Product.Id,
+                ProductName = l.Product.Name.Length > OrderItem.ProductNameMaxLength
+                    ? l.Product.Name[..OrderItem.ProductNameMaxLength]
+                    : l.Product.Name,
+                Sku = variant?.SKU,
+                VariantId = l.VariantId > 0 ? l.VariantId : null,
+                VariantInfo = l.VariantInfo,
+                Quantity = l.Quantity,
+                UnitPrice = l.UnitPrice
+            };
         }).ToList();
 
         // Tích điểm chỉ tính trên tiền hàng sau giảm (không tích điểm trên phí vận chuyển)

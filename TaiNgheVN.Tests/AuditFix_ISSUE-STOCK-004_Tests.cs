@@ -245,12 +245,13 @@ public class AuditFix_ISSUE_STOCK_004_Tests
 
             var logs = await GetStockLogsAsync(dbPath, seeded.ProductId);
             var adjustLogs = logs.Where(l => l.Type == StockChangeType.Adjust).ToList();
-            Assert.Contains(adjustLogs, l =>
-                l.VariantId == seeded.VariantAId &&
-                l.OldStock == 10 && l.NewStock == 13 && l.ChangeQty == 3 &&
-                l.PerformedBy == "admin@stock004.test" && l.UserId == "stock004-user");
-            Assert.Contains(adjustLogs, l =>
-                l.VariantId == null && l.OldStock == 15 && l.NewStock == 18 && l.ChangeQty == 3);
+            var variantAdjust = Assert.Single(adjustLogs);
+            Assert.Equal(seeded.VariantAId, variantAdjust.VariantId);
+            Assert.Equal(10, variantAdjust.OldStock);
+            Assert.Equal(13, variantAdjust.NewStock);
+            Assert.Equal(3, variantAdjust.ChangeQty);
+            Assert.Equal("admin@stock004.test", variantAdjust.PerformedBy);
+            Assert.Equal("stock004-user", variantAdjust.UserId);
             Assert.DoesNotContain(adjustLogs, l => l.VariantId == seeded.VariantBId);
         }
         finally
@@ -348,12 +349,11 @@ public class AuditFix_ISSUE_STOCK_004_Tests
 
             var logs = await GetStockLogsAsync(dbPath, seeded.Id);
             var adjustLogs = logs.Where(l => l.Type == StockChangeType.Adjust).ToList();
-            Assert.Contains(adjustLogs, l =>
-                l.VariantId == newVariantId &&
-                l.OldStock == 0 && l.NewStock == 5 && l.ChangeQty == 5);
-            Assert.Contains(adjustLogs, l =>
-                l.VariantId == null &&
-                l.OldStock == 0 && l.NewStock == 5 && l.ChangeQty == 5);
+            var newVarLog = Assert.Single(adjustLogs);
+            Assert.Equal(newVariantId, newVarLog.VariantId);
+            Assert.Equal(0, newVarLog.OldStock);
+            Assert.Equal(5, newVarLog.NewStock);
+            Assert.Equal(5, newVarLog.ChangeQty);
         }
         finally
         {

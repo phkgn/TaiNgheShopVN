@@ -10,6 +10,8 @@
     int page = (int)(ViewBag.Page ?? 1);
     int totalPages = (int)(ViewBag.TotalPages ?? 1);
     int totalCount = (int)(ViewBag.TotalCount ?? Model.Count);
+    var missingVariantProducts = ViewBag.ProductsWithoutVariants as List<TaiNgheVN.Web.Areas.Admin.Models.MissingVariantProductItem> ?? new();
+    int withoutVariantsCount = (int)(ViewBag.ProductsWithoutVariantsCount ?? missingVariantProducts.Count);
 }
 
 <div class="admin-page-head">
@@ -53,11 +55,27 @@
         <i class="bi bi-exclamation-circle"></i> @error
     </div>
 }
-@if ((int)(ViewBag.ProductsWithoutVariantsCount ?? 0) > 0)
+@if (withoutVariantsCount > 0)
 {
     <div class="alert alert-warning" role="status">
         <i class="bi bi-info-circle"></i>
-        @ViewBag.ProductsWithoutVariantsCount sản phẩm chưa có biến thể (SKU) sẽ không có trong file xuất CSV/XLSX.
+        @withoutVariantsCount sản phẩm chưa có biến thể (SKU) sẽ không có trong file xuất CSV/XLSX:
+        @if (missingVariantProducts.Count > 0)
+        {
+            var shown = missingVariantProducts.Take(5).ToList();
+            for (var i = 0; i < shown.Count; i++)
+            {
+                var item = shown[i];
+                if (i > 0) { <text>, </text> }
+                <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@item.Id" class="alert-link">@item.Name (#@item.Id)</a>
+            }
+            if (missingVariantProducts.Count > 5)
+            {
+                <text> và </text>
+                <a asp-area="Admin" asp-controller="Products" asp-action="Index" asp-route-filter="novariant" class="alert-link">@(missingVariantProducts.Count - 5) sản phẩm khác</a>
+            }
+            <text>.</text>
+        }
     </div>
 }
 
@@ -76,6 +94,8 @@
         <option value="sale" selected="@(filter == "sale")">Đang giảm giá</option>
         <option value="low" selected="@(filter == "low")">Sắp hết hàng (dưới @StockService.LowStockThreshold)</option>
         <option value="out" selected="@(filter == "out")">Hết hàng</option>
+        <option value="novariant" selected="@(filter == "novariant")">Chưa có biến thể (SKU)</option>
+        <option value="inactive" selected="@(filter == "inactive")">Ngừng bán (Đã ẩn)</option>
     </select>
     <button type="submit" class="btn btn-secondary btn-sm">
         <i class="bi bi-search"></i> Lọc
@@ -122,7 +142,13 @@
                                     </div>
                                 }
                                 <div>
-                                    <div class="fw-semibold">@p.Name</div>
+                                    <div class="fw-semibold">
+                                        @p.Name
+                                        @if (!p.IsActive)
+                                        {
+                                            <span class="badge bg-secondary ms-1">Đã ẩn</span>
+                                        }
+                                    </div>
                                     <div class="small text-muted">
                                         @(p.Brand ?? "—")
                                         @if (p.HasVariants)
@@ -174,6 +200,18 @@
                                    class="btn btn-ghost btn-sm" title="Sửa sản phẩm">
                                     <i class="bi bi-pencil"></i>
                                 </a>
+                                <form asp-area="Admin" asp-controller="Products" asp-action="ToggleActive" method="post" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@p.Id" />
+                                    <input type="hidden" name="q" value="@q" />
+                                    <input type="hidden" name="categoryId" value="@categoryId" />
+                                    <input type="hidden" name="filter" value="@filter" />
+                                    <input type="hidden" name="page" value="@(page)" />
+                                    <button type="submit" class="btn btn-ghost btn-sm"
+                                            title="@(p.IsActive ? "Ẩn sản phẩm (ngừng bán)" : "Hiện lại sản phẩm")">
+                                        <i class="bi @(p.IsActive ? "bi-eye-slash text-warning" : "bi-arrow-counterclockwise text-success")"></i>
+                                    </button>
+                                </form>
                                 <a asp-area="" asp-controller="Products" asp-action="Delete" asp-route-id="@p.Id"
                                    class="btn btn-ghost btn-sm text-danger" title="Xóa sản phẩm">
                                     <i class="bi bi-trash"></i>

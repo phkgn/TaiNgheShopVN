@@ -514,7 +514,6 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
                 {
                     OrderId = order.Id,
                     UserId = buyer.Id,
-                    ItemsJson = "[]",
                     Reason = "Lỗi ADMIN013",
                     Status = ReturnStatus.Pending
                 };
@@ -566,7 +565,6 @@ public class AuditFix_ISSUE_ADMIN_013_Tests
                 {
                     OrderId = order.Id,
                     UserId = buyer.Id,
-                    ItemsJson = "[]",
                     Reason = "Lỗi ADMIN013",
                     Status = ReturnStatus.Approved,
                     RefundAmount = 100_000,

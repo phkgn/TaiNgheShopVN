@@ -590,19 +590,13 @@ public class AuditFix_ISSUE_STOCK_011_Tests
                 .Where(l => l.ProductId == productId)
                 .OrderBy(l => l.Id)
                 .ToListAsync();
-            Assert.Equal(2, logs.Count);
-            var variantLog = logs.Single(l => l.VariantId == variantAId);
+            var variantLog = Assert.Single(logs);
+            Assert.Equal(variantAId, variantLog.VariantId);
             Assert.Equal(StockChangeType.Adjust, variantLog.Type);
             Assert.Equal(5, variantLog.OldStock);
             Assert.Equal(9, variantLog.NewStock);
             Assert.Equal(4, variantLog.ChangeQty);
             Assert.Equal("Kiểm kê biến thể", variantLog.Note);
-            var productLog = logs.Single(l => l.VariantId == null);
-            Assert.Equal(StockChangeType.Adjust, productLog.Type);
-            Assert.Equal(8, productLog.OldStock);
-            Assert.Equal(12, productLog.NewStock);
-            Assert.Equal(4, productLog.ChangeQty);
-            Assert.Contains("Sync từ variant", productLog.Note);
 
             var audit = await verify.AuditLogs.AsNoTracking().SingleAsync();
             Assert.Equal("Update", audit.Action);

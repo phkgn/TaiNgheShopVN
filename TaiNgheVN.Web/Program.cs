@@ -70,7 +70,8 @@ if (!string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
 }
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+    options.UseSqlite(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
+           .AddInterceptors(new SqlitePragmaConnectionInterceptor()));
 
 // ----- DataProtection Keys (persist ra volume trong Docker để restart không làm văng session/antiforgery) -----
 var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];

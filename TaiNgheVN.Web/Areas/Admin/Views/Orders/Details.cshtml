@@ -175,8 +175,12 @@
                                             </span>
                                         }
                                         <div>
-                                            <div class="fw-medium">@(item.Product?.Name ?? $"SP #{item.ProductId}")</div>
+                                            <div class="fw-medium">@(!string.IsNullOrWhiteSpace(item.ProductName) ? item.ProductName : item.Product?.Name ?? $"SP #{item.ProductId}")</div>
                                             <partial name="_VariantBadge" model="item.VariantInfo" />
+                                            @if (!string.IsNullOrWhiteSpace(item.Sku))
+                                            {
+                                                <div class="small text-muted mono">SKU: @item.Sku</div>
+                                            }
                                             @if (item.ReturnedQuantity > 0)
                                             {
                                                 <span class="badge bg-secondary mt-1">Đã đổi trả: @item.ReturnedQuantity/@item.Quantity</span>

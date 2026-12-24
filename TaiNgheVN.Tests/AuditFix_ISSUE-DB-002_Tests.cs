@@ -106,6 +106,11 @@ public class AuditFix_ISSUE_DB_002_Tests
             {
                 await db.GetService<IMigrator>().MigrateAsync(PreFixMigration);
 
+                // Legacy schema at PreFixMigration predates Product.IsActive / ProductVariant.IsActive.
+                // Temporarily add them to seed via current EF model, then drop before applying real migrations.
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Products\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ProductVariants\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
+
                 // Simulate existing drifted database rows (seed Product 1 + live drift rows).
                 await db.Database.ExecuteSqlRawAsync("UPDATE Products SET Stock = 0 WHERE Id = 1;");
                 await db.Database.ExecuteSqlRawAsync("UPDATE Products SET Stock = 999 WHERE Id = 2;");
@@ -131,6 +136,9 @@ public class AuditFix_ISSUE_DB_002_Tests
                 await db.SaveChangesAsync();
                 liveProductId = live.Id;
                 plainProductId = plain.Id;
+
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Products\" DROP COLUMN \"IsActive\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ProductVariants\" DROP COLUMN \"IsActive\";");
             }
 
             await using (var db = new AppDbContext(Options(dbPath)))

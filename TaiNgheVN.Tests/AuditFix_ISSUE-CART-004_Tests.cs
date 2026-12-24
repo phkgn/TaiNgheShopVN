@@ -191,7 +191,7 @@ public class AuditFix_ISSUE_CART_004_Tests
             .Include(c => c.Items)
             .SingleOrDefaultAsync(c => c.UserId == userId);
         if (cart is null) return new Dictionary<(int, int), int>();
-        return cart.Items.ToDictionary(i => (i.ProductId, i.VariantId), i => i.Quantity);
+        return cart.Items.ToDictionary(i => (i.ProductId, i.VariantId ?? 0), i => i.Quantity);
     }
 
     [Fact]

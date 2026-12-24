@@ -36,6 +36,12 @@ public sealed record ReturnRefundPreview(
 /// </summary>
 public static class ReturnRefundCalculator
 {
+    public static List<ReturnRefundLine> ToLines(IEnumerable<ReturnRequestItem>? items)
+    {
+        if (items is null) return new();
+        return items.Select(i => new ReturnRefundLine(i.OrderItemId, i.Quantity)).ToList();
+    }
+
     public static List<ReturnRefundLine> ParseLines(string? json)
     {
         if (string.IsNullOrWhiteSpace(json)) return new();
@@ -69,7 +75,7 @@ public static class ReturnRefundCalculator
         foreach (var other in priorResolvedRequests)
         {
             if (other.Status is not (ReturnStatus.Approved or ReturnStatus.Completed)) continue;
-            foreach (var ln in ParseLines(other.ItemsJson))
+            foreach (var ln in other.Items)
             {
                 if (ln.Quantity <= 0) continue;
                 AddSaturated(alreadyQty, ln.OrderItemId, ln.Quantity);

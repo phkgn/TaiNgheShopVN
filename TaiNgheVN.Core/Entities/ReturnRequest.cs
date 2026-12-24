@@ -15,6 +15,9 @@ public class ReturnRequest
 {
     public const int ReasonMaxLength = 500;
     public const int AdminNoteMaxLength = 500;
+    public const int RefundMethodMaxLength = 50;
+    public const int RefundTransactionRefMaxLength = 100;
+    public const int CompletedByMaxLength = 100;
 
     public int Id { get; set; }
 
@@ -24,8 +27,8 @@ public class ReturnRequest
     public string UserId { get; set; } = string.Empty;
     public AppUser? User { get; set; }
 
-    /// <summary>JSON [{OrderItemId, Quantity}] — món nào + bao nhiêu.</summary>
-    public string ItemsJson { get; set; } = "[]";
+    /// <summary>Normalized return line items (replaces legacy ItemsJson).</summary>
+    public ICollection<ReturnRequestItem> Items { get; set; } = new List<ReturnRequestItem>();
 
     /// <summary>Khóa idempotency của form POST Create (chống double-submit tạo request trùng).</summary>
     public string? IdempotencyKey { get; set; }
@@ -35,6 +38,14 @@ public class ReturnRequest
 
     /// <summary>Số tiền hoàn dự tính (VND, snapshot lúc duyệt).</summary>
     public long RefundAmount { get; set; }
+
+    /// <summary>Phương thức hoàn tiền (VD: BankTransfer, Cash, StoreCredit).</summary>
+    [StringLength(RefundMethodMaxLength)]
+    public string? RefundMethod { get; set; }
+
+    /// <summary>Mã giao dịch / chứng từ chi tiền hoàn thực tế.</summary>
+    [StringLength(RefundTransactionRefMaxLength)]
+    public string? RefundTransactionRef { get; set; }
 
     /// <summary>Số điểm tích lũy đã thu hồi khi duyệt (snapshot lũy kế theo đơn).</summary>
     public int PointsRevoked { get; set; }
@@ -48,4 +59,9 @@ public class ReturnRequest
 
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ResolvedAt { get; set; }
+
+    public DateTime? CompletedAt { get; set; }
+
+    [StringLength(CompletedByMaxLength)]
+    public string? CompletedBy { get; set; }
 }

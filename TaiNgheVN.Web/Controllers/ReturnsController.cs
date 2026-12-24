@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -49,25 +48,19 @@ public class ReturnsController : Controller
         _db = db; _userManager = userManager;
     }
 
-    public record ReturnLine(int OrderItemId, int Quantity);
-
-    private static List<ReturnLine> ParseLines(string json)
-    {
-        try { return JsonSerializer.Deserialize<List<ReturnLine>>(json) ?? new(); }
-        catch { return new(); }
-    }
-
     // SSOT cho việc cộng dồn SL đã yêu cầu trước đó: dùng chung cho GET (hiển thị
     // remaining trên form) và POST (validate overflow trong transaction).
-    private static Dictionary<int, long> SumPriorQuantities(IEnumerable<string> priorJson)
+    private static Dictionary<int, long> SumPriorQuantities(IEnumerable<ReturnRequest> priorRequests)
     {
         var priorQty = new Dictionary<int, long>();
-        foreach (var json in priorJson)
-            foreach (var l in ParseLines(json))
+        foreach (var req in priorRequests)
+        {
+            foreach (var item in req.Items)
             {
-                if (l.Quantity <= 0) continue;
-                priorQty[l.OrderItemId] = priorQty.GetValueOrDefault(l.OrderItemId) + l.Quantity;
+                if (item.Quantity <= 0) continue;
+                priorQty[item.OrderItemId] = priorQty.GetValueOrDefault(item.OrderItemId) + item.Quantity;
             }
+        }
         return priorQty;
     }
 
@@ -81,7 +74,7 @@ public class ReturnsController : Controller
                 r.Id,
                 r.Status,
                 r.RequestedAt,
-                ParseLines(r.ItemsJson)
+                r.Items
                     .Where(l => l.Quantity > 0)
                     .Select(l => new ReturnCreatePriorItem(
                         l.OrderItemId,
@@ -123,11 +116,12 @@ public class ReturnsController : Controller
         // Cùng quy tắc với POST: các request chưa bị Rejected (Pending/Approved/Completed)
         // đã chiếm số lượng đã mua; form chỉ được phép chọn tối đa phần còn lại.
         var priorRequests = await _db.ReturnRequests.AsNoTracking()
+            .Include(r => r.Items)
             .Where(r => r.OrderId == orderId)
             .OrderByDescending(r => r.Id)
             .ToListAsync();
         var priorQty = SumPriorQuantities(
-            priorRequests.Where(r => r.Status != ReturnStatus.Rejected).Select(r => r.ItemsJson));
+            priorRequests.Where(r => r.Status != ReturnStatus.Rejected));
 
         var lines = order.OrderItems
             .OrderBy(oi => oi.Id)
@@ -135,9 +129,12 @@ public class ReturnsController : Controller
             {
                 var prior = priorQty.GetValueOrDefault(oi.Id);
                 var remaining = (int)Math.Max(0L, (long)oi.Quantity - prior);
+                var productName = !string.IsNullOrWhiteSpace(oi.ProductName)
+                    ? oi.ProductName
+                    : oi.Product?.Name ?? "Sản phẩm";
                 return new ReturnCreateLine(
                     oi.Id,
-                    oi.Product?.Name ?? "Sản phẩm",
+                    productName,
                     oi.VariantInfo,
                     oi.UnitPrice,
                     oi.Quantity,
@@ -226,13 +223,13 @@ public class ReturnsController : Controller
             }
 
             // Trừ các món đã yêu cầu trước đó (chưa bị từ chối), đọc trong write transaction.
-            var priorJson = await _db.ReturnRequests.AsNoTracking()
+            var priorRequests = await _db.ReturnRequests.AsNoTracking()
+                .Include(r => r.Items)
                 .Where(r => r.OrderId == orderId && r.Status != ReturnStatus.Rejected)
-                .Select(r => r.ItemsJson)
                 .ToListAsync();
-            var priorQty = SumPriorQuantities(priorJson);
+            var priorQty = SumPriorQuantities(priorRequests);
 
-            var lines = new List<ReturnLine>();
+            var items = new List<ReturnRequestItem>();
             foreach (var oi in order.OrderItems)
             {
                 if (qty is null || !qty.TryGetValue(oi.Id, out var q) || q <= 0) continue;
@@ -240,13 +237,15 @@ public class ReturnsController : Controller
                 if (q > remaining)
                 {
                     if (tx is not null) await tx.RollbackAsync();
-                    var productName = oi.Product?.Name ?? "Sản phẩm";
+                    var productName = !string.IsNullOrWhiteSpace(oi.ProductName)
+                        ? oi.ProductName
+                        : oi.Product?.Name ?? "Sản phẩm";
                     TempData["Error"] = $"Số lượng đổi trả của \"{productName}\" vượt quá số lượng còn lại có thể đổi trả (còn lại {remaining}/{oi.Quantity}).";
                     return RedirectToAction(nameof(Create), new { orderId });
                 }
-                lines.Add(new ReturnLine(oi.Id, q));
+                items.Add(new ReturnRequestItem { OrderItemId = oi.Id, Quantity = q });
             }
-            if (lines.Count == 0)
+            if (items.Count == 0)
             {
                 if (tx is not null) await tx.RollbackAsync();
                 TempData["Error"] = "Chưa chọn món nào để đổi trả.";
@@ -257,7 +256,7 @@ public class ReturnsController : Controller
             {
                 OrderId = orderId,
                 UserId = user.Id,
-                ItemsJson = JsonSerializer.Serialize(lines),
+                Items = items,
                 Reason = trimmedReason,
                 Status = ReturnStatus.Pending,
                 IdempotencyKey = idempotencyKey

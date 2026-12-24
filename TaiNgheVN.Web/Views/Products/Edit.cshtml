@@ -31,6 +31,14 @@
             <span asp-validation-for="Name" class="text-danger small"></span>
         </div>
 
+        <div class="col-12">
+            <div class="form-check form-switch">
+                <input asp-for="IsActive" class="form-check-input" />
+                <label asp-for="IsActive" class="form-check-label">Đang kinh doanh (hiển thị trên cửa hàng)</label>
+            </div>
+            <div class="form-text">Tắt để ẩn sản phẩm ngừng bán khỏi cửa hàng mà vẫn giữ nguyên lịch sử đơn hàng.</div>
+        </div>
+
         <div class="col-md-6">
             <label asp-for="CategoryId" class="form-label">Danh mục</label>
             <select asp-for="CategoryId" class="form-select">
@@ -425,16 +433,48 @@
             return tr;
         }
 
-        function slugifyToken(text) {
+        function normalizeAsciiUpper(text) {
             return String(text || '')
                 .normalize('NFD')
                 .replace(/[\u0300-\u036f]/g, '')
-                .replace(/đ/g, 'd')
-                .replace(/Đ/g, 'D')
-                .toUpperCase()
-                .replace(/[^A-Z0-9]+/g, '-')
-                .replace(/^-+|-+$/g, '')
-                .slice(0, 12);
+                .replace(/[đĐ]/g, 'D')
+                .toUpperCase();
+        }
+
+        function splitAlnumWords(text) {
+            return normalizeAsciiUpper(text)
+                .replace(/[^A-Z0-9]+/g, ' ')
+                .trim()
+                .split(/\s+/)
+                .filter(Boolean);
+        }
+
+        function buildSkuPrefix(brand, productName) {
+            var brandWords = splitAlnumWords(brand);
+            var nameWords = splitAlnumWords(productName);
+            var brandAlnum = brandWords.join('');
+            var brandCode = (brandAlnum || nameWords[0] || 'ITEM').slice(0, 4);
+
+            var remainingWords = nameWords;
+            if (brandWords.length > 0 && nameWords.length >= brandWords.length) {
+                var startsWithBrandWords = brandWords.every(function(w, idx) {
+                    return nameWords[idx] === w;
+                });
+                if (startsWithBrandWords) {
+                    remainingWords = nameWords.slice(brandWords.length);
+                }
+            }
+
+            var remaining = remainingWords.join('');
+            if (remaining === nameWords.join('') && brandAlnum) {
+                var nameAlnum = nameWords.join('');
+                if (nameAlnum.indexOf(brandAlnum) === 0) {
+                    remaining = nameAlnum.slice(brandAlnum.length);
+                }
+            }
+
+            var modelCode = (remaining || 'MODEL').slice(0, 6);
+            return brandCode + '-' + modelCode;
         }
 
         function collectRowsState() {
@@ -453,16 +493,15 @@
             return { rows: rows, existingSkus: existingSkus };
         }
 
-        function buildUniqueSku(color, optionName, existingSkus) {
+        function buildUniqueSku(existingSkus) {
+            var brandInput = document.querySelector('input[name="Brand"]');
             var nameInput = document.querySelector('input[name="Name"]');
-            var baseSlug = slugifyToken(nameInput ? nameInput.value : 'SP') || 'SP';
-            var colorSlug = slugifyToken(color) || 'CLR';
-            var optSlug = slugifyToken(optionName) || 'OPT';
-            var candidate = baseSlug + '-' + colorSlug + '-' + optSlug;
-            var n = 2;
+            var prefix = buildSkuPrefix(brandInput ? brandInput.value : '', nameInput ? nameInput.value : '');
+            var n = 1;
+            var candidate = prefix + '-' + String(n).padStart(2, '0');
             while (existingSkus.has(candidate.toUpperCase())) {
-                candidate = baseSlug + '-' + colorSlug + '-' + optSlug + '-' + n;
                 n++;
+                candidate = prefix + '-' + String(n).padStart(2, '0');
             }
             existingSkus.add(candidate.toUpperCase());
             return candidate;
@@ -542,7 +581,7 @@
                 if (pairSet.has(ck + '||' + ok)) return;
                 pairSet.add(ck + '||' + ok);
                 var inherited = pricingByOption.get(ok) || { priceType: 'base', price: 0, extraPrice: 0 };
-                var sku = buildUniqueSku(p.color, p.optionName, state.existingSkus);
+                var sku = buildUniqueSku(state.existingSkus);
                 tbody.appendChild(createRow({
                     color: p.color,
                     optionName: p.optionName,
@@ -586,7 +625,7 @@
         }
 
         addBtn.addEventListener('click', function() {
-            tbody.appendChild(createRow());
+            tbody.appendChild(createRow({ sku: buildUniqueSku(collectRowsState().existingSkus) }));
             reindexVariants();
             updateStockTotal();
             analyzeMatrix();

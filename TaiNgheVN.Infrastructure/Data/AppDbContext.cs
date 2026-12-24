@@ -28,6 +28,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
+    public DbSet<ReturnRequestItem> ReturnRequestItems => Set<ReturnRequestItem>();
     public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();
@@ -39,6 +40,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
         // ---------- AppUser ----------
         modelBuilder.Entity<AppUser>(e =>
         {
+            e.ToTable("AspNetUsers", t =>
+            {
+                t.HasCheckConstraint("CK_AspNetUsers_Points_NonNegative", "\"MembershipPoints\" >= 0 AND \"PointsDebt\" >= 0");
+            });
             e.Property(u => u.FullName).IsRequired().HasMaxLength(100);
             e.Property(u => u.Address).HasMaxLength(300);
             e.Property(u => u.MembershipPoints).HasDefaultValue(0);
@@ -59,13 +64,21 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Product>(e =>
         {
             e.HasKey(p => p.Id);
+            e.ToTable("Products", t =>
+            {
+                t.HasCheckConstraint("CK_Products_Price_NonNegative", "\"Price\" >= 0");
+                t.HasCheckConstraint("CK_Products_Stock_NonNegative", "\"Stock\" >= 0");
+            });
             e.Property(p => p.Name).IsRequired().HasMaxLength(Product.NameMaxLength);
             e.Property(p => p.Brand).HasMaxLength(Product.BrandMaxLength);
             e.Property(p => p.TechSpecsJson).HasColumnType("TEXT");
             e.Property(p => p.ImageUrl).HasMaxLength(Product.ImageUrlMaxLength);
+            e.Property(p => p.IsActive).HasDefaultValue(true);
             e.Property(p => p.ConcurrencyStamp)
              .IsConcurrencyToken()
              .HasMaxLength(36);
+            e.HasIndex(p => p.Brand);
+            e.HasIndex(p => p.CreatedDate);
             e.Ignore(p => p.CurrentPrice);
             e.Ignore(p => p.IsOnSale);
             e.Ignore(p => p.DiscountPercentage);
@@ -115,6 +128,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
             // ISSUE-PAYMENT-007: bounded cleanup query filters Pending online orders by deadline.
             e.HasIndex(o => new { o.Status, o.PaymentExpiresAtUtc });
+            e.HasIndex(o => o.OrderDate);
+            e.HasIndex(o => new { o.Status, o.OrderDate });
+            e.HasIndex(o => new { o.UserId, o.OrderDate });
 
             e.HasOne(o => o.User)
              .WithMany(u => u.Orders)
@@ -151,6 +167,17 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<OrderItem>(e =>
         {
             e.HasKey(oi => oi.Id);
+            e.ToTable("OrderItems", t =>
+            {
+                t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0");
+                t.HasCheckConstraint("CK_OrderItems_ReturnedQuantity_Range", "\"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
+            });
+
+            e.Property(oi => oi.ProductName)
+             .IsRequired()
+             .HasMaxLength(OrderItem.ProductNameMaxLength)
+             .HasDefaultValue(string.Empty);
+            e.Property(oi => oi.Sku).HasMaxLength(OrderItem.SkuMaxLength);
 
             e.HasOne(oi => oi.Order)
              .WithMany(o => o.OrderItems)
@@ -195,7 +222,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Coupon>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Code).IsRequired().HasMaxLength(Coupon.CodeMaxLength);
+            e.Property(c => c.Code).IsRequired().HasMaxLength(Coupon.CodeMaxLength).UseCollation("NOCASE");
             e.HasIndex(c => c.Code).IsUnique();
             e.Ignore(c => c.IsValid);
         });
@@ -221,6 +248,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Review>(e =>
         {
             e.HasKey(r => r.Id);
+            e.ToTable("Reviews", t =>
+            {
+                t.HasCheckConstraint("CK_Reviews_Rating_Range", "\"Rating\" >= 1 AND \"Rating\" <= 5");
+            });
             e.Property(r => r.Comment).HasMaxLength(Review.CommentMaxLength);
             e.HasIndex(r => new { r.UserId, r.ProductId }).IsUnique();
 
@@ -258,7 +289,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Subscriber>(e =>
         {
             e.HasKey(s => s.Id);
-            e.Property(s => s.Email).IsRequired().HasMaxLength(Subscriber.EmailMaxLength);
+            e.Property(s => s.Email).IsRequired().HasMaxLength(Subscriber.EmailMaxLength).UseCollation("NOCASE");
             e.HasIndex(s => s.Email).IsUnique();
         });
 
@@ -266,9 +297,15 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<ProductVariant>(e =>
         {
             e.HasKey(v => v.Id);
+            e.ToTable("ProductVariants", t =>
+            {
+                t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "\"Price\" >= 0");
+                t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", "\"Stock\" >= 0");
+            });
             e.Property(v => v.Color).IsRequired().HasMaxLength(50);
             e.Property(v => v.OptionName).IsRequired().HasMaxLength(100);
-            e.Property(v => v.SKU).IsRequired().HasMaxLength(50);
+            e.Property(v => v.SKU).IsRequired().HasMaxLength(50).UseCollation("NOCASE");
+            e.Property(v => v.IsActive).HasDefaultValue(true);
             e.HasIndex(v => v.SKU).IsUnique();
 
             e.HasOne(v => v.Product)
@@ -292,7 +329,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<UserCartItem>(e =>
         {
             e.HasKey(ci => ci.Id);
-            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId, ci.VariantId }).IsUnique();
+            // Filtered unique indexes enforce uniqueness for both base products (VariantId IS NULL)
+            // and variant items (VariantId IS NOT NULL) in SQLite where NULL != NULL.
+            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId }, "UX_UserCartItems_Cart_Product_NoVariant")
+             .IsUnique()
+             .HasFilter("\"VariantId\" IS NULL");
+            e.HasIndex(ci => new { ci.UserCartId, ci.ProductId, ci.VariantId }, "UX_UserCartItems_Cart_Product_Variant")
+             .IsUnique()
+             .HasFilter("\"VariantId\" IS NOT NULL");
             e.HasOne(ci => ci.UserCart)
              .WithMany(c => c.Items)
              .HasForeignKey(ci => ci.UserCartId)
@@ -300,6 +344,10 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasOne(ci => ci.Product)
              .WithMany()
              .HasForeignKey(ci => ci.ProductId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(ci => ci.Variant)
+             .WithMany()
+             .HasForeignKey(ci => ci.VariantId)
              .OnDelete(DeleteBehavior.Cascade);
         });
 
@@ -375,10 +423,32 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(r => r.Reason).IsRequired().HasMaxLength(ReturnRequest.ReasonMaxLength);
             e.Property(r => r.IdempotencyKey).HasMaxLength(64);
             e.Property(r => r.AdminNote).HasMaxLength(ReturnRequest.AdminNoteMaxLength);
+            e.Property(r => r.RefundMethod).HasMaxLength(ReturnRequest.RefundMethodMaxLength);
+            e.Property(r => r.RefundTransactionRef).HasMaxLength(ReturnRequest.RefundTransactionRefMaxLength);
+            e.Property(r => r.CompletedBy).HasMaxLength(ReturnRequest.CompletedByMaxLength);
             e.Property(r => r.PointsRevoked).HasDefaultValue(0);
             e.Property(r => r.Status).HasConversion<string>().HasMaxLength(20);
             e.HasOne(r => r.Order).WithMany().HasForeignKey(r => r.OrderId).OnDelete(DeleteBehavior.Restrict);
-            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(r => r.User).WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ---------- ReturnRequestItem ----------
+        modelBuilder.Entity<ReturnRequestItem>(e =>
+        {
+            e.HasKey(ri => ri.Id);
+            e.ToTable("ReturnRequestItems", t =>
+            {
+                t.HasCheckConstraint("CK_ReturnRequestItems_Quantity_Positive", "\"Quantity\" > 0");
+            });
+            e.HasIndex(ri => new { ri.ReturnRequestId, ri.OrderItemId }).IsUnique();
+            e.HasOne(ri => ri.ReturnRequest)
+             .WithMany(r => r.Items)
+             .HasForeignKey(ri => ri.ReturnRequestId)
+             .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(ri => ri.OrderItem)
+             .WithMany()
+             .HasForeignKey(ri => ri.OrderItemId)
+             .OnDelete(DeleteBehavior.Restrict);
         });
 
         // ---------- PointTransaction (membership points ledger) ----------
@@ -394,7 +464,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(t => t.Note).HasMaxLength(PointTransaction.NoteMaxLength);
             e.Property(t => t.PerformedBy).HasMaxLength(PointTransaction.PerformedByMaxLength);
 
-            e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(t => t.User).WithMany().HasForeignKey(t => t.UserId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne(t => t.Order).WithMany().HasForeignKey(t => t.OrderId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne(t => t.ReturnRequest).WithMany().HasForeignKey(t => t.ReturnRequestId).OnDelete(DeleteBehavior.SetNull);
         });
@@ -422,133 +492,5 @@ public class AppDbContext : IdentityDbContext<AppUser>
                 .HasForeignKey(m => m.SenderId)
                 .OnDelete(DeleteBehavior.Cascade);
         });
-
-        // ========== SEED DATA ==========
-
-        // Seed Categories
-        modelBuilder.Entity<Category>().HasData(
-            new Category { Id = 1, Name = "Over-ear", Description = "Tai nghe trùm đầu, âm thanh rộng, thoải mái đeo lâu.", SortOrder = 1 },
-            new Category { Id = 2, Name = "In-ear (TWS)", Description = "Tai nghe true wireless nhỏ gọn, tiện lợi di chuyển.", SortOrder = 2 },
-            new Category { Id = 3, Name = "Gaming", Description = "Tai nghe gaming với mic chống ồn, âm thanh vòm.", SortOrder = 3 },
-            new Category { Id = 4, Name = "Sport", Description = "Tai nghe thể thao chống nước, ôm khít tai.", SortOrder = 4 }
-        );
-
-        // Seed Products. HasData is part of the EF model, so every value MUST be
-        // deterministic: do not rely on Product's runtime defaults (Guid.NewGuid /
-        // DateTime.UtcNow) here, otherwise every model build produces different seed
-        // data and each new migration emits UpdateData that overwrites real rows.
-        // Values below match the persisted migration snapshot exactly.
-        modelBuilder.Entity<Product>().HasData(
-            new Product
-            {
-                Id = 1,
-                Name = "Sony WH-1000XM5",
-                Brand = "Sony",
-                Price = 8_490_000,
-                Stock = 35,
-                CategoryId = 1,
-                ConcurrencyStamp = "a1ff3239-9365-462c-931f-fb1a6ec9aca1",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4353),
-                TechSpecsJson = """{"Driver":"Dynamic 30mm","Impedance":"48 Ohm","Sensitivity":"102dB","Frequency":"4Hz - 40kHz","Connection":"Bluetooth 5.2 / 3.5mm","ANC":"Có (Auto NC Optimizer)","Battery":"30 giờ (ANC bật)","Weight":"250g","Type":"Over-ear"}"""
-            },
-            new Product
-            {
-                Id = 2,
-                Name = "Apple AirPods Pro 2",
-                Brand = "Apple",
-                Price = 6_190_000,
-                SalePrice = 5_490_000,
-                SaleEndDate = new DateTime(2026, 12, 31),
-                Stock = 40,
-                CategoryId = 2,
-                ConcurrencyStamp = "ab2ab781-bf14-400d-a349-149dcdb0a7f4",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4371),
-                TechSpecsJson = """{"Driver":"Apple H2 Custom","Impedance":"N/A","Sensitivity":"N/A","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Có (Adaptive Transparency)","Battery":"6 giờ (30 giờ với case)","Weight":"5.3g mỗi bên","Type":"In-ear (TWS)"}"""
-            },
-            new Product
-            {
-                Id = 3,
-                Name = "Samsung Galaxy Buds2 Pro",
-                Brand = "Samsung",
-                Price = 4_490_000,
-                Stock = 30,
-                CategoryId = 2,
-                ConcurrencyStamp = "f13dff63-6ccc-4480-afcf-987ac6c29bb7",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4386),
-                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"32 Ohm","Sensitivity":"105dB","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Có (Intelligent ANC)","Battery":"5 giờ (18 giờ với case)","Weight":"5.5g mỗi bên","Type":"In-ear (TWS)"}"""
-            },
-            new Product
-            {
-                Id = 4,
-                Name = "SteelSeries Arctis Nova Pro",
-                Brand = "SteelSeries",
-                Price = 7_990_000,
-                SalePrice = 6_990_000,
-                SaleEndDate = new DateTime(2026, 6, 30),
-                Stock = 15,
-                CategoryId = 3,
-                ConcurrencyStamp = "fd70006d-a344-4517-b13f-13e3384a67ae",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4389),
-                TechSpecsJson = """{"Driver":"Planar Magnetic 40mm","Impedance":"36 Ohm","Sensitivity":"93dB","Frequency":"10Hz - 40kHz","Connection":"2.4GHz / Bluetooth / 3.5mm","ANC":"Có (4 mic ANC)","Battery":"22 giờ","Weight":"338g","Type":"Over-ear Gaming"}"""
-            },
-            new Product
-            {
-                Id = 5,
-                Name = "JBL Endurance Peak 3",
-                Brand = "JBL",
-                Price = 2_990_000,
-                Stock = 50,
-                CategoryId = 4,
-                ConcurrencyStamp = "ab4b10e3-9fd3-46ee-aaae-5daa9977da55",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4393),
-                TechSpecsJson = """{"Driver":"Dynamic 10mm","Impedance":"16 Ohm","Sensitivity":"99dB","Frequency":"20Hz - 20kHz","Connection":"Bluetooth 5.3","ANC":"Không","Battery":"10 giờ (50 giờ với case)","Weight":"6.2g mỗi bên","Type":"In-ear Sport","WaterResistance":"IP68"}"""
-            },
-            new Product
-            {
-                Id = 6,
-                Name = "Bose QuietComfort Ultra",
-                Brand = "Bose",
-                Price = 9_290_000,
-                Stock = 20,
-                CategoryId = 1,
-                ConcurrencyStamp = "944209b5-3997-40ac-aaf5-c37d275a8c57",
-                CreatedDate = new DateTime(2026, 12, 17, 3, 3, 59, 591, DateTimeKind.Utc).AddTicks(4396),
-                TechSpecsJson = """{"Driver":"TriPort 35mm","Impedance":"N/A","Sensitivity":"N/A","Frequency":"N/A","Connection":"Bluetooth 5.3 / 3.5mm","ANC":"Có (CustomTune)","Battery":"24 giờ","Weight":"250g","Type":"Over-ear"}"""
-            }
-        );
-
-        // Seed ProductVariants (default variant for each product).
-        // PriceType is explicit: ProductVariant's runtime default is "base", while the
-        // already-persisted seed rows and snapshot are "fixed". Leaving it implicit makes
-        // EF emit UpdateData for all 12 variants on the next migration, overwriting any
-        // admin customization of those rows.
-        modelBuilder.Entity<ProductVariant>().HasData(
-            new ProductVariant { Id = 1, ProductId = 1, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 8_490_000, Stock = 25, SKU = "SONY-XM5-BLK" },
-            new ProductVariant { Id = 2, ProductId = 1, Color = "Bạc", OptionName = "Mặc định", PriceType = "fixed", Price = 8_490_000, Stock = 10, SKU = "SONY-XM5-SLV" },
-            new ProductVariant { Id = 3, ProductId = 2, Color = "Trắng", OptionName = "Mặc định", PriceType = "fixed", Price = 6_190_000, Stock = 20, SKU = "APP-AIRPOD2-WHT" },
-            new ProductVariant { Id = 4, ProductId = 2, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 5_490_000, Stock = 20, SKU = "APP-AIRPOD2-BLK" },
-            new ProductVariant { Id = 5, ProductId = 3, Color = "Tím", OptionName = "Mặc định", PriceType = "fixed", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-PRP" },
-            new ProductVariant { Id = 6, ProductId = 3, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-BLK" },
-            new ProductVariant { Id = 7, ProductId = 4, Color = "Đen", OptionName = "Có Mic - 3.5mm", PriceType = "fixed", Price = 7_990_000, Stock = 8, SKU = "STL-NOVA-MIC35" },
-            new ProductVariant { Id = 8, ProductId = 4, Color = "Đen", OptionName = "Có Mic - USB-C", PriceType = "fixed", Price = 8_490_000, Stock = 7, SKU = "STL-NOVA-MICUSB" },
-            new ProductVariant { Id = 9, ProductId = 5, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 2_990_000, Stock = 30, SKU = "JBL-PEAK3-BLK" },
-            new ProductVariant { Id = 10, ProductId = 5, Color = "Xanh", OptionName = "Mặc định", PriceType = "fixed", Price = 2_990_000, Stock = 20, SKU = "JBL-PEAK3-BLU" },
-            new ProductVariant { Id = 11, ProductId = 6, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 9_290_000, Stock = 12, SKU = "BOSE-QCU-BLK" },
-            new ProductVariant { Id = 12, ProductId = 6, Color = "Trắng", OptionName = "Mặc định", PriceType = "fixed", Price = 9_290_000, Stock = 8, SKU = "BOSE-QCU-WHT" }
-        );
-
-        // Seed Coupons
-        modelBuilder.Entity<Coupon>().HasData(
-            new Coupon { Id = 1, Code = "WELCOME10", DiscountPercent = 10, MinOrderAmount = 0, MaxUsage = 0, IsActive = true },
-            new Coupon { Id = 2, Code = "VIP20", DiscountPercent = 20, MinOrderAmount = 5_000_000, MaxUsage = 50, IsActive = true },
-            new Coupon { Id = 3, Code = "SALE15", DiscountPercent = 15, MinOrderAmount = 3_000_000, MaxUsage = 100, IsActive = true }
-        );
-
-        // Seed Banners
-        modelBuilder.Entity<Banner>().HasData(
-            new Banner { Id = 1, Title = "Flash Sale Mùa Hè", Subtitle = "Giảm đến 30% tai nghe cao cấp", LinkUrl = "/Products?sort=sale", IsActive = true, SortOrder = 1 },
-            new Banner { Id = 2, Title = "Bộ Sưu Tập Gaming", Subtitle = "Tai nghe gaming đỉnh cao cho game thủ", LinkUrl = "/Products?category=3", IsActive = true, SortOrder = 2 },
-            new Banner { Id = 3, Title = "Thành Viên Vàng", Subtitle = "Đăng ký ngay, nhận ưu đãi 10% mọi đơn hàng", LinkUrl = "/Account/Register", IsActive = true, SortOrder = 3 }
-        );
     }
 }

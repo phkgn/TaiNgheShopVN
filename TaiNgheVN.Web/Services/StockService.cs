@@ -152,10 +152,8 @@ public class StockService
                 var newV = v?.Stock ?? 0;
                 var oldV = newV + qty;
                 AddLog(product.Id, variantId, -qty, oldV, newV, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
-                var oldP = product.Stock;
                 product.SyncStockFromVariants();
                 product.ConcurrencyStamp = NewConcurrencyStamp();
-                AddLog(product.Id, null, product.Stock - oldP, oldP, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Sync từ variant ({v?.SKU ?? variantId.ToString()})");
             }
             else
             {
@@ -191,10 +189,8 @@ public class StockService
                 return (false, $"\"{product.Name}\" không đủ hàng (kho: {v?.Stock ?? 0}).");
             var oldV = v.Stock; v.Stock -= qty;
             AddLog(product.Id, v.Id, -qty, oldV, v.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Bán đơn {orderRef}");
-            var oldP = product.Stock;
             product.SyncStockFromVariants();
             product.ConcurrencyStamp = NewConcurrencyStamp();
-            AddLog(product.Id, null, product.Stock - oldP, oldP, product.Stock, StockChangeType.Sale, orderRef, performedBy, userId, $"Sync từ variant ({v.SKU})");
         }
         else
         {
@@ -223,9 +219,7 @@ public class StockService
                 {
                     var oldV = v.Stock; v.Stock += oi.Quantity;
                     AddLog(p.Id, v.Id, oi.Quantity, oldV, v.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
-                    var oldP = p.Stock;
                     p.SyncStockFromVariants();
-                    AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, "Sync từ variant");
                 }
                 else
                 {
@@ -325,9 +319,7 @@ public class StockService
                 var v = p.Variants.First(x => x.Id == item.VariantId);
                 var oldV = v.Stock; v.Stock += item.Quantity;
                 AddLog(p.Id, v.Id, item.Quantity, oldV, v.Stock, StockChangeType.Import, $"PO#{po.Id}", performedBy, userId, $"Nhập NCC {po.SupplierName}");
-                var oldP = p.Stock;
                 p.SyncStockFromVariants();
-                AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Import, $"PO#{po.Id}", performedBy, userId, "Sync từ variant");
             }
             else
             {
@@ -389,9 +381,7 @@ public class StockService
             {
                 var oldV = variant.Stock; variant.Stock += qty;
                 AddLog(p.Id, variant.Id, qty, oldV, variant.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
-                var oldP = p.Stock;
                 p.SyncStockFromVariants();
-                AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, "Sync từ variant");
             }
             else
             {
@@ -456,7 +446,6 @@ public class StockService
             var oldP = p.Stock;
             p.SyncStockFromVariants();
             p.ConcurrencyStamp = NewConcurrencyStamp();
-            AddLog(p.Id, null, p.Stock - oldP, oldP, p.Stock, StockChangeType.Adjust, null, performedBy, userId, $"Sync từ variant ({v.SKU})");
             InvalidateSuggestCache();
             return new StockAdjustResult(p.Id, v.Id, oldV, newStock, oldP, p.Stock);
         }

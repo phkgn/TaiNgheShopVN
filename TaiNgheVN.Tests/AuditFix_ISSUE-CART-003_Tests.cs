@@ -311,7 +311,7 @@ public class AuditFix_ISSUE_CART_003_Tests
         var items = await LoadUserCartItemsAsync(env, user.Id);
         var merged = Assert.Single(items);
         Assert.Equal(productClamped, merged.ProductId);
-        Assert.Equal(0, merged.VariantId);
+        Assert.Null(merged.VariantId);
         Assert.Equal(2, merged.Quantity);
         Assert.DoesNotContain(items, i => i.ProductId == productOut);
         Assert.DoesNotContain(SessionCartKey, h.Session.Keys);
@@ -346,7 +346,7 @@ public class AuditFix_ISSUE_CART_003_Tests
         Assert.Equal(3, items.Count);
         Assert.Equal(2, Assert.Single(items, i => i.ProductId == productA && i.VariantId == variantA).Quantity);
         Assert.Equal(3, Assert.Single(items, i => i.ProductId == productB && i.VariantId == variantB).Quantity);
-        Assert.Equal(4, Assert.Single(items, i => i.ProductId == plainProduct && i.VariantId == 0).Quantity);
+        Assert.Equal(4, Assert.Single(items, i => i.ProductId == plainProduct && i.VariantId == null).Quantity);
         Assert.DoesNotContain(items, i => i.ProductId == 999_999);
         Assert.DoesNotContain(SessionCartKey, h.Session.Keys);
     }

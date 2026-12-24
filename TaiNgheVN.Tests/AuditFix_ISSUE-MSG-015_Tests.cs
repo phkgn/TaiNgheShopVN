@@ -426,7 +426,8 @@ public class AuditFix_ISSUE_MSG_015_Tests
         Assert.Contains("Model.ActiveCount", source);
         Assert.Contains("Model.MatchingActiveCount", source);
         Assert.Contains("Model.TotalPages", source);
-        Assert.Contains("asp-route-page", source);
+        Assert.Contains("_Pagination.cshtml", source);
+        Assert.Contains("page = p", source);
         Assert.Contains("asp-route-q=\"@Model.Query\"", source);
         Assert.DoesNotContain("Take(500", source);
     }

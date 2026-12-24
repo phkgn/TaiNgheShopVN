@@ -153,7 +153,7 @@ public class AuditFix_ISSUE_DB017_Tests
         {
             OrderId = orderId,
             UserId = buyerId,
-            ItemsJson = JsonSerializer.Serialize(new[] { new { OrderItemId = itemId, Quantity = 1 } }),
+            Items = new List<ReturnRequestItem> { new() { OrderItemId = itemId, Quantity = 1 } },
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             Status = ReturnStatus.Pending
         };
@@ -413,13 +413,14 @@ public class AuditFix_ISSUE_DB017_Tests
             {
                 await start.Task;
                 await returnsController.Approve(returnRequestId, "Duyệt song song DB017");
+                await returnsController.Complete(returnRequestId);
             });
             start.SetResult();
             await Task.WhenAll(deliverTask, approveTask);
 
             Assert.Null(ordersController.TempData["Error"]);
             Assert.False(string.IsNullOrWhiteSpace(returnsController.TempData["Success"] as string),
-                "Return approve should succeed: " + returnsController.TempData["Error"]);
+                "Return complete should succeed: " + returnsController.TempData["Error"]);
 
             var finalUser = await ReadUserAsync(dbPath, seeded.BuyerId);
             Assert.Equal(1150, finalUser.MembershipPoints);
@@ -428,7 +429,7 @@ public class AuditFix_ISSUE_DB017_Tests
             await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
             {
                 var request = await verify.ReturnRequests.AsNoTracking().SingleAsync(r => r.Id == returnRequestId);
-                Assert.Equal(ReturnStatus.Approved, request.Status);
+                Assert.Equal(ReturnStatus.Completed, request.Status);
                 Assert.Equal(50, request.PointsRevoked);
 
                 var order = await verify.Orders.AsNoTracking().SingleAsync(o => o.Id == deliverOrderId);
@@ -485,11 +486,13 @@ public class AuditFix_ISSUE_DB017_Tests
                 {
                     await start.Task;
                     await controller1.Approve(request1, "Duyệt song song 1");
+                    await controller1.Complete(request1);
                 }),
                 Task.Run(async () =>
                 {
                     await start.Task;
                     await controller2.Approve(request2, "Duyệt song song 2");
+                    await controller2.Complete(request2);
                 })
             };
             start.SetResult();

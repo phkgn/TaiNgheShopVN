@@ -97,15 +97,37 @@
                     @if (request.RefundAmount > 0)
                     {
                         <div>
-                            <span class="text-muted">Đã hoàn:</span>
+                            <span class="text-muted">@(request.Status == ReturnStatus.Completed ? "Đã hoàn:" : "Dự kiến hoàn:")</span>
                             <strong>@request.RefundAmount.ToString("N0") ₫</strong>
                             <span class="text-muted">
-                                — @request.ResolvedBy
+                                — duyệt bởi @request.ResolvedBy
                                 @if (request.ResolvedAt.HasValue)
                                 {
                                     <span>— @request.ResolvedAt.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
                                 }
                             </span>
+                        </div>
+                    }
+                    @if (request.CompletedAt.HasValue || !string.IsNullOrEmpty(request.CompletedBy) || !string.IsNullOrEmpty(request.RefundMethod) || !string.IsNullOrEmpty(request.RefundTransactionRef))
+                    {
+                        <div>
+                            <span class="text-muted">Hoàn tất:</span>
+                            @if (!string.IsNullOrEmpty(request.CompletedBy))
+                            {
+                                <span>@request.CompletedBy</span>
+                            }
+                            @if (request.CompletedAt.HasValue)
+                            {
+                                <span class="text-muted">— @request.CompletedAt.Value.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</span>
+                            }
+                            @if (!string.IsNullOrEmpty(request.RefundMethod))
+                            {
+                                <span class="badge bg-info text-dark ms-1">@request.RefundMethod</span>
+                            }
+                            @if (!string.IsNullOrEmpty(request.RefundTransactionRef))
+                            {
+                                <span class="text-muted ms-1">Mã GD: <span class="mono">@request.RefundTransactionRef</span></span>
+                            }
                         </div>
                     }
                     @if (request.PointsRevoked > 0)
@@ -161,10 +183,14 @@
                             var oi = order.OrderItems.FirstOrDefault(x => x.Id == line.OrderItemId);
                             <tr>
                                 <td>
-                                    @(oi?.Product?.Name ?? "SP")
+                                    @(!string.IsNullOrWhiteSpace(oi?.ProductName) ? oi!.ProductName : oi?.Product?.Name ?? "Sản phẩm")
                                     @if (!string.IsNullOrEmpty(oi?.VariantInfo))
                                     {
                                         <span class="text-muted">(@oi.VariantInfo)</span>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(oi?.Sku))
+                                    {
+                                        <span class="text-muted small mono ms-1">[@oi.Sku]</span>
                                     }
                                     @if (line.ExceedsRemaining)
                                     {
@@ -198,14 +224,14 @@
                 </div>
                 <div class="admin-card__body">
                     <form asp-action="Approve" asp-route-id="@request.Id" method="post" class="mb-3"
-                          data-confirm="Duyệt? Kho +đúng SL, trừ điểm tương ứng.">
+                          data-confirm="Duyệt yêu cầu đổi trả này? Kho và điểm sẽ được cập nhật khi đánh dấu hoàn tất.">
                         @Html.AntiForgeryToken()
                         <label class="form-label" for="approveNote">Ghi chú duyệt (tuỳ chọn)</label>
                         <input id="approveNote" name="adminNote" class="form-control mb-2"
                                maxlength="@ReturnRequest.AdminNoteMaxLength"
-                               placeholder="Ví dụ: đã kiểm tra hàng" />
+                               placeholder="Ví dụ: đã xác nhận yêu cầu, chờ khách gửi hàng" />
                         <button type="submit" class="btn btn-primary">
-                            Duyệt + hoàn kho
+                            Duyệt yêu cầu
                         </button>
                     </form>
 
@@ -230,13 +256,26 @@
                 </div>
                 <div class="admin-card__body">
                     <p class="text-muted small">
-                        Đã duyệt. Sau khi chuyển tiền hoặc nhận hàng trả xong, đánh dấu hoàn tất.
+                        Đã duyệt. Sau khi nhận hàng trả và chuyển tiền hoàn, xác nhận hoàn tất để nhập kho và thu hồi điểm tương ứng.
                     </p>
                     @if (Model.CanComplete)
                     {
-                        <form asp-action="Complete" asp-route-id="@request.Id" method="post">
+                        <form asp-action="Complete" asp-route-id="@request.Id" method="post"
+                              data-confirm="Hoàn tất đổi trả? Hệ thống sẽ nhập kho, thu hồi điểm và ghi nhận hoàn tiền.">
                             @Html.AntiForgeryToken()
-                            <button type="submit" class="btn btn-primary">Đánh dấu hoàn tất</button>
+                            <div class="mb-2">
+                                <label class="form-label" for="refundMethod">Phương thức hoàn tiền (tuỳ chọn)</label>
+                                <input id="refundMethod" name="refundMethod" class="form-control"
+                                       maxlength="@ReturnRequest.RefundMethodMaxLength"
+                                       placeholder="Ví dụ: Chuyển khoản, Tiền mặt" />
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label" for="refundTransactionRef">Mã giao dịch hoàn tiền (tuỳ chọn)</label>
+                                <input id="refundTransactionRef" name="refundTransactionRef" class="form-control"
+                                       maxlength="@ReturnRequest.RefundTransactionRefMaxLength"
+                                       placeholder="Ví dụ: FT24123456789" />
+                            </div>
+                            <button type="submit" class="btn btn-primary">Hoàn tất + nhập kho</button>
                         </form>
                     }
                     else

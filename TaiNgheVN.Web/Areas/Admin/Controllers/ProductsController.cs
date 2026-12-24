@@ -2,8 +2,11 @@ using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Infrastructure.Data;
+using TaiNgheVN.Web.Areas.Admin.Models;
 using TaiNgheVN.Web.Services;
 using TaiNgheVN.Web.Services.ProductImport;
 
@@ -53,7 +56,9 @@ public class ProductsController : Controller
         ViewBag.CurrentPage = pager.Page;
         ViewBag.TotalPages = pager.TotalPages;
         ViewBag.TotalCount = pager.TotalCount;
-        ViewBag.ProductsWithoutVariantsCount = await _db.Products.CountAsync(p => !p.Variants.Any());
+        var missingVariants = await LoadMissingVariantProductsAsync();
+        ViewBag.ProductsWithoutVariants = missingVariants;
+        ViewBag.ProductsWithoutVariantsCount = missingVariants.Count;
 
         return View(items);
     }
@@ -79,8 +84,28 @@ public class ProductsController : Controller
             "sale" => query.Where(Product.IsSaleApplicableAt(now)),
             "low" => query.Where(StockService.LowStockFilterExpression()),
             "out" => query.Where(Product.OutOfStockExpression),
+            "novariant" => query.Where(p => !p.Variants.Any()),
+            "inactive" => query.Where(p => !p.IsActive),
             _ => query
         };
+    }
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ToggleActive(int id, string? q = null, int? categoryId = null, string? filter = null, int page = 1)
+    {
+        var product = await _db.Products.FirstOrDefaultAsync(p => p.Id == id);
+        if (product is null) return NotFound();
+
+        product.IsActive = !product.IsActive;
+        await _db.SaveChangesAsync();
+
+        CatalogSuggestCache.Invalidate(HttpContext);
+        HttpContext?.RequestServices?.GetService<IMemoryCache>()?.Remove(HomeCache.IndexKey);
+
+        TempData["Success"] = product.IsActive
+            ? $"Đã hiện lại sản phẩm \"{product.Name}\"."
+            : $"Đã ẩn (ngừng bán) sản phẩm \"{product.Name}\".";
+        return RedirectToAction(nameof(Index), new { q, categoryId, filter, page });
     }
 
     [HttpGet]
@@ -204,9 +229,19 @@ public class ProductsController : Controller
 
     private async Task PopulateImportViewAsync()
     {
-        ViewBag.ProductsWithoutVariantsCount = await _db.Products.CountAsync(p => !p.Variants.Any());
+        var missingVariants = await LoadMissingVariantProductsAsync();
+        ViewBag.ProductsWithoutVariants = missingVariants;
+        ViewBag.ProductsWithoutVariantsCount = missingVariants.Count;
         ViewBag.Categories = await _db.Categories.AsNoTracking().OrderBy(c => c.Name).ToListAsync();
     }
+
+    private Task<List<MissingVariantProductItem>> LoadMissingVariantProductsAsync() =>
+        _db.Products
+            .AsNoTracking()
+            .Where(p => !p.Variants.Any())
+            .OrderBy(p => p.Name)
+            .Select(p => new MissingVariantProductItem(p.Id, p.Name))
+            .ToListAsync();
 
     private string CurrentUserId() => User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
 }

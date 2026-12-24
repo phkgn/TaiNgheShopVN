@@ -442,6 +442,10 @@ public class AuditFix_ISSUE_DB_007_Tests
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingDistrict\" TEXT NULL;");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingZone\" TEXT NULL;");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" ADD COLUMN \"ShippingEstimatedDays\" TEXT NULL;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Products\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ProductVariants\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderItems\" ADD COLUMN \"ProductName\" TEXT NOT NULL DEFAULT '';");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderItems\" ADD COLUMN \"Sku\" TEXT NULL;");
                 var (productAId, variantA, productBId, variantB) = await SeedTwoVariantProductsAsync(db);
                 variantAId = variantA;
 
@@ -492,6 +496,10 @@ public class AuditFix_ISSUE_DB_007_Tests
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingDistrict\";");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingZone\";");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Orders\" DROP COLUMN \"ShippingEstimatedDays\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Products\" DROP COLUMN \"IsActive\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ProductVariants\" DROP COLUMN \"IsActive\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderItems\" DROP COLUMN \"ProductName\";");
+                await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"OrderItems\" DROP COLUMN \"Sku\";");
             }
 
             await using (var db = new AppDbContext(Options(dbPath)))
@@ -959,7 +967,7 @@ public class AuditFix_ISSUE_DB_007_Tests
         Assert.IsType<RedirectToActionResult>(result);
         var cartItem = Assert.Single(await env.Db.UserCartItems.AsNoTracking().ToListAsync());
         Assert.Equal(product.Id, cartItem.ProductId);
-        Assert.Equal(0, cartItem.VariantId);
+        Assert.Null(cartItem.VariantId);
         Assert.Equal(1, cartItem.Quantity);
         Assert.Contains("Đã thêm 1 món", controller.TempData["Success"] as string ?? string.Empty);
     }

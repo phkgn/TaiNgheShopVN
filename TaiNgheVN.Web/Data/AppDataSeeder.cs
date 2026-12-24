@@ -92,6 +92,7 @@ public static class AppDataSeeder
         // Tránh ghi đè ảnh/danh mục sản phẩm thật mỗi lần restart Production.
         if (env.IsDevelopment() || config.GetValue("Seed:EnableCatalogSeed", false))
         {
+            await SeedBaselineIfEmptyAsync(db);
             await SeedExtendedCatalogAsync(db);
         }
 
@@ -114,6 +115,44 @@ public static class AppDataSeeder
         {
             await SeedSampleAdminLogsAsync(db);
             await TaiNgheVN.Web.Data.DemoDataSeeder.SeedAsync(serviceProvider);
+        }
+    }
+
+    /// <summary>
+    /// Fallback seed for a completely empty database after removing EF HasData from AppDbContext.
+    /// Never overwrites or touches existing tables that already contain rows.
+    /// </summary>
+    static async Task SeedBaselineIfEmptyAsync(AppDbContext db)
+    {
+        if (!await db.Categories.AnyAsync())
+        {
+            db.Categories.AddRange(
+                new Category { Name = "Over-ear", Description = "Tai nghe trùm đầu, âm thanh rộng, thoải mái đeo lâu.", SortOrder = 1 },
+                new Category { Name = "In-ear (TWS)", Description = "Tai nghe true wireless nhỏ gọn, tiện lợi di chuyển.", SortOrder = 2 },
+                new Category { Name = "Gaming", Description = "Tai nghe gaming với mic chống ồn, âm thanh vòm.", SortOrder = 3 },
+                new Category { Name = "Sport", Description = "Tai nghe thể thao chống nước, ôm khít tai.", SortOrder = 4 }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.Coupons.AnyAsync())
+        {
+            db.Coupons.AddRange(
+                new Coupon { Code = "WELCOME10", DiscountPercent = 10, MinOrderAmount = 0, MaxUsage = 0, IsActive = true },
+                new Coupon { Code = "VIP20", DiscountPercent = 20, MinOrderAmount = 5_000_000, MaxUsage = 50, IsActive = true },
+                new Coupon { Code = "SALE15", DiscountPercent = 15, MinOrderAmount = 3_000_000, MaxUsage = 100, IsActive = true }
+            );
+            await db.SaveChangesAsync();
+        }
+
+        if (!await db.Banners.AnyAsync())
+        {
+            db.Banners.AddRange(
+                new Banner { Title = "Flash Sale Mùa Hè", Subtitle = "Giảm đến 30% tai nghe cao cấp", LinkUrl = "/Products?sort=sale", IsActive = true, SortOrder = 1 },
+                new Banner { Title = "Bộ Sưu Tập Gaming", Subtitle = "Tai nghe gaming đỉnh cao cho game thủ", LinkUrl = "/Products?category=3", IsActive = true, SortOrder = 2 },
+                new Banner { Title = "Thành Viên Vàng", Subtitle = "Đăng ký ngay, nhận ưu đãi 10% mọi đơn hàng", LinkUrl = "/Account/Register", IsActive = true, SortOrder = 3 }
+            );
+            await db.SaveChangesAsync();
         }
     }
 

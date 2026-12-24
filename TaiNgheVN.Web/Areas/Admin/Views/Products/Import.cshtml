@@ -1,7 +1,8 @@
 @{
     ViewData["Title"] = "Nhập sản phẩm CSV/Excel";
     Layout = "~/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
-    int withoutVariants = (int)(ViewBag.ProductsWithoutVariantsCount ?? 0);
+    var missingVariantProducts = ViewBag.ProductsWithoutVariants as List<TaiNgheVN.Web.Areas.Admin.Models.MissingVariantProductItem> ?? new();
+    int withoutVariants = (int)(ViewBag.ProductsWithoutVariantsCount ?? missingVariantProducts.Count);
 }
 
 <div class="admin-page-head">
@@ -38,7 +39,24 @@
 @if (withoutVariants > 0)
 {
     <div class="alert alert-warning" role="status">
-        <i class="bi bi-info-circle"></i> @withoutVariants sản phẩm hiện chưa có biến thể (SKU) nên sẽ không xuất hiện khi xuất dữ liệu.
+        <i class="bi bi-info-circle"></i>
+        @withoutVariants sản phẩm hiện chưa có biến thể (SKU) nên sẽ không xuất hiện khi xuất dữ liệu:
+        @if (missingVariantProducts.Count > 0)
+        {
+            var shown = missingVariantProducts.Take(5).ToList();
+            for (var i = 0; i < shown.Count; i++)
+            {
+                var item = shown[i];
+                if (i > 0) { <text>, </text> }
+                <a asp-area="" asp-controller="Products" asp-action="Edit" asp-route-id="@item.Id" class="alert-link">@item.Name (#@item.Id)</a>
+            }
+            if (missingVariantProducts.Count > 5)
+            {
+                <text> và </text>
+                <a asp-area="Admin" asp-controller="Products" asp-action="Index" asp-route-filter="novariant" class="alert-link">@(missingVariantProducts.Count - 5) sản phẩm khác</a>
+            }
+            <text>.</text>
+        }
     </div>
 }
 

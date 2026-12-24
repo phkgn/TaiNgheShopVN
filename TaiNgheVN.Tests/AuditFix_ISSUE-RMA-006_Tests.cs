@@ -129,10 +129,10 @@ public class AuditFix_RMA006_Tests
         return new SeededOrder(admin.Id, buyer.Id, product, variant, order, item);
     }
 
-    private static string ItemsJson(params (int OrderItemId, int Quantity)[] lines)
-        => JsonSerializer.Serialize(lines.Select(l => new { OrderItemId = l.OrderItemId, Quantity = l.Quantity }));
+    private static (int OrderItemId, int Quantity)[] Items(params (int OrderItemId, int Quantity)[] lines)
+        => lines;
 
-    private static async Task<int> AddReturnRequestAsync(string dbPath, int orderId, string userId, string itemsJson)
+    private static async Task<int> AddReturnRequestAsync(string dbPath, int orderId, string userId, (int OrderItemId, int Quantity)[] lines)
     {
         var options = SqliteOptions(dbPath);
         await using var db = new AppDbContext(options);
@@ -140,7 +140,11 @@ public class AuditFix_RMA006_Tests
         {
             OrderId = orderId,
             UserId = userId,
-            ItemsJson = itemsJson,
+            Items = lines.Select(l => new ReturnRequestItem
+            {
+                OrderItemId = l.OrderItemId,
+                Quantity = l.Quantity
+            }).ToList(),
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             Status = ReturnStatus.Pending
         };
@@ -196,6 +200,15 @@ public class AuditFix_RMA006_Tests
         await using var db = new AppDbContext(options);
         var controller = BuildReturnsController(db, adminId);
         await controller.Approve(requestId, "Duyệt test RMA006");
+        return controller;
+    }
+
+    private static async Task<AdminReturnsController> CompleteOnceAsync(string dbPath, int requestId, string adminId)
+    {
+        var options = SqliteOptions(dbPath);
+        await using var db = new AppDbContext(options);
+        var controller = BuildReturnsController(db, adminId);
+        await controller.Complete(requestId, "Chuyển khoản", $"RMA006-{requestId}");
         return controller;
     }
 
@@ -305,15 +318,18 @@ public class AuditFix_RMA006_Tests
                 initialStock: 5);
 
             var requestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Item.Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Item.Id, 1)));
 
-            var controller = await ApproveOnceAsync(dbPath, requestId, seeded.AdminId);
+            var approveCtrl = await ApproveOnceAsync(dbPath, requestId, seeded.AdminId);
+            Assert.False(string.IsNullOrWhiteSpace(approveCtrl.TempData["Success"] as string));
+
+            var controller = await CompleteOnceAsync(dbPath, requestId, seeded.AdminId);
             Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Success"] as string));
 
             await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
             {
                 var request = await verify.ReturnRequests.AsNoTracking().SingleAsync(r => r.Id == requestId);
-                Assert.Equal(ReturnStatus.Approved, request.Status);
+                Assert.Equal(ReturnStatus.Completed, request.Status);
                 Assert.Equal(1_000_000, request.RefundAmount);
                 Assert.Equal(50, request.PointsRevoked);
 
@@ -354,7 +370,7 @@ public class AuditFix_RMA006_Tests
             await using (var verify = new AppDbContext(SqliteOptions(dbPath)))
             {
                 var audit = await verify.AuditLogs.AsNoTracking()
-                    .Where(a => a.Action == "Approve" && a.EntityName == "ReturnRequest" && a.EntityId == requestId.ToString())
+                    .Where(a => a.Action == "Complete" && a.EntityName == "ReturnRequest" && a.EntityId == requestId.ToString())
                     .OrderByDescending(a => a.Id)
                     .FirstAsync();
                 using var doc = JsonDocument.Parse(audit.NewValuesJson!);
@@ -366,8 +382,8 @@ public class AuditFix_RMA006_Tests
                 Assert.Equal(45, root.GetProperty("PointsDebtAfter").GetInt32());
             }
 
-            // Re-approving must not claw back again or append a second ledger row.
-            var second = await ApproveOnceAsync(dbPath, requestId, seeded.AdminId);
+            // Re-completing must not claw back again or append a second ledger row.
+            var second = await CompleteOnceAsync(dbPath, requestId, seeded.AdminId);
             Assert.False(string.IsNullOrWhiteSpace(second.TempData["Error"] as string));
 
             var ledgerAfterRetry = Query(dbPath,
@@ -409,8 +425,9 @@ public class AuditFix_RMA006_Tests
                 initialStock: 5);
 
             var requestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Item.Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Item.Id, 1)));
             await ApproveOnceAsync(dbPath, requestId, seeded.AdminId);
+            await CompleteOnceAsync(dbPath, requestId, seeded.AdminId);
 
             int smallOrderId, bigOrderId;
             await using (var db = new AppDbContext(SqliteOptions(dbPath)))
@@ -530,8 +547,9 @@ public class AuditFix_RMA006_Tests
                 initialStock: 5);
 
             var requestId = await AddReturnRequestAsync(
-                dbPath, seeded.Order.Id, seeded.BuyerId, ItemsJson((seeded.Item.Id, 1)));
+                dbPath, seeded.Order.Id, seeded.BuyerId, Items((seeded.Item.Id, 1)));
             await ApproveOnceAsync(dbPath, requestId, seeded.AdminId);
+            await CompleteOnceAsync(dbPath, requestId, seeded.AdminId);
 
             await using var db = new AppDbContext(SqliteOptions(dbPath));
             var controller = BuildReturnsController(db, seeded.AdminId);

@@ -140,8 +140,7 @@ public class AuditFix_RMA009_Tests
         {
             OrderId = seeded.OrderId,
             UserId = seeded.BuyerId,
-            ItemsJson = JsonSerializer.Serialize(
-                new List<ReturnLineDto> { new(seeded.ItemId, quantity) }),
+            Items = new List<ReturnRequestItem> { new() { OrderItemId = seeded.ItemId, Quantity = quantity } },
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             AdminNote = adminNote,
             Status = ReturnStatus.Pending,
@@ -424,8 +423,8 @@ public class AuditFix_RMA009_Tests
                     Assert.Equal(length, request.AdminNote!.Length);
                     Assert.NotNull(request.ResolvedAt);
                     Assert.True(request.RefundAmount > 0);
-                    Assert.True(product.Stock > seeded.InitialStock);
-                    Assert.Single(stockLogs);
+                    Assert.Equal(seeded.InitialStock, product.Stock);
+                    Assert.Empty(stockLogs);
                     Assert.Contains(auditLogs, l => l.Action == "Approve");
                 }
                 else

@@ -35,9 +35,12 @@ public static class CartPricing
     /// </summary>
     public static int AvailableStock(Product? product, int variantId)
     {
-        if (product is null) return 0;
+        if (product is null || !product.IsActive) return 0;
         if (variantId > 0)
-            return product.Variants?.FirstOrDefault(v => v.Id == variantId)?.Stock ?? 0;
+        {
+            var variant = product.Variants?.FirstOrDefault(v => v.Id == variantId);
+            return variant is not null && variant.IsActive ? variant.Stock : 0;
+        }
         return product.HasVariants ? 0 : product.Stock;
     }
 
@@ -56,6 +59,9 @@ public static class CartPricing
         if (product is null)
             return new ResolvedCartLine(false, "Sản phẩm không tồn tại.", MissingProductName, null, 0, null, 0);
 
+        if (!product.IsActive)
+            return new ResolvedCartLine(false, $"Sản phẩm \"{product.Name}\" đã ngừng kinh doanh.", product.Name, null, 0, product.ImageUrl, 0);
+
         if (variantId > 0)
         {
             var variant = product.Variants?.FirstOrDefault(v => v.Id == variantId);
@@ -65,8 +71,14 @@ public static class CartPricing
                     false, "Biến thể không tồn tại.", product.Name, MissingVariantInfo, 0, product.ImageUrl, 0);
             }
 
-            var price = ResolveUnitPrice(product, variant);
             var variantInfo = $"{variant.Color} - {variant.OptionName}";
+            if (!variant.IsActive)
+            {
+                return new ResolvedCartLine(
+                    false, $"Biến thể của \"{product.Name}\" đã ngừng kinh doanh.", product.Name, variantInfo, 0, product.ImageUrl, 0);
+            }
+
+            var price = ResolveUnitPrice(product, variant);
             if (price <= 0)
             {
                 return new ResolvedCartLine(

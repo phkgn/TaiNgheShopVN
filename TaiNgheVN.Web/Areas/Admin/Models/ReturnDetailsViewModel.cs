@@ -20,7 +20,8 @@ public sealed class ReturnDetailsViewModel
 
     public string TotalRefundLabel => Request.Status switch
     {
-        ReturnStatus.Approved or ReturnStatus.Completed => "Tổng đã hoàn (không gồm phí ship)",
+        ReturnStatus.Completed => "Tổng đã hoàn (không gồm phí ship)",
+        ReturnStatus.Approved => "Tổng dự kiến hoàn (đã duyệt, chờ hoàn tất)",
         ReturnStatus.Rejected => "Không hoàn tiền (yêu cầu đã từ chối)",
         _ => "Tổng hoàn dự tính (đã trừ giảm giá, không gồm phí ship)"
     };

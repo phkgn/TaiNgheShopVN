@@ -212,10 +212,21 @@ public class ProductImportValidatorTests
             new ProductVariant { SKU = "ABC-1", Color = "Đen", OptionName = "X", PriceType = "fixed", Price = 1000, Stock = 1 });
         await AddProductAsync(env.Db, "Trùng Tên", "B", cat, 2000,
             new ProductVariant { SKU = "ABC-2", Color = "Đen", OptionName = "X", PriceType = "fixed", Price = 2000, Stock = 1 });
-        await AddProductAsync(env.Db, "Khác Tên", "C", cat, 3000,
-            new ProductVariant { SKU = "Case-SKU", Color = "Đen", OptionName = "X", PriceType = "fixed", Price = 3000, Stock = 1 },
-            new ProductVariant { SKU = "case-sku", Color = "Trắng", OptionName = "X", PriceType = "fixed", Price = 3000, Stock = 1 });
+        var productC = await AddProductAsync(env.Db, "Khác Tên", "C", cat, 3000,
+            new ProductVariant { SKU = "Case-SKU", Color = "Đen", OptionName = "X", PriceType = "fixed", Price = 3000, Stock = 1 });
         var catalog = await ProductImportCatalog.LoadAsync(env.Db);
+        // Simulate legacy case-colliding SKU in memory (DB now enforces NOCASE uniqueness on ProductVariants.SKU).
+        catalog.VariantsBySku["Case-SKU"].Add((productC, new ProductVariant
+        {
+            Id = 99999,
+            ProductId = productC.Id,
+            SKU = "case-sku",
+            Color = "Trắng",
+            OptionName = "X",
+            PriceType = "fixed",
+            Price = 3000,
+            Stock = 1
+        }));
 
         var rows = new[]
         {

@@ -16,11 +16,12 @@ public class ProductRepository : Repository<Product>, IProductRepository
         => await _dbSet.Include(p => p.Variants).Include(p => p.Category).FirstOrDefaultAsync(p => p.Id == id);
 
     public async Task<IEnumerable<Product>> GetInStockAsync()
-        => await _dbSet.Where(Product.InStockExpression)
+        => await _dbSet.Where(p => p.IsActive).Where(Product.InStockExpression)
             .Include(p => p.Category).Include(p => p.Variants).ToListAsync();
 
     public async Task<IEnumerable<Product>> GetInStockAsync(int take)
         => await _dbSet.AsNoTracking()
+            .Where(p => p.IsActive)
             .Where(Product.InStockExpression)
             .OrderBy(p => p.Id)
             .Take(take)
@@ -138,7 +139,9 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> SearchAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort, int page, int pageSize)
     {
         // Card chỉ hiển thị review đã duyệt → chỉ nạp approved để tránh kéo toàn bộ review.
-        var query = _dbSet.Include(p => p.Category)
+        var query = _dbSet
+            .Where(p => p.IsActive)
+            .Include(p => p.Category)
             .Include(p => p.Reviews.Where(r => r.IsApproved))
             .Include(p => p.Variants)
             .AsQueryable();
@@ -161,7 +164,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<int> CountAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort = null)
     {
         var now = DateTime.UtcNow;
-        var query = ApplyCommonFilters(_dbSet.AsQueryable(), keyword, categoryId, minPrice, maxPrice, brand, now);
+        var query = ApplyCommonFilters(_dbSet.Where(p => p.IsActive), keyword, categoryId, minPrice, maxPrice, brand, now);
         if (ProductSort.Normalize(sort) == ProductSort.Sale)
             query = WhereSaleApplicable(query, now);
         return await query.CountAsync();
@@ -170,7 +173,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> GetRelatedAsync(int productId, int? categoryId, int count = 4)
     {
         var candidates = await _dbSet
-            .Where(p => p.Id != productId && p.CategoryId == categoryId)
+            .Where(p => p.IsActive && p.Id != productId && p.CategoryId == categoryId)
             .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)
@@ -185,7 +188,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<Product>> GetOnSaleAsync(int count = 8)
     {
         var now = DateTime.UtcNow;
-        var candidates = await WhereSaleApplicable(_dbSet, now)
+        var candidates = await WhereSaleApplicable(_dbSet.Where(p => p.IsActive), now)
             .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)
@@ -201,7 +204,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
     public async Task<IEnumerable<string>> GetBrandsAsync()
     {
         return await _dbSet
-            .Where(p => p.Brand != null)
+            .Where(p => p.IsActive && p.Brand != null)
             .Select(p => p.Brand!)
             .Distinct()
             .OrderBy(b => b)

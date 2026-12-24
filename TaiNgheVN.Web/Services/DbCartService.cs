@@ -126,10 +126,11 @@ public class DbCartService : ICartService
         foreach (var sessionItem in sessionItems)
         {
             if (sessionItem.Quantity <= 0) continue;
-            if (!products.TryGetValue(sessionItem.ProductId, out var product)) continue;
+            if (!products.TryGetValue(sessionItem.ProductId, out var product) || !product.IsActive) continue;
             if (sessionItem.VariantId > 0)
             {
-                if (product.Variants.All(v => v.Id != sessionItem.VariantId)) continue;
+                var variant = product.Variants.FirstOrDefault(v => v.Id == sessionItem.VariantId);
+                if (variant is null || !variant.IsActive) continue;
             }
             else if (product.Variants.Count > 0)
             {
@@ -151,7 +152,8 @@ public class DbCartService : ICartService
         foreach (var (sessionItem, availableStock, cappedQuantity) in validItems)
         {
             // Unique index DB là (UserCartId, ProductId, VariantId) — cho phép nhiều biến thể cùng sản phẩm.
-            var existing = cart.Items.FirstOrDefault(i => i.ProductId == sessionItem.ProductId && i.VariantId == sessionItem.VariantId);
+            var normalizedVariantId = NormalizeVariantId(sessionItem.VariantId);
+            var existing = cart.Items.FirstOrDefault(i => i.ProductId == sessionItem.ProductId && i.VariantId == normalizedVariantId);
             if (existing is not null)
             {
                 existing.Quantity = CartPricing.ClampToStock(SafeAdd(existing.Quantity, cappedQuantity), availableStock);
@@ -161,7 +163,7 @@ public class DbCartService : ICartService
                 cart.Items.Add(new UserCartItem
                 {
                     ProductId = sessionItem.ProductId,
-                    VariantId = sessionItem.VariantId,
+                    VariantId = normalizedVariantId,
                     Quantity = cappedQuantity,
                     AddedDate = DateTime.UtcNow
                 });
@@ -174,6 +176,8 @@ public class DbCartService : ICartService
         // Clear session cart after merge
         Session.Remove(SessionCartKey);
     }
+
+    private static int? NormalizeVariantId(int variantId) => variantId <= 0 ? null : variantId;
 
     private static int SafeAdd(int current, int delta)
     {
@@ -218,11 +222,12 @@ public class DbCartService : ICartService
 
         return cart.Items.Select(i =>
         {
-            var resolved = CartPricing.Resolve(i.Product, i.VariantId);
+            var dtoVariantId = i.VariantId ?? 0;
+            var resolved = CartPricing.Resolve(i.Product, dtoVariantId);
             return new CartItem
             {
                 ProductId = i.ProductId,
-                VariantId = i.VariantId,
+                VariantId = dtoVariantId,
                 ProductName = resolved.ProductName,
                 VariantInfo = resolved.VariantInfo,
                 UnitPrice = resolved.UnitPrice,
@@ -236,8 +241,9 @@ public class DbCartService : ICartService
     {
         if (quantity <= 0) return;
         var cart = GetOrCreateDbCart();
+        var normalizedVariantId = NormalizeVariantId(variantId);
         // Match theo (ProductId, VariantId) khớp unique index (UserCartId, ProductId, VariantId)
-        var existing = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+        var existing = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == normalizedVariantId);
 
         if (existing is not null)
         {
@@ -248,7 +254,7 @@ public class DbCartService : ICartService
             cart.Items.Add(new UserCartItem
             {
                 ProductId = productId,
-                VariantId = variantId,
+                VariantId = normalizedVariantId,
                 Quantity = quantity,
                 AddedDate = DateTime.UtcNow
             });
@@ -268,7 +274,8 @@ public class DbCartService : ICartService
             .FirstOrDefault(c => c.UserId == userId);
         if (cart is null) return;
 
-        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+        var normalizedVariantId = NormalizeVariantId(variantId);
+        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == normalizedVariantId);
         if (item is not null)
         {
             _db.UserCartItems.Remove(item);
@@ -287,7 +294,8 @@ public class DbCartService : ICartService
             .FirstOrDefault(c => c.UserId == userId);
         if (cart is null) return;
 
-        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == variantId);
+        var normalizedVariantId = NormalizeVariantId(variantId);
+        var item = cart.Items.FirstOrDefault(i => i.ProductId == productId && i.VariantId == normalizedVariantId);
         if (item is not null)
         {
             item.Quantity = quantity;

@@ -353,6 +353,7 @@ public class AuditFix_ISSUE_DB_013_Tests
                 .Include(o => o.OrderLogs)
                 .ToListAsync();
             var returns = await db.ReturnRequests.AsNoTracking()
+                .Include(r => r.Items)
                 .OrderBy(r => r.Id)
                 .ToListAsync();
             var logs = await db.StockLogs.AsNoTracking().ToListAsync();
@@ -375,7 +376,7 @@ public class AuditFix_ISSUE_DB_013_Tests
         foreach (var request in snapshot.returns)
         {
             var order = orderById[request.OrderId];
-            var lines = ReturnRefundCalculator.ParseLines(request.ItemsJson);
+            var lines = ReturnRefundCalculator.ToLines(request.Items);
             Assert.NotEmpty(lines);
             var line = lines[0];
             var item = order.OrderItems.Single(oi => oi.Id == line.OrderItemId);

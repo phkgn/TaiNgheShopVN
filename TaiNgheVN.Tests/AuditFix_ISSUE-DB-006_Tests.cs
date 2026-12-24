@@ -214,14 +214,11 @@ public class AuditFix_ISSUE_DB_006_Tests
             var importLogs = await verify.StockLogs.AsNoTracking()
                 .Where(l => l.Type == StockChangeType.Import && l.ReferenceId == $"PO#{poId}")
                 .ToListAsync();
-            Assert.Equal(2, importLogs.Count);
-            var variantLog = Assert.Single(importLogs, l => l.VariantId == targetVariantId);
+            var variantLog = Assert.Single(importLogs);
+            Assert.Equal(targetVariantId, variantLog.VariantId);
             Assert.Equal(6, variantLog.ChangeQty);
             Assert.Equal(10, variantLog.OldStock);
             Assert.Equal(16, variantLog.NewStock);
-            var syncLog = Assert.Single(importLogs, l => l.VariantId == null);
-            Assert.Equal(6, syncLog.ChangeQty);
-            Assert.StartsWith("Sync từ variant", syncLog.Note);
 
             var importAudit = await verify.AuditLogs.AsNoTracking()
                 .Where(a => a.Action == "Import" &&

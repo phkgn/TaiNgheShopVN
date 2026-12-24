@@ -149,7 +149,7 @@ public class AuditFix_PRICING008_Tests
                 .UseSqlite($"Data Source={dbPath};Default Timeout=30")
                 .Options;
 
-            string adminId, buyerId, itemsJson;
+            string adminId, buyerId;
             int orderId, requestId;
             var productIds = new List<int>();
 
@@ -208,17 +208,16 @@ public class AuditFix_PRICING008_Tests
                 orderId = order.Id;
                 adminId = admin.Id;
                 buyerId = buyer.Id;
-                itemsJson = JsonSerializer.Serialize(order.OrderItems.Select(oi => new
-                {
-                    OrderItemId = oi.Id,
-                    Quantity = 1
-                }));
 
                 var request = new ReturnRequest
                 {
                     OrderId = order.Id,
                     UserId = buyer.Id,
-                    ItemsJson = itemsJson,
+                    Items = order.OrderItems.Select(oi => new ReturnRequestItem
+                    {
+                        OrderItemId = oi.Id,
+                        Quantity = 1
+                    }).ToList(),
                     Reason = "Sản phẩm bị lỗi khi nhận hàng.",
                     Status = ReturnStatus.Pending
                 };
@@ -233,12 +232,15 @@ public class AuditFix_PRICING008_Tests
                 await controller.Approve(requestId, "Duyệt test Pricing008");
                 Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Success"] as string),
                     "Approve should succeed: " + controller.TempData["Error"]);
+                await controller.Complete(requestId);
+                Assert.False(string.IsNullOrWhiteSpace(controller.TempData["Success"] as string),
+                    "Complete should succeed: " + controller.TempData["Error"]);
             }
 
             await using (var verify = new AppDbContext(options))
             {
                 var request = await verify.ReturnRequests.AsNoTracking().SingleAsync(r => r.Id == requestId);
-                Assert.Equal(ReturnStatus.Approved, request.Status);
+                Assert.Equal(ReturnStatus.Completed, request.Status);
                 Assert.Equal(200_000, request.RefundAmount);
                 Assert.NotEqual(200_001, request.RefundAmount);
                 Assert.Equal(20, request.PointsRevoked);

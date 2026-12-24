@@ -664,14 +664,20 @@ public static class DemoDataSeeder
                 {
                     OrderId = order.Id,
                     UserId = order.UserId!,
-                    ItemsJson = JsonSerializer.Serialize(new[] { new { OrderItemId = item.Id, Quantity = 1 } }),
+                    Items = new List<ReturnRequestItem>
+                    {
+                        new() { OrderItemId = item.Id, Quantity = 1 }
+                    },
                     Reason = ReturnReasons[i % ReturnReasons.Length],
                     RefundAmount = refundAmount,
                     Status = status,
                     AdminNote = resolved ? ReturnNotes[i % ReturnNotes.Length] : null,
                     ResolvedBy = resolved ? adminName : null,
                     RequestedAt = requestedAt,
-                    ResolvedAt = resolvedAt
+                    ResolvedAt = resolvedAt,
+                    CompletedAt = status == ReturnStatus.Completed ? resolvedAt : null,
+                    CompletedBy = status == ReturnStatus.Completed ? adminName : null,
+                    RefundMethod = status == ReturnStatus.Completed ? "Chuyển khoản" : null
                 };
                 db.ReturnRequests.Add(request);
                 if (!refunded) continue;

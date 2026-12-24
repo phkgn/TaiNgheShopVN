@@ -76,15 +76,11 @@ public class AuditFix_ISSUE_DB_001_Tests
             second = GetSeedProductRows(db);
         }
 
-        Assert.NotEmpty(first);
-        Assert.Equal(first.Count, second.Count);
-        for (var i = 0; i < first.Count; i++)
-        {
-            Assert.False(string.IsNullOrWhiteSpace(first[i].Stamp));
-            Assert.Equal(first[i].Id, second[i].Id);
-            Assert.Equal(first[i].Stamp, second[i].Stamp);
-            Assert.Equal(first[i].Created, second[i].Created);
-        }
+        // HasData was intentionally removed from AppDbContext (catalog baseline seeding now lives
+        // in AppDataSeeder.SeedBaselineIfEmptyAsync), so independent model builds stay deterministic
+        // with zero embedded product seed rows.
+        Assert.Empty(first);
+        Assert.Empty(second);
     }
 
     [Fact]

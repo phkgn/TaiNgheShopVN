@@ -51,9 +51,9 @@ public class HomeController : Controller
                 p.Reviews = saleReviews.Where(r => r.ProductId == p.Id).ToList();
 
             var categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-            var counts = await _db.Products.Where(Product.InStockExpression).Where(p => p.CategoryId != null)
+            var counts = await _db.Products.Where(p => p.IsActive).Where(Product.InStockExpression).Where(p => p.CategoryId != null)
                 .GroupBy(p => p.CategoryId).Select(g => new { id = g.Key, c = g.Count() }).ToListAsync();
-            var brands = await _db.Products.Where(p => p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
+            var brands = await _db.Products.Where(p => p.IsActive && p.Brand != null).Select(p => p.Brand!).Distinct().OrderBy(b => b).Take(8).ToListAsync();
             // Banner.StartDate/EndDate được lưu dạng UTC instant theo ngày nghiệp vụ VN:
             // StartDate = 00:00 VN ngày bắt đầu; EndDate = 23:59:59.9999999 VN ngày kết thúc (inclusive).
             var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
@@ -127,7 +127,7 @@ public class HomeController : Controller
         var configuredBase = _config["Site:BaseUrl"]?.Trim().TrimEnd('/');
         var baseUrl = !string.IsNullOrEmpty(configuredBase) ? configuredBase : $"{Request.Scheme}://{Request.Host}";
         var urls = new List<string> { "", "/Home", "/Products", "/Home/About", "/Home/Faq", "/Home/ShippingPolicy", "/Home/ReturnPolicy", "/Home/Privacy" };
-        var products = await _db.Products.Select(p => $"/Products/Details/{p.Id}").Take(500).ToListAsync();
+        var products = await _db.Products.Where(p => p.IsActive).Select(p => $"/Products/Details/{p.Id}").Take(500).ToListAsync();
         urls.AddRange(products);
         var xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"
             + string.Join("", urls.Select(u => $"<url><loc>{System.Security.SecurityElement.Escape(baseUrl + u)}</loc><changefreq>daily</changefreq></url>"))

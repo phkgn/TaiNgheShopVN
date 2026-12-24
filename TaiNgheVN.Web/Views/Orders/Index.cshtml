@@ -55,7 +55,15 @@
                                 <td>
                                     @if (items is not null && items.Count > 0)
                                     {
-                                        <span>@items[0].Product?.Name</span>
+                                        var firstItem = items[0];
+                                        var firstName = !string.IsNullOrWhiteSpace(firstItem.ProductName)
+                                            ? firstItem.ProductName
+                                            : firstItem.Product?.Name ?? "Sản phẩm";
+                                        <span>@firstName</span>
+                                        @if (!string.IsNullOrWhiteSpace(firstItem.Sku))
+                                        {
+                                            <span class="text-muted small mono">(@firstItem.Sku)</span>
+                                        }
                                         @if (items.Count > 1)
                                         {
                                             <span class="text-muted small">+@(items.Count - 1) khác</span>

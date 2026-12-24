@@ -49,7 +49,7 @@ public class CartController : Controller
         {
             var allVariants = await _db.ProductVariants
                 .Include(v => v.Product)
-                .Where(v => productIds.Contains(v.ProductId) && v.Stock > 0)
+                .Where(v => productIds.Contains(v.ProductId) && v.IsActive && v.Product.IsActive && v.Stock > 0)
                 .ToListAsync();
             variantsMap = allVariants.GroupBy(v => v.ProductId)
                 .ToDictionary(g => g.Key, g => g.ToList());
@@ -220,13 +220,18 @@ public class CartController : Controller
     {
         if (variantId > 0)
         {
-            var variant = await _db.ProductVariants.FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId);
+            var variant = await _db.ProductVariants
+                .Include(v => v.Product)
+                .FirstOrDefaultAsync(v => v.Id == variantId && v.ProductId == productId);
             if (variant is null) return "Biến thể không tồn tại.";
+            if (variant.Product is not null && !variant.Product.IsActive) return $"Sản phẩm \"{variant.Product.Name}\" đã ngừng kinh doanh.";
+            if (!variant.IsActive) return "Biến thể đã ngừng kinh doanh.";
             if (quantity > variant.Stock) return $"Không đủ hàng. Tồn kho: {variant.Stock}.";
             return null;
         }
         var product = await _productRepo.GetByIdAsync(productId);
         if (product is null) return "Sản phẩm không tồn tại.";
+        if (!product.IsActive) return $"Sản phẩm \"{product.Name}\" đã ngừng kinh doanh.";
         if (product.Variants.Count > 0) return "Vui lòng chọn biến thể sản phẩm.";
         if (quantity > product.Stock) return $"Không đủ hàng. Tồn kho: {product.Stock}.";
         return null;
@@ -281,6 +286,11 @@ public class CartController : Controller
         if (product is null)
         {
             TempData["Error"] = "Sản phẩm không tồn tại.";
+            return RedirectToAction(nameof(Index));
+        }
+        if (!product.IsActive)
+        {
+            TempData["Error"] = $"Sản phẩm \"{product.Name}\" đã ngừng kinh doanh.";
             return RedirectToAction(nameof(Index));
         }
 
@@ -387,6 +397,11 @@ public class CartController : Controller
             TempData["Error"] = "Sản phẩm không tồn tại.";
             return RedirectToAction(nameof(Index));
         }
+        if (!product.IsActive)
+        {
+            TempData["Error"] = $"Sản phẩm \"{product.Name}\" đã ngừng kinh doanh.";
+            return RedirectToAction(nameof(Index));
+        }
 
         // Get original cart item to preserve quantity
         var cart = _cart.GetCart();
@@ -408,6 +423,11 @@ public class CartController : Controller
             if (newVariant is null)
             {
                 TempData["Error"] = "Biến thể không tồn tại.";
+                return RedirectToAction(nameof(Index));
+            }
+            if (!newVariant.IsActive)
+            {
+                TempData["Error"] = "Biến thể đã ngừng kinh doanh.";
                 return RedirectToAction(nameof(Index));
             }
 
@@ -474,6 +494,7 @@ public class CartController : Controller
             return Json(new { success = true, message = "Không đổi.", merged = false, activeVariantId = newVariantId, cart = await BuildCartSummaryAsync() });
         var product = await _productRepo.GetByIdAsync(productId);
         if (product is null) return Json(new { success = false, message = "Sản phẩm không tồn tại." });
+        if (!product.IsActive) return Json(new { success = false, message = $"Sản phẩm \"{product.Name}\" đã ngừng kinh doanh." });
         var cart = _cart.GetCart();
         var oldItem = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == oldVariantId);
         if (oldItem is null) return Json(new { success = false, message = "Không tìm thấy sản phẩm trong giỏ." });
@@ -483,6 +504,7 @@ public class CartController : Controller
         {
             var nv = await _db.ProductVariants.Include(v => v.Product).FirstOrDefaultAsync(v => v.Id == newVariantId && v.ProductId == productId);
             if (nv is null) return Json(new { success = false, message = "Biến thể không tồn tại." });
+            if (!nv.IsActive) return Json(new { success = false, message = "Biến thể đã ngừng kinh doanh." });
             long price = CartPricing.ResolveUnitPrice(product, nv);
             if (price <= 0) return Json(new { success = false, message = InvalidUnitPriceMessage(product) });
             var existingQty = cart.FirstOrDefault(c => c.ProductId == productId && c.VariantId == newVariantId)?.Quantity ?? 0;

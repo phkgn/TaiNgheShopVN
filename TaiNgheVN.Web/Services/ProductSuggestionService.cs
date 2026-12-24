@@ -60,6 +60,7 @@ public class ProductSuggestionService
         // projection gọn + AsNoTracking để scoring reproducible và không bỏ sót sản phẩm.
         var rows = await _db.Products
             .AsNoTracking()
+            .Where(p => p.IsActive)
             .OrderBy(p => p.Id)
             .Select(p => new
             {
@@ -155,6 +156,7 @@ public class ProductSuggestionService
             var catalogSnapshot = CatalogSuggestCache.Capture(_cache);
             var rows = await _db.Products
                 .AsNoTracking()
+                .Where(p => p.IsActive || p.Id == productId)
                 .OrderBy(p => p.Id)
                 .Select(p => new
                 {
@@ -235,7 +237,7 @@ public class ProductSuggestionService
         var selectedIds = topIds.Take(limit).ToList();
         var hydrated = await _db.Products
             .AsNoTracking()
-            .Where(p => selectedIds.Contains(p.Id))
+            .Where(p => p.IsActive && selectedIds.Contains(p.Id))
             .Where(Product.InStockExpression)
             .Include(p => p.Variants)
             .Include(p => p.Category)

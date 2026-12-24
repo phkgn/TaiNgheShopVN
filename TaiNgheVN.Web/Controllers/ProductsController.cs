@@ -110,8 +110,8 @@ public class ProductsController : Controller
             .Include(p => p.Category)
             .Include(p => p.Reviews).ThenInclude(r => r.User)
             .Include(p => p.Images.OrderBy(i => i.SortOrder))
-            .Include(p => p.Variants)
-            .FirstOrDefaultAsync(p => p.Id == id);
+            .Include(p => p.Variants.Where(v => v.IsActive))
+            .FirstOrDefaultAsync(p => p.Id == id && p.IsActive);
         if (product is null) return NotFound();
 
         var approvedReviews = product.Reviews.Where(r => r.IsApproved).OrderByDescending(r => r.CreatedDate).ToList();
@@ -331,40 +331,51 @@ public class ProductsController : Controller
         }
 
         var newlySavedFiles = new List<string>();
+        var savedGalleryUrls = new List<string>();
+
+        // Perform file I/O BEFORE opening the SQLite write transaction so disk writes
+        // never hold the global SQLite write lock.
+        if (imageFile is not null && imageFile.Length > 0)
+        {
+            var mainUrl = await TrySaveUploadAsync(imageFile, "products");
+            if (mainUrl is null)
+            {
+                ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
+                return View(product);
+            }
+            newlySavedFiles.Add(mainUrl);
+            product.ImageUrl = mainUrl;
+        }
+
+        if (galleryFiles is not null)
+        {
+            foreach (var file in galleryFiles.Where(f => f.Length > 0))
+            {
+                var url = await TrySaveUploadAsync(file, "products");
+                if (url is null)
+                {
+                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                    continue;
+                }
+                newlySavedFiles.Add(url);
+                savedGalleryUrls.Add(url);
+            }
+        }
+
         await using var transaction = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
             : null;
         try
         {
-            if (imageFile is not null && imageFile.Length > 0)
-            {
-                var mainUrl = await TrySaveUploadAsync(imageFile, "products");
-                if (mainUrl is null)
-                {
-                    await RollbackQuietlyAsync(transaction);
-                    ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
-                    return View(product);
-                }
-                newlySavedFiles.Add(mainUrl);
-                product.ImageUrl = mainUrl;
-            }
-
             await _repo.AddAsync(product);
             await _repo.SaveChangesAsync();
 
-            // Save gallery images in the same DB transaction; files are cleaned up on failure.
-            if (galleryFiles is not null)
+            // Save gallery image records in the same DB transaction; files are cleaned up on failure.
+            if (savedGalleryUrls.Count > 0)
             {
                 int sortOrder = 0;
-                foreach (var file in galleryFiles.Where(f => f.Length > 0))
+                foreach (var url in savedGalleryUrls)
                 {
-                    var url = await TrySaveUploadAsync(file, "products");
-                    if (url is null)
-                    {
-                        TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
-                        continue;
-                    }
-                    newlySavedFiles.Add(url);
                     _db.ProductImages.Add(new ProductImage { ProductId = product.Id, ImageUrl = url, SortOrder = sortOrder++ });
                 }
                 await _db.SaveChangesAsync();
@@ -565,6 +576,38 @@ public class ProductsController : Controller
 
         var newlySavedFiles = new List<string>();
         var filesToDeleteAfterCommit = new List<string>();
+        string? newMainImageUrl = null;
+        var savedGalleryUrls = new List<string>();
+
+        // Perform file I/O BEFORE opening the SQLite write transaction so disk writes
+        // never hold the global SQLite write lock.
+        if (imageFile is not null && imageFile.Length > 0)
+        {
+            var newUrl = await TrySaveUploadAsync(imageFile, "products");
+            if (newUrl is null)
+            {
+                TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+                return RedirectToAction(nameof(Edit), new { id });
+            }
+            newlySavedFiles.Add(newUrl);
+            newMainImageUrl = newUrl;
+        }
+
+        if (galleryFiles is not null)
+        {
+            foreach (var file in galleryFiles.Where(f => f.Length > 0))
+            {
+                var url = await TrySaveUploadAsync(file, "products");
+                if (url is null)
+                {
+                    TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
+                    continue;
+                }
+                newlySavedFiles.Add(url);
+                savedGalleryUrls.Add(url);
+            }
+        }
+
         await using var transaction = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
             : null;
@@ -580,21 +623,15 @@ public class ProductsController : Controller
             existing.CategoryId = product.CategoryId;
             existing.TechSpecsJson = product.TechSpecsJson;
             existing.Description = product.Description;
+            existing.IsActive = product.IsActive;
             existing.ConcurrencyStamp = Guid.NewGuid().ToString();
 
-            if (imageFile is not null && imageFile.Length > 0)
+            if (newMainImageUrl is not null)
             {
-                var newUrl = await TrySaveUploadAsync(imageFile, "products");
-                if (newUrl is null)
-                {
-                    TempData["Error"] = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
-                    return RedirectToAction(nameof(Edit), new { id });
-                }
-                newlySavedFiles.Add(newUrl);
                 if (!string.IsNullOrEmpty(existing.ImageUrl)
-                    && !string.Equals(existing.ImageUrl, newUrl, StringComparison.OrdinalIgnoreCase))
+                    && !string.Equals(existing.ImageUrl, newMainImageUrl, StringComparison.OrdinalIgnoreCase))
                     filesToDeleteAfterCommit.Add(existing.ImageUrl);
-                existing.ImageUrl = newUrl;
+                existing.ImageUrl = newMainImageUrl;
             }
 
             // ===== Handle Gallery Images =====
@@ -616,19 +653,12 @@ public class ProductsController : Controller
                 }
             }
 
-            // Add new gallery images
-            if (galleryFiles is not null)
+            // Add new gallery images (already uploaded to disk before transaction)
+            if (savedGalleryUrls.Count > 0)
             {
                 int maxSort = existing.Images.Any() ? existing.Images.Max(i => i.SortOrder) + 1 : 0;
-                foreach (var file in galleryFiles.Where(f => f.Length > 0))
+                foreach (var url in savedGalleryUrls)
                 {
-                    var url = await TrySaveUploadAsync(file, "products");
-                    if (url is null)
-                    {
-                        TempData["Error"] = "Một số ảnh bộ sưu tập không hợp lệ và đã bị bỏ qua.";
-                        continue;
-                    }
-                    newlySavedFiles.Add(url);
                     _db.ProductImages.Add(new ProductImage { ProductId = existing.Id, ImageUrl = url, SortOrder = maxSort++ });
                 }
             }
@@ -1020,8 +1050,8 @@ public class ProductsController : Controller
             .Include(p => p.Category)
             .Include(p => p.Reviews)
             .Include(p => p.Images.OrderBy(i => i.SortOrder))
-            .Include(p => p.Variants)
-            .FirstOrDefaultAsync(p => p.Id == id);
+            .Include(p => p.Variants.Where(v => v.IsActive))
+            .FirstOrDefaultAsync(p => p.Id == id && p.IsActive);
         if (product is null) return NotFound();
 
         var approvedCount = product.Reviews.Count(r => r.IsApproved);
@@ -1041,8 +1071,8 @@ public class ProductsController : Controller
         if (!ids.Any()) return Json(new List<object>());
 
         var products = await _db.Products
-            .Where(p => ids.Contains(p.Id))
-            .Include(p => p.Variants)
+            .Where(p => p.IsActive && ids.Contains(p.Id))
+            .Include(p => p.Variants.Where(v => v.IsActive))
             .ToListAsync();
 
         var result = products.OrderBy(p => ids.IndexOf(p.Id)).Select(p => new
@@ -1069,10 +1099,10 @@ public class ProductsController : Controller
     public async Task<IActionResult> Variants(int id)
     {
         var product = await _repo.GetByIdAsync(id);
-        if (product is null) return NotFound(new { message = "Không tìm thấy sản phẩm." });
+        if (product is null || !product.IsActive) return NotFound(new { message = "Không tìm thấy sản phẩm." });
 
         var variants = await _db.ProductVariants
-            .Where(v => v.ProductId == id)
+            .Where(v => v.ProductId == id && v.IsActive)
             .ToListAsync();
 
         var result = variants.Select(v =>

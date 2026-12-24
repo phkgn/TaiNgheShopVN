@@ -103,7 +103,10 @@ public class AuditFix_RMA005_Tests
         {
             OrderId = order.Id,
             UserId = buyer.Id,
-            ItemsJson = $"[{{\"OrderItemId\":{order.OrderItems.First().Id},\"Quantity\":1}}]",
+            Items = new List<ReturnRequestItem>
+            {
+                new() { OrderItemId = order.OrderItems.First().Id, Quantity = 1 }
+            },
             Reason = "Sản phẩm bị lỗi.",
             Status = ReturnStatus.Approved,
             RefundAmount = 1_000_000,
@@ -334,7 +337,7 @@ public class AuditFix_RMA005_Tests
             Assert.Equal(ReturnStatus.Completed, request.Status);
 
             var audit = await verify.AuditLogs.AsNoTracking()
-                .Where(a => a.Action == "StatusChange" &&
+                .Where(a => a.Action == "Complete" &&
                             a.EntityName == "ReturnRequest" &&
                             a.EntityId == seeded.RequestId.ToString())
                 .ToListAsync();

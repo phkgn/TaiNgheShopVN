@@ -426,14 +426,12 @@ public class AuditFix_ISSUE_PRICING_009_Tests
     // Checkout: non-variant effective price guard (CurrentPrice, not raw Price)
     // =========================================================================
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-1_000L)]
-    public async Task PlaceOrder_NonVariantZeroOrNegativeCurrentPrice_Rejected_NoOrderStockOrCouponEffects(long price)
+    [Fact]
+    public async Task PlaceOrder_NonVariantZeroCurrentPrice_Rejected_NoOrderStockOrCouponEffects()
     {
         using var env = await CreateEnvAsync();
-        var product = await SeedPlainProductAsync(env, price, stock: 7);
-        var user = await CreateUserAsync(env, $"p009-place-{price}@test.vn");
+        var product = await SeedPlainProductAsync(env, 0L, stock: 7);
+        var user = await CreateUserAsync(env, "p009-place-0@test.vn");
         var h = BuildHarness(env, user);
         h.CartService.AddItem(product.Id, product.Name, product.Price, product.ImageUrl, 2);
 
@@ -448,14 +446,22 @@ public class AuditFix_ISSUE_PRICING_009_Tests
         Assert.Equal(0, await env.Db.Users.AsNoTracking().Where(u => u.Id == user.Id).Select(u => u.MembershipPoints).SingleAsync());
     }
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-1_000L)]
-    public async Task PlaceOrderJson_NonVariantZeroOrNegativeCurrentPrice_Rejected_NoOrderOrStockChange(long price)
+    [Fact]
+    public async Task DatabaseCheckConstraint_RejectsNegativeProductAndVariantPrices()
     {
         using var env = await CreateEnvAsync();
-        var product = await SeedPlainProductAsync(env, price, stock: 7);
-        var user = await CreateUserAsync(env, $"p009-json-{price}@test.vn");
+        await Assert.ThrowsAsync<DbUpdateException>(() => SeedPlainProductAsync(env, -1_000L, stock: 7));
+        env.Db.ChangeTracker.Clear();
+        await Assert.ThrowsAsync<DbUpdateException>(() =>
+            SeedVariantProductAsync(env, productPrice: 1_000_000, priceType: "fixed", variantPrice: -500L, stock: 4));
+    }
+
+    [Fact]
+    public async Task PlaceOrderJson_NonVariantZeroCurrentPrice_Rejected_NoOrderOrStockChange()
+    {
+        using var env = await CreateEnvAsync();
+        var product = await SeedPlainProductAsync(env, 0L, stock: 7);
+        var user = await CreateUserAsync(env, "p009-json-0@test.vn");
         var h = BuildHarness(env, user);
         h.CartService.AddItem(product.Id, product.Name, product.Price, product.ImageUrl, 2);
 
@@ -470,16 +476,14 @@ public class AuditFix_ISSUE_PRICING_009_Tests
         Assert.Equal(7, (await env.Db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id)).Stock);
     }
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-500L)]
-    public async Task PlaceOrderJson_VariantWithZeroOrNegativeEffectivePrice_Rejected_NoOrderOrStockChange(long variantPrice)
+    [Fact]
+    public async Task PlaceOrderJson_VariantWithZeroEffectivePrice_Rejected_NoOrderOrStockChange()
     {
         using var env = await CreateEnvAsync();
-        var (product, variant) = await SeedVariantProductAsync(env, productPrice: 1_000_000, priceType: "fixed", variantPrice: variantPrice, stock: 4);
-        var user = await CreateUserAsync(env, $"p009-variant-{variantPrice}@test.vn");
+        var (product, variant) = await SeedVariantProductAsync(env, productPrice: 1_000_000, priceType: "fixed", variantPrice: 0L, stock: 4);
+        var user = await CreateUserAsync(env, "p009-variant-0@test.vn");
         var h = BuildHarness(env, user);
-        h.CartService.AddItem(product.Id, product.Name, variantPrice, product.ImageUrl, 1, variant.Id, "Đen - Tiêu chuẩn");
+        h.CartService.AddItem(product.Id, product.Name, 0L, product.ImageUrl, 1, variant.Id, "Đen - Tiêu chuẩn");
 
         var root = ReadJson(await h.CheckoutController.PlaceOrderJson(ValidDto()));
 
@@ -560,14 +564,12 @@ public class AuditFix_ISSUE_PRICING_009_Tests
         Assert.Empty(h.CartService.GetCart());
     }
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-1_000L)]
-    public async Task CartAdd_NonVariantZeroOrNegativeCurrentPrice_Rejected_NoCartItem(long price)
+    [Fact]
+    public async Task CartAdd_NonVariantZeroCurrentPrice_Rejected_NoCartItem()
     {
         using var env = await CreateEnvAsync();
-        var product = await SeedPlainProductAsync(env, price, stock: 5);
-        var user = await CreateUserAsync(env, $"p009-add-{price}@test.vn");
+        var product = await SeedPlainProductAsync(env, 0L, stock: 5);
+        var user = await CreateUserAsync(env, "p009-add-0@test.vn");
         var h = BuildHarness(env, user);
 
         var result = await h.CartController.Add(product.Id, 0, 1);
@@ -581,13 +583,11 @@ public class AuditFix_ISSUE_PRICING_009_Tests
         Assert.Empty(h.CartService.GetCart());
     }
 
-    [Theory]
-    [InlineData(0L)]
-    [InlineData(-1_000L)]
-    public async Task CartBuyNow_NonVariantZeroOrNegativeCurrentPrice_Rejected_NoSessionCartItem(long price)
+    [Fact]
+    public async Task CartBuyNow_NonVariantZeroCurrentPrice_Rejected_NoSessionCartItem()
     {
         using var env = await CreateEnvAsync();
-        var product = await SeedPlainProductAsync(env, price, stock: 5);
+        var product = await SeedPlainProductAsync(env, 0L, stock: 5);
         var h = BuildHarness(env, user: null);
 
         var result = await h.CartController.BuyNow(product.Id, 0, 1);
@@ -646,7 +646,7 @@ public class AuditFix_ISSUE_PRICING_009_Tests
     public async Task CartChangeVariantJson_ToZeroPricedVariant_Rejected_KeepsOldLine()
     {
         using var env = await CreateEnvAsync();
-        var (product, valid, zero) = await SeedTwoVariantProductAsync(env, productPrice: 5_000_000, validPrice: 5_000_000, zeroPrice: -100);
+        var (product, valid, zero) = await SeedTwoVariantProductAsync(env, productPrice: 5_000_000, validPrice: 5_000_000, zeroPrice: 0);
         var h = BuildHarness(env, user: null);
         h.CartService.AddItem(product.Id, product.Name, 5_000_000, product.ImageUrl, 1, valid.Id, "Đỏ - A");
 

@@ -37,7 +37,7 @@ public class CompareController : Controller
         foreach (var id in ids)
         {
             var p = await _productRepo.GetByIdAsync(id);
-            if (p is not null) products.Add(p);
+            if (p is not null && p.IsActive) products.Add(p);
         }
 
         // Collect all unique spec keys across all products
@@ -67,7 +67,8 @@ public class CompareController : Controller
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Add(int id)
     {
-        if (id <= 0 || await _productRepo.GetByIdAsync(id) is null)
+        var product = id > 0 ? await _productRepo.GetByIdAsync(id) : null;
+        if (product is null || !product.IsActive)
         {
             TempData["Error"] = "Không tìm thấy sản phẩm.";
             return RedirectBack();
@@ -117,7 +118,8 @@ public class CompareController : Controller
             });
         }
 
-        if (id <= 0 || await _productRepo.GetByIdAsync(id) is null)
+        var product = id > 0 ? await _productRepo.GetByIdAsync(id) : null;
+        if (product is null || !product.IsActive)
         {
             return NotFound(new
             {

@@ -166,10 +166,10 @@ public class AuditFix_ISSUE_ADMIN_018_Tests
         var view = File.ReadAllText(ResolveRepoFile(
             "TaiNgheVN.Web", "Areas", "Admin", "Views", "AuditLogs", "Index.cshtml"));
 
-        Assert.Contains("var prevPage = Math.Max(1, currentPage - 1);", view);
-        Assert.Contains("var nextPage = Math.Min(totalPages, currentPage + 1);", view);
-        Assert.Contains("asp-route-page=\"@prevPage\"", view);
-        Assert.Contains("asp-route-page=\"@nextPage\"", view);
+        Assert.Contains("_Pagination.cshtml", view);
+        Assert.Contains("CurrentPage = currentPage", view);
+        Assert.Contains("TotalPages = totalPages", view);
+        Assert.Contains("page = p", view);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage - 1)\"", view);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage + 1)\"", view);
         Assert.Contains("totalRows > 0", view);

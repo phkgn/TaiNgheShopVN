@@ -216,7 +216,11 @@ public class AuditFix_RMA002_Tests
         {
             OrderId = orderId,
             UserId = userId,
-            ItemsJson = JsonSerializer.Serialize(lines),
+            Items = lines.Select(l => new ReturnRequestItem
+            {
+                OrderItemId = l.OrderItemId,
+                Quantity = l.Quantity
+            }).ToList(),
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             Status = ReturnStatus.Pending,
             IdempotencyKey = idempotencyKey
@@ -263,21 +267,16 @@ public class AuditFix_RMA002_Tests
     {
         await using var db = new AppDbContext(SqliteOptions(dbPath));
         return await db.ReturnRequests.AsNoTracking()
+            .Include(r => r.Items)
             .Where(r => r.OrderId == orderId)
             .OrderBy(r => r.Id)
             .ToListAsync();
     }
 
     private static int TotalRequestedQty(IEnumerable<ReturnRequest> requests, int orderItemId)
-    {
-        var total = 0;
-        foreach (var request in requests)
-        {
-            var lines = JsonSerializer.Deserialize<List<ReturnLineDto>>(request.ItemsJson) ?? new();
-            total += lines.Where(l => l.OrderItemId == orderItemId).Sum(l => l.Quantity);
-        }
-        return total;
-    }
+        => requests.SelectMany(r => r.Items)
+            .Where(i => i.OrderItemId == orderItemId)
+            .Sum(i => i.Quantity);
 
     // -------------------------------------------------------------------------
     // Core race: two concurrent POST Create calls (two DbContexts) both read

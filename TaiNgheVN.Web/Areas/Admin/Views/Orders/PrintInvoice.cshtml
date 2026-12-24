@@ -132,10 +132,14 @@
                         <tr>
                             <td>@idx</td>
                             <td>
-                                @(item.Product?.Name ?? $"Sản phẩm #{item.ProductId}")
+                                @(!string.IsNullOrWhiteSpace(item.ProductName) ? item.ProductName : item.Product?.Name ?? $"Sản phẩm #{item.ProductId}")
                                 @if (!string.IsNullOrEmpty(item.VariantInfo))
                                 {
                                     <div><small>Phân loại: @item.VariantInfo</small></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Sku))
+                                {
+                                    <div><small>SKU: @item.Sku</small></div>
                                 }
                             </td>
                             <td class="num">@item.Quantity</td>

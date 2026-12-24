@@ -500,22 +500,14 @@ public class AuditFix_ISSUE_STOCK_002_Tests
         Assert.Equal(productAfter.TotalVariantStock, productAfter.Stock);
 
         var logs = await db.StockLogs.AsNoTracking().OrderBy(l => l.Id).ToListAsync();
-        Assert.Equal(2, logs.Count);
-        var variantLog = Assert.Single(logs, l => l.VariantId == targetVariant.Id);
+        var variantLog = Assert.Single(logs);
+        Assert.Equal(targetVariant.Id, variantLog.VariantId);
         Assert.Equal(product.Id, variantLog.ProductId);
         Assert.Equal(6, variantLog.ChangeQty);
         Assert.Equal(10, variantLog.OldStock);
         Assert.Equal(16, variantLog.NewStock);
         Assert.Equal(StockChangeType.Import, variantLog.Type);
         Assert.Equal($"PO#{po.Id}", variantLog.ReferenceId);
-        var syncLog = Assert.Single(logs, l => l.VariantId == null);
-        Assert.Equal(product.Id, syncLog.ProductId);
-        Assert.Equal(6, syncLog.ChangeQty);
-        Assert.Equal(15, syncLog.OldStock);
-        Assert.Equal(21, syncLog.NewStock);
-        Assert.Equal(StockChangeType.Import, syncLog.Type);
-        Assert.Equal($"PO#{po.Id}", syncLog.ReferenceId);
-        Assert.StartsWith("Sync từ variant", syncLog.Note);
     }
 
     [Fact]

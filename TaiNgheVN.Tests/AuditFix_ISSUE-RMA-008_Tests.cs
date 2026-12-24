@@ -115,7 +115,11 @@ public class AuditFix_RMA008_Tests
         {
             OrderId = seeded.OrderId,
             UserId = seeded.BuyerId,
-            ItemsJson = JsonSerializer.Serialize(lines.Select(l => new ReturnLineDto(l.OrderItemId, l.Quantity)).ToList()),
+            Items = lines.Select(l => new ReturnRequestItem
+            {
+                OrderItemId = l.OrderItemId,
+                Quantity = l.Quantity
+            }).ToList(),
             Reason = "Sản phẩm bị lỗi khi nhận hàng.",
             Status = status,
             RequestedAt = DateTime.UtcNow.AddMinutes(-5)
@@ -162,21 +166,16 @@ public class AuditFix_RMA008_Tests
     {
         await using var db = new AppDbContext(SqliteOptions(dbPath));
         return await db.ReturnRequests.AsNoTracking()
+            .Include(r => r.Items)
             .Where(r => r.OrderId == orderId)
             .OrderBy(r => r.Id)
             .ToListAsync();
     }
 
     private static int TotalRequestedQty(IEnumerable<ReturnRequest> requests, int orderItemId)
-    {
-        var total = 0;
-        foreach (var request in requests)
-        {
-            var lines = JsonSerializer.Deserialize<List<ReturnLineDto>>(request.ItemsJson) ?? new();
-            total += lines.Where(l => l.OrderItemId == orderItemId).Sum(l => l.Quantity);
-        }
-        return total;
-    }
+        => requests.SelectMany(r => r.Items)
+            .Where(i => i.OrderItemId == orderItemId)
+            .Sum(i => i.Quantity);
 
     private static object? ReadMember(object? target, string name)
     {

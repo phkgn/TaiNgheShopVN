@@ -39,6 +39,7 @@ public class ReturnsController : Controller
     public async Task<IActionResult> Details(int id)
     {
         var r = await _db.ReturnRequests
+            .Include(x => x.Items).ThenInclude(i => i.OrderItem)
             .Include(x => x.Order!).ThenInclude(o => o.OrderItems).ThenInclude(oi => oi.Product)
             .Include(x => x.User)
             .FirstOrDefaultAsync(x => x.Id == id);
@@ -47,19 +48,14 @@ public class ReturnsController : Controller
         if (order is null) return NotFound();
 
         var priorResolved = await _db.ReturnRequests.AsNoTracking()
+            .Include(x => x.Items)
             .Where(x => x.OrderId == r.OrderId && x.Id != r.Id &&
                         (x.Status == ReturnStatus.Approved || x.Status == ReturnStatus.Completed))
-            .Select(x => new ReturnRequest
-            {
-                Status = x.Status,
-                ItemsJson = x.ItemsJson,
-                RefundAmount = x.RefundAmount
-            })
             .ToListAsync();
 
         var preview = ReturnRefundCalculator.Calculate(
             order,
-            ReturnRefundCalculator.ParseLines(r.ItemsJson),
+            ReturnRefundCalculator.ToLines(r.Items),
             priorResolved);
 
         var pointsLedger = await _db.PointTransactions.AsNoTracking()
@@ -77,9 +73,9 @@ public class ReturnsController : Controller
         });
     }
 
-    // POST: duyệt → hoàn kho + trừ điểm tương ứng + ghi audit
-    // Transaction + conditional UPDATE (Pending -> Approved) bảo đảm transition chỉ thắng 1 lần;
-    // cap lũy kế theo OrderItem/Order (không hoàn vượt số đã mua/đã trả) và các request Approved/Completed trước.
+    // POST: duyệt yêu cầu đổi trả (Pending -> Approved) — chốt số tiền dự kiến hoàn,
+    // chưa nhập kho, chưa thu hồi điểm và chưa đánh dấu Order.PaymentStatus = Refunded.
+    // Các thao tác hoàn kho/điểm/thanh toán được thực hiện tại bước Complete.
     [HttpPost, ValidateAntiForgeryToken]
     public async Task<IActionResult> Approve(int id, string? adminNote)
     {
@@ -132,6 +128,7 @@ public class ReturnsController : Controller
             }
 
             var r = await _db.ReturnRequests.AsNoTracking()
+                .Include(x => x.Items)
                 .Include(x => x.Order!).ThenInclude(o => o.OrderItems)
                 .FirstOrDefaultAsync(x => x.Id == id);
             if (r?.Order is null)
@@ -141,25 +138,19 @@ public class ReturnsController : Controller
                 return RedirectToAction(nameof(Index));
             }
             var order = r.Order;
+
             // Dùng chung ReturnRefundCalculator với Admin Details preview: phân bổ giảm giá,
             // loại phí ship, gộp dòng trùng, cap lũy kế theo đơn và kiểm tra SL còn lại.
             var priorResolved = await _db.ReturnRequests.AsNoTracking()
+                .Include(x => x.Items)
                 .Where(x => x.OrderId == order.Id && x.Id != r.Id &&
                             (x.Status == ReturnStatus.Approved || x.Status == ReturnStatus.Completed))
-                .Select(x => new ReturnRequest
-                {
-                    Status = x.Status,
-                    ItemsJson = x.ItemsJson,
-                    RefundAmount = x.RefundAmount,
-                    PointsRevoked = x.PointsRevoked
-                })
                 .ToListAsync();
 
             var calculation = ReturnRefundCalculator.Calculate(
                 order,
-                ReturnRefundCalculator.ParseLines(r.ItemsJson),
+                ReturnRefundCalculator.ToLines(r.Items),
                 priorResolved);
-            var goodsPaidTotal = calculation.GoodsPaidTotal;
 
             if (calculation.QuantityExceeded)
             {
@@ -168,137 +159,20 @@ public class ReturnsController : Controller
                 return RedirectToAction(nameof(Details), new { id });
             }
 
-            var alreadyRevoked = 0;
-            foreach (var other in priorResolved)
-            {
-                var otherRevoked = other.PointsRevoked > 0
-                    ? other.PointsRevoked
-                    : OrderMath.RevokePoints(order.PointsEarned, other.RefundAmount, goodsPaidTotal);
-                alreadyRevoked += Math.Max(0, otherRevoked);
-            }
-            alreadyRevoked = Math.Min(Math.Max(0, order.PointsEarned), alreadyRevoked);
-
             var refund = calculation.TotalRefund;
-            var stockLines = new List<(OrderItem Item, int Qty)>();
-            foreach (var line in calculation.Lines)
-            {
-                var oi = order.OrderItems.First(x => x.Id == line.OrderItemId);
-                stockLines.Add((oi, (int)line.RequestedQuantity));
-            }
-
-            // Snapshot lũy kế đã hoàn lên Order/OrderItem trong cùng transaction:
-            // báo cáo doanh thu và view đơn hàng đọc SSOT này thay vì tính lại từ JSON.
-            var alreadyRefunded = Math.Max(0L, calculation.AlreadyRefunded);
-            var newRefundedAmount = alreadyRefunded > long.MaxValue - refund
-                ? goodsPaidTotal
-                : Math.Min(goodsPaidTotal, alreadyRefunded + refund);
-            var fullyRefunded = goodsPaidTotal > 0 && newRefundedAmount >= goodsPaidTotal;
-            var returnedQuantityUpdates = calculation.Lines
-                .GroupBy(l => l.OrderItemId)
-                .Select(g =>
-                {
-                    var oi = order.OrderItems.First(x => x.Id == g.Key);
-                    var line = g.First();
-                    var priorQty = Math.Max(0L, (long)oi.Quantity - line.RemainingQuantity);
-                    var newQty = (int)Math.Min(oi.Quantity, priorQty + g.Sum(x => x.RequestedQuantity));
-                    return (ItemId: g.Key, NewQuantity: newQty);
-                })
-                .ToList();
-
-            // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
-            var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
-            var pointsRevoked = 0;
-            var pointsCollected = 0;
-            var pointsDebtAdded = 0;
-            var pointsBalanceAfter = 0;
-            var pointsDebtAfter = 0;
-            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
-            {
-                var revoke = Math.Min(OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal), remainingPoints);
-                if (revoke > 0)
-                {
-                    var buyer = await _db.Users.FindAsync(order.UserId);
-                    if (buyer is not null)
-                    {
-                        // Ghi ledger + công nợ phần vượt số dư thay vì cắt im lặng về 0.
-                        var mutation = await new MembershipPointsService(_db)
-                            .RevokeForReturnAsync(buyer, revoke, order, r.Id, resolvedBy);
-                        if (mutation is not null)
-                        {
-                            pointsRevoked = revoke;
-                            pointsCollected = Math.Max(0, -mutation.PointsDelta);
-                            pointsDebtAdded = Math.Max(0, mutation.DebtDelta);
-                            pointsBalanceAfter = mutation.BalanceAfter;
-                            pointsDebtAfter = mutation.DebtAfter;
-                        }
-                    }
-                }
-            }
-
-            // Idempotency theo request: nếu đã có log hoàn kho cho Return#id thì không cộng kho lần nữa.
-            var reference = $"Return#{r.Id}";
-            var alreadyRestocked = await _db.StockLogs.AnyAsync(l =>
-                l.Type == StockChangeType.CancelReturn && l.ReferenceId == reference);
-            if (!alreadyRestocked)
-            {
-                foreach (var group in stockLines.GroupBy(x => new { x.Item.ProductId, x.Item.VariantId }))
-                {
-                    var qty = group.Sum(x => x.Qty);
-                    await _stock.ReturnItemsAsync(group.Key.ProductId, group.Key.VariantId ?? 0, qty,
-                        reference, $"Duyệt đổi trả #{r.Id} (đơn #{order.Id})", resolvedBy, Uid());
-                }
-            }
 
             if (relational)
             {
                 await _db.ReturnRequests.Where(x => x.Id == id)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(x => x.RefundAmount, refund)
-                        .SetProperty(x => x.PointsRevoked, pointsRevoked));
-
-                await _db.Orders.Where(o => o.Id == order.Id)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(o => o.RefundedAmount, newRefundedAmount));
-                if (fullyRefunded)
-                {
-                    // Chỉ chuyển Paid -> Refunded khi hoàn đủ giá trị hàng; đơn chưa ghi nhận
-                    // thanh toán (Unpaid/Pending) giữ nguyên trạng thái để không bịa "đã hoàn tiền".
-                    await _db.Orders
-                        .Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatus.Paid)
-                        .ExecuteUpdateAsync(s => s
-                            .SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded));
-                }
-                foreach (var update in returnedQuantityUpdates)
-                {
-                    var newQty = update.NewQuantity;
-                    await _db.OrderItems.Where(oi => oi.Id == update.ItemId)
-                        .ExecuteUpdateAsync(s => s
-                            .SetProperty(oi => oi.ReturnedQuantity, newQty));
-                }
+                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.RefundAmount, refund));
             }
-            else
+            else if (tracked is not null)
             {
-                var trackedOrder = await _db.Orders.FirstAsync(o => o.Id == order.Id);
-                trackedOrder.RefundedAmount = newRefundedAmount;
-                if (fullyRefunded && trackedOrder.PaymentStatus == PaymentStatus.Paid)
-                    trackedOrder.PaymentStatus = PaymentStatus.Refunded;
-                foreach (var update in returnedQuantityUpdates)
-                {
-                    var trackedItem = await _db.OrderItems.FirstAsync(oi => oi.Id == update.ItemId);
-                    trackedItem.ReturnedQuantity = update.NewQuantity;
-                }
-                if (tracked is not null)
-                {
-                    tracked.RefundAmount = refund;
-                    tracked.PointsRevoked = pointsRevoked;
-                }
+                tracked.RefundAmount = refund;
             }
 
-            // Timeline đơn hàng: ghi dấu vết RMA để admin/khách đối soát.
             var performedBy = resolvedBy.Length > 100 ? resolvedBy[..100] : resolvedBy;
-            var syncNote = fullyRefunded
-                ? $"Đổi trả #{r.Id} đã duyệt: hoàn {refund:N0}₫ (lũy kế {newRefundedAmount:N0}₫, toàn bộ giá trị hàng)."
-                : $"Đổi trả #{r.Id} đã duyệt: hoàn {refund:N0}₫ (lũy kế {newRefundedAmount:N0}₫).";
+            var syncNote = $"Đổi trả #{r.Id} đã duyệt: dự kiến hoàn {refund:N0}₫ (chờ nhận hàng và hoàn tiền).";
             if (syncNote.Length > 500) syncNote = syncNote[..500];
             _db.OrderLogs.Add(new OrderLog
             {
@@ -311,14 +185,11 @@ public class ReturnsController : Controller
                 Note = syncNote
             });
 
-            // Audit cùng SaveChanges/transaction với ReturnRequest + Order + OrderLog + StockLog + điểm.
             _audit.AddLog("Approve", "ReturnRequest", r.Id.ToString(), new { Status = "Pending" },
-                new { Status = "Approved", Refund = refund, PointsRevoked = pointsRevoked, PointsCollected = pointsCollected, PointsDebtAdded = pointsDebtAdded, PointsBalanceAfter = pointsBalanceAfter, PointsDebtAfter = pointsDebtAfter }, Uid(), resolvedBy);
+                new { Status = "Approved", Refund = refund }, Uid(), resolvedBy);
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
-            // ISSUE-CATALOG-016: duyệt đổi trả hoàn kho (StockService.ReturnItemsAsync) → invalidate suggest sau commit.
-            CatalogSuggestCache.Invalidate(HttpContext);
-            TempData["Success"] = $"Đã duyệt đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
+            TempData["Success"] = $"Đã duyệt đổi trả #{id} — dự kiến hoàn {refund:N0}₫. Chờ hoàn tất nhận hàng và hoàn tiền.";
         }
         catch
         {
@@ -383,33 +254,53 @@ public class ReturnsController : Controller
         return RedirectToAction(nameof(Details), new { id });
     }
 
-    // POST: đánh dấu đã hoàn tiền xong (tiền mặt/chuyển khoản ngoài hệ thống)
+    // POST: hoàn tất đổi trả (Approved -> Completed) — nhập kho, cập nhật ReturnedQuantity,
+    // thu hồi điểm, ghi nhận RefundedAmount / PaymentStatus = Refunded, lưu chứng từ hoàn tiền.
     // Hành động đặc quyền — chỉ Admin (BR-ADMIN-10); Details ẩn form với role khác.
     [HttpPost, ValidateAntiForgeryToken]
     [Authorize(Roles = ReturnRolePolicy.CompleteRoles)]
-    public async Task<IActionResult> Complete(int id)
+    public async Task<IActionResult> Complete(int id, string? refundMethod = null, string? refundTransactionRef = null)
     {
+        var normalizedMethod = string.IsNullOrWhiteSpace(refundMethod) ? null : refundMethod.Trim();
+        var normalizedTxRef = string.IsNullOrWhiteSpace(refundTransactionRef) ? null : refundTransactionRef.Trim();
+
+        if (normalizedMethod is not null && normalizedMethod.Length > ReturnRequest.RefundMethodMaxLength)
+        {
+            var message = $"Phương thức hoàn tiền tối đa {ReturnRequest.RefundMethodMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(refundMethod), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+        if (normalizedTxRef is not null && normalizedTxRef.Length > ReturnRequest.RefundTransactionRefMaxLength)
+        {
+            var message = $"Mã giao dịch hoàn tiền tối đa {ReturnRequest.RefundTransactionRefMaxLength} ký tự.";
+            ModelState.AddModelError(nameof(refundTransactionRef), message);
+            TempData["Error"] = message;
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
         var relational = _db.Database.IsRelational();
         await using var tx = relational
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
             : null;
         try
         {
-            var request = await _db.ReturnRequests.AsNoTracking()
-                .Include(x => x.Order)
-                .FirstOrDefaultAsync(x => x.Id == id);
-            if (request is null)
-            {
-                if (tx is not null) await tx.RollbackAsync();
-                TempData["Error"] = "Yêu cầu đổi trả không còn ở trạng thái đã duyệt.";
-                return RedirectToAction(nameof(Details), new { id });
-            }
+            var completedAt = DateTime.UtcNow;
+            var completedBy = Uname();
+            if (completedBy.Length > ReturnRequest.CompletedByMaxLength)
+                completedBy = completedBy[..ReturnRequest.CompletedByMaxLength];
+            ReturnRequest? tracked = null;
 
             if (relational)
             {
                 var updated = await _db.ReturnRequests
                     .Where(x => x.Id == id && x.Status == ReturnStatus.Approved)
-                    .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, ReturnStatus.Completed));
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.Status, ReturnStatus.Completed)
+                        .SetProperty(x => x.RefundMethod, normalizedMethod)
+                        .SetProperty(x => x.RefundTransactionRef, normalizedTxRef)
+                        .SetProperty(x => x.CompletedAt, completedAt)
+                        .SetProperty(x => x.CompletedBy, completedBy));
                 if (updated == 0)
                 {
                     await tx!.RollbackAsync();
@@ -419,7 +310,7 @@ public class ReturnsController : Controller
             }
             else
             {
-                var tracked = await _db.ReturnRequests.FirstOrDefaultAsync(x => x.Id == id);
+                tracked = await _db.ReturnRequests.FirstOrDefaultAsync(x => x.Id == id);
                 if (tracked is null || tracked.Status != ReturnStatus.Approved)
                 {
                     if (tx is not null) await tx.RollbackAsync();
@@ -427,29 +318,207 @@ public class ReturnsController : Controller
                     return RedirectToAction(nameof(Details), new { id });
                 }
                 tracked.Status = ReturnStatus.Completed;
+                tracked.RefundMethod = normalizedMethod;
+                tracked.RefundTransactionRef = normalizedTxRef;
+                tracked.CompletedAt = completedAt;
+                tracked.CompletedBy = completedBy;
             }
 
-            var performedBy = Uname();
-            if (performedBy.Length > 100) performedBy = performedBy[..100];
-            var currentStatus = request.Order?.Status ?? OrderStatus.Delivered;
-            var note = $"Đổi trả #{id} đã hoàn tất: hoàn {request.RefundAmount:N0}₫.";
+            var r = await _db.ReturnRequests.AsNoTracking()
+                .Include(x => x.Items)
+                .Include(x => x.Order!).ThenInclude(o => o.OrderItems)
+                .FirstOrDefaultAsync(x => x.Id == id);
+            if (r?.Order is null)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Không tìm thấy yêu cầu đổi trả.";
+                return RedirectToAction(nameof(Index));
+            }
+            var order = r.Order;
+
+            // Tính lũy kế trên các yêu cầu ĐÃ HOÀN TẤT (Completed) trước đó của cùng đơn.
+            var priorCompleted = await _db.ReturnRequests.AsNoTracking()
+                .Include(x => x.Items)
+                .Where(x => x.OrderId == order.Id && x.Id != r.Id && x.Status == ReturnStatus.Completed)
+                .ToListAsync();
+
+            var calculation = ReturnRefundCalculator.Calculate(
+                order,
+                ReturnRefundCalculator.ToLines(r.Items),
+                priorCompleted);
+            var goodsPaidTotal = calculation.GoodsPaidTotal;
+
+            if (calculation.QuantityExceeded)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                TempData["Error"] = "Số lượng hoàn trả vượt quá số lượng còn lại của đơn hàng.";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            var refund = r.RefundAmount > 0
+                ? Math.Min(r.RefundAmount, calculation.MaxAdditionalRefund)
+                : calculation.TotalRefund;
+
+            var alreadyRevoked = 0;
+            foreach (var other in priorCompleted)
+            {
+                var otherRevoked = other.PointsRevoked > 0
+                    ? other.PointsRevoked
+                    : OrderMath.RevokePoints(order.PointsEarned, other.RefundAmount, goodsPaidTotal);
+                alreadyRevoked += Math.Max(0, otherRevoked);
+            }
+            alreadyRevoked = Math.Min(Math.Max(0, order.PointsEarned), alreadyRevoked);
+
+            var stockLines = new List<(OrderItem Item, int Qty)>();
+            foreach (var line in calculation.Lines)
+            {
+                var oi = order.OrderItems.First(x => x.Id == line.OrderItemId);
+                stockLines.Add((oi, (int)line.RequestedQuantity));
+            }
+
+            // Snapshot lũy kế đã hoàn lên Order/OrderItem trong cùng transaction.
+            var alreadyRefunded = Math.Max(0L, calculation.AlreadyRefunded);
+            var newRefundedAmount = alreadyRefunded > long.MaxValue - refund
+                ? goodsPaidTotal
+                : Math.Min(goodsPaidTotal, alreadyRefunded + refund);
+            var fullyRefunded = goodsPaidTotal > 0 && newRefundedAmount >= goodsPaidTotal;
+            var returnedQuantityUpdates = calculation.Lines
+                .GroupBy(l => l.OrderItemId)
+                .Select(g =>
+                {
+                    var oi = order.OrderItems.First(x => x.Id == g.Key);
+                    var line = g.First();
+                    var priorQty = Math.Max(0L, (long)oi.Quantity - line.RemainingQuantity);
+                    var newQty = (int)Math.Min(oi.Quantity, priorQty + g.Sum(x => x.RequestedQuantity));
+                    return (ItemId: g.Key, NewQuantity: newQty);
+                })
+                .ToList();
+
+            // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
+            var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
+            var pointsRevoked = 0;
+            var pointsCollected = 0;
+            var pointsDebtAdded = 0;
+            var pointsBalanceAfter = 0;
+            var pointsDebtAfter = 0;
+            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
+            {
+                var revoke = Math.Min(OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal), remainingPoints);
+                if (revoke > 0)
+                {
+                    var buyer = await _db.Users.FindAsync(order.UserId);
+                    if (buyer is not null)
+                    {
+                        var mutation = await new MembershipPointsService(_db)
+                            .RevokeForReturnAsync(buyer, revoke, order, r.Id, completedBy);
+                        if (mutation is not null)
+                        {
+                            pointsRevoked = revoke;
+                            pointsCollected = Math.Max(0, -mutation.PointsDelta);
+                            pointsDebtAdded = Math.Max(0, mutation.DebtDelta);
+                            pointsBalanceAfter = mutation.BalanceAfter;
+                            pointsDebtAfter = mutation.DebtAfter;
+                        }
+                    }
+                }
+            }
+
+            // Idempotency theo request: nếu đã có log hoàn kho cho Return#id thì không cộng kho lần nữa.
+            var reference = $"Return#{r.Id}";
+            var alreadyRestocked = await _db.StockLogs.AnyAsync(l =>
+                l.Type == StockChangeType.CancelReturn && l.ReferenceId == reference);
+            if (!alreadyRestocked)
+            {
+                foreach (var group in stockLines.GroupBy(x => new { x.Item.ProductId, x.Item.VariantId }))
+                {
+                    var qty = group.Sum(x => x.Qty);
+                    await _stock.ReturnItemsAsync(group.Key.ProductId, group.Key.VariantId ?? 0, qty,
+                        reference, $"Hoàn tất đổi trả #{r.Id} (đơn #{order.Id})", completedBy, Uid());
+                }
+            }
+
+            if (relational)
+            {
+                await _db.ReturnRequests.Where(x => x.Id == id)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(x => x.RefundAmount, refund)
+                        .SetProperty(x => x.PointsRevoked, pointsRevoked));
+
+                await _db.Orders.Where(o => o.Id == order.Id)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.RefundedAmount, newRefundedAmount));
+                if (fullyRefunded)
+                {
+                    // Chỉ chuyển Paid -> Refunded khi hoàn đủ giá trị hàng; đơn chưa ghi nhận
+                    // thanh toán (Unpaid/Pending) giữ nguyên trạng thái để không bịa "đã hoàn tiền".
+                    await _db.Orders
+                        .Where(o => o.Id == order.Id && o.PaymentStatus == PaymentStatus.Paid)
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded));
+                }
+                foreach (var update in returnedQuantityUpdates)
+                {
+                    var newQty = update.NewQuantity;
+                    await _db.OrderItems.Where(oi => oi.Id == update.ItemId)
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(oi => oi.ReturnedQuantity, newQty));
+                }
+            }
+            else
+            {
+                var trackedOrder = await _db.Orders.FirstAsync(o => o.Id == order.Id);
+                trackedOrder.RefundedAmount = newRefundedAmount;
+                if (fullyRefunded && trackedOrder.PaymentStatus == PaymentStatus.Paid)
+                    trackedOrder.PaymentStatus = PaymentStatus.Refunded;
+                foreach (var update in returnedQuantityUpdates)
+                {
+                    var trackedItem = await _db.OrderItems.FirstAsync(oi => oi.Id == update.ItemId);
+                    trackedItem.ReturnedQuantity = update.NewQuantity;
+                }
+                if (tracked is not null)
+                {
+                    tracked.RefundAmount = refund;
+                    tracked.PointsRevoked = pointsRevoked;
+                }
+            }
+
+            var performedBy = completedBy.Length > 100 ? completedBy[..100] : completedBy;
+            var methodNote = normalizedMethod is not null ? $" ({normalizedMethod})" : "";
+            var txNote = normalizedTxRef is not null ? $" — Mã GD: {normalizedTxRef}" : "";
+            var note = fullyRefunded
+                ? $"Đổi trả #{id} đã hoàn tất: hoàn {refund:N0}₫{methodNote}{txNote} (lũy kế {newRefundedAmount:N0}₫, toàn bộ giá trị hàng)."
+                : $"Đổi trả #{id} đã hoàn tất: hoàn {refund:N0}₫{methodNote}{txNote} (lũy kế {newRefundedAmount:N0}₫).";
             if (note.Length > 500) note = note[..500];
             _db.OrderLogs.Add(new OrderLog
             {
-                OrderId = request.OrderId,
-                OldStatus = currentStatus,
-                NewStatus = currentStatus,
+                OrderId = order.Id,
+                OldStatus = order.Status,
+                NewStatus = order.Status,
                 PerformedBy = performedBy,
                 UserId = Uid(),
-                Timestamp = DateTime.UtcNow,
+                Timestamp = completedAt,
                 Note = note
             });
 
-            // Audit cùng SaveChanges/transaction với status + OrderLog.
-            _audit.AddStatusChange("ReturnRequest", id.ToString(), "Approved", "Completed", Uid(), Uname());
+            // Audit cùng SaveChanges/transaction với status + Order + OrderLog + StockLog + điểm.
+            _audit.AddLog("Complete", "ReturnRequest", id.ToString(), new { Status = "Approved" },
+                new
+                {
+                    Status = "Completed",
+                    Refund = refund,
+                    RefundMethod = normalizedMethod,
+                    RefundTransactionRef = normalizedTxRef,
+                    PointsRevoked = pointsRevoked,
+                    PointsCollected = pointsCollected,
+                    PointsDebtAdded = pointsDebtAdded,
+                    PointsBalanceAfter = pointsBalanceAfter,
+                    PointsDebtAfter = pointsDebtAfter
+                }, Uid(), completedBy);
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
-            TempData["Success"] = $"Đã hoàn tất đổi trả #{id}.";
+            // ISSUE-CATALOG-016: hoàn tất đổi trả hoàn kho (StockService.ReturnItemsAsync) → invalidate suggest sau commit.
+            CatalogSuggestCache.Invalidate(HttpContext);
+            TempData["Success"] = $"Đã hoàn tất đổi trả #{id} — hoàn {refund:N0}₫ + nhập kho.";
         }
         catch
         {

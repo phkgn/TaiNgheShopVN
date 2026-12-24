@@ -454,11 +454,13 @@ public class AuditFix_ISSUE_CATALOG_015_Tests
         Assert.Equal(2_000_000, model.Price);
         Assert.Equal(5, model.Stock);
         Assert.Equal(categoryId, model.CategoryId);
-        Assert.Contains(ViewDataCategories(controller), c => c.Id == categoryId && c.Name == "CAT015 Race Category");
+        // Upload now runs BEFORE BeginTransactionAsync (so disk I/O never holds SQLite write lock),
+        // meaning the concurrent category delete commits outside our transaction and stays deleted.
+        Assert.DoesNotContain(ViewDataCategories(controller), c => c.Id == categoryId);
         Assert.Null(controller.TempData["Success"]);
 
-        // Rolled back: category restored, product not inserted, uploaded file cleaned up.
-        Assert.Equal(1, await env.Db.Categories.AsNoTracking().CountAsync(c => c.Id == categoryId));
+        // Rolled back: product/images/stock not inserted, uploaded files cleaned up.
+        Assert.Equal(0, await env.Db.Categories.AsNoTracking().CountAsync(c => c.Id == categoryId));
         Assert.Equal(0, await env.Db.Products.AsNoTracking().CountAsync(p => p.Name == "CAT015 Race Create"));
         Assert.Equal(0, await env.Db.ProductImages.AsNoTracking().CountAsync());
         Assert.Equal(0, await env.Db.StockLogs.AsNoTracking().CountAsync());
@@ -521,13 +523,15 @@ public class AuditFix_ISSUE_CATALOG_015_Tests
         Assert.Equal("CAT015 Race Edited", model.Name);
         Assert.Equal(1_300_000, model.Price);
         Assert.Equal(categoryA.Id, model.CategoryId);
-        Assert.Contains(ViewDataCategories(controller), c => c.Id == categoryA.Id);
+        // Upload runs before BeginTransactionAsync, so concurrent delete of categoryA commits outside
+        // our transaction while categoryB remains intact and product edits roll back cleanly.
+        Assert.DoesNotContain(ViewDataCategories(controller), c => c.Id == categoryA.Id);
         Assert.Contains(ViewDataCategories(controller), c => c.Id == categoryB.Id);
         Assert.Contains(model.Images, i => i.ImageUrl == oldGallery);
         Assert.Null(controller.TempData["Success"]);
 
-        // Rolled back: both categories exist, product unchanged, only old files remain.
-        Assert.Equal(1, await env.Db.Categories.AsNoTracking().CountAsync(c => c.Id == categoryA.Id));
+        // Rolled back: product unchanged, only old files remain.
+        Assert.Equal(0, await env.Db.Categories.AsNoTracking().CountAsync(c => c.Id == categoryA.Id));
         Assert.Equal(1, await env.Db.Categories.AsNoTracking().CountAsync(c => c.Id == categoryB.Id));
         Assert.Equal(2, env.Storage.SavedUrls.Count);
         Assert.Equal(env.Storage.SavedUrls.OrderBy(x => x), env.Storage.DeletedUrls.OrderBy(x => x));

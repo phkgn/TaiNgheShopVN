@@ -13,7 +13,8 @@ public class UserCartItem
     public int ProductId { get; set; }
     public Product? Product { get; set; }
 
-    public int VariantId { get; set; } // 0 = no variant
+    public int? VariantId { get; set; } // null = no variant
+    public ProductVariant? Variant { get; set; }
 
     public int Quantity { get; set; }
 

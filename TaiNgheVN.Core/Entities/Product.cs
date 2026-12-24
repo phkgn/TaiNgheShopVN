@@ -56,6 +56,9 @@ public class Product : IValidatableObject
 
     public DateTime CreatedDate { get; set; } = DateTime.UtcNow;
 
+    /// <summary>Soft-archive flag: false hides discontinued products from storefront while preserving order history.</summary>
+    public bool IsActive { get; set; } = true;
+
     /// <summary>Giá hiện tại (sale hoặc gốc)</summary>
     public long CurrentPrice => IsOnSale ? SalePrice!.Value : Price;
 
