@@ -35,7 +35,7 @@
      data-low-stock-threshold="@StockService.LowStockThreshold"
      data-variants="@(hasVariants ? variantsJson : "[]")">
 
-    <div class="col-md-5 p-3">
+    <div class="col-md-6 qv-media-col">
         <div class="detail-gallery__main">
             @if (!string.IsNullOrEmpty(Model.ImageUrl))
             {
@@ -48,7 +48,7 @@
         </div>
     </div>
 
-    <div class="col-md-7 p-4">
+    <div class="col-md-6 p-4">
         @if (Model.Category != null)
         {
             <div class="buy-box__brand">@Model.Category.Name</div>
