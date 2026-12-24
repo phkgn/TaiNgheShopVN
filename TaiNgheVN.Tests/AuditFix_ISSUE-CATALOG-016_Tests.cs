@@ -258,7 +258,7 @@ public class AuditFix_ISSUE_CATALOG_016_Tests
         await using var db = env.NewDb();
         var http = NewHttpContext(env);
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
-        var service = new SemanticSuggestService(db, env.Cache);
+        var service = new ProductSuggestionService(db, env.Cache);
         var controller = new SuggestController(service)
         {
             ControllerContext = new ControllerContext { HttpContext = http },
@@ -433,7 +433,7 @@ public class AuditFix_ISSUE_CATALOG_016_Tests
 
             // Preserve CATALOG-004 key contracts while checking both entries exist after warming.
             Assert.True(env.Cache.TryGetValue($"suggest:{Keyword}:6", out _));
-            Assert.True(env.Cache.TryGetValue($"semantic-suggest:{Keyword}", out _));
+            Assert.True(env.Cache.TryGetValue($"product-suggest:{Keyword}", out _));
 
             int imageId;
             await using (var db = env.NewDb())
@@ -449,7 +449,7 @@ public class AuditFix_ISSUE_CATALOG_016_Tests
             }
 
             Assert.False(env.Cache.TryGetValue($"suggest:{Keyword}:6", out _));
-            Assert.False(env.Cache.TryGetValue($"semantic-suggest:{Keyword}", out _));
+            Assert.False(env.Cache.TryGetValue($"product-suggest:{Keyword}", out _));
         }
         finally
         {
@@ -592,7 +592,7 @@ public class AuditFix_ISSUE_CATALOG_016_Tests
             }
 
             Assert.False(env.Cache.TryGetValue($"suggest:{Keyword}:6", out _));
-            Assert.False(env.Cache.TryGetValue($"semantic-suggest:{Keyword}", out _));
+            Assert.False(env.Cache.TryGetValue($"product-suggest:{Keyword}", out _));
 
             var sqlAfter = await QuerySqlSuggestAsync(env, Keyword, 6);
             Assert.Contains(sqlAfter, x => x.Id == productId && x.Stock == 0);

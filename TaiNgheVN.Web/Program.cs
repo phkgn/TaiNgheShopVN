@@ -247,7 +247,7 @@ builder.Services.AddHostedService<TaiNgheVN.Web.Services.PendingOrderExpiryHoste
 builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
 builder.Services.AddScoped<ProductImportPreviewStore>();
 builder.Services.AddScoped<ProductImportService>();
-builder.Services.AddScoped<TaiNgheVN.Web.Services.SemanticSuggestService>();
+builder.Services.AddScoped<TaiNgheVN.Web.Services.ProductSuggestionService>();
 builder.Services.AddSingleton<TaiNgheVN.Web.Services.JwtService>();
 builder.Services.AddSingleton<TaiNgheVN.Web.Services.VnLocationsService>();
 

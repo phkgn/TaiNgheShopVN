@@ -13,9 +13,9 @@ public class ProductsApiController : ControllerBase
 {
     private readonly IProductRepository _repo;
     private readonly AppDbContext _db;
-    private readonly SemanticSuggestService _suggest;
+    private readonly ProductSuggestionService _suggest;
 
-    public ProductsApiController(IProductRepository repo, AppDbContext db, SemanticSuggestService suggest)
+    public ProductsApiController(IProductRepository repo, AppDbContext db, ProductSuggestionService suggest)
     {
         _repo = repo; _db = db; _suggest = suggest;
     }
@@ -78,12 +78,12 @@ public class ProductsApiController : ControllerBase
 
     /// <summary>
     /// Gợi ý ngữ nghĩa (dùng chung service với web); query tối thiểu
-    /// <see cref="SemanticSuggestService.MinQueryLength"/> ký tự, dưới ngưỡng trả rỗng.
+    /// <see cref="ProductSuggestionService.MinQueryLength"/> ký tự, dưới ngưỡng trả rỗng.
     /// </summary>
     [HttpGet("suggest")]
     public async Task<IActionResult> Suggest([FromQuery] string q, [FromQuery] int limit = 8)
     {
-        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, SemanticSuggestService.MaxLimit));
+        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, ProductSuggestionService.MaxLimit));
         return Ok(items.Select(x => new
         {
             x.Id, x.Name, x.Brand, x.ImageUrl,

@@ -13,7 +13,7 @@ Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng 
 TaiNgheVN.sln
 ├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, Pricing (OrderMath, CartPricing, ShippingFeeCalculator, ReturnRefundCalculator), OrderStateMachine, Security/HtmlSanitizer, Validation/VnPhone
 ├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations (SQLite), ExtendedCatalogSeed, Repositories, SmtpEmailSender, LocalFileEmailSender, LocalFileStorageService
-├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Hubs (AdminHub, ChatHub), Services (ProductImport, SemanticSuggestService, PendingOrderExpiryHostedService, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views, wwwroot
+├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Hubs (AdminHub, ChatHub), Services (ProductImport, ProductSuggestionService, PendingOrderExpiryHostedService, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views, wwwroot
 └── TaiNgheVN.Tests/           # xUnit automated test suite (unit & integration tests)
 ```
 
@@ -23,7 +23,7 @@ TaiNgheVN.sln
 
 ### 1. Khách hàng & Mua sắm
 - **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), bắt buộc chọn biến thể khi thêm vào giỏ, badge biến thể rõ ràng (`_VariantBadge`) xuyên suốt giỏ hàng/thanh toán/đơn hàng/hóa đơn/đổi trả, xem nhanh (`_QuickView`), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), sản phẩm liên quan.
-- **Tìm kiếm & So sánh:** Tìm kiếm ngữ nghĩa tiếng Việt offline (`SemanticSuggestService` TF-IDF + chuẩn hóa tiếng Việt + nhận diện khoảng giá), lọc/sắp xếp/phân trang, so sánh sản phẩm, Wishlist, đánh giá có kiểm duyệt.
+- **Tìm kiếm & So sánh:** Tìm kiếm gợi ý thông minh ngoại tuyến (`ProductSuggestionService`: TF-IDF có trọng số + chuẩn hóa tiếng Việt + nhận diện khoảng giá) và gợi ý sản phẩm liên quan (Content-Based Filtering: TF-IDF + Cosine Similarity), lọc/sắp xếp/phân trang, so sánh sản phẩm, Wishlist, đánh giá có kiểm duyệt.
 - **Giỏ hàng & Sổ địa chỉ:** Đồng bộ giỏ hàng Session → DB khi đăng nhập, cập nhật giá và tạm tính trực tiếp khi đổi biến thể/số lượng trong giỏ, sổ địa chỉ nhiều bản ghi, dropdown **63 Tỉnh/Thành → Quận/Huyện → Phường/Xã** (`/api/locations/*`).
 - **Phí vận chuyển theo vùng (xuất phát từ kho 31 Trịnh Đình Thảo, Q. Tân Phú):**
   - Lân cận kho Tân Phú (Tân Phú, Tân Bình, Bình Tân, Q.6, Q.10, Q.11, Q.12): `15.000₫` (`2–4 giờ`)

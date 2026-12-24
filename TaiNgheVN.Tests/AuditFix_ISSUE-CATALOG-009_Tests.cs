@@ -493,7 +493,7 @@ public class AuditFix_ISSUE_CATALOG_009_Tests
         async Task<(int Total, int Page, int TotalPages, bool HasNext, List<int> Ids, List<bool> OnSale, List<int> Stock, List<long> DisplayPrices)> ListAsync(string? sort, int page, int pageSize)
         {
             await using var db = env.NewContext();
-            var suggest = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var suggest = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
             var api = new ProductsApiController(new ProductRepository(db), db, suggest);
             var ok = Assert.IsType<OkObjectResult>(await api.List(Keyword, null, null, null, null, sort, page, pageSize));
             var value = ok.Value!;

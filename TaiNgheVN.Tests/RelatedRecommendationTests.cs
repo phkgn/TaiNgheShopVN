@@ -90,7 +90,7 @@ public class RelatedRecommendationTests
             await db.SaveChangesAsync();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var recs = await service.RecommendRelatedAsync(target.Id, 4);
 
@@ -147,7 +147,7 @@ public class RelatedRecommendationTests
             await db.SaveChangesAsync();
 
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var recs = await service.RecommendRelatedAsync(target.Id, 2);
 

@@ -439,7 +439,7 @@ public class AuditFix_ISSUE_CATALOG_014_Tests
         Assert.DoesNotContain(expiredId, adminIds);
 
         // REST API list + details expose correct isOnSale at the UTC boundary.
-        var api = new ProductsApiController(repo, env.Db, new SemanticSuggestService(env.Db, env.Services.GetRequiredService<IMemoryCache>()));
+        var api = new ProductsApiController(repo, env.Db, new ProductSuggestionService(env.Db, env.Services.GetRequiredService<IMemoryCache>()));
         var listResult = Assert.IsType<OkObjectResult>(await api.List(null, null, null, null, null, "sale", 1, 50));
         var items = Assert.IsAssignableFrom<System.Collections.IEnumerable>(GetProperty(listResult.Value!, "items")).Cast<object>().ToList();
         var itemIds = items.Select(i => Convert.ToInt32(GetProperty(i, "Id"))).ToList();

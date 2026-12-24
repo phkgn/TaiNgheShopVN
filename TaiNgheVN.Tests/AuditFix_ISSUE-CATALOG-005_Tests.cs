@@ -62,7 +62,7 @@ public class AuditFix_ISSUE_CATALOG_005_Tests
     private static async Task<List<SuggestItem>> SuggestOnceAsync(string dbPath, string query, int limit = 12)
     {
         await using var db = new AppDbContext(Options(dbPath));
-        var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+        var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
         return await service.SuggestAsync(query, limit);
     }
 
@@ -187,7 +187,7 @@ public class AuditFix_ISSUE_CATALOG_005_Tests
         try
         {
             await using var db = new AppDbContext(Options(dbPath));
-            var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
 
             var first = await service.SuggestAsync(token, 1);
             var firstTop = Assert.Single(first);

@@ -270,7 +270,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 var cache = new MemoryCache(new MemoryCacheOptions());
-                var suggest = new SemanticSuggestService(db, cache);
+                var suggest = new ProductSuggestionService(db, cache);
                 var items = await suggest.SuggestAsync("Sony WH-1000XM5", 8);
                 var product1 = items.Single(x => x.Id == 1);
                 Assert.Equal(0, product1.Stock);

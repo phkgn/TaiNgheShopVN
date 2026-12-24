@@ -4,7 +4,7 @@ using System.Text.RegularExpressions;
 
 namespace TaiNgheVN.Web.Services;
 
-/// <summary>Chuẩn hóa tiếng Việt: bỏ dấu + lower để search ngữ nghĩa offline.</summary>
+/// <summary>Chuẩn hóa tiếng Việt: bỏ dấu + lower cho tìm kiếm gợi ý ngoại tuyến.</summary>
 public static class VietnameseText
 {
     public static string Normalize(string? s)

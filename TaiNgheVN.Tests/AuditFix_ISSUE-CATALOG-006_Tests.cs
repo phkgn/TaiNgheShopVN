@@ -85,7 +85,7 @@ public class AuditFix_ISSUE_CATALOG_006_Tests
     private static async Task<List<SuggestItem>> SuggestOnceAsync(string dbPath, string query, int limit = 12)
     {
         await using var db = new AppDbContext(Options(dbPath));
-        var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+        var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
         return await service.SuggestAsync(query, limit);
     }
 
@@ -136,7 +136,7 @@ public class AuditFix_ISSUE_CATALOG_006_Tests
             Assert.True(strong.Score > weak.Score,
                 $"Late Name match ({strong.Score}) must outrank early Description match ({weak.Score}).");
             Assert.Equal("ZzRankToken Late Strong Headphone", items[0].Name);
-            Assert.True(items.Count <= SemanticSuggestService.MaxLimit);
+            Assert.True(items.Count <= ProductSuggestionService.MaxLimit);
 
             var topOne = await SuggestOnceAsync(dbPath, token, 1);
             var only = Assert.Single(topOne);
@@ -161,7 +161,7 @@ public class AuditFix_ISSUE_CATALOG_006_Tests
         {
             var interceptor = new SqlCaptureInterceptor();
             await using var db = new AppDbContext(Options(dbPath, interceptor));
-            var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
             await service.SuggestAsync("zzsqltoken", 4);
 
             var productSql = interceptor.Commands
@@ -189,7 +189,7 @@ public class AuditFix_ISSUE_CATALOG_006_Tests
         try
         {
             await using var db = new AppDbContext(Options(dbPath));
-            var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
             var items = await service.SuggestAsync("zztracktoken", 8);
 
             Assert.Single(items);
@@ -222,7 +222,7 @@ public class AuditFix_ISSUE_CATALOG_006_Tests
             // Cache limit contract: low-limit caching must not poison a later higher limit,
             // and cached result must keep the same deterministic order.
             await using var db = new AppDbContext(Options(dbPath));
-            var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
             var one = await service.SuggestAsync(token, 1);
             var eight = await service.SuggestAsync(token, 8);
             var three = await service.SuggestAsync(token, 3);

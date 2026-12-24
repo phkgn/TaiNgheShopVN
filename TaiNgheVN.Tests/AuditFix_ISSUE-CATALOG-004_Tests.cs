@@ -194,7 +194,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var first = await service.SuggestAsync(MatchToken, 1);
             Assert.Single(first);
@@ -216,7 +216,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var full = await service.SuggestAsync(MatchToken, MaxSemanticLimit);
             Assert.Equal(MaxSemanticLimit, full.Count);
@@ -245,7 +245,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
             var counter = new ReaderCounter();
             await using var db = new AppDbContext(Options(dbPath, counter));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var first = await service.SuggestAsync("ZZSuggest", 8);
             Assert.Equal(8, first.Count);
@@ -271,7 +271,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             Assert.Empty(await service.SuggestAsync(MatchToken, 0));
 
@@ -296,7 +296,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
             var sentinel = new List<object> { new { id = 987654, name = "search-suggest-sentinel" } };
             cache.Set("suggest:zzsuggest:6", sentinel, TimeSpan.FromMinutes(2));
 
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
             var items = await service.SuggestAsync("ZZSuggest", 6);
             Assert.Equal(6, items.Count);
 
@@ -317,7 +317,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var items = await service.SuggestAsync("VariantUniqueHeadphone", 8);
             var item = Assert.Single(items);
@@ -333,7 +333,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         }
     }
 
-    private static SuggestController CreateSuggestController(SemanticSuggestService service)
+    private static SuggestController CreateSuggestController(ProductSuggestionService service)
     {
         var http = new DefaultHttpContext();
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
@@ -352,7 +352,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
             var controller = CreateSuggestController(service);
 
             var first = Assert.IsType<JsonResult>(await controller.Get(MatchToken, 1));
@@ -383,7 +383,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
             var http = new DefaultHttpContext();
             var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
             var api = new ProductsApiController(new ProductRepository(db), db, service)
@@ -458,7 +458,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var whitespaceQuery = "ZZSuggest" + separator + "Model";
             var first = await service.SuggestAsync(whitespaceQuery, 1);
@@ -483,7 +483,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
             var counter = new ReaderCounter();
             await using var db = new AppDbContext(Options(dbPath, counter));
             var cache = new MemoryCache(new MemoryCacheOptions());
-            var service = new SemanticSuggestService(db, cache);
+            var service = new ProductSuggestionService(db, cache);
 
             var baseline = await service.SuggestAsync("ZZSuggest Model", 8);
             Assert.Equal(8, baseline.Count);
@@ -593,7 +593,7 @@ public class AuditFix_ISSUE_CATALOG_004_Tests
 
             await using (var db = new AppDbContext(Options(dbPath)))
             {
-                var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+                var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
                 var expectations = new Dictionary<string, string>
                 {
                     ["NeedleTab"] = "DocWhitespace\tNeedleTab",

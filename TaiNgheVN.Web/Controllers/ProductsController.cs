@@ -26,7 +26,7 @@ public class ProductsController : Controller
     private readonly Services.AuditLogger _audit;
     private readonly StockService _stock;
     private readonly ILogger<ProductsController>? _logger;
-    private readonly SemanticSuggestService? _suggest;
+    private readonly ProductSuggestionService? _suggest;
     private const string CategoryNotFoundMessage = "Danh mục không tồn tại hoặc đã bị xóa. Vui lòng chọn danh mục khác.";
     private const string DuplicateReviewMessage = "Bạn đã đánh giá sản phẩm này rồi.";
 
@@ -41,7 +41,7 @@ public class ProductsController : Controller
     }
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
-    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger, SemanticSuggestService? suggest = null)
+    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger, ProductSuggestionService? suggest = null)
     {
         _repo = repo;
         _fileStorage = fileStorage;
@@ -977,8 +977,8 @@ public class ProductsController : Controller
     [HttpGet]
     public async Task<IActionResult> SearchSuggest(string? q, int limit = 8, [FromServices] Microsoft.Extensions.Caching.Memory.IMemoryCache cache = null!)
     {
-        // Dùng chung ngưỡng tối thiểu với semantic suggest/FE (SSOT: SemanticSuggestService.MinQueryLength).
-        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < SemanticSuggestService.MinQueryLength)
+        // Dùng chung ngưỡng tối thiểu với semantic suggest/FE (SSOT: ProductSuggestionService.MinQueryLength).
+        if (string.IsNullOrWhiteSpace(q) || q.Trim().Length < ProductSuggestionService.MinQueryLength)
             return Json(new List<object>());
         if (limit <= 0 || limit > 20) limit = 8;
 

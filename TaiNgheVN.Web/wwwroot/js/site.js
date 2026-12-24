@@ -272,7 +272,7 @@ document.addEventListener('DOMContentLoaded', function () {
     const searchHint = searchBox ? searchBox.querySelector('.site-search__hint') : null;
     let searchTimeout, searchAbort, activeIdx = -1;
     const quickQueries = ['Sony', 'Bose', 'Sennheiser', 'AirPods', 'IEM', 'FiiO'];
-    // SSOT với BE (SemanticSuggestService.MinQueryLength = 2): chỉ gọi live-search API khi đủ 2 ký tự.
+    // SSOT với BE (ProductSuggestionService.MinQueryLength = 2): chỉ gọi live-search API khi đủ 2 ký tự.
     const minSearchQueryLength = 2;
 
     function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }

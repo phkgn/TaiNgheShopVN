@@ -11,7 +11,7 @@ public readonly record struct CatalogSuggestSnapshot(long Version, CancellationT
 /// <summary>
 /// ISSUE-CATALOG-016: SSOT invalidation for both suggest cache layers sharing IMemoryCache
 /// (ProductsController.SearchSuggest key "suggest:{keyword}:{limit}" and
-/// SemanticSuggestService key "semantic-suggest:{canonicalQ}").
+/// ProductSuggestionService key "product-suggest:{canonicalQ}").
 /// State is scoped per IMemoryCache instance so caches never cross-contaminate.
 /// Entries carry a CancellationChangeToken from the generation active when they were written;
 /// invalidating cancels the old generation (evicting existing entries) and advances the version.

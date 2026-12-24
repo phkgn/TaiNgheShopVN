@@ -181,7 +181,7 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
         };
     }
 
-    private static SuggestController CreateSuggestController(SemanticSuggestService service)
+    private static SuggestController CreateSuggestController(ProductSuggestionService service)
     {
         var http = new DefaultHttpContext();
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
@@ -192,7 +192,7 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
         };
     }
 
-    private static ProductsApiController CreateApiController(AppDbContext db, SemanticSuggestService service)
+    private static ProductsApiController CreateApiController(AppDbContext db, ProductSuggestionService service)
     {
         var http = new DefaultHttpContext();
         var actionContext = new ActionContext(http, new RouteData(), new ActionDescriptor());
@@ -290,9 +290,9 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
     // -------------------------------------------------------------------------
 
     [Fact]
-    public void SemanticSuggestService_ExposesMinQueryLengthConstant_At2()
+    public void ProductSuggestionService_ExposesMinQueryLengthConstant_At2()
     {
-        var field = typeof(SemanticSuggestService).GetField(
+        var field = typeof(ProductSuggestionService).GetField(
             "MinQueryLength", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy);
         Assert.NotNull(field);
         Assert.True(field!.IsLiteral, "MinQueryLength phải là const để dùng chung như SSOT.");
@@ -300,7 +300,7 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
     }
 
     [Fact]
-    public async Task SemanticSuggestService_BelowMinimum_ReturnsEmptyWithoutDbRead_At2ReturnsResults()
+    public async Task ProductSuggestionService_BelowMinimum_ReturnsEmptyWithoutDbRead_At2ReturnsResults()
     {
         var dbPath = NewDbPath();
         try
@@ -313,7 +313,7 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
             }
 
             await using var db = new AppDbContext(FileOptions(dbPath, counter));
-            var service = new SemanticSuggestService(db, new MemoryCache(new MemoryCacheOptions()));
+            var service = new ProductSuggestionService(db, new MemoryCache(new MemoryCacheOptions()));
 
             foreach (var q in new string?[] { null, "", " ", "\t\n", "s", "S", " s ", "\ts\t" })
             {
@@ -345,7 +345,7 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
         var env = await CreateEnvAsync();
         try
         {
-            var semantic = new SemanticSuggestService(env.Db, env.Cache);
+            var semantic = new ProductSuggestionService(env.Db, env.Cache);
             var suggestController = CreateSuggestController(semantic);
             var apiController = CreateApiController(env.Db, semantic);
 
@@ -392,11 +392,11 @@ public class AuditFix_ISSUE_CATALOG_008_Tests
         var productsControllerPath = FindRepoFile(Path.Combine("TaiNgheVN.Web", "Controllers", "ProductsController.cs"));
         var productsSource = File.ReadAllText(productsControllerPath);
 
-        Assert.Contains("SemanticSuggestService.MinQueryLength", productsSource);
+        Assert.Contains("ProductSuggestionService.MinQueryLength", productsSource);
         Assert.DoesNotContain("q.Trim().Length < 2", productsSource);
         Assert.DoesNotMatch(new Regex(@"Length\s*<\s*2\b"), productsSource);
 
-        var servicePath = FindRepoFile(Path.Combine("TaiNgheVN.Web", "Services", "SemanticSuggestService.cs"));
+        var servicePath = FindRepoFile(Path.Combine("TaiNgheVN.Web", "Services", "ProductSuggestionService.cs"));
         var serviceSource = File.ReadAllText(servicePath);
         Assert.Contains("public const int MinQueryLength = 2;", serviceSource);
         Assert.DoesNotMatch(new Regex(@"q\.Length\s*<\s*2\b"), serviceSource);

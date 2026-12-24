@@ -7,12 +7,12 @@ namespace TaiNgheVN.Web.Services;
 
 public record SuggestItem(int Id, string Name, string? Brand, string? ImageUrl, long Price, bool IsOnSale, int Stock, double Score, long? OriginalPrice = null);
 
-/// <summary>Gợi ý ngữ nghĩa offline: TF-IDF trên Name^3 + Brand^2 + Desc + Specs + lọc giá TV.</summary>
-public class SemanticSuggestService
+/// <summary>Tìm kiếm gợi ý (TF-IDF có trọng số + đồng nghĩa + lọc giá) và gợi ý sản phẩm liên quan (TF-IDF + Cosine Similarity) ngoại tuyến.</summary>
+public class ProductSuggestionService
 {
     /// <summary>
     /// SSOT cho độ dài query tối thiểu của live-search/suggest (2 ký tự sau khi trim).
-    /// Dùng chung bởi SemanticSuggestService, ProductsController.SearchSuggest và FE site.js
+    /// Dùng chung bởi ProductSuggestionService, ProductsController.SearchSuggest và FE site.js
     /// (minSearchQueryLength = 2): query rỗng/1 ký tự/toàn khoảng trắng trả rỗng, không truy vấn DB.
     /// </summary>
     public const int MinQueryLength = 2;
@@ -27,14 +27,14 @@ public class SemanticSuggestService
     public const double TechSpecsFieldWeight = 1;
 
     // Namespace riêng để không đụng key "suggest:{keyword}:{limit}" của SearchSuggest.
-    private const string CacheKeyPrefix = "semantic-suggest:";
+    private const string CacheKeyPrefix = "product-suggest:";
     private const string RelatedCacheKeyPrefix = "related-cosine:";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
 
     private readonly AppDbContext _db;
     private readonly IMemoryCache _cache;
 
-    public SemanticSuggestService(AppDbContext db, IMemoryCache cache) { _db = db; _cache = cache; }
+    public ProductSuggestionService(AppDbContext db, IMemoryCache cache) { _db = db; _cache = cache; }
 
     public async Task<List<SuggestItem>> SuggestAsync(string? q, int limit = 8)
     {

@@ -7,17 +7,17 @@ namespace TaiNgheVN.Web.Controllers;
 [Route("api/suggest")]
 public class SuggestController : Controller
 {
-    private readonly SemanticSuggestService _suggest;
-    public SuggestController(SemanticSuggestService suggest) => _suggest = suggest;
+    private readonly ProductSuggestionService _suggest;
+    public SuggestController(ProductSuggestionService suggest) => _suggest = suggest;
 
     /// <summary>
-    /// Query tối thiểu <see cref="SemanticSuggestService.MinQueryLength"/> ký tự (sau trim);
+    /// Query tối thiểu <see cref="ProductSuggestionService.MinQueryLength"/> ký tự (sau trim);
     /// dưới ngưỡng trả danh sách rỗng, không chạm DB/cache.
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> Get([FromQuery] string q, [FromQuery] int limit = 8)
     {
-        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, SemanticSuggestService.MaxLimit));
+        var items = await _suggest.SuggestAsync(q, Math.Clamp(limit, 1, ProductSuggestionService.MaxLimit));
         return Json(new
         {
             q,
