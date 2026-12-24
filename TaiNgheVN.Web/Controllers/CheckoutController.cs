@@ -331,7 +331,7 @@ public class CheckoutController : Controller
         var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
         var result = await summaryService.BuildAsync(items, membershipLevel, shipQuote.Fee);
         if (result.CouponCleared)
-            TempData["Info"] = (result.CouponError ?? "Mã giảm giá không còn hiệu lực.") + " Đã hủy mã giảm giá.";
+            TempData["Info"] = (result.CouponError ?? CartSummaryService.InvalidCouponMessage) + " Đã hủy mã giảm giá.";
         var summary = result.Summary;
 
         vm.Subtotal = summary.Subtotal;
@@ -525,7 +525,7 @@ public class CheckoutController : Controller
                     if (couponUpdated == 0)
                     {
                         await transaction.RollbackAsync();
-                        return (null, "Mã giảm giá không còn hiệu lực.", false);
+                        return (null, CartSummaryService.InvalidCouponMessage, false);
                     }
                 }
                 else
@@ -534,7 +534,7 @@ public class CheckoutController : Controller
                     if (!coupon.IsValidAt(couponNowUtc))
                     {
                         await transaction.RollbackAsync();
-                        return (null, "Mã giảm giá không còn hiệu lực.", false);
+                        return (null, CartSummaryService.InvalidCouponMessage, false);
                     }
                     coupon.TimesUsed++;
                 }

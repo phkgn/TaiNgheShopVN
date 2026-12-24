@@ -259,7 +259,7 @@ public class CartController : Controller
         var total = _cart.GetTotal();
         var (coupon, error) = await summaryService.ResolveCouponAsync(code, total);
         if (coupon is null)
-            return Json(new { success = false, message = error ?? "Mã giảm giá không tồn tại." });
+            return Json(new { success = false, message = error ?? CartSummaryService.InvalidCouponMessage });
         summaryService.SyncSessionCoupon(coupon);
         var capNote = coupon.MaxDiscountAmount > 0 ? $" (tối đa {coupon.MaxDiscountAmount:N0} ₫)" : "";
         return Json(new { success = true, message = $"Áp dụng mã \"{coupon.Code}\" thành công! Giảm {coupon.DiscountPercent}%{capNote}.", cart = await BuildCartSummaryAsync() });
@@ -556,7 +556,7 @@ public class CartController : Controller
         var (coupon, error) = await summaryService.ResolveCouponAsync(code, cartTotal);
         if (coupon is null)
         {
-            var message = error ?? "Mã giảm giá không tồn tại.";
+            var message = error ?? CartSummaryService.InvalidCouponMessage;
             if (message.StartsWith("Đơn tối thiểu", StringComparison.Ordinal))
                 message = message.Replace("Đơn tối thiểu", "Đơn hàng tối thiểu").Replace("để dùng mã này.", "để sử dụng mã này.");
             TempData["Error"] = message;

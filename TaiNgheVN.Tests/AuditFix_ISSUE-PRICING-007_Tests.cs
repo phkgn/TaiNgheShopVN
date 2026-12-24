@@ -535,6 +535,37 @@ public class AuditFix_ISSUE_PRICING_007_Tests
         Assert.Contains("cart.finalTotalFormatted", siteJs);
     }
 
+    [Theory]
+    [InlineData("missing")]
+    [InlineData("disabled")]
+    [InlineData("expired")]
+    [InlineData("maxusage")]
+    public async Task ApplyCouponJson_InvalidDisabledExpiredOrMaxed_ReturnsUnifiedMessageWithoutLeakingDisabledState(string scenario)
+    {
+        using var env = await CreateEnvAsync();
+        var user = await CreateUserAsync(env, $"pricing007.unified.{scenario}@test.vn", membershipPoints: 0);
+        var productId = await SeedPlainProductAsync(env, 1_000_000);
+        if (scenario != "missing")
+        {
+            await SeedCouponAsync(env, "UNIFIED10", discountPercent: 10);
+            var coupon = await env.Db.Coupons.SingleAsync(c => c.Code == "UNIFIED10");
+            if (scenario == "disabled") coupon.IsActive = false;
+            else if (scenario == "expired") coupon.ExpiryDate = DateTime.UtcNow.AddDays(-1);
+            else if (scenario == "maxusage") { coupon.MaxUsage = 1; coupon.TimesUsed = 1; }
+            await env.Db.SaveChangesAsync();
+            env.Db.ChangeTracker.Clear();
+        }
+
+        var h = BuildHarness(env, user);
+        AssertJsonSuccess(await h.CartController.AddJson(productId, variantId: 0, quantity: 1));
+
+        var json = ReadJson(await h.CartController.ApplyCouponJson("UNIFIED10"));
+        Assert.False(json.GetProperty("success").GetBoolean());
+        var msg = json.GetProperty("message").GetString() ?? string.Empty;
+        Assert.Equal(CartSummaryService.InvalidCouponMessage, msg);
+        Assert.DoesNotContain("vô hiệu", msg, StringComparison.OrdinalIgnoreCase);
+    }
+
     private static string ResolveRepoFile(params string[] relativePath)
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);

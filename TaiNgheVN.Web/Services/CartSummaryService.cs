@@ -27,6 +27,7 @@ public sealed class CartSummaryService
     public const string CouponDiscountKey = "CouponDiscount";
     public const string CouponMaxDiscountKey = "CouponMaxDiscount";
     public const string StaleCouponMessage = "Mã giảm giá không còn hiệu lực và đã được hủy.";
+    public const string InvalidCouponMessage = "Mã giảm giá không tồn tại hoặc đã hết hạn.";
 
     private readonly AppDbContext _db;
     private readonly ISession _session;
@@ -91,10 +92,9 @@ public sealed class CartSummaryService
 
     private static string? ValidateCoupon(Coupon? coupon, long subtotal, DateTime utcNow)
     {
-        if (coupon is null) return "Mã giảm giá không tồn tại.";
-        if (!coupon.IsActive) return "Mã giảm giá đã bị vô hiệu hóa.";
-        if (coupon.IsExpiredAt(utcNow)) return "Mã giảm giá đã hết hạn.";
-        if (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage) return "Mã giảm giá đã hết lượt sử dụng.";
+        if (coupon is null || !coupon.IsActive || coupon.IsExpiredAt(utcNow)
+            || (coupon.MaxUsage > 0 && coupon.TimesUsed >= coupon.MaxUsage))
+            return InvalidCouponMessage;
         if (subtotal < coupon.MinOrderAmount) return $"Đơn tối thiểu {coupon.MinOrderAmount:N0} ₫ để dùng mã này.";
         return null;
     }
@@ -108,7 +108,7 @@ public sealed class CartSummaryService
         if (coupon is null)
         {
             ClearSessionCoupon();
-            return new CouponRevalidationResult(null, error ?? "Mã giảm giá không còn hiệu lực.", true);
+            return new CouponRevalidationResult(null, error ?? InvalidCouponMessage, true);
         }
 
         SyncSessionCoupon(coupon);
@@ -124,7 +124,7 @@ public sealed class CartSummaryService
         if (coupon is null)
         {
             ClearSessionCoupon();
-            return new CouponRevalidationResult(null, error ?? "Mã giảm giá không còn hiệu lực.", true);
+            return new CouponRevalidationResult(null, error ?? InvalidCouponMessage, true);
         }
 
         SyncSessionCoupon(coupon);
