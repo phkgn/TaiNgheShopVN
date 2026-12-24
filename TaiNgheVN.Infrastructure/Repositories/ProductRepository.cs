@@ -19,6 +19,15 @@ public class ProductRepository : Repository<Product>, IProductRepository
         => await _dbSet.Where(Product.InStockExpression)
             .Include(p => p.Category).Include(p => p.Variants).ToListAsync();
 
+    public async Task<IEnumerable<Product>> GetInStockAsync(int take)
+        => await _dbSet.AsNoTracking()
+            .Where(Product.InStockExpression)
+            .OrderBy(p => p.Id)
+            .Take(take)
+            .Include(p => p.Category)
+            .Include(p => p.Variants)
+            .ToListAsync();
+
     public async Task<bool> HasOrdersAsync(int productId)
         => await _context.OrderItems.AnyAsync(oi => oi.ProductId == productId);
 

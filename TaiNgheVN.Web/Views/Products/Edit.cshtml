@@ -145,10 +145,10 @@
 
         <div class="col-md-6">
             <label class="form-label" for="imageFile">Ảnh sản phẩm</label>
-            @if (!string.IsNullOrEmpty(Model.ImageUrl))
+            @if (!string.IsNullOrEmpty(Model?.ImageUrl))
             {
                 <div class="mb-2">
-                    <img src="@Model.ImageUrl" alt="Ảnh hiện tại" class="img-thumbnail" width="180" />
+                    <img src="@Model!.ImageUrl" alt="Ảnh hiện tại" class="img-thumbnail" width="180" />
                 </div>
             }
             <input type="file" name="imageFile" id="imageFile" class="form-control" accept="image/*" />
@@ -159,7 +159,7 @@
         </div>
         <div class="col-md-6">
             <label class="form-label" for="galleryFiles">Ảnh bộ sưu tập</label>
-            @if (Model.Images?.Any() == true)
+            @if (Model?.Images?.Any() == true)
             {
                 <div class="mb-2">
                     <div class="d-flex flex-wrap gap-2" id="existingGallery">
@@ -255,7 +255,7 @@
                 </tr>
             </thead>
             <tbody id="variantsBody">
-                @if (Model.Variants != null)
+                @if (Model?.Variants != null)
                 {
                     var vIndex = 0;
                     foreach (var v in Model.Variants)

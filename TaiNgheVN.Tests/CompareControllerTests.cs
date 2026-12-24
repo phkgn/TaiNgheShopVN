@@ -31,6 +31,7 @@ public class CompareControllerTests
         public void Delete(Product entity) { }
         public Task<int> SaveChangesAsync() => Task.FromResult(0);
         public Task<IEnumerable<Product>> GetInStockAsync() => Task.FromResult<IEnumerable<Product>>(_products.Values.Where(p => p.Stock > 0).ToList());
+        public Task<IEnumerable<Product>> GetInStockAsync(int take) => Task.FromResult<IEnumerable<Product>>(_products.Values.Where(p => p.Stock > 0).OrderBy(p => p.Id).Take(take).ToList());
         public Task<bool> HasOrdersAsync(int productId) => Task.FromResult(false);
         public Task<bool> HasReferencesAsync(int productId) => Task.FromResult(false);
         public Task<IEnumerable<Product>> SearchAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort, int page, int pageSize)

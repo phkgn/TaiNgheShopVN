@@ -5,6 +5,7 @@ namespace TaiNgheVN.Core.Interfaces;
 public interface IProductRepository : IRepository<Product>
 {
     Task<IEnumerable<Product>> GetInStockAsync();
+    Task<IEnumerable<Product>> GetInStockAsync(int take);
     Task<bool> HasOrdersAsync(int productId);
     Task<bool> HasReferencesAsync(int productId);
     Task<IEnumerable<Product>> SearchAsync(string? keyword, int? categoryId, long? minPrice, long? maxPrice, string? brand, string? sort, int page, int pageSize);

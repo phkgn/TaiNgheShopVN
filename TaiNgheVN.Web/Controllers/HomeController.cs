@@ -38,7 +38,7 @@ public class HomeController : Controller
         // thành IDistributedCache (đã đăng ký sẵn trong Program.cs) + serialize.
         if (!_cache.TryGetValue(HomeCache.IndexKey, out (HomeViewModel vm, Dictionary<int, int> counts, List<string> brands)? cached) || cached is null)
         {
-            var featured = (await _productRepo.GetInStockAsync()).Take(8).ToList();
+            var featured = (await _productRepo.GetInStockAsync(8)).ToList();
             var featIds = featured.Select(p => p.Id).ToList();
             var featReviews = await _db.Reviews.Where(r => featIds.Contains(r.ProductId) && r.IsApproved).ToListAsync();
             foreach (var p in featured)

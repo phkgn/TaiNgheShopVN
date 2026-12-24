@@ -14,6 +14,9 @@
     var colorPalettes = new[] { "ocean", "teal", "emerald", "indigo", "rose", "amber" };
     var forcedPalette = Context.Request.Query["palette"].ToString();
     var palette = Array.IndexOf(colorPalettes, forcedPalette) >= 0 ? forcedPalette : "ocean";
+    var showChatWidget = currentController != "Cart" && currentController != "Checkout"
+        && User.Identity?.IsAuthenticated == true
+        && !User.IsInRole("Admin") && !User.IsInRole("Manager");
 }
 <!DOCTYPE html>
 <html lang="vi" data-palette="@palette">
@@ -47,13 +50,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" />
-    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/tokens.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/palettes.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/storefront.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/css/page-transition.css" asp-append-version="true" />
+    <link rel="stylesheet" href="/css/storefront.bundle.css" />
 </head>
 <body class="site-body @(onHome ? "page-home" : "page-inner")">
     <div class="prism-glare" aria-hidden="true"></div>
@@ -329,8 +326,11 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
-    <script src="~/js/chat.js" asp-append-version="true"></script>
+    @if (showChatWidget)
+    {
+        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+        <script src="/js/chat.bundle.js"></script>
+    }
     <script nonce="@Context.GetCspNonce()">
         (function () {
             var toggle = document.querySelector('[data-menu-toggle]');
@@ -343,13 +343,16 @@
             }
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function () {
-                    navigator.serviceWorker.register('/sw.js?v=4').catch(function () { });
+                    navigator.serviceWorker.register('/sw.js?v=5').catch(function () { });
                 });
             }
         })();
     </script>
-    <script src="~/lib/lenis/lenis.min.js" asp-append-version="true"></script>
-    <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (onHome)
+    {
+        <script src="~/lib/lenis/lenis.min.js" asp-append-version="true"></script>
+    }
+    <script src="/js/site.bundle.js"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -513,6 +513,7 @@ public class ProductsController : Controller
         var hadVariants = existing.Variants.Count > 0;
         var stockChangeRequested =
             postedExistingPairs.Any(p => p.Posted.Stock != p.Existing.Stock)
+            || postedNewVariants.Any(v => v.Stock != 0)
             || (!hadVariants && postedVariants.Count == 0 && product.Stock != existing.Stock);
         if (stockChangeRequested && !User.IsInRole("Admin"))
         {
