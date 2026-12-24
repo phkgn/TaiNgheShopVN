@@ -152,11 +152,14 @@ public class AuditFix_ISSUE_DB_020_Tests
     {
         var view = File.ReadAllText(ResolveRepoFile(
             "TaiNgheVN.Web", "Areas", "Admin", "Views", "Reviews", "Index.cshtml"));
+        var pager = File.ReadAllText(ResolveRepoFile(
+            "TaiNgheVN.Web", "Views", "Shared", "_Pagination.cshtml"));
 
-        Assert.Contains("var prevPage = Math.Max(1, currentPage - 1);", view);
-        Assert.Contains("var nextPage = Math.Min(totalPages, currentPage + 1);", view);
-        Assert.Contains("asp-route-page=\"@prevPage\"", view);
-        Assert.Contains("asp-route-page=\"@nextPage\"", view);
+        Assert.Contains("~/Views/Shared/_Pagination.cshtml", view);
+        Assert.Contains("var prevPage = Math.Max(1, Model.CurrentPage - 1);", pager);
+        Assert.Contains("var nextPage = Math.Min(Model.TotalPages, Model.CurrentPage + 1);", pager);
+        Assert.Contains("Model.PageUrl(prevPage)", pager);
+        Assert.Contains("Model.PageUrl(nextPage)", pager);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage - 1)\"", view);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage + 1)\"", view);
     }

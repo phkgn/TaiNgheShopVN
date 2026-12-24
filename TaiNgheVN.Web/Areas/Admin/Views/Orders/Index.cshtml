@@ -126,40 +126,12 @@
     </table>
 </div>
 
-@if (Model.TotalPages > 1)
+<partial name="~/Views/Shared/_Pagination.cshtml" model='new TaiNgheVN.Web.Models.PaginationViewModel
 {
-    <div class="d-flex justify-content-between align-items-center mt-3">
-        <span class="text-muted small">Trang @Model.CurrentPage / @Model.TotalPages</span>
-        <nav aria-label="Phân trang đơn hàng">
-            <ul class="pagination pagination-sm">
-                <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index"
-                       asp-route-page="@(Model.CurrentPage - 1)"
-                       asp-route-status="@((int?)Model.FilterStatus)"
-                       asp-route-q="@Model.SearchQuery"
-                       aria-label="Trang trước">
-                        <i class="bi bi-chevron-left"></i>
-                    </a>
-                </li>
-                @for (int p = 1; p <= Model.TotalPages; p++)
-                {
-                    <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
-                        <a class="page-link" asp-action="Index"
-                           asp-route-page="@p"
-                           asp-route-status="@((int?)Model.FilterStatus)"
-                           asp-route-q="@Model.SearchQuery">@p</a>
-                    </li>
-                }
-                <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
-                    <a class="page-link" asp-action="Index"
-                       asp-route-page="@(Model.CurrentPage + 1)"
-                       asp-route-status="@((int?)Model.FilterStatus)"
-                       asp-route-q="@Model.SearchQuery"
-                       aria-label="Trang sau">
-                        <i class="bi bi-chevron-right"></i>
-                    </a>
-                </li>
-            </ul>
-        </nav>
-    </div>
-}
+    CurrentPage = Model.CurrentPage,
+    TotalPages = Model.TotalPages,
+    AriaLabel = "Phân trang đơn hàng",
+    Summary = $"Trang {Model.CurrentPage} / {Model.TotalPages}",
+    Compact = true,
+    PageUrl = p => Url.Action("Index", new { page = p, status = (int?)Model.FilterStatus, q = Model.SearchQuery }) ?? "#"
+}' />

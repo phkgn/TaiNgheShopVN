@@ -373,11 +373,6 @@ html { scroll-behavior: smooth; scrollbar-width: thin; scrollbar-color: var(--bo
 .demo-fill-btn { padding:0.75rem 0.5rem; border-radius:var(--radius-sm); font-size:1rem; background:var(--surface); border:1px solid var(--border); color:var(--text-secondary); }
 .demo-fill-btn:hover { border-color:var(--primary); color:var(--primary); }
 
-/* ===== PAGINATION ===== */
-.pagination-custom .page-item .page-link { border:1px solid transparent; border-radius:var(--radius-sm); margin:0 2px; color:var(--text-secondary); font-weight:500; padding:0.5rem 0.85rem; background:transparent; font-variant-numeric:tabular-nums; }
-.pagination-custom .page-item.active .page-link { background:var(--text); border-color:var(--text); color:var(--bg); }
-.pagination-custom .page-item .page-link:hover { border-color:var(--border-strong); color:var(--text); }
-
 /* ===== TOASTS ===== */
 #toastContainer { position: fixed; bottom: 20px; right: 20px; z-index: 9999; }
 .toast-notification { min-width:280px; max-width:360px; padding:0.85rem 1.05rem; border-radius:16px; font-weight:500; font-size:0.88rem; box-shadow:0 14px 34px -10px rgba(15,23,42,0.18); animation:slideInRight 0.2s ease-out; display:flex; align-items:center; gap:0.75rem; margin-top:0.5rem; background:rgba(255,255,255,0.86); backdrop-filter:blur(24px) saturate(190%); color:var(--text); border:1px solid rgba(255,255,255,0.9); }
@@ -622,13 +617,6 @@ hr { border-color:var(--border); opacity:1; }
 /* --- Offcanvas (minicart) --- */
 .offcanvas { background: var(--surface); color: var(--text); }
 [data-theme="dark"] .btn-close { filter: invert(1) grayscale(1); }
-
-/* --- Pagination --- */
-.pagination .page-link { background: transparent; border: 1px solid var(--border-strong); color: var(--text-secondary); font-variant-numeric: tabular-nums; }
-.pagination .page-link:hover { border-color: var(--text); color: var(--text); background: var(--bg-alt); }
-.pagination .page-item.active .page-link { background: var(--text); border-color: var(--text); color: var(--bg); }
-[data-theme="dark"] .pagination .page-item.active .page-link { background: var(--primary); border-color: var(--primary); color: var(--on-accent); }
-.pagination .page-item.disabled .page-link { background: var(--bg-alt); border-color: var(--border); color: var(--text-muted); }
 
 /* --- Tables --- */
 .table { --bs-border-color: var(--border); }

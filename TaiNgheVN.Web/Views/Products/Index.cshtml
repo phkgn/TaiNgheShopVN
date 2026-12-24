@@ -280,38 +280,14 @@
                     }
                 </div>
 
-                @if (Model.TotalPages > 1)
+                <partial name="~/Views/Shared/_Pagination.cshtml" model='new TaiNgheVN.Web.Models.PaginationViewModel
                 {
-                    <nav aria-label="Phân trang sản phẩm" class="mt-4">
-                        <ul class="pagination justify-content-center flex-wrap">
-                            <li class="page-item @(Model.CurrentPage <= 1 ? "disabled" : "")">
-                                <a class="page-link"
-                                   aria-label="Trang đầu"
-                                   title="Trang đầu"
-                                   href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = 1, pageSize = Model.PageSize })"
-                                   tabindex="@(Model.CurrentPage <= 1 ? "-1" : null)">
-                                    <i class="bi bi-chevron-double-left" aria-hidden="true"></i>
-                                </a>
-                            </li>
-                            @for (int p = 1; p <= Model.TotalPages; p++)
-                            {
-                                <li class="page-item @(p == Model.CurrentPage ? "active" : "")">
-                                    <a class="page-link" href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = p, pageSize = Model.PageSize })">@p</a>
-                                </li>
-                            }
-                            <li class="page-item @(Model.CurrentPage >= Model.TotalPages ? "disabled" : "")">
-                                <a class="page-link"
-                                   aria-label="Trang cuối"
-                                   title="Trang cuối"
-                                   href="@Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = Model.TotalPages, pageSize = Model.PageSize })"
-                                   tabindex="@(Model.CurrentPage >= Model.TotalPages ? "-1" : null)">
-                                    <i class="bi bi-chevron-double-right" aria-hidden="true"></i>
-                                </a>
-                            </li>
-                        </ul>
-                    </nav>
-
-                }
+                    CurrentPage = Model.CurrentPage,
+                    TotalPages = Model.TotalPages,
+                    AriaLabel = "Phân trang sản phẩm",
+                    Centered = true,
+                    PageUrl = p => Url.Action("Index", new { keyword = Model.Keyword, category = Model.CategoryId, minPrice = Model.MinPrice, maxPrice = Model.MaxPrice, brand = Model.Brand, sort = Model.Sort, page = p, pageSize = Model.PageSize }) ?? "#"
+                }' />
             }
             </div>
         </div>
