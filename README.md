@@ -13,7 +13,7 @@ Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng 
 TaiNgheVN.sln
 ├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, Pricing (OrderMath, CartPricing, ShippingFeeCalculator, ReturnRefundCalculator), OrderStateMachine, Security/HtmlSanitizer, Validation/VnPhone
 ├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations (SQLite), ExtendedCatalogSeed, Repositories, SmtpEmailSender, LocalFileEmailSender, LocalFileStorageService
-├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Hubs (AdminHub, ChatHub), Services (ProductImport, ProductSuggestionService, PendingOrderExpiryHostedService, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views, wwwroot
+├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Data (AppDataSeeder, DemoDataSeeder), Hubs (AdminHub, ChatHub), Services (ProductImport, ProductSuggestionService, BackgroundEmailQueue, PendingOrderExpiryHostedService, DatabaseHealthCheck, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views (_Pagination, _QuickView, _ProductCard, _VariantBadge), wwwroot
 └── TaiNgheVN.Tests/           # xUnit automated test suite (unit & integration tests)
 ```
 
@@ -22,7 +22,7 @@ TaiNgheVN.sln
 ## Tính năng chính đã triển khai
 
 ### 1. Khách hàng & Mua sắm
-- **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), bắt buộc chọn biến thể khi thêm vào giỏ, badge biến thể rõ ràng (`_VariantBadge`) xuyên suốt giỏ hàng/thanh toán/đơn hàng/hóa đơn/đổi trả, xem nhanh (`_QuickView`), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), sản phẩm liên quan.
+- **Danh mục & Sản phẩm:** Sản phẩm có biến thể (`ProductVariant` theo màu/tùy chọn), bắt buộc chọn biến thể khi thêm vào giỏ, badge biến thể rõ ràng (`_VariantBadge`) xuyên suốt giỏ hàng/thanh toán/đơn hàng/hóa đơn/đổi trả, xem nhanh 50/50 căn giữa (`_QuickView`), gallery ảnh, thông số kỹ thuật (`TechSpecsJson`), Flash Sale (`SaleEndDate`), gợi ý sản phẩm liên quan bằng **Content-Based Filtering (TF-IDF + Cosine Similarity)** và phân trang thống nhất (`_Pagination.cshtml`).
 - **Tìm kiếm & So sánh:** Tìm kiếm gợi ý thông minh ngoại tuyến (`ProductSuggestionService`: TF-IDF có trọng số + chuẩn hóa tiếng Việt + nhận diện khoảng giá) và gợi ý sản phẩm liên quan (Content-Based Filtering: TF-IDF + Cosine Similarity), lọc/sắp xếp/phân trang, so sánh sản phẩm, Wishlist, đánh giá có kiểm duyệt.
 - **Giỏ hàng & Sổ địa chỉ:** Đồng bộ giỏ hàng Session → DB khi đăng nhập, cập nhật giá và tạm tính trực tiếp khi đổi biến thể/số lượng trong giỏ, sổ địa chỉ nhiều bản ghi, dropdown **63 Tỉnh/Thành → Quận/Huyện → Phường/Xã** (`/api/locations/*`).
 - **Phí vận chuyển theo vùng (xuất phát từ kho 31 Trịnh Đình Thảo, Q. Tân Phú):**
@@ -35,11 +35,12 @@ TaiNgheVN.sln
   - **Đồng** (`0 – 1.999 điểm`): `0%` · Freeship từ `500.000₫`
   - **Bạc** (`2.000 – 9.999 điểm`): `-3%` (tối đa `250.000₫`/đơn) · Freeship từ `300.000₫`
   - **Vàng** (`≥ 10.000 điểm`): `-5%` (tối đa `500.000₫`/đơn) · **Freeship mọi đơn (`0₫`)** + ưu tiên bảo hành
-- **Mã giảm giá (Coupon):** Hỗ trợ điều kiện đơn tối thiểu (`MinOrderAmount`), giới hạn lượt dùng, hạn sử dụng, và **trần giảm tối đa (`MaxDiscountAmount`, VD giảm 10% tối đa 60.000₫)**.
+- **Mã giảm giá (Coupon):** Hỗ trợ điều kiện đơn tối thiểu (`MinOrderAmount`), giới hạn lượt dùng, hạn sử dụng, và **trần giảm tối đa (`MaxDiscountAmount`, VD giảm 10% tối đa 60.000₫)**. Các mã không tồn tại, bị vô hiệu hóa, hết hạn hoặc hết lượt trả cùng thông báo thống nhất (`"Mã giảm giá không tồn tại hoặc đã hết hạn."`) để không lộ trạng thái vô hiệu hóa.
 - **Thanh toán & Vòng đời đơn hàng:**
   - **COD** (Thanh toán khi nhận hàng — luôn khả dụng).
   - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`; nút báo đã chuyển khoản gửi thông báo realtime sang Admin. **Production/Staging bắt buộc cấu hình** `VietQR:AccountNo` & `VietQR:AccountName` (thiếu sẽ từ chối `BankTransfer` trước khi tạo đơn, **không** fallback `PaymentSimulator`); chỉ **Development** mới cho phép fallback `PaymentSimulator`. (MoMo đã ngừng hỗ trợ cho đơn mới.)
   - **Tự động hủy đơn quá hạn:** Background worker `PendingOrderExpiryHostedService` tự động hủy các đơn `BankTransfer` đang `Pending` quá hạn `Payment:PendingExpiryMinutes` (mặc định `20` phút), hoàn kho và trả lượt coupon.
+  - **Gửi email xác nhận bất đồng bộ:** Email xác nhận đơn hàng qua Gmail SMTP được đẩy vào `BackgroundEmailQueue` (`Channel<QueuedEmail>`) chạy ngầm để trang đặt hàng phản hồi tức thì.
 
 ### 2. Tài khoản & Bảo mật
 - ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes, kiểm tra `SecurityStamp` mỗi `30` giây để thu hồi session nhanh khi bị khóa hoặc hạ quyền, và stealth `404` khi truy cập trái phép.
@@ -50,7 +51,7 @@ TaiNgheVN.sln
 ### 3. Quản trị (Admin) & API
 - **Admin Dashboard:** Thống kê doanh thu/đơn hàng/tồn kho, biểu đồ Chart.js, cảnh báo realtime qua SignalR (`AdminHub`).
 - **Quản lý nghiệp vụ:**
-  - Sản phẩm: **Import/Export hàng loạt theo SKU (CSV/XLSX)** kèm bước xem trước (`ImportPreview`, kiểm tra fingerprint tránh ghi đè dữ liệu cũ) và upload **ZIP ảnh / nhiều file ảnh** (`ProductImportService`), **tạo ma trận biến thể (variant matrix generator)** khi chỉnh sửa sản phẩm.
+  - Sản phẩm: **Import/Export hàng loạt theo SKU (CSV/XLSX)** kèm bước xem trước (`ImportPreview`, kiểm tra fingerprint tránh ghi đè dữ liệu cũ) và upload **ZIP ảnh / nhiều file ảnh** (`ProductImportService`), **tạo ma trận biến thể (variant matrix generator)** khi chỉnh sửa sản phẩm. Phân quyền chặt chẽ: `Manager` chỉ được tạo biến thể mới với `Stock = 0`; mọi thao tác thay đổi tồn kho phải qua `Admin` (Kho / Phiếu nhập).
   - Danh mục, Banner, Đơn hàng + **In hóa đơn A4 (`PrintInvoice`)** (kèm dòng VAT đã bao gồm theo `Store:VatRatePercent`), Tồn kho & Phiếu nhập (`StockLog`, `PurchaseOrder`), Đổi trả RMA (`ReturnRequest` — tự tính tiền hoàn không gồm phí ship, thu hồi điểm & nhập lại kho), Coupon (+ xuất CSV), Đánh giá, Người dùng & Phân quyền, Subscriber (`SubscribersController`), AuditLog.
   - Chat hỗ trợ khách hàng realtime (`ChatHub`, giao diện liquid glass), Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)** (`ReportExporter`).
 - **REST API (`/api/*` + `/swagger` ở Development) & Health Check:**
@@ -58,7 +59,12 @@ TaiNgheVN.sln
   - `GET /api/products`, `GET /api/products/{id}`, `GET /api/products/suggest`
   - `GET /api/orders`, `GET /api/orders/{id}` (JWT Bearer)
   - `GET /api/locations/provinces`, `GET /api/locations/provinces/{provinceCode}/districts`, `GET /api/locations/districts/{districtCode}/wards`, `GET /api/locations/shipping-fee`
-  - `GET /health` (kiểm tra kết nối SQLite)
+  - `GET /health` (kiểm tra kết nối SQLite qua `DatabaseHealthCheck`)
+
+### 4. Tối ưu hiệu năng & Tài nguyên
+- **Hình ảnh WebP:** Toàn bộ 128 ảnh sản phẩm & banner trong `wwwroot/user-uploads/` đã chuẩn hóa sang `.webp` (giữ nền trong suốt, giảm từ ~48,1 MB xuống ~6,0 MB; tổng `wwwroot` ~8,3 MB).
+- **Bundling & tải có điều kiện:** 7 file CSS storefront được gộp và nén thành 1 bundle `/css/storefront.bundle.css` qua `LigerShark.WebOptimizer.Core` kết hợp HTTP Response Compression; `lenis.min.js` chỉ nạp ở trang chủ; `signalr.min.js` và `chat.js` chỉ nạp khi widget chat hiển thị; Service Worker (`sw.js` `v17`) cache app shell gọn nhẹ.
+- **Truy vấn & Khởi tạo:** Trang chủ đẩy `.Take(8)` xuống SQL (`GetInStockAsync(8)`) kết hợp MemoryCache 5 phút; logic seed dữ liệu tách riêng vào `AppDataSeeder.cs` giúp `Program.cs` gọn sạch.
 
 ---
 
