@@ -329,7 +329,7 @@
     @if (showChatWidget)
     {
         <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
-        <script src="/js/chat.bundle.js"></script>
+        <script src="~/js/chat.js" asp-append-version="true"></script>
     }
     <script nonce="@Context.GetCspNonce()">
         (function () {
@@ -343,7 +343,7 @@
             }
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function () {
-                    navigator.serviceWorker.register('/sw.js?v=5').catch(function () { });
+                    navigator.serviceWorker.register('/sw.js?v=6').catch(function () { });
                 });
             }
         })();
@@ -352,7 +352,7 @@
     {
         <script src="~/lib/lenis/lenis.min.js" asp-append-version="true"></script>
     }
-    <script src="/js/site.bundle.js"></script>
+    <script src="~/js/site.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

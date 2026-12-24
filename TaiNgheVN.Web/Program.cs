@@ -201,6 +201,11 @@ builder.Services.Configure<TaiNgheVN.Infrastructure.Services.SmtpEmailOptions>(
     builder.Configuration.GetSection(TaiNgheVN.Infrastructure.Services.SmtpEmailOptions.SectionName));
 builder.Services.AddScoped<TaiNgheVN.Infrastructure.Services.LocalFileEmailSender>();
 builder.Services.AddScoped<TaiNgheVN.Core.Interfaces.IEmailSender, TaiNgheVN.Infrastructure.Services.SmtpEmailSender>();
+builder.Services.AddSingleton<TaiNgheVN.Web.Services.BackgroundEmailQueue>();
+builder.Services.AddSingleton<TaiNgheVN.Web.Services.IBackgroundEmailQueue>(sp =>
+    sp.GetRequiredService<TaiNgheVN.Web.Services.BackgroundEmailQueue>());
+builder.Services.AddHostedService(sp =>
+    sp.GetRequiredService<TaiNgheVN.Web.Services.BackgroundEmailQueue>());
 
 // ----- Perf: compression + caching + CSS/JS bundling -----
 builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; });
@@ -216,8 +221,6 @@ builder.Services.AddWebOptimizer(pipeline =>
         "css/components.css",
         "css/storefront.css",
         "css/page-transition.css");
-    pipeline.AddJavaScriptBundle("/js/site.bundle.js", "js/site.js");
-    pipeline.AddJavaScriptBundle("/js/chat.bundle.js", "js/chat.js");
 });
 
 // ----- Session (for shopping cart) -----

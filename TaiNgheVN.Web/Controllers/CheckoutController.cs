@@ -44,6 +44,7 @@ public class CheckoutController : Controller
     private readonly ILogger<CheckoutController> _logger;
     private readonly IWebHostEnvironment _env;
     private readonly Services.VnLocationsService _locations;
+    private readonly IBackgroundEmailQueue? _emailQueue;
 
     public CheckoutController(
         IProductRepository productRepo,
@@ -59,7 +60,8 @@ public class CheckoutController : Controller
         IOptions<VietQrOptions>? vietQrOptions = null,
         IOptions<PaymentOptions>? paymentOptions = null,
         TimeProvider? timeProvider = null,
-        Services.VnLocationsService? locations = null)
+        Services.VnLocationsService? locations = null,
+        IBackgroundEmailQueue? emailQueue = null)
     {
         _productRepo = productRepo;
         _orderRepo = orderRepo;
@@ -75,6 +77,7 @@ public class CheckoutController : Controller
         _logger = logger;
         _env = env;
         _locations = locations ?? new Services.VnLocationsService(env, NullLogger<Services.VnLocationsService>.Instance);
+        _emailQueue = emailQueue;
     }
 
     private const int MaxIdempotencyKeyLength = 64;
@@ -931,7 +934,13 @@ public class CheckoutController : Controller
             <p>Giao đến: {E(order.ShippingAddress)} — SĐT: {E(order.ShippingPhone)}</p>
             <hr/><p style="color:#888; font-size:12px;">TaiNgheVN — Email tự động, vui lòng không trả lời.</p>
             """;
-            await _emailSender.SendEmailAsync(recipientEmail, $"Đơn hàng #{order.Id} đã được đặt", emailHtml);
+            var subject = $"Đơn hàng #{order.Id} đã được đặt";
+            if (_emailQueue is not null && _emailSender is SmtpEmailSender)
+            {
+                _emailQueue.TryEnqueue(new QueuedEmail(recipientEmail, subject, emailHtml));
+                return;
+            }
+            await _emailSender.SendEmailAsync(recipientEmail, subject, emailHtml);
         }
         catch (Exception ex)
         {

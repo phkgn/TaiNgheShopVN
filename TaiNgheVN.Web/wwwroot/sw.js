@@ -2,13 +2,13 @@
    Chỉ cache tài nguyên tĩnh (css/js/ảnh/font); mọi GET động (JSON, partial,
    /Products/Variants, /Products/QuickView, /Products/SearchSuggest, /Products/RecentlyViewed...)
    luôn đi mạng để không trả dữ liệu cũ. */
-const CACHE = 'tainghevn-shell-v16';
+const CACHE = 'tainghevn-shell-v17';
 const SHELL = [
   '/',
   '/css/storefront.bundle.css',
   '/css/admin.css',
   '/css/print.css',
-  '/js/site.bundle.js',
+  '/js/site.js',
   '/js/vn-location-picker.js',
   '/lib/bootstrap/dist/css/bootstrap.min.css',
   '/lib/bootstrap/dist/js/bootstrap.bundle.min.js',
