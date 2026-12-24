@@ -26,6 +26,7 @@ public class ProductsController : Controller
     private readonly Services.AuditLogger _audit;
     private readonly StockService _stock;
     private readonly ILogger<ProductsController>? _logger;
+    private readonly SemanticSuggestService? _suggest;
     private const string CategoryNotFoundMessage = "Danh mục không tồn tại hoặc đã bị xóa. Vui lòng chọn danh mục khác.";
     private const string DuplicateReviewMessage = "Bạn đã đánh giá sản phẩm này rồi.";
 
@@ -40,7 +41,7 @@ public class ProductsController : Controller
     }
 
     [Microsoft.Extensions.DependencyInjection.ActivatorUtilitiesConstructor]
-    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger)
+    public ProductsController(IProductRepository repo, IFileStorageService fileStorage, AppDbContext db, UserManager<AppUser> userManager, Services.AuditLogger audit, StockService stock, ILogger<ProductsController>? logger, SemanticSuggestService? suggest = null)
     {
         _repo = repo;
         _fileStorage = fileStorage;
@@ -49,6 +50,7 @@ public class ProductsController : Controller
         _audit = audit;
         _stock = stock;
         _logger = logger;
+        _suggest = suggest;
     }
 
     // GET: Products?keyword=&category=&sort=&page=&pageSize=
@@ -133,7 +135,11 @@ public class ProductsController : Controller
             ViewBag.VerifiedBuyerIds = buyerIds;
         }
 
-        var relatedProducts = await _repo.GetRelatedAsync(id, product.CategoryId);
+        IEnumerable<Product> relatedProducts = _suggest is not null
+            ? await _suggest.RecommendRelatedAsync(id, 4)
+            : Array.Empty<Product>();
+        if (!relatedProducts.Any())
+            relatedProducts = await _repo.GetRelatedAsync(id, product.CategoryId);
 
         // Track recently viewed (cookie-based)
         TrackRecentlyViewed(id);

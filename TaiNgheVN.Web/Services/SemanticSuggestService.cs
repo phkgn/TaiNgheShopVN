@@ -28,6 +28,7 @@ public class SemanticSuggestService
 
     // Namespace riêng để không đụng key "suggest:{keyword}:{limit}" của SearchSuggest.
     private const string CacheKeyPrefix = "semantic-suggest:";
+    private const string RelatedCacheKeyPrefix = "related-cosine:";
     private static readonly TimeSpan CacheDuration = TimeSpan.FromMinutes(10);
 
     private readonly AppDbContext _db;
@@ -138,6 +139,111 @@ public class SemanticSuggestService
         var top = result.OrderByDescending(x => x.Score).ThenBy(x => x.Id).Take(MaxLimit).ToList();
         CatalogSuggestCache.SetIfCurrent(_cache, catalogSnapshot, cacheKey, top, CacheDuration);
         return top.Take(limit).ToList();
+    }
+
+    /// <summary>
+    /// Gợi ý sản phẩm liên quan theo Content-Based Filtering (TF-IDF có trọng số + Cosine Similarity).
+    /// </summary>
+    public async Task<List<Product>> RecommendRelatedAsync(int productId, int limit = 4)
+    {
+        if (productId <= 0 || limit <= 0) return new();
+        limit = Math.Min(limit, MaxLimit);
+
+        var cacheKey = RelatedCacheKeyPrefix + productId;
+        if (!_cache.TryGetValue(cacheKey, out List<int>? topIds) || topIds is null)
+        {
+            var catalogSnapshot = CatalogSuggestCache.Capture(_cache);
+            var rows = await _db.Products
+                .AsNoTracking()
+                .OrderBy(p => p.Id)
+                .Select(p => new
+                {
+                    p.Id,
+                    p.Name,
+                    p.Brand,
+                    CategoryName = p.Category != null ? p.Category.Name : null,
+                    p.Description,
+                    p.TechSpecsJson,
+                    p.Stock,
+                    HasVariants = p.Variants.Any(),
+                    VariantStock = p.Variants.Sum(v => v.Stock)
+                })
+                .ToListAsync();
+
+            var targetRow = rows.FirstOrDefault(r => r.Id == productId);
+            if (targetRow is null) return new();
+
+            var docs = rows.Select(r =>
+            {
+                var terms = new Dictionary<string, double>();
+                AddField(terms, r.CategoryName, 2.0);
+                AddField(terms, r.Brand, 2.0);
+                AddField(terms, r.Name, 2.0);
+                AddField(terms, r.TechSpecsJson, 1.5);
+                AddField(terms, r.Description, 1.0);
+                var inStock = r.HasVariants ? r.VariantStock > 0 : r.Stock > 0;
+                return new { r.Id, InStock = inStock, Terms = terms };
+            }).ToList();
+
+            int n = Math.Max(1, docs.Count);
+            var df = new Dictionary<string, int>();
+            foreach (var d in docs)
+                foreach (var t in d.Terms.Keys)
+                    df[t] = df.GetValueOrDefault(t) + 1;
+
+            double Idf(string term) => Math.Log(1.0 + n / (double)(1 + df.GetValueOrDefault(term, n)));
+
+            var targetDoc = docs.First(d => d.Id == productId);
+            var targetVec = new Dictionary<string, double>();
+            double targetNormSq = 0;
+            foreach (var (term, tf) in targetDoc.Terms)
+            {
+                var w = tf * Idf(term);
+                targetVec[term] = w;
+                targetNormSq += w * w;
+            }
+            if (targetNormSq <= 0) return new();
+            var targetNorm = Math.Sqrt(targetNormSq);
+
+            var scored = new List<(int Id, double Cosine)>();
+            foreach (var d in docs)
+            {
+                if (d.Id == productId || !d.InStock) continue;
+                double dot = 0, candNormSq = 0;
+                foreach (var (term, tf) in d.Terms)
+                {
+                    var w = tf * Idf(term);
+                    candNormSq += w * w;
+                    if (targetVec.TryGetValue(term, out var tw))
+                        dot += tw * w;
+                }
+                if (dot <= 0 || candNormSq <= 0) continue;
+                var cosine = dot / (targetNorm * Math.Sqrt(candNormSq));
+                scored.Add((d.Id, cosine));
+            }
+
+            topIds = scored
+                .OrderByDescending(x => x.Cosine)
+                .ThenBy(x => x.Id)
+                .Take(MaxLimit)
+                .Select(x => x.Id)
+                .ToList();
+            CatalogSuggestCache.SetIfCurrent(_cache, catalogSnapshot, cacheKey, topIds, CacheDuration);
+        }
+
+        if (topIds.Count == 0) return new();
+        var selectedIds = topIds.Take(limit).ToList();
+        var hydrated = await _db.Products
+            .AsNoTracking()
+            .Where(p => selectedIds.Contains(p.Id))
+            .Where(Product.InStockExpression)
+            .Include(p => p.Variants)
+            .Include(p => p.Category)
+            .Include(p => p.Reviews.Where(r => r.IsApproved))
+            .ToListAsync();
+
+        var rank = selectedIds.Select((id, idx) => (id, idx)).ToDictionary(x => x.id, x => x.idx);
+        return hydrated.OrderBy(p => rank[p.Id]).ToList();
     }
 
     private static Dictionary<string, double> BuildWeightedTerms(Product p)
