@@ -494,48 +494,6 @@ namespace TaiNgheVN.Infrastructure.Migrations
                     { 4, "Tai nghe thể thao chống nước, ôm khít tai.", null, "Sport", 4 }
                 });
 
-            migrationBuilder.InsertData(
-                table: "Coupons",
-                columns: new[] { "Id", "Code", "DiscountPercent", "ExpiryDate", "IsActive", "MaxUsage", "MinOrderAmount", "TimesUsed" },
-                values: new object[,]
-                {
-                    { 1, "WELCOME10", 10, null, true, 0, 0L, 0 },
-                    { 2, "VIP20", 20, null, true, 50, 5000000L, 0 },
-                    { 3, "SALE15", 15, null, true, 100, 3000000L, 0 }
-                });
-
-            migrationBuilder.InsertData(
-                table: "Products",
-                columns: new[] { "Id", "Brand", "CategoryId", "ConcurrencyStamp", "CreatedDate", "Description", "ImageUrl", "Name", "Price", "SaleEndDate", "SalePrice", "Stock", "TechSpecsJson" },
-                values: new object[,]
-                {
-                    { 1, "Sony", 1, "04ce8cf2-99ec-412d-b436-7eff1c85cad9", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2836), null, null, "Sony WH-1000XM5", 8490000L, null, null, 25, "{\"Driver\":\"Dynamic 30mm\",\"Impedance\":\"48 Ohm\",\"Sensitivity\":\"102dB\",\"Frequency\":\"4Hz - 40kHz\",\"Connection\":\"Bluetooth 5.2 / 3.5mm\",\"ANC\":\"Có (Auto NC Optimizer)\",\"Battery\":\"30 giờ (ANC bật)\",\"Weight\":\"250g\",\"Type\":\"Over-ear\"}" },
-                    { 2, "Apple", 2, "bc0f19ce-4bae-44e3-9aac-c1a51ffcc619", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2856), null, null, "Apple AirPods Pro 2", 6190000L, new DateTime(2026, 12, 31, 0, 0, 0, 0, DateTimeKind.Unspecified), 5490000L, 40, "{\"Driver\":\"Apple H2 Custom\",\"Impedance\":\"N/A\",\"Sensitivity\":\"N/A\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Có (Adaptive Transparency)\",\"Battery\":\"6 giờ (30 giờ với case)\",\"Weight\":\"5.3g mỗi bên\",\"Type\":\"In-ear (TWS)\"}" },
-                    { 3, "Samsung", 2, "b980ce84-4c39-40b8-b5d5-7d7119598f0d", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2867), null, null, "Samsung Galaxy Buds2 Pro", 4490000L, null, null, 30, "{\"Driver\":\"Dynamic 10mm\",\"Impedance\":\"32 Ohm\",\"Sensitivity\":\"105dB\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Có (Intelligent ANC)\",\"Battery\":\"5 giờ (18 giờ với case)\",\"Weight\":\"5.5g mỗi bên\",\"Type\":\"In-ear (TWS)\"}" },
-                    { 4, "SteelSeries", 3, "fb051efb-5206-4dd1-a742-39b1e65cbe24", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2871), null, null, "SteelSeries Arctis Nova Pro", 7990000L, new DateTime(2026, 6, 30, 0, 0, 0, 0, DateTimeKind.Unspecified), 6990000L, 15, "{\"Driver\":\"Planar Magnetic 40mm\",\"Impedance\":\"36 Ohm\",\"Sensitivity\":\"93dB\",\"Frequency\":\"10Hz - 40kHz\",\"Connection\":\"2.4GHz / Bluetooth / 3.5mm\",\"ANC\":\"Có (4 mic ANC)\",\"Battery\":\"22 giờ\",\"Weight\":\"338g\",\"Type\":\"Over-ear Gaming\"}" },
-                    { 5, "JBL", 4, "adcd2c88-8085-4f30-b52e-b6b86f1d8184", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2875), null, null, "JBL Endurance Peak 3", 2990000L, null, null, 50, "{\"Driver\":\"Dynamic 10mm\",\"Impedance\":\"16 Ohm\",\"Sensitivity\":\"99dB\",\"Frequency\":\"20Hz - 20kHz\",\"Connection\":\"Bluetooth 5.3\",\"ANC\":\"Không\",\"Battery\":\"10 giờ (50 giờ với case)\",\"Weight\":\"6.2g mỗi bên\",\"Type\":\"In-ear Sport\",\"WaterResistance\":\"IP68\"}" },
-                    { 6, "Bose", 1, "85c927d9-fc1d-4eea-8505-29afd1a1d273", new DateTime(2026, 2, 8, 20, 9, 51, 475, DateTimeKind.Utc).AddTicks(2878), null, null, "Bose QuietComfort Ultra", 9290000L, null, null, 20, "{\"Driver\":\"TriPort 35mm\",\"Impedance\":\"N/A\",\"Sensitivity\":\"N/A\",\"Frequency\":\"N/A\",\"Connection\":\"Bluetooth 5.3 / 3.5mm\",\"ANC\":\"Có (CustomTune)\",\"Battery\":\"24 giờ\",\"Weight\":\"250g\",\"Type\":\"Over-ear\"}" }
-                });
-
-            migrationBuilder.InsertData(
-                table: "ProductVariants",
-                columns: new[] { "Id", "Color", "ExtraPrice", "OptionName", "Price", "PriceType", "ProductId", "SKU", "Stock" },
-                values: new object[,]
-                {
-                    { 1, "Đen", 0L, "Mặc định", 8490000L, "fixed", 1, "SONY-XM5-BLK", 25 },
-                    { 2, "Bạc", 0L, "Mặc định", 8490000L, "fixed", 1, "SONY-XM5-SLV", 10 },
-                    { 3, "Trắng", 0L, "Mặc định", 6190000L, "fixed", 2, "APP-AIRPOD2-WHT", 20 },
-                    { 4, "Đen", 0L, "Mặc định", 5490000L, "fixed", 2, "APP-AIRPOD2-BLK", 20 },
-                    { 5, "Tím", 0L, "Mặc định", 4490000L, "fixed", 3, "SAM-BUDS2P-PRP", 15 },
-                    { 6, "Đen", 0L, "Mặc định", 4490000L, "fixed", 3, "SAM-BUDS2P-BLK", 15 },
-                    { 7, "Đen", 0L, "Có Mic - 3.5mm", 7990000L, "fixed", 4, "STL-NOVA-MIC35", 8 },
-                    { 8, "Đen", 0L, "Có Mic - USB-C", 8490000L, "fixed", 4, "STL-NOVA-MICUSB", 7 },
-                    { 9, "Đen", 0L, "Mặc định", 2990000L, "fixed", 5, "JBL-PEAK3-BLK", 30 },
-                    { 10, "Xanh", 0L, "Mặc định", 2990000L, "fixed", 5, "JBL-PEAK3-BLU", 20 },
-                    { 11, "Đen", 0L, "Mặc định", 9290000L, "fixed", 6, "BOSE-QCU-BLK", 12 },
-                    { 12, "Trắng", 0L, "Mặc định", 9290000L, "fixed", 6, "BOSE-QCU-WHT", 8 }
-                });
-
             migrationBuilder.CreateIndex(
                 name: "IX_AspNetRoleClaims_RoleId",
                 table: "AspNetRoleClaims",
