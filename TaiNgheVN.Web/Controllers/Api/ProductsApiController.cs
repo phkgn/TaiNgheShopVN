@@ -48,7 +48,7 @@ public class ProductsApiController : ControllerBase
                 price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
                 displayOriginalPrice = p.DisplayOriginalPrice,
                 isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage,
-                Stock = p.EffectiveStock
+                Stock = p.Variants.Any() ? p.Variants.Where(v => v.IsActive).Sum(v => v.Stock) : p.Stock
             })
         });
     }
@@ -61,17 +61,18 @@ public class ProductsApiController : ControllerBase
             .Include(x => x.Category)
             .Include(x => x.Variants)
             .Include(x => x.Images)
-            .FirstOrDefaultAsync(x => x.Id == id);
+            .FirstOrDefaultAsync(x => x.Id == id && x.IsActive);
         if (p is null) return NotFound(new { message = "Không tìm thấy sản phẩm." });
+        var activeVariants = p.Variants.Where(v => v.IsActive).ToList();
         return Ok(new
         {
             p.Id, p.Name, p.Brand, p.Description, p.ImageUrl, p.CategoryId,
             price = p.Price, salePrice = p.SalePrice, displayPrice = p.DisplayPrice,
             displayOriginalPrice = p.DisplayOriginalPrice,
             isOnSale = p.DisplayIsOnSale, discountPercentage = p.DisplayDiscountPercentage,
-            Stock = p.EffectiveStock,
+            Stock = p.Variants.Any() ? activeVariants.Sum(v => v.Stock) : p.Stock,
             specs = p.TechSpecsJson,
-            variants = p.Variants.Select(v => new { v.Id, v.Color, v.OptionName, v.PriceType, v.Price, v.ExtraPrice, v.Stock, v.SKU, effectivePrice = v.EffectivePrice }),
+            variants = activeVariants.Select(v => new { v.Id, v.Color, v.OptionName, v.PriceType, v.Price, v.ExtraPrice, v.Stock, v.SKU, effectivePrice = v.EffectivePrice }),
             images = p.Images.OrderBy(i => i.SortOrder).Select(i => i.ImageUrl)
         });
     }
