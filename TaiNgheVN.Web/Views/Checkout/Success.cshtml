@@ -159,6 +159,7 @@
                                     <i class="bi bi-check-circle-fill me-1" aria-hidden="true"></i>Đã báo shop — trang sẽ tự cập nhật ngay khi Admin xác nhận!
                                 </span>
                             }
+                            <button type="button" id="btnCheckPaymentStatus" class="btn btn-outline-primary btn-sm">Kiểm tra trạng thái ngay</button>
                         </div>
                     </div>
                 </div>
@@ -240,7 +241,7 @@
                                 }
                             </div>
                             <div class="overflow-hidden">
-                                <div class="checkout-summary__name">@(item.Product?.Name ?? "Sản phẩm")</div>
+                                <div class="checkout-summary__name">@(!string.IsNullOrWhiteSpace(item.ProductName) ? item.ProductName : (item.Product?.Name ?? "Sản phẩm"))</div>
                                 <partial name="_VariantBadge" model="item.VariantInfo" />
                                 <div class="checkout-summary__meta">@item.UnitPrice.ToString("N0")₫ — Số lượng @item.Quantity</div>
                             </div>
@@ -339,6 +340,7 @@
     const icon = document.getElementById('confirmIcon');
     const statusText = document.getElementById('orderStatusText');
     const paymentBadge = document.getElementById('paymentStatusBadge');
+    const checkStatusBtn = document.getElementById('btnCheckPaymentStatus');
     const orderStatusLabels = @Html.Raw(orderStatusLabelsJson);
     const paymentStatusLabels = {
         Unpaid: 'Chưa thanh toán',
@@ -474,6 +476,12 @@
         if (subtitle) subtitle.textContent = 'Đơn hàng #' + orderId + ' chưa được ghi nhận thanh toán. Nếu bạn đã thanh toán, vui lòng liên hệ shop để được đối soát.';
     }
 
+    function showManualSyncError() {
+        if (window.showToast) {
+            window.showToast('Không thể kiểm tra trạng thái thanh toán. Vui lòng thử lại.', 'danger');
+        }
+    }
+
     async function checkStatus(evt) {
         if (stopped) return;
         if (inFlight) return;
@@ -483,17 +491,20 @@
             autoStopped = false;
             pollStartedAt = Date.now();
             pollDelayIndex = 0;
+            if (checkStatusBtn) checkStatusBtn.disabled = true;
         }
         inFlight = true;
         try {
             const res = await fetch(statusUrl, { headers: { 'X-Requested-With': 'XMLHttpRequest' }, cache: 'no-store' });
             if (!res.ok) {
                 stopAutoPolling();
+                if (manualSync) showManualSyncError();
                 return;
             }
             const data = await res.json();
             if (!data || !data.success) {
                 stopAutoPolling();
+                if (manualSync) showManualSyncError();
                 return;
             }
             if (data.status === 'Cancelled') {
@@ -516,9 +527,15 @@
             scheduleNextPoll();
         } catch (_) {
             stopAutoPolling();
+            if (manualSync) showManualSyncError();
         } finally {
             inFlight = false;
+            if (checkStatusBtn) checkStatusBtn.disabled = false;
         }
+    }
+
+    if (checkStatusBtn) {
+        checkStatusBtn.addEventListener('click', checkStatus);
     }
 
     window.addEventListener('focus', checkStatus);
