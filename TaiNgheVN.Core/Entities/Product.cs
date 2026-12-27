@@ -232,7 +232,16 @@ public class Product : IValidatableObject
     public bool DisplayIsOnSale => IsSaleApplicable;
 
     /// <summary>Phần trăm giảm thực tế theo giá hiển thị (0 nếu sale không áp dụng).</summary>
-    public int DisplayDiscountPercentage => DisplayIsOnSale ? DiscountPercentage : 0;
+    public int DisplayDiscountPercentage
+    {
+        get
+        {
+            if (!DisplayIsOnSale) return 0;
+            if (!HasVariants) return DiscountPercentage;
+            var minVariant = Variants.OrderBy(GetVariantEffectivePrice).FirstOrDefault();
+            return minVariant is not null ? GetVariantDiscountPercentage(minVariant) : DiscountPercentage;
+        }
+    }
 
     /// <summary>Giá gốc gạch ngang tương ứng giá hiển thị (null khi không có sale thực).</summary>
     public long? DisplayOriginalPrice
