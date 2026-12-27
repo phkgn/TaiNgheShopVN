@@ -209,6 +209,47 @@ namespace TaiNgheVN.Infrastructure.Migrations
                 GROUP BY r."Id", CAST(COALESCE(json_extract(j.value, '$.OrderItemId'), json_extract(j.value, '$.orderItemId')) AS INTEGER);
                 """);
 
+            // Validate that every non-empty ItemsJson payload was migrated before dropping the column.
+            // A temporary trigger raises ABORT when any row contains malformed JSON, a missing/invalid
+            // OrderItemId or Quantity, or produced zero ReturnRequestItems rows, so legacy data can
+            // never be silently discarded leaving an empty return request.
+            migrationBuilder.Sql("""
+                DROP TRIGGER IF EXISTS "__Wave4_MigrationGuard_ReturnItems";
+                DROP TABLE IF EXISTS "__Wave4_MigrationGuard";
+                CREATE TEMP TABLE "__Wave4_MigrationGuard" ("Probe" INTEGER NOT NULL);
+                CREATE TEMP TRIGGER "__Wave4_MigrationGuard_ReturnItems"
+                BEFORE INSERT ON "__Wave4_MigrationGuard"
+                WHEN EXISTS (
+                    SELECT 1
+                    FROM "ReturnRequests" r
+                    WHERE r."ItemsJson" IS NOT NULL
+                      AND TRIM(r."ItemsJson") <> ''
+                      AND (
+                          json_valid(r."ItemsJson") = 0
+                          OR NOT EXISTS (
+                              SELECT 1 FROM "ReturnRequestItems" i
+                              WHERE i."ReturnRequestId" = r."Id"
+                          )
+                          OR EXISTS (
+                              SELECT 1
+                              FROM json_each(
+                                  CASE WHEN json_valid(r."ItemsJson") = 1 THEN r."ItemsJson" ELSE '[]' END
+                              ) j
+                              WHERE COALESCE(json_extract(j.value, '$.OrderItemId'), json_extract(j.value, '$.orderItemId')) IS NULL
+                                 OR CAST(COALESCE(json_extract(j.value, '$.OrderItemId'), json_extract(j.value, '$.orderItemId')) AS INTEGER) NOT IN (SELECT "Id" FROM "OrderItems")
+                                 OR COALESCE(json_extract(j.value, '$.Quantity'), json_extract(j.value, '$.quantity')) IS NULL
+                                 OR CAST(COALESCE(json_extract(j.value, '$.Quantity'), json_extract(j.value, '$.quantity')) AS INTEGER) <= 0
+                          )
+                      )
+                )
+                BEGIN
+                    SELECT RAISE(ABORT, 'SchemaHardeningAndReturnItems: ReturnRequests.ItemsJson contains malformed JSON, invalid/missing OrderItemId references, or unmigrated items; aborting before dropping ItemsJson');
+                END;
+                INSERT INTO "__Wave4_MigrationGuard" ("Probe") VALUES (1);
+                DROP TRIGGER IF EXISTS "__Wave4_MigrationGuard_ReturnItems";
+                DROP TABLE IF EXISTS "__Wave4_MigrationGuard";
+                """);
+
             migrationBuilder.DropColumn(
                 name: "ItemsJson",
                 table: "ReturnRequests");
@@ -320,6 +361,34 @@ namespace TaiNgheVN.Infrastructure.Migrations
             migrationBuilder.DropForeignKey(
                 name: "FK_UserCartItems_ProductVariants_VariantId",
                 table: "UserCartItems");
+
+            // Restore legacy ReturnRequests.ItemsJson from ReturnRequestItems BEFORE dropping the table,
+            // so rolling back never discards return line items.
+            migrationBuilder.AddColumn<string>(
+                name: "ItemsJson",
+                table: "ReturnRequests",
+                type: "TEXT",
+                nullable: false,
+                defaultValue: "");
+
+            migrationBuilder.Sql("""
+                UPDATE "ReturnRequests"
+                SET "ItemsJson" = (
+                    SELECT json_group_array(
+                        json_object('OrderItemId', x."OrderItemId", 'Quantity', x."Quantity")
+                    )
+                    FROM (
+                        SELECT "OrderItemId", "Quantity"
+                        FROM "ReturnRequestItems"
+                        WHERE "ReturnRequestId" = "ReturnRequests"."Id"
+                        ORDER BY "OrderItemId", "Id"
+                    ) AS x
+                )
+                WHERE EXISTS (
+                    SELECT 1 FROM "ReturnRequestItems" i
+                    WHERE i."ReturnRequestId" = "ReturnRequests"."Id"
+                );
+                """);
 
             migrationBuilder.DropTable(
                 name: "ReturnRequestItems");
@@ -440,13 +509,6 @@ namespace TaiNgheVN.Infrastructure.Migrations
                 oldType: "TEXT",
                 oldMaxLength: 200,
                 oldCollation: "NOCASE");
-
-            migrationBuilder.AddColumn<string>(
-                name: "ItemsJson",
-                table: "ReturnRequests",
-                type: "TEXT",
-                nullable: false,
-                defaultValue: "");
 
             migrationBuilder.AlterColumn<string>(
                 name: "SKU",
