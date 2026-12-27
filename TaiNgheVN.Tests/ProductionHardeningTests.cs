@@ -53,6 +53,7 @@ public class ProductionHardeningTests
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
+        BaselineCatalogSeed.Seed(db);
         return (connection, sp, db);
     }
 
