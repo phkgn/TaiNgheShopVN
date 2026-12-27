@@ -484,7 +484,7 @@ public class AuditFix_Wave3_StockAuthz_Tests
         await using var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
         await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
 
         var product = new Product { Name = "Wave3 Plain Import", Price = 1_000_000, Stock = 8 };
         db.Products.Add(product);
@@ -509,7 +509,7 @@ public class AuditFix_Wave3_StockAuthz_Tests
 
         var unchanged = await db.Products.AsNoTracking().SingleAsync(p => p.Id == product.Id);
         Assert.Equal(8, unchanged.Stock);
-        Assert.Empty(await db.ProductVariants.ToListAsync());
+        Assert.Empty(await db.ProductVariants.Where(v => v.ProductId == product.Id).ToListAsync());
     }
 
     private sealed class StubWebHostEnvironment : IWebHostEnvironment
@@ -548,7 +548,7 @@ public class AuditFix_Wave3_StockAuthz_Tests
         var connection = new SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
         var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseSqlite(connection).Options);
-        await db.Database.EnsureCreatedAsync();
+        await db.Database.MigrateAsync();
 
         var webRoot = Path.Combine(Path.GetTempPath(), "tainghevn-wave3-web-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path.Combine(webRoot, "user-uploads", "products"));
