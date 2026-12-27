@@ -54,7 +54,7 @@ public class OrdersApiController : ControllerBase
             providerOrderId = o.ProviderOrderId,
             items = o.OrderItems.Select(i => new
             {
-                i.ProductId, name = i.Product?.Name, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
+                i.ProductId, name = !string.IsNullOrWhiteSpace(i.ProductName) ? i.ProductName : (i.Product?.Name ?? "Sản phẩm"), i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
             })
         }));
     }
@@ -90,7 +90,7 @@ public class OrdersApiController : ControllerBase
             shippingEstimatedDays = o.ShippingEstimatedDays,
             items = o.OrderItems.Select(i => new
             {
-                i.ProductId, name = i.Product?.Name, variantId = i.VariantId ?? 0, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
+                i.ProductId, name = !string.IsNullOrWhiteSpace(i.ProductName) ? i.ProductName : (i.Product?.Name ?? "Sản phẩm"), variantId = i.VariantId ?? 0, i.VariantInfo, i.Quantity, i.ReturnedQuantity, i.UnitPrice
             })
         });
     }
