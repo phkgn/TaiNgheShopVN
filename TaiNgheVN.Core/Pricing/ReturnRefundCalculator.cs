@@ -132,18 +132,60 @@ public static class ReturnRefundCalculator
                 QuantityExceeded: true);
         }
 
-        long totalRaw = 0;
-        foreach (var line in lines)
-            totalRaw = AddSaturated(totalRaw, line.RawRefundAmount);
+        if (lines.Count == 0)
+        {
+            return new ReturnRefundPreview(
+                GoodsPaidTotal: goodsPaidTotal,
+                AlreadyRefunded: alreadyRefunded,
+                MaxAdditionalRefund: maxAdditionalRefund,
+                Lines: lines,
+                TotalRefund: 0,
+                QuantityExceeded: false);
+        }
 
-        var totalRefund = Math.Min(totalRaw, maxAdditionalRefund);
+        // Mục tiêu hoàn lũy kế trên toàn bộ số lượng đã trả của đơn (gồm cả đợt hiện tại).
+        // Nếu mọi dòng hàng đã trả hết thì phải hoàn đúng GoodsPaidTotal (không gồm ship),
+        // tránh thiếu/dư 1₫ do làm tròn độc lập từng đợt hoàn trả một phần.
+        long cumulativeGrossReturned = 0;
+        var allItemsFullyReturned = order.OrderItems.Any(oi => oi.Quantity > 0);
+        foreach (var oi in order.OrderItems)
+        {
+            var priorQty = Math.Max(0L, alreadyQty.GetValueOrDefault(oi.Id));
+            var currentQty = Math.Max(0L, requestedByItem.GetValueOrDefault(oi.Id));
+            var cumulativeQty = AddSaturated(priorQty, currentQty);
+            if (oi.Quantity > 0 && cumulativeQty < oi.Quantity)
+                allItemsFullyReturned = false;
+            cumulativeGrossReturned = AddSaturated(
+                cumulativeGrossReturned,
+                SafeMultiply(oi.UnitPrice, cumulativeQty));
+        }
 
-        // Phân bổ cap lũy kế vào từng dòng để tổng các dòng hiển thị khớp tổng thực hoàn.
+        long cumulativeTargetRefund;
+        if (allItemsFullyReturned)
+        {
+            cumulativeTargetRefund = goodsPaidTotal;
+        }
+        else
+        {
+            var grossForRatio = order.Total > 0
+                ? Math.Min(cumulativeGrossReturned, order.Total)
+                : 0;
+            var allocated = OrderMath.AllocatedGoodsRevenue(grossForRatio, order.Total, goodsPaidTotal);
+            cumulativeTargetRefund = Math.Min(goodsPaidTotal, Math.Max(0L, allocated));
+        }
+
+        var totalRefund = Math.Max(0L, Math.Min(maxAdditionalRefund, cumulativeTargetRefund - alreadyRefunded));
+
+        // Phân bổ totalRefund vào từng dòng, giữ RawRefundAmount làm mốc và dồn phần lệch
+        // làm tròn vào dòng cuối để tổng ExpectedRefund luôn khớp TotalRefund.
         long remainingCap = totalRefund;
         for (var i = 0; i < lines.Count; i++)
         {
             var line = lines[i];
-            var expected = Math.Min(line.RawRefundAmount, remainingCap);
+            var expected = i == lines.Count - 1
+                ? remainingCap
+                : Math.Min(line.RawRefundAmount, remainingCap);
+            if (expected < 0) expected = 0;
             remainingCap -= expected;
             lines[i] = line with { ExpectedRefund = expected };
         }
