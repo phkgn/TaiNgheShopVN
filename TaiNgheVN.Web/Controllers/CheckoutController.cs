@@ -1,6 +1,9 @@
 using System.ComponentModel.DataAnnotations;
 using System.Data;
+using System.Globalization;
 using System.Net;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Hosting;
@@ -82,6 +85,54 @@ public class CheckoutController : Controller
 
     private const int MaxIdempotencyKeyLength = 64;
     private const string InvalidIdempotencyKeyMessage = "Mã biểu mẫu không hợp lệ. Vui lòng tải lại trang và thử lại.";
+    private const string QuoteChangedMessage = "Giỏ hàng hoặc tổng tiền vừa thay đổi. Vui lòng kiểm tra lại trước khi đặt hàng.";
+
+    /// <summary>
+    /// Deterministic SHA-256 hex fingerprint of the exact cart + price snapshot shown to the customer.
+    /// Sorted items and invariant formatting keep it stable across requests/processes.
+    /// </summary>
+    public static string ComputeQuoteSignature(
+        IEnumerable<(int ProductId, int VariantId, int Quantity, long UnitPrice)> items,
+        long subtotal,
+        int membershipDiscountPercent,
+        string? couponCode,
+        long couponDiscountAmount,
+        long shippingFee,
+        long grandTotal)
+    {
+        var sorted = items
+            .OrderBy(i => i.ProductId)
+            .ThenBy(i => i.VariantId)
+            .ThenBy(i => i.Quantity)
+            .ThenBy(i => i.UnitPrice)
+            .ToList();
+
+        var sb = new StringBuilder();
+        foreach (var item in sorted)
+        {
+            sb.Append(item.ProductId.ToString(CultureInfo.InvariantCulture)).Append('|')
+              .Append(item.VariantId.ToString(CultureInfo.InvariantCulture)).Append('|')
+              .Append(item.Quantity.ToString(CultureInfo.InvariantCulture)).Append('|')
+              .Append(item.UnitPrice.ToString(CultureInfo.InvariantCulture)).Append('\n');
+        }
+        sb.Append("totals|")
+          .Append(subtotal.ToString(CultureInfo.InvariantCulture)).Append('|')
+          .Append(membershipDiscountPercent.ToString(CultureInfo.InvariantCulture)).Append('|')
+          .Append(couponCode ?? string.Empty).Append('|')
+          .Append(couponDiscountAmount.ToString(CultureInfo.InvariantCulture)).Append('|')
+          .Append(shippingFee.ToString(CultureInfo.InvariantCulture)).Append('|')
+          .Append(grandTotal.ToString(CultureInfo.InvariantCulture));
+
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
+        return Convert.ToHexString(hash).ToLowerInvariant();
+    }
+
+    private static string ComputeQuoteSignature(
+        List<PricedLine> lines, long subtotal, int membershipDiscountPercent, string? couponCode,
+        long couponDiscountAmount, long shippingFee, long grandTotal)
+        => ComputeQuoteSignature(
+            lines.Select(l => (ProductId: l.Product.Id, l.VariantId, l.Quantity, l.UnitPrice)),
+            subtotal, membershipDiscountPercent, couponCode, couponDiscountAmount, shippingFee, grandTotal);
 
     private static string? NormalizeIdempotencyKey(string? rawKey)
     {
@@ -312,7 +363,8 @@ public class CheckoutController : Controller
         }
 
         ShippingQuote shipQuote;
-        if (locationResolution.IsValid && locationConsistent)
+        vm.HasShippingQuote = locationResolution.IsValid && locationConsistent;
+        if (vm.HasShippingQuote)
         {
             vm.ShippingProvince = locationResolution.Province!.Name;
             vm.ShippingDistrict = locationResolution.District!.Name;
@@ -347,6 +399,14 @@ public class CheckoutController : Controller
         vm.ShippingZone = shipQuote.Zone;
         vm.ShippingEstimatedDays = shipQuote.EstimatedDays;
         vm.GrandTotal = summary.GrandTotal;
+        vm.QuoteSignature = ComputeQuoteSignature(
+            items.Select(i => (i.ProductId, i.VariantId, i.Quantity, i.UnitPrice)),
+            vm.Subtotal,
+            vm.DiscountPercent,
+            vm.CouponCode,
+            vm.CouponDiscountAmount,
+            vm.ShippingFee,
+            vm.GrandTotal);
 
         // Server-issued idempotency token: form resubmits reuse it, each fresh render gets a new one.
         ViewBag.IdempotencyKey = Guid.NewGuid().ToString("N");
@@ -392,6 +452,69 @@ public class CheckoutController : Controller
             subtotal += resolved.UnitPrice * ci.Quantity;
         }
         return (lines, subtotal, null);
+    }
+
+    /// <summary>
+    /// Removes/decrements only the exact ordered (ProductId, VariantId, Quantity) lines from the
+    /// user's persisted cart. Runs inside the order transaction so order + stock + coupon + cart
+    /// cleanup commit or roll back together, and items added concurrently remain untouched.
+    /// </summary>
+    private async Task RemoveOrderedItemsFromUserCartAsync(string userId, List<PricedLine> lines)
+    {
+        if (lines.Count == 0) return;
+
+        var cart = await _db.UserCarts
+            .Include(c => c.Items)
+            .FirstOrDefaultAsync(c => c.UserId == userId);
+        if (cart is null || cart.Items.Count == 0) return;
+
+        var orderedQuantities = lines
+            .GroupBy(l => (l.Product.Id, VariantId: l.VariantId > 0 ? l.VariantId : 0))
+            .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
+
+        var changed = false;
+        foreach (var item in cart.Items.ToList())
+        {
+            var key = (item.ProductId, VariantId: item.VariantId ?? 0);
+            if (!orderedQuantities.TryGetValue(key, out var orderedQty) || orderedQty <= 0) continue;
+
+            if (item.Quantity <= orderedQty)
+                _db.UserCartItems.Remove(item);
+            else
+                item.Quantity -= orderedQty;
+            changed = true;
+        }
+
+        if (changed)
+            cart.UpdatedDate = _timeProvider.GetUtcNow().UtcDateTime;
+    }
+
+    private void ClearCartAfterCommittedOrderBestEffort()
+    {
+        // DB-backed carts are cleared atomically inside CreateOrderAsync; never re-run a full
+        // ClearCartDb() that could wipe items another tab added after the order snapshot.
+        if (_cart is not DbCartService)
+        {
+            try
+            {
+                _cart.ClearCart();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Session cart cleanup after committed order failed.");
+            }
+        }
+
+        try
+        {
+            HttpContext.Session.Remove(Services.CartSummaryService.CouponCodeKey);
+            HttpContext.Session.Remove(Services.CartSummaryService.CouponDiscountKey);
+            HttpContext.Session.Remove(Services.CartSummaryService.CouponMaxDiscountKey);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Coupon session cleanup after committed order failed.");
+        }
     }
 
     private async Task<(Order? order, string? error, bool isReplay)> CreateOrderAsync(
@@ -566,6 +689,8 @@ public class CheckoutController : Controller
                 Note = "Đơn hàng được tạo."
             });
 
+            await RemoveOrderedItemsFromUserCartAsync(user.Id, lines);
+
             await _orderRepo.AddAsync(order);
             await _db.SaveChangesAsync();
             // Gán lại ReferenceId cho các StockLog vừa tạo (lúc trừ kho chưa có OrderId)
@@ -730,8 +855,23 @@ public class CheckoutController : Controller
         var couponMaxDiscountAmount = pricedSummary.CouponMaxDiscountAmount;
         var couponDiscountAmount = pricedSummary.CouponDiscountAmount;
         var grandTotal = pricedSummary.GrandTotal;
+        var postedQuoteSignature = vm.QuoteSignature;
+        var currentQuoteSignature = priceError is null && lines is not null
+            ? ComputeQuoteSignature(lines, subtotal, discountPercent, coupon?.Code, couponDiscountAmount, shipQuote.Fee, grandTotal)
+            : string.Empty;
 
-        vm.Items = items;
+        vm.Items = lines is not null
+            ? lines.Select(l => new TaiNgheVN.Core.Models.CartItem
+            {
+                ProductId = l.Product.Id,
+                VariantId = l.VariantId,
+                ProductName = l.Product.Name,
+                VariantInfo = l.VariantInfo,
+                UnitPrice = l.UnitPrice,
+                Quantity = l.Quantity,
+                ImageUrl = l.Product.ImageUrl
+            }).ToList()
+            : items;
         vm.Subtotal = subtotal;
         vm.DiscountPercent = discountPercent;
         vm.DiscountAmount = membershipDiscountAmount;
@@ -742,11 +882,22 @@ public class CheckoutController : Controller
         vm.ShippingFee = shipQuote.Fee;
         vm.ShippingZone = shipQuote.Zone;
         vm.ShippingEstimatedDays = shipQuote.EstimatedDays;
+        vm.HasShippingQuote = shippingLocation.IsValidForQuote;
         vm.GrandTotal = grandTotal;
+        vm.QuoteSignature = currentQuoteSignature;
         vm.MembershipLevel = MembershipHelper.GetDisplayName(user.MembershipLevel);
         vm.MembershipBadgeClass = MembershipHelper.GetBadgeClass(user.MembershipLevel);
 
         if (priceError is not null) ModelState.AddModelError(string.Empty, priceError);
+
+        if (!string.IsNullOrWhiteSpace(postedQuoteSignature)
+            && priceError is null
+            && lines is not null
+            && !string.Equals(postedQuoteSignature, currentQuoteSignature, StringComparison.Ordinal))
+        {
+            ModelState.AddModelError(string.Empty, QuoteChangedMessage);
+            return View(nameof(Index), vm);
+        }
 
         if (!ModelState.IsValid) return View(nameof(Index), vm);
         if (lines is null) return View(nameof(Index), vm);
@@ -813,11 +964,8 @@ public class CheckoutController : Controller
             return RedirectToAction(nameof(Success), new { orderId = order.Id });
         grandTotal = order.DiscountedTotal;
 
-        // Clear cart & coupon after successful order
-        _cart.ClearCart();
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        // Cart rows were cleared atomically with the order; only session-only carts/coupon remain.
+        ClearCartAfterCommittedOrderBestEffort();
 
         // Notify admin via SignalR & send confirmation email (dùng chung cho cả PlaceOrder và PlaceOrderJson)
         await NotifyAdminNewOrderAsync(order);
@@ -987,6 +1135,7 @@ public class CheckoutController : Controller
         public string PaymentMethod { get; set; } = "COD";
         public int? AddressId { get; set; }
         public bool SaveAddress { get; set; }
+        public string? QuoteSignature { get; set; }
     }
 
     private async Task<object> BuildCheckoutSummary(
@@ -1186,6 +1335,20 @@ public class CheckoutController : Controller
         var membershipAmount = pricedSummary.MembershipDiscountAmount;
         var couponAmount = pricedSummary.CouponDiscountAmount;
 
+        var currentQuoteSignature = ComputeQuoteSignature(
+            lines,
+            subtotal,
+            pricedSummary.MembershipDiscountPercent,
+            coupon?.Code,
+            couponAmount,
+            shipQuoteJson.Fee,
+            pricedSummary.GrandTotal);
+        if (!string.IsNullOrWhiteSpace(dto.QuoteSignature)
+            && !string.Equals(dto.QuoteSignature, currentQuoteSignature, StringComparison.Ordinal))
+        {
+            return Json(new { success = false, quoteChanged = true, message = QuoteChangedMessage });
+        }
+
         foreach (var line in lines)
         {
             if (line.VariantId > 0)
@@ -1231,10 +1394,7 @@ public class CheckoutController : Controller
         if (isReplay)
             return Json(new { success = true, message = "Đơn đã được tạo (idempotent).", orderId = order.Id, redirectUrl = Url.Action(nameof(Success), new { orderId = order.Id }) });
 
-        _cart.ClearCart();
-        HttpContext.Session.Remove("CouponCode");
-        HttpContext.Session.Remove("CouponDiscount");
-        HttpContext.Session.Remove("CouponMaxDiscount");
+        ClearCartAfterCommittedOrderBestEffort();
 
         await NotifyAdminNewOrderAsync(order);
         await SendOrderConfirmationEmailAsync(order, lines, user.Email);
