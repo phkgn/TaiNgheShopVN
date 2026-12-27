@@ -335,6 +335,16 @@ public sealed class ProductImportService
                 case ImportRowAction.CreateVariant:
                 {
                     if (!row.ExistingProductId.HasValue || !trackedProducts.TryGetValue(row.ExistingProductId.Value, out var product)) break;
+                    if (!product.HasVariants && product.Stock > 0)
+                    {
+                        if (row.Stock <= 0)
+                            throw new InvalidOperationException(
+                                $"Sản phẩm \"{product.Name}\" đang có tồn kho {product.Stock} nhưng chưa có biến thể; cần phân bổ tồn kho cho biến thể mới trước khi import.");
+                        // Chuyển tồn product-level sang variant-level qua StockService để StockLog ghi
+                        // nhận -product.Stock ở VariantId = null (sau đó +row.Stock cho variant mới).
+                        await _stock.AdjustAsync(product.Id, 0, 0, performedBy, userId,
+                            $"{note} (chuyển tồn sản phẩm sang biến thể)");
+                    }
                     var variant = BuildNewVariant(row, product);
                     product.Variants.Add(variant);
                     _db.ProductVariants.Add(variant);

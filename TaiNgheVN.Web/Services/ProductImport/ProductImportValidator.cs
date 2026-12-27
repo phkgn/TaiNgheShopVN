@@ -502,10 +502,12 @@ public static class ProductImportValidator
         var rawStock = source.Get(ProductImportColumns.Stock).Trim();
         var currentStock = existingVariant?.Stock ?? 0;
         var targetStock = currentStock;
+        var stockParseFailed = false;
         if (rawStock.Length > 0)
         {
             if (!ProductImportValueParser.TryParseStock(rawStock, out var parsedStock))
             {
+                stockParseFailed = true;
                 AddError(plan, "Tồn kho phải là số nguyên không âm.");
             }
             else
@@ -520,6 +522,14 @@ public static class ProductImportValidator
                 AddError(plan, "Chỉ Admin được điều chỉnh tồn kho. Vui lòng dùng màn hình Kho → Điều chỉnh tồn kho.");
             else
                 plan.StockChanged = true;
+        }
+        // Plain product còn tồn product-level: tạo biến thể đầu tiên với stock 0 sẽ âm thầm xóa tồn
+        // (Product còn variants thì EffectiveStock = SUM(variants)). Yêu cầu phân bổ tồn hoặc điều chỉnh về 0 trước.
+        if (!stockParseFailed && existingProduct is not null && existingVariant is null
+            && !existingProduct.HasVariants && existingProduct.Stock > 0 && targetStock == 0)
+        {
+            AddError(plan, $"Sản phẩm \"{existingProduct.Name}\" đang có tồn kho {existingProduct.Stock} nhưng chưa có biến thể. " +
+                "Vui lòng phân bổ tồn kho cho biến thể mới (stock > 0) hoặc điều chỉnh tồn kho sản phẩm về 0 trước khi import.");
         }
 
         long productPrice = existingProduct?.Price
