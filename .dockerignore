@@ -13,3 +13,8 @@ TaiNgheVN.Web/wwwroot/tasteskill-clone/
 .idea/
 .opencode/
 *.user
+secret/
+.agents/
+.sim-lanes/
+test-results/
+docs/reviews/

@@ -74,6 +74,7 @@ public sealed record ParsedShippingAddress(
 public class VnLocationsService
 {
     private static readonly int[] PriorityProvinceCodes = [79, 1, 48, 31, 92]; // TP.HCM, Hà Nội, Đà Nẵng, Hải Phòng, Cần Thơ
+    private static readonly char[] AddressPartSeparators = { ',', ';', '\n' };
 
     private readonly List<VnProvinceDto> _provinces;
     private readonly Dictionary<int, VnProvinceDto> _byProvinceCode;
@@ -227,7 +228,7 @@ public class VnLocationsService
     {
         if (string.IsNullOrWhiteSpace(addressText)) return true;
 
-        var parts = addressText.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var parts = addressText.Split(AddressPartSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         foreach (var part in parts)
         {
             var matchedProvince = MatchProvince(part);
@@ -248,7 +249,7 @@ public class VnLocationsService
     {
         if (string.IsNullOrWhiteSpace(rawAddress)) return null;
         var parts = rawAddress
-            .Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(AddressPartSeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .ToList();
         if (parts.Count == 0) return null;
 

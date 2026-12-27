@@ -26,6 +26,8 @@
     <Content Update="Data\vn-locations.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <Content Remove="wwwroot\sent-emails\**" />
+    <None Remove="wwwroot\sent-emails\**" />
   </ItemGroup>
 
   <PropertyGroup>

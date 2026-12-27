@@ -19,8 +19,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends tzdata libsqlit
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/publish .
 # Thư mục dữ liệu bền vững cho SQLite (gồm .db, -wal, -shm), DataProtection keys và uploads
-RUN mkdir -p /app/data /app/keys /app/wwwroot/user-uploads \
-    && chown -R app:app /app/data /app/keys /app/wwwroot/user-uploads
+RUN mkdir -p /app/data /app/keys /app/App_Data /app/wwwroot/user-uploads \
+    && chown -R app:app /app/data /app/keys /app/App_Data /app/wwwroot/user-uploads
 USER app
 VOLUME ["/app/data", "/app/keys", "/app/wwwroot/user-uploads"]
 EXPOSE 8080
