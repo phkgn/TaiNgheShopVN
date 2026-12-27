@@ -287,6 +287,7 @@ public class AuditFix_ISSUE_CART_002_Tests
         var db = sp.GetRequiredService<AppDbContext>();
         // DB-011 guard: always use the real EF migration pipeline, never EnsureCreated.
         await db.Database.MigrateAsync();
+        BaselineCatalogSeed.Seed(db);
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
         Assert.True((await roleManager.CreateAsync(new IdentityRole("Customer"))).Succeeded);
         return new DisposableEnv(connection, sp, db, auth);

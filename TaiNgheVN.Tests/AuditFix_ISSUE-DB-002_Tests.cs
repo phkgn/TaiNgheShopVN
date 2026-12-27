@@ -75,6 +75,7 @@ public class AuditFix_ISSUE_DB_002_Tests
         {
             await using var db = new AppDbContext(Options(dbPath));
             await db.Database.MigrateAsync();
+            BaselineCatalogSeed.Seed(db);
 
             var drift = await FindDriftAsync(db);
             Assert.True(drift.Count == 0,
@@ -110,6 +111,7 @@ public class AuditFix_ISSUE_DB_002_Tests
                 // Temporarily add them to seed via current EF model, then drop before applying real migrations.
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"Products\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
                 await db.Database.ExecuteSqlRawAsync("ALTER TABLE \"ProductVariants\" ADD COLUMN \"IsActive\" INTEGER NOT NULL DEFAULT 1;");
+                BaselineCatalogSeed.Seed(db);
 
                 // Simulate existing drifted database rows (seed Product 1 + live drift rows).
                 await db.Database.ExecuteSqlRawAsync("UPDATE Products SET Stock = 0 WHERE Id = 1;");
@@ -181,6 +183,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
 
                 // Product 1: variants = 25 + 10 = 35, Product.Stock stale 2 -> NOT low stock.
                 await db.Database.ExecuteSqlRawAsync("UPDATE Products SET Stock = 2 WHERE Id = 1;");
@@ -271,6 +274,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
                 await db.Database.ExecuteSqlRawAsync("UPDATE ProductVariants SET Stock = 0 WHERE ProductId = 1;");
                 await db.Database.ExecuteSqlRawAsync("UPDATE Products SET Stock = 100 WHERE Id = 1;");
             }
@@ -309,6 +313,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
                 var product = new Product { Name = "DB002 Adjust Guard", Price = 1_000_000, Stock = 0 };
                 product.Variants.Add(new ProductVariant
                 {
@@ -364,6 +369,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
                 var product = new Product { Name = "DB002 Write Invariant", Price = 1_000_000, Stock = 15 };
                 var a = new ProductVariant
                 {
@@ -470,6 +476,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
                 var plain10 = new Product { Name = "DB002 Plain 10", Price = 1_000_000, Stock = 10, CategoryId = 4 };
                 var plain0 = new Product { Name = "DB002 Plain 0", Price = 1_000_000, Stock = 0, CategoryId = 4 };
                 var plain3 = new Product { Name = "DB002 Plain 3", Price = 1_000_000, Stock = 3, CategoryId = 3 };
@@ -585,6 +592,7 @@ public class AuditFix_ISSUE_DB_002_Tests
             await using (var db = new AppDbContext(Options(dbPath)))
             {
                 await db.Database.MigrateAsync();
+                BaselineCatalogSeed.Seed(db);
 
                 var product = new Product { Name = "DB002 Deleted Variant Multi", Price = 1_000_000, Stock = 15 };
                 var a = new ProductVariant
