@@ -97,6 +97,7 @@ public class ProductsController : Controller
         if (product is null) return NotFound();
 
         product.IsActive = !product.IsActive;
+        product.ConcurrencyStamp = Guid.NewGuid().ToString();
         await _db.SaveChangesAsync();
 
         CatalogSuggestCache.Invalidate(HttpContext);
