@@ -6,6 +6,8 @@
     var steps = TaiNgheVN.Core.Entities.OrderStateMachine.TimelineSteps;
     var currentRank = TaiNgheVN.Core.Entities.OrderStateMachine.GetTimelineStepIndex(Model.Status);
     var isCancelled = Model.Status == TaiNgheVN.Core.Entities.OrderStatus.Cancelled;
+    var canRejectBankTransfer = TaiNgheVN.Core.Entities.OrderStateMachine.CanRejectBankTransferClaim(Model);
+    var canConfirmCancelRefund = TaiNgheVN.Core.Entities.OrderStateMachine.CanConfirmCancelRefund(Model);
 }
 
 <nav aria-label="breadcrumb">
@@ -106,6 +108,72 @@
                         <i class="bi bi-credit-card-2-front"></i>
                         Đơn thanh toán trực tuyến chưa có chứng từ thanh toán (@TaiNgheVN.Core.Entities.PaymentStatusHelper.GetDisplayName(Model.PaymentStatus)).
                         Chưa thể xác nhận/giao hàng cho đến khi đối soát thanh toán.
+                    </div>
+                }
+
+                @if (canConfirmCancelRefund)
+                {
+                    var refundOwed = Model.PaidAmount ?? Model.DiscountedTotal;
+                    <div class="alert alert-warning mt-3 mb-0" role="alert">
+                        <div class="fw-semibold mb-1">
+                            <i class="bi bi-exclamation-triangle"></i>
+                            Đơn đã hủy nhưng khách đã thanh toán — cần hoàn tiền!
+                        </div>
+                        <p class="small mb-2">
+                            Số tiền cần hoàn: <strong>@refundOwed.ToString("N0") ₫</strong>.
+                            Vui lòng chuyển khoản hoàn tiền cho khách rồi xác nhận bên dưới.
+                        </p>
+                        <form asp-action="ConfirmCancelRefund" method="post" class="d-grid gap-2"
+                              data-confirm="Xác nhận đã hoàn tiền cho khách? Số tiền hoàn sẽ được ghi nhận vào đơn hàng.">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="orderId" value="@Model.Id" />
+                            <div>
+                                <label class="form-label small mb-1" for="cancelRefundMethod">Phương thức hoàn tiền <span class="text-danger">*</span></label>
+                                <input id="cancelRefundMethod" type="text" name="refundMethod" required maxlength="@TaiNgheVN.Core.Entities.ReturnRequest.RefundMethodMaxLength"
+                                       class="form-control form-control-sm" placeholder="Ví dụ: Chuyển khoản ngân hàng, Tiền mặt" />
+                            </div>
+                            <div>
+                                <label class="form-label small mb-1" for="cancelRefundTransactionRef">Mã giao dịch hoàn tiền (tuỳ chọn)</label>
+                                <input id="cancelRefundTransactionRef" type="text" name="refundTransactionRef" maxlength="@TaiNgheVN.Core.Entities.ReturnRequest.RefundTransactionRefMaxLength"
+                                       class="form-control form-control-sm" placeholder="Ví dụ: FT24123456789" />
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-warning">
+                                <i class="bi bi-cash-coin"></i> Xác nhận đã hoàn tiền
+                            </button>
+                        </form>
+                    </div>
+                }
+
+                @if (canRejectBankTransfer)
+                {
+                    <div class="alert alert-info mt-3 mb-0" role="alert">
+                        <div class="fw-semibold mb-1">
+                            <i class="bi bi-bank"></i>
+                            Khách đã báo chuyển khoản — đang chờ đối soát
+                        </div>
+                        <p class="small mb-2">
+                            Nếu chưa thấy giao dịch ngân hàng, hãy từ chối xác nhận chuyển khoản
+                            để mở lại luồng thanh toán (hoặc hủy đơn và hoàn kho).
+                        </p>
+                        <form asp-action="RejectBankTransfer" method="post" class="d-grid gap-2"
+                              data-confirm="Từ chối xác nhận chuyển khoản? Nếu chọn Hủy đơn, đơn sẽ bị hủy và hoàn kho.">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="orderId" value="@Model.Id" />
+                            <div>
+                                <label class="form-label small mb-1" for="rejectBankTransferReason">Lý do từ chối <span class="text-danger">*</span></label>
+                                <textarea id="rejectBankTransferReason" name="reason" required maxlength="300" rows="2"
+                                          class="form-control form-control-sm"
+                                          placeholder="Ví dụ: Chưa thấy giao dịch chuyển khoản đúng nội dung/số tiền"></textarea>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                <button type="submit" name="cancelOrder" value="false" class="btn btn-sm btn-outline-warning">
+                                    Từ chối xác nhận CK
+                                </button>
+                                <button type="submit" name="cancelOrder" value="true" class="btn btn-sm btn-danger">
+                                    Từ chối &amp; Hủy đơn
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 }
 

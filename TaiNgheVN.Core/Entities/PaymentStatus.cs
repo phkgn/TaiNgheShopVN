@@ -12,7 +12,8 @@ public enum PaymentStatus
     PendingConfirmation = 2,
     Paid = 3,
     Failed = 4,
-    Refunded = 5
+    Refunded = 5,
+    RefundPending = 6
 }
 
 public static class PaymentStatusHelper
@@ -42,6 +43,7 @@ public static class PaymentStatusHelper
         PaymentStatus.Paid => "Đã thanh toán",
         PaymentStatus.Failed => "Thanh toán thất bại",
         PaymentStatus.Refunded => "Đã hoàn tiền",
+        PaymentStatus.RefundPending => "Chờ hoàn tiền",
         _ => status.ToString()
     };
 
@@ -53,6 +55,7 @@ public static class PaymentStatusHelper
         PaymentStatus.Paid => "Đã TT",
         PaymentStatus.Failed => "Thất bại",
         PaymentStatus.Refunded => "Hoàn tiền",
+        PaymentStatus.RefundPending => "Chờ hoàn tiền",
         _ => status.ToString()
     };
 
@@ -64,6 +67,7 @@ public static class PaymentStatusHelper
         PaymentStatus.Paid => "bg-success",
         PaymentStatus.Failed => "bg-danger",
         PaymentStatus.Refunded => "bg-dark",
+        PaymentStatus.RefundPending => "bg-warning text-dark",
         _ => "bg-secondary"
     };
 }
@@ -85,8 +89,10 @@ public static class PaymentSessionPolicy
     {
         if (orderStatus != OrderStatus.Pending)
             return "Đơn hàng không còn ở trạng thái chờ thanh toán.";
-        if (paymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded)
-            return "Đơn hàng đã thanh toán hoặc đã hoàn tiền.";
+        if (paymentStatus is PaymentStatus.Paid or PaymentStatus.RefundPending or PaymentStatus.Refunded)
+            return paymentStatus == PaymentStatus.RefundPending
+                ? "Đơn hàng đang chờ hoàn tiền, không thể tạo phiên thanh toán mới."
+                : "Đơn hàng đã thanh toán hoặc đã hoàn tiền.";
         if (paymentStatus == PaymentStatus.PendingConfirmation)
             return "Đơn hàng đang chờ xác nhận chuyển khoản, không thể tạo phiên thanh toán mới.";
         if (!CanStart(orderStatus, paymentStatus))
