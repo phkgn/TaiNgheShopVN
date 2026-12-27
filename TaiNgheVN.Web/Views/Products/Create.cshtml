@@ -3,6 +3,7 @@
     Layout = "/Areas/Admin/Views/Shared/_AdminLayout.cshtml";
     ViewData["Title"] = "Thêm sản phẩm";
     var categories = ViewBag.Categories as IEnumerable<TaiNgheVN.Core.Entities.Category> ?? Enumerable.Empty<TaiNgheVN.Core.Entities.Category>();
+    var isAdmin = User.IsInRole("Admin");
 }
 
 <div class="admin-page-head">
@@ -53,7 +54,15 @@
         </div>
         <div class="col-md-6">
             <label asp-for="Stock" class="form-label">Tồn kho</label>
-            <input asp-for="Stock" class="form-control" type="number" placeholder="0" />
+            @if (isAdmin)
+            {
+                <input asp-for="Stock" class="form-control" type="number" placeholder="0" />
+            }
+            else
+            {
+                <input type="number" id="Stock" name="Stock" class="form-control" value="0" readonly disabled />
+                <div class="form-text">Manager tạo sản phẩm với tồn kho 0; Admin có thể nhập tồn kho ban đầu hoặc điều chỉnh sau tại Kho.</div>
+            }
             <span asp-validation-for="Stock" class="text-danger small"></span>
         </div>
 

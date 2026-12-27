@@ -107,6 +107,26 @@ public class StockService
         });
     }
 
+    /// <summary>
+    /// Chọn biến thể đích khi dòng đơn không còn VariantId hợp lệ nhưng sản phẩm đã có biến thể:
+    /// ưu tiên khớp VariantInfo snapshot ("Màu - Tùy chọn"), nếu không có thì chọn biến thể đầu tiên
+    /// theo Id để không làm mất số lượng hoàn kho và giữ invariant Product.Stock == SUM(variants).
+    /// </summary>
+    private static ProductVariant ResolveRestockVariant(Product product, string? variantInfo)
+    {
+        if (!string.IsNullOrWhiteSpace(variantInfo))
+        {
+            var info = variantInfo.Trim();
+            var byFullInfo = product.Variants.FirstOrDefault(v =>
+                string.Equals($"{v.Color} - {v.OptionName}", info, StringComparison.OrdinalIgnoreCase));
+            if (byFullInfo is not null) return byFullInfo;
+            var byColor = product.Variants.FirstOrDefault(v =>
+                string.Equals(v.Color, info, StringComparison.OrdinalIgnoreCase));
+            if (byColor is not null) return byColor;
+        }
+        return product.Variants.OrderBy(v => v.Id).First();
+    }
+
     private async Task ReloadProductWithVariantsAsync(Product product)
     {
         await _db.Entry(product).ReloadAsync();
@@ -221,23 +241,23 @@ public class StockService
                     AddLog(p.Id, v.Id, oi.Quantity, oldV, v.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id}");
                     p.SyncStockFromVariants();
                 }
+                else if (p.Variants.Count == 0)
+                {
+                    // Variant đã bị xóa và sản phẩm không còn variant nào: Product.Stock là SSOT,
+                    // hoàn số lượng vào đây để không mất tồn kho.
+                    var oldP = p.Stock;
+                    p.Stock += oi.Quantity;
+                    AddLog(p.Id, null, oi.Quantity, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa)");
+                }
                 else
                 {
-                    if (p.Variants.Count == 0)
-                    {
-                        // Variant đã bị xóa và sản phẩm không còn variant nào: Product.Stock là SSOT,
-                        // hoàn số lượng vào đây để không mất tồn kho.
-                        var oldP = p.Stock;
-                        p.Stock += oi.Quantity;
-                        AddLog(p.Id, null, oi.Quantity, oldP, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId, $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa)");
-                    }
-                    else
-                    {
-                        // SP còn variant khác: không được cộng Product.Stock vì sẽ phá invariant
-                        // Product.Stock == SUM(ProductVariant.Stock). Ghi log không thay đổi tồn để audit rõ.
-                        AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
-                            $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa — không hoàn kho vì sản phẩm còn biến thể khác)");
-                    }
+                    // Variant đã bị xóa nhưng SP còn variant khác: hoàn vào variant đích để không mất
+                    // số lượng và giữ invariant Product.Stock == SUM(ProductVariant.Stock).
+                    var fallback = ResolveRestockVariant(p, oi.VariantInfo);
+                    var oldV = fallback.Stock; fallback.Stock += oi.Quantity;
+                    AddLog(p.Id, fallback.Id, oi.Quantity, oldV, fallback.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
+                        $"Hủy đơn #{order.Id} (variant #{oi.VariantId} đã xóa — hoàn vào biến thể #{fallback.Id} {fallback.Color} - {fallback.OptionName})");
+                    p.SyncStockFromVariants();
                 }
             }
             else
@@ -249,8 +269,13 @@ public class StockService
                 }
                 else
                 {
-                    AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
-                        $"Hủy đơn #{order.Id} (không có VariantId — không hoàn kho vì sản phẩm còn biến thể khác)");
+                    // Không có VariantId (đơn cũ của plain product) nhưng SP nay có biến thể: hoàn vào
+                    // variant đích thay vì ghi log 0-delta và làm mất số lượng hoàn kho.
+                    var fallback = ResolveRestockVariant(p, oi.VariantInfo);
+                    var oldV = fallback.Stock; fallback.Stock += oi.Quantity;
+                    AddLog(p.Id, fallback.Id, oi.Quantity, oldV, fallback.Stock, StockChangeType.CancelReturn, $"Order#{order.Id}", performedBy, userId,
+                        $"Hủy đơn #{order.Id} (không có VariantId — hoàn vào biến thể #{fallback.Id} {fallback.Color} - {fallback.OptionName})");
+                    p.SyncStockFromVariants();
                 }
             }
             p.ConcurrencyStamp = NewConcurrencyStamp();
@@ -337,81 +362,63 @@ public class StockService
         var p = await _db.Products.Include(x => x.Variants).FirstOrDefaultAsync(x => x.Id == productId);
         if (p is null || qty <= 0) return;
 
-        var variant = variantId > 0 ? p.Variants.FirstOrDefault(x => x.Id == variantId) : null;
-        // Idempotency theo ReferenceId: không cộng kho lần 2 nếu dòng hàng này đã được hoàn
-        // cho cùng reference (ví dụ Return#id bị gọi lại). Kiểm tra cả log đang chờ SaveChanges.
-        if (variant is not null)
+        var matchedVariant = variantId > 0 ? p.Variants.FirstOrDefault(x => x.Id == variantId) : null;
+        var productLevel = matchedVariant is null && p.Variants.Count == 0;
+        var restockVariant = matchedVariant;
+        string? logMarker = null;
+        if (restockVariant is null && !productLevel)
         {
-            var existsLocally = _db.StockLogs.Local.Any(l =>
-                l.Type == StockChangeType.CancelReturn &&
-                l.ReferenceId == reference &&
-                l.ProductId == productId &&
-                l.VariantId == variantId);
-            if (existsLocally || await _db.StockLogs.AsNoTracking().AnyAsync(l =>
-                    l.Type == StockChangeType.CancelReturn &&
-                    l.ReferenceId == reference &&
-                    l.ProductId == productId &&
-                    l.VariantId == variantId))
-                return;
+            // VariantId null/0 hoặc trỏ tới variant đã xóa nhưng SP nay có biến thể: hoàn vào một
+            // biến thể cụ thể để không mất số lượng hoàn kho và giữ invariant Product.Stock == SUM(variants).
+            restockVariant = ResolveRestockVariant(p, null);
+            logMarker = variantId > 0 ? $"variant #{variantId} đã xóa" : "không có VariantId";
         }
-        else
+        else if (productLevel && variantId > 0)
         {
-            var deletedVariantMarker = variantId > 0 ? $"variant #{variantId} đã xóa" : null;
-            bool MatchesProductLevelLog(StockLog l) =>
-                l.Type == StockChangeType.CancelReturn &&
-                l.ReferenceId == reference &&
-                l.ProductId == productId &&
-                l.VariantId == null &&
-                (l.Note == null || !l.Note.StartsWith("Sync từ variant")) &&
-                (deletedVariantMarker == null || (l.Note != null && l.Note.Contains(deletedVariantMarker)));
-            if (_db.StockLogs.Local.Any(MatchesProductLevelLog) ||
-                await _db.StockLogs.AsNoTracking().AnyAsync(l =>
-                    l.Type == StockChangeType.CancelReturn &&
-                    l.ReferenceId == reference &&
-                    l.ProductId == productId &&
-                    l.VariantId == null &&
-                    (l.Note == null || !l.Note.StartsWith("Sync từ variant")) &&
-                    (deletedVariantMarker == null || (l.Note != null && l.Note.Contains(deletedVariantMarker)))))
-                return;
+            logMarker = $"variant #{variantId} đã xóa";
         }
 
-        if (variantId > 0)
+        var targetVariantId = restockVariant?.Id;
+        // Idempotency theo ReferenceId: không cộng kho lần 2 nếu dòng hàng này đã được hoàn
+        // cho cùng reference (ví dụ Return#id bị gọi lại). Kiểm tra cả log đang chờ SaveChanges.
+        bool MatchesExistingLog(StockLog l) =>
+            l.Type == StockChangeType.CancelReturn &&
+            l.ReferenceId == reference &&
+            l.ProductId == productId &&
+            l.VariantId == targetVariantId &&
+            (logMarker is null || (l.Note != null && l.Note.Contains(logMarker, StringComparison.Ordinal))) &&
+            (targetVariantId is not null || l.Note is null || !l.Note.StartsWith("Sync từ variant", StringComparison.Ordinal));
+        if (_db.StockLogs.Local.Any(MatchesExistingLog))
+            return;
+
+        var existingLogQuery = _db.StockLogs.AsNoTracking().Where(l =>
+            l.Type == StockChangeType.CancelReturn &&
+            l.ReferenceId == reference &&
+            l.ProductId == productId &&
+            l.VariantId == targetVariantId);
+        if (logMarker is not null)
+            existingLogQuery = existingLogQuery.Where(l => l.Note != null && l.Note.Contains(logMarker));
+        if (targetVariantId is null)
+            existingLogQuery = existingLogQuery.Where(l => l.Note == null || !l.Note.StartsWith("Sync từ variant"));
+        if (await existingLogQuery.AnyAsync())
+            return;
+
+        if (restockVariant is not null)
         {
-            if (variant is not null)
-            {
-                var oldV = variant.Stock; variant.Stock += qty;
-                AddLog(p.Id, variant.Id, qty, oldV, variant.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
-                p.SyncStockFromVariants();
-            }
-            else
-            {
-                if (p.Variants.Count == 0)
-                {
-                    // Variant đã bị xóa và sản phẩm không còn variant nào: Product.Stock là SSOT.
-                    var oldP = p.Stock;
-                    p.Stock += qty;
-                    AddLog(p.Id, null, qty, oldP, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, $"{note} (variant #{variantId} đã xóa)");
-                }
-                else
-                {
-                    // SP còn variant khác: giữ invariant Product.Stock == SUM(variants), ghi log không đổi tồn.
-                    AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId,
-                        $"{note} (variant #{variantId} đã xóa — không hoàn kho vì sản phẩm còn biến thể khác)");
-                }
-            }
+            var oldV = restockVariant.Stock;
+            restockVariant.Stock += qty;
+            var restockNote = matchedVariant is not null
+                ? note
+                : $"{note} ({logMarker} — hoàn vào biến thể #{restockVariant.Id} {restockVariant.Color} - {restockVariant.OptionName})";
+            AddLog(p.Id, restockVariant.Id, qty, oldV, restockVariant.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, restockNote);
+            p.SyncStockFromVariants();
         }
         else
         {
-            if (p.Variants.Count == 0)
-            {
-                var old = p.Stock; p.Stock += qty;
-                AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, note);
-            }
-            else
-            {
-                AddLog(p.Id, null, 0, p.Stock, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId,
-                    $"{note} (không có VariantId — không hoàn kho vì sản phẩm còn biến thể khác)");
-            }
+            var old = p.Stock;
+            p.Stock += qty;
+            var productNote = logMarker is null ? note : $"{note} ({logMarker})";
+            AddLog(p.Id, null, qty, old, p.Stock, StockChangeType.CancelReturn, reference, performedBy, userId, productNote);
         }
         p.ConcurrencyStamp = NewConcurrencyStamp();
         InvalidateSuggestCache();
@@ -423,7 +430,7 @@ public class StockService
     /// không thuộc sản phẩm, variantId không hợp lệ, hoặc điều chỉnh product-level trên sản phẩm
     /// có biến thể; ném <see cref="ArgumentOutOfRangeException"/> khi newStock âm.
     /// </summary>
-    public async Task<StockAdjustResult> AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note)
+    public async Task<StockAdjustResult> AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note, bool invalidateCache = true)
     {
         if (newStock < 0)
             throw new ArgumentOutOfRangeException(nameof(newStock), "Tồn kho không được âm.");
@@ -446,7 +453,7 @@ public class StockService
             var oldP = p.Stock;
             p.SyncStockFromVariants();
             p.ConcurrencyStamp = NewConcurrencyStamp();
-            InvalidateSuggestCache();
+            if (invalidateCache) InvalidateSuggestCache();
             return new StockAdjustResult(p.Id, v.Id, oldV, newStock, oldP, p.Stock);
         }
 
@@ -458,7 +465,7 @@ public class StockService
         AddLog(p.Id, null, newStock - old, old, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
         p.Stock = newStock;
         p.ConcurrencyStamp = NewConcurrencyStamp();
-        InvalidateSuggestCache();
+        if (invalidateCache) InvalidateSuggestCache();
         return new StockAdjustResult(p.Id, 0, old, newStock, old, newStock);
     }
 }
