@@ -551,7 +551,31 @@ public class UsersController : Controller
             // Orders have SetNull — they won't be deleted, just UserId becomes null
             var email = user.Email;
 
-            var result = await _userManager.DeleteAsync(user);
+            // Restrict FKs referencing AppUser cannot be cascaded or nulled, so deleting a
+            // customer with return requests or point ledger entries would throw DbUpdateException.
+            if (await _db.ReturnRequests.AnyAsync(r => r.UserId == userId)
+                || await _db.PointTransactions.AnyAsync(p => p.UserId == userId))
+            {
+                TempData["Error"] = "Không thể xoá tài khoản vì người dùng đã có yêu cầu trả hàng hoặc giao dịch điểm. Vui lòng khoá tài khoản thay vì xoá.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            IdentityResult result;
+            try
+            {
+                result = await _userManager.DeleteAsync(user);
+            }
+            catch (DbUpdateException)
+            {
+                if (tx is not null)
+                {
+                    await tx.RollbackAsync();
+                    _db.ChangeTracker.Clear();
+                }
+                TempData["Error"] = "Không thể xoá tài khoản do còn dữ liệu liên quan. Vui lòng khoá tài khoản thay vì xoá.";
+                return RedirectToAction(nameof(Index));
+            }
+
             if (result.Succeeded)
             {
                 _audit.AddLog("Delete", "User", user.Id,
