@@ -23,6 +23,13 @@ public class ReportsController : Controller
 
     private static readonly OrderStatus[] ValidRevenue = [OrderStatus.Confirmed, OrderStatus.Processing, OrderStatus.Shipped, OrderStatus.Delivered];
 
+    /// <summary>
+    /// Doanh thu hợp lệ chỉ tính đơn fulfillment chưa hủy. Đơn Cancelled + RefundPending
+    /// (đã hủy nhưng còn nghĩa vụ hoàn tiền) không bao giờ là doanh thu ròng hợp lệ.
+    /// </summary>
+    private static bool CountsAsNetValidRevenue(Order order) =>
+        ValidRevenue.Contains(order.Status) && order.Status != OrderStatus.Cancelled;
+
     private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime from, DateTime to)
     {
         var fromUtc = from.Date.StoreDateStartUtc();
@@ -32,7 +39,7 @@ public class ReportsController : Controller
             .Include(o => o.OrderLogs)
             .ToListAsync();
 
-        var rev = orders.Where(o => ValidRevenue.Contains(o.Status))
+        var rev = orders.Where(CountsAsNetValidRevenue)
             .GroupBy(o => o.OrderDate.ToLocalFromUtc().Date).OrderBy(g => g.Key)
             .Select(g => new RevenueRow(g.Key, g.Count(), g.Sum(OrderMath.NetRevenue))).ToList();
 
