@@ -359,16 +359,6 @@ public class ReturnsController : Controller
                 ? Math.Min(r.RefundAmount, calculation.MaxAdditionalRefund)
                 : calculation.TotalRefund;
 
-            var alreadyRevoked = 0;
-            foreach (var other in priorCompleted)
-            {
-                var otherRevoked = other.PointsRevoked > 0
-                    ? other.PointsRevoked
-                    : OrderMath.RevokePoints(order.PointsEarned, other.RefundAmount, goodsPaidTotal);
-                alreadyRevoked += Math.Max(0, otherRevoked);
-            }
-            alreadyRevoked = Math.Min(Math.Max(0, order.PointsEarned), alreadyRevoked);
-
             var stockLines = new List<(OrderItem Item, int Qty)>();
             foreach (var line in calculation.Lines)
             {
@@ -394,31 +384,43 @@ public class ReturnsController : Controller
                 })
                 .ToList();
 
-            // Thu hồi điểm tương ứng tỷ lệ hoàn, nhưng không vượt quá số điểm còn lại của đơn.
-            var remainingPoints = Math.Max(0, order.PointsEarned - alreadyRevoked);
+            // Thu hồi điểm theo lũy kế đã hoàn: mục tiêu tính trên (đã hoàn + đợt này)
+            // so với GoodsPaidTotal, trừ số điểm đã thu hồi trước đó của cùng đơn để
+            // nhiều đợt hoàn không bị thiếu điểm do làm tròn hay thu trùng.
+            var revokedLedgerPoints = await _db.PointTransactions.AsNoTracking()
+                .Where(t => t.OrderId == order.Id && t.Type == PointTransactionType.Revoked)
+                .Select(t => t.RequestedPoints)
+                .ToListAsync();
+            var ledgerRevokedPoints = revokedLedgerPoints.Sum(p => (long)Math.Max(0, p));
+            var priorRequestRevokedPoints = priorCompleted.Sum(other => (long)Math.Max(0, other.PointsRevoked));
+            var alreadyRevokedPoints = (int)Math.Min(
+                Math.Max(0, order.PointsEarned),
+                Math.Max(ledgerRevokedPoints, priorRequestRevokedPoints));
+            var pointsToRevokeNow = OrderMath.PointsToRevokeNow(
+                order.PointsEarned,
+                newRefundedAmount,
+                goodsPaidTotal,
+                alreadyRevokedPoints);
             var pointsRevoked = 0;
             var pointsCollected = 0;
             var pointsDebtAdded = 0;
             var pointsBalanceAfter = 0;
             var pointsDebtAfter = 0;
-            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 && refund > 0)
+            if (!string.IsNullOrEmpty(order.UserId) && order.PointsEarned > 0 && goodsPaidTotal > 0 &&
+                newRefundedAmount > 0 && pointsToRevokeNow > 0)
             {
-                var revoke = Math.Min(OrderMath.RevokePoints(order.PointsEarned, refund, goodsPaidTotal), remainingPoints);
-                if (revoke > 0)
+                var buyer = await _db.Users.FindAsync(order.UserId);
+                if (buyer is not null)
                 {
-                    var buyer = await _db.Users.FindAsync(order.UserId);
-                    if (buyer is not null)
+                    var mutation = await new MembershipPointsService(_db)
+                        .RevokeForReturnAsync(buyer, pointsToRevokeNow, order, r.Id, completedBy);
+                    if (mutation is not null)
                     {
-                        var mutation = await new MembershipPointsService(_db)
-                            .RevokeForReturnAsync(buyer, revoke, order, r.Id, completedBy);
-                        if (mutation is not null)
-                        {
-                            pointsRevoked = revoke;
-                            pointsCollected = Math.Max(0, -mutation.PointsDelta);
-                            pointsDebtAdded = Math.Max(0, mutation.DebtDelta);
-                            pointsBalanceAfter = mutation.BalanceAfter;
-                            pointsDebtAfter = mutation.DebtAfter;
-                        }
+                        pointsRevoked = pointsToRevokeNow;
+                        pointsCollected = Math.Max(0, -mutation.PointsDelta);
+                        pointsDebtAdded = Math.Max(0, mutation.DebtDelta);
+                        pointsBalanceAfter = mutation.BalanceAfter;
+                        pointsDebtAfter = mutation.DebtAfter;
                     }
                 }
             }

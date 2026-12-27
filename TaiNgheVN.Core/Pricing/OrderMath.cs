@@ -203,6 +203,35 @@ public static class OrderMath
     }
 
     /// <summary>
+    /// Số điểm tích lũy cần thu hồi lũy kế theo tổng tiền hàng đã hoàn (không gồm ship).
+    /// Hoàn đủ GoodsPaidTotal luôn thu hồi đúng PointsEarned, tránh thiếu điểm do
+    /// làm tròn độc lập từng đợt hoàn trả một phần.
+    /// </summary>
+    public static int CumulativeRevokePoints(int pointsEarned, long cumulativeRefunded, long orderGoodsPaidTotal)
+    {
+        if (pointsEarned <= 0 || cumulativeRefunded <= 0 || orderGoodsPaidTotal <= 0) return 0;
+        if (cumulativeRefunded >= orderGoodsPaidTotal) return pointsEarned;
+        var raw = (decimal)pointsEarned * cumulativeRefunded / orderGoodsPaidTotal;
+        var revoke = (int)Math.Round(raw, RoundingPolicy);
+        if (revoke < 0) revoke = 0;
+        return Math.Min(pointsEarned, revoke);
+    }
+
+    /// <summary>
+    /// Số điểm cần thu hồi ngay cho đợt hoàn hiện tại = mục tiêu lũy kế trừ số điểm
+    /// đã thu hồi trước đó của cùng đơn hàng.
+    /// </summary>
+    public static int PointsToRevokeNow(
+        int pointsEarned,
+        long cumulativeRefunded,
+        long orderGoodsPaidTotal,
+        int alreadyRevokedPoints)
+    {
+        var target = CumulativeRevokePoints(pointsEarned, cumulativeRefunded, orderGoodsPaidTotal);
+        return Math.Max(0, target - Math.Max(0, alreadyRevokedPoints));
+    }
+
+    /// <summary>
     /// Chia điểm thưởng khi đơn giao thành công: trừ công nợ điểm trước, phần còn lại mới cộng ví.
     /// </summary>
     public static (int DebtSettled, int BalanceCredited) SplitEarnedPoints(int pointsEarned, int outstandingDebt)
