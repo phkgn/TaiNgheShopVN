@@ -49,8 +49,10 @@ public class CheckoutViewModel
     public long ShippingFee { get; set; }
     public string? ShippingZone { get; set; }
     public string? ShippingEstimatedDays { get; set; }
+    public bool HasShippingQuote { get; set; }
 
     public long GrandTotal { get; set; }
+    public string? QuoteSignature { get; set; }
     public string? MembershipLevel { get; set; }
     public string? MembershipBadgeClass { get; set; }
 

@@ -316,6 +316,14 @@ public class ProductsController : Controller
         ValidateProductMetadata(product);
         NormalizeAndValidateSale(product);
         await ValidateCategoryExistsAsync(product);
+
+        var isAdmin = User.IsInRole("Admin");
+        var initialStock = product.Stock;
+        if (!isAdmin && initialStock != 0)
+        {
+            ModelState.AddModelError(nameof(Product.Stock), "Chỉ Admin được nhập tồn kho ban đầu khi tạo sản phẩm.");
+        }
+
         if (!ModelState.IsValid)
         {
             ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
@@ -362,13 +370,25 @@ public class ProductsController : Controller
             }
         }
 
+        var performedBy = User.Identity?.Name ?? "Admin";
+        var userId = _userManager.GetUserId(User) ?? string.Empty;
+
         await using var transaction = _db.Database.IsRelational()
             ? await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
             : null;
         try
         {
+            // Tồn ban đầu phải đi qua StockService để luôn có StockLog; lưu product với Stock = 0 trước.
+            if (isAdmin && initialStock > 0) product.Stock = 0;
             await _repo.AddAsync(product);
             await _repo.SaveChangesAsync();
+
+            if (isAdmin && initialStock > 0)
+            {
+                await _stock.AdjustAsync(product.Id, 0, initialStock, performedBy, userId,
+                    "Tồn kho ban đầu khi tạo sản phẩm", invalidateCache: false);
+                await _repo.SaveChangesAsync();
+            }
 
             // Save gallery image records in the same DB transaction; files are cleaned up on failure.
             if (savedGalleryUrls.Count > 0)
@@ -390,6 +410,7 @@ public class ProductsController : Controller
             await RollbackQuietlyAsync(transaction);
             await DeleteFilesBestEffortAsync(newlySavedFiles);
             _db.ChangeTracker.Clear();
+            product.Stock = initialStock;
             _logger?.LogWarning(ex, "Không thể tạo sản phẩm do vi phạm ràng buộc khóa ngoại.");
             AddModelErrorOnce(nameof(Product.CategoryId), CategoryNotFoundMessage);
             ViewBag.Categories = await _db.Categories.OrderBy(c => c.SortOrder).ToListAsync();
@@ -528,14 +549,22 @@ public class ProductsController : Controller
         }
 
         var hadVariants = existing.Variants.Count > 0;
+        var newVariantsStockTotal = postedNewVariants.Sum(v => v.Stock);
         var stockChangeRequested =
             postedExistingPairs.Any(p => p.Posted.Stock != p.Existing.Stock)
             || postedNewVariants.Any(v => v.Stock != 0)
+            || (!hadVariants && postedNewVariants.Count > 0 && newVariantsStockTotal != existing.Stock)
             || (!hadVariants && postedVariants.Count == 0 && product.Stock != existing.Stock);
         if (stockChangeRequested && !User.IsInRole("Admin"))
         {
             ModelState.AddModelError(string.Empty,
                 "Chỉ Admin được điều chỉnh tồn kho. Vui lòng dùng màn hình Kho → Điều chỉnh tồn kho.");
+        }
+
+        if (!hadVariants && postedNewVariants.Count > 0 && existing.Stock > 0 && newVariantsStockTotal == 0)
+        {
+            ModelState.AddModelError(string.Empty,
+                $"Sản phẩm đang có tồn kho {existing.Stock}. Vui lòng phân bổ tồn kho cho biến thể mới (tổng tồn biến thể > 0) hoặc điều chỉnh tồn kho sản phẩm về 0 tại Kho → Điều chỉnh tồn kho trước khi thêm biến thể.");
         }
 
         if (seenSkus.Count > 0)
@@ -679,6 +708,17 @@ public class ProductsController : Controller
                 ev.SKU = pv.SKU;
             }
 
+            var stockNote = $"Sửa sản phẩm \"{existing.Name}\"";
+
+            // Plain product → first variants: chuyển tồn product-level sang variant-level qua
+            // StockService trước khi thêm variant, để StockLog ghi nhận -existing.Stock ở
+            // VariantId = null (sau đó +postedStock cho từng variant mới) thay vì âm thầm xóa tồn.
+            if (!hadVariants && postedNewVariants.Count > 0 && existing.Stock > 0)
+            {
+                await _stock.AdjustAsync(existing.Id, 0, 0, performedBy, userId,
+                    $"{stockNote} (chuyển tồn sản phẩm sang biến thể)");
+            }
+
             // Add new variants with Stock = 0 trước; tồn ban đầu được áp dụng qua StockService sau SaveChanges.
             var addedVariants = new List<(ProductVariant Entity, int PostedStock)>();
             foreach (var pv in postedNewVariants)
@@ -697,8 +737,6 @@ public class ProductsController : Controller
                 existing.Variants.Add(nv);
                 addedVariants.Add((nv, pv.Stock));
             }
-
-            var stockNote = $"Sửa sản phẩm \"{existing.Name}\"";
 
             // Thay đổi tồn của variant hiện có: ghi StockLog Adjust + sync Product.Stock = SUM(variants)
             foreach (var (ev, pv) in postedExistingPairs)
@@ -720,13 +758,6 @@ public class ProductsController : Controller
             {
                 if (postedStock > 0)
                     await _stock.AdjustAsync(existing.Id, nv.Id, postedStock, performedBy, userId, stockNote);
-            }
-            if (!hadVariants && addedVariants.Count > 0)
-            {
-                var newTotal = addedVariants.Sum(a => a.PostedStock);
-                if (existing.Stock != newTotal)
-                    await _stock.AdjustAsync(existing.Id, addedVariants[0].Entity.Id, addedVariants[0].PostedStock,
-                        performedBy, userId, stockNote);
             }
             if (addedVariants.Count > 0)
                 await _repo.SaveChangesAsync();
@@ -932,6 +963,12 @@ public class ProductsController : Controller
         if (await _repo.HasReferencesAsync(id))
         {
             TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng hoặc phiếu nhập kho.";
+            return RedirectToAction("Index", "Products", new { area = "Admin" });
+        }
+
+        if (!User.IsInRole("Admin") && product.EffectiveStock > 0)
+        {
+            TempData["Error"] = $"Không thể xóa sản phẩm \"{product.Name}\" vì còn tồn kho {product.EffectiveStock}. Chỉ Admin hoặc sau khi điều chỉnh tồn kho về 0 mới được xóa.";
             return RedirectToAction("Index", "Products", new { area = "Admin" });
         }
 

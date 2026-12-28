@@ -113,6 +113,7 @@ public class AuditFix_ISSUE_CART_004_Tests
         var db = sp.GetRequiredService<AppDbContext>();
         // DB-011 guard: build the SQLite schema through the real EF migrations.
         db.Database.Migrate();
+        BaselineCatalogSeed.Seed(db);
         return new DisposableEnv(connection, sp, db);
     }
 

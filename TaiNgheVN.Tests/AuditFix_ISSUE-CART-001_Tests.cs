@@ -223,6 +223,7 @@ public class AuditFix_ISSUE_CART_001_Tests
         var sp = services.BuildServiceProvider();
         var db = sp.GetRequiredService<AppDbContext>();
         db.Database.Migrate();
+        BaselineCatalogSeed.Seed(db);
         var roleManager = sp.GetRequiredService<RoleManager<IdentityRole>>();
         Assert.True(roleManager.CreateAsync(new IdentityRole("Customer")).GetAwaiter().GetResult().Succeeded);
         return new DisposableEnv(connection, sp, db, auth);
@@ -595,5 +596,62 @@ public class AuditFix_ISSUE_CART_001_Tests
         Assert.IsType<RedirectToActionResult>(result);
         Assert.Equal(0, await env.Db.UserCarts.AsNoTracking().CountAsync(c => c.UserId == user.Id));
         Assert.DoesNotContain(SessionCartKey, h.Session.Keys);
+    }
+}
+
+/// <summary>
+/// Explicit baseline catalog for test databases after migration. B3 removed the demo
+/// Products/ProductVariants/Coupons from InitFull, so tests that rely on stable IDs
+/// (Product 1 = Sony WH-1000XM5 with variants 1/2, WELCOME10, etc.) seed them here.
+/// </summary>
+internal static class BaselineCatalogSeed
+{
+    public static void Seed(AppDbContext db)
+    {
+        if (!db.Categories.Any())
+        {
+            db.Categories.AddRange(
+                new Category { Id = 1, Name = "Over-ear", Description = "Tai nghe trùm đầu, âm thanh rộng, thoải mái đeo lâu.", SortOrder = 1 },
+                new Category { Id = 2, Name = "In-ear (TWS)", Description = "Tai nghe true wireless nhỏ gọn, tiện lợi di chuyển.", SortOrder = 2 },
+                new Category { Id = 3, Name = "Gaming", Description = "Tai nghe gaming với mic chống ồn, âm thanh vòm.", SortOrder = 3 },
+                new Category { Id = 4, Name = "Sport", Description = "Tai nghe thể thao chống nước, ôm khít tai.", SortOrder = 4 });
+            db.SaveChanges();
+        }
+
+        if (!db.Coupons.Any())
+        {
+            db.Coupons.AddRange(
+                new Coupon { Id = 1, Code = "WELCOME10", DiscountPercent = 10, MinOrderAmount = 0, MaxUsage = 0, IsActive = true },
+                new Coupon { Id = 2, Code = "VIP20", DiscountPercent = 20, MinOrderAmount = 5_000_000, MaxUsage = 50, IsActive = true },
+                new Coupon { Id = 3, Code = "SALE15", DiscountPercent = 15, MinOrderAmount = 3_000_000, MaxUsage = 100, IsActive = true });
+            db.SaveChanges();
+        }
+
+        if (!db.Products.Any())
+        {
+            db.Products.AddRange(
+                new Product { Id = 1, Name = "Sony WH-1000XM5", Brand = "Sony", Price = 8_490_000, Stock = 35, CategoryId = 1, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow },
+                new Product { Id = 2, Name = "Apple AirPods Pro 2", Brand = "Apple", Price = 6_190_000, SalePrice = 5_490_000, SaleEndDate = new DateTime(2026, 12, 31), Stock = 40, CategoryId = 2, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow },
+                new Product { Id = 3, Name = "Samsung Galaxy Buds2 Pro", Brand = "Samsung", Price = 4_490_000, Stock = 30, CategoryId = 2, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow },
+                new Product { Id = 4, Name = "SteelSeries Arctis Nova Pro", Brand = "SteelSeries", Price = 7_990_000, SalePrice = 6_990_000, SaleEndDate = new DateTime(2026, 6, 30), Stock = 15, CategoryId = 3, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow },
+                new Product { Id = 5, Name = "JBL Endurance Peak 3", Brand = "JBL", Price = 2_990_000, Stock = 50, CategoryId = 4, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow },
+                new Product { Id = 6, Name = "Bose QuietComfort Ultra", Brand = "Bose", Price = 9_290_000, Stock = 20, CategoryId = 1, ConcurrencyStamp = Guid.NewGuid().ToString(), CreatedDate = DateTime.UtcNow });
+            db.SaveChanges();
+
+            db.ProductVariants.AddRange(
+                new ProductVariant { Id = 1, ProductId = 1, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 8_490_000, Stock = 25, SKU = "SONY-XM5-BLK" },
+                new ProductVariant { Id = 2, ProductId = 1, Color = "Bạc", OptionName = "Mặc định", PriceType = "fixed", Price = 8_490_000, Stock = 10, SKU = "SONY-XM5-SLV" },
+                new ProductVariant { Id = 3, ProductId = 2, Color = "Trắng", OptionName = "Mặc định", PriceType = "fixed", Price = 6_190_000, Stock = 20, SKU = "APP-AIRPOD2-WHT" },
+                new ProductVariant { Id = 4, ProductId = 2, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 5_490_000, Stock = 20, SKU = "APP-AIRPOD2-BLK" },
+                new ProductVariant { Id = 5, ProductId = 3, Color = "Tím", OptionName = "Mặc định", PriceType = "fixed", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-PRP" },
+                new ProductVariant { Id = 6, ProductId = 3, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 4_490_000, Stock = 15, SKU = "SAM-BUDS2P-BLK" },
+                new ProductVariant { Id = 7, ProductId = 4, Color = "Đen", OptionName = "Có Mic - 3.5mm", PriceType = "fixed", Price = 7_990_000, Stock = 8, SKU = "STL-NOVA-MIC35" },
+                new ProductVariant { Id = 8, ProductId = 4, Color = "Đen", OptionName = "Có Mic - USB-C", PriceType = "fixed", Price = 8_490_000, Stock = 7, SKU = "STL-NOVA-MICUSB" },
+                new ProductVariant { Id = 9, ProductId = 5, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 2_990_000, Stock = 30, SKU = "JBL-PEAK3-BLK" },
+                new ProductVariant { Id = 10, ProductId = 5, Color = "Xanh", OptionName = "Mặc định", PriceType = "fixed", Price = 2_990_000, Stock = 20, SKU = "JBL-PEAK3-BLU" },
+                new ProductVariant { Id = 11, ProductId = 6, Color = "Đen", OptionName = "Mặc định", PriceType = "fixed", Price = 9_290_000, Stock = 12, SKU = "BOSE-QCU-BLK" },
+                new ProductVariant { Id = 12, ProductId = 6, Color = "Trắng", OptionName = "Mặc định", PriceType = "fixed", Price = 9_290_000, Stock = 8, SKU = "BOSE-QCU-WHT" });
+            db.SaveChanges();
+        }
     }
 }

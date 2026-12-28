@@ -609,6 +609,9 @@ document.addEventListener('DOMContentLoaded', function () {
             container.innerHTML = '<div class="text-danger text-center mt-3">Lỗi tải giỏ hàng</div>';
         }
     }
+    function isCheckoutPage() {
+        return window.location.pathname.toLowerCase().startsWith('/checkout');
+    }
     // Chỉ bind 1 lần trên container (listener ủy quyền theo click, không gắn lại sau mỗi lần render)
     function bindMiniCartActions() {
         const container = document.getElementById('minicartItemsContainer');
@@ -625,6 +628,7 @@ document.addEventListener('DOMContentLoaded', function () {
                 try { data = await postCartJson('/Cart/RemoveJson', { productId: pid, variantId: vid }); } catch (err) { data = null; }
                 if (data && data.success) {
                     if (window.showToast) showToast(data.message || 'Đã xóa khỏi giỏ.', 'success');
+                    if (isCheckoutPage()) { window.location.reload(); return; }
                 } else if (window.showToast) {
                     showToast((data && data.message) || 'Không thể xóa sản phẩm.', 'error');
                 }
@@ -638,6 +642,9 @@ document.addEventListener('DOMContentLoaded', function () {
             try { data = await postCartJson('/Cart/UpdateQuantityJson', { productId: pid, variantId: vid, quantity: qty }); } catch (err) { data = null; }
             if (!data || !data.success) {
                 if (window.showToast) showToast((data && data.message) || 'Không thể cập nhật số lượng.', 'error');
+            } else if (isCheckoutPage()) {
+                window.location.reload();
+                return;
             }
             await refreshMiniCart();
         });

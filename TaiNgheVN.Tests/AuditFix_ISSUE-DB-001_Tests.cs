@@ -127,7 +127,6 @@ public class AuditFix_ISSUE_DB_001_Tests
                 await db.Database.MigrateAsync();
 
                 var dbProducts = await db.Products.AsNoTracking()
-                    .Where(p => p.Id <= modelProducts.Count)
                     .OrderBy(p => p.Id)
                     .Select(p => new { p.Id, p.ConcurrencyStamp, p.CreatedDate })
                     .ToListAsync();
@@ -136,7 +135,6 @@ public class AuditFix_ISSUE_DB_001_Tests
                     dbProducts.Select(p => (p.Id, p.ConcurrencyStamp, p.CreatedDate)).ToList());
 
                 var dbVariants = await db.ProductVariants.AsNoTracking()
-                    .Where(v => v.Id <= modelVariants.Count)
                     .OrderBy(v => v.Id)
                     .Select(v => new { v.Id, v.PriceType, v.Price, v.Stock })
                     .ToListAsync();
@@ -144,16 +142,45 @@ public class AuditFix_ISSUE_DB_001_Tests
                     modelVariants,
                     dbVariants.Select(v => (v.Id, v.PriceType, v.Price, v.Stock)).ToList());
 
+                Assert.Empty(await db.Coupons.ToListAsync());
+
                 // Re-running Migrate must be a no-op for seed rows.
                 await db.Database.MigrateAsync();
                 var afterSecondMigrate = await db.Products.AsNoTracking()
-                    .Where(p => p.Id <= modelProducts.Count)
                     .OrderBy(p => p.Id)
                     .Select(p => new { p.Id, p.ConcurrencyStamp, p.CreatedDate })
                     .ToListAsync();
                 Assert.Equal(
                     modelProducts,
                     afterSecondMigrate.Select(p => (p.Id, p.ConcurrencyStamp, p.CreatedDate)).ToList());
+                Assert.Empty(await db.ProductVariants.ToListAsync());
+                Assert.Empty(await db.Coupons.ToListAsync());
+            }
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task FreshDatabase_Migrate_WithoutSeeding_LeavesDemoCatalogAndCouponsEmpty()
+    {
+        var dbPath = NewDbPath();
+        try
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={dbPath};Default Timeout=30")
+                .Options;
+
+            await using (var db = new AppDbContext(options))
+            {
+                await db.Database.MigrateAsync();
+
+                Assert.Empty(await db.Products.ToListAsync());
+                Assert.Empty(await db.ProductVariants.ToListAsync());
+                Assert.Empty(await db.Coupons.ToListAsync());
+                Assert.DoesNotContain(await db.Coupons.ToListAsync(), c => c.Code == "WELCOME10");
             }
         }
         finally

@@ -120,6 +120,11 @@ public static class DemoDataSeeder
         var db = services.GetRequiredService<AppDbContext>();
         var userManager = services.GetRequiredService<UserManager<AppUser>>();
 
+        // Bảo đảm có danh mục/sản phẩm nền khi DB mới tách khỏi InitFull migration.
+        await AppDataSeeder.SeedBaselineIfEmptyAsync(db);
+        if (!await db.Products.AnyAsync())
+            await AppDataSeeder.SeedExtendedCatalogAsync(db);
+
         // Coupon trước để đơn demo có mã hợp lệ.
         await EnsureCouponsAsync(db);
         var users = await EnsureDemoUsersAsync(userManager, db);

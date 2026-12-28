@@ -122,7 +122,7 @@ public static class AppDataSeeder
     /// Fallback seed for a completely empty database after removing EF HasData from AppDbContext.
     /// Never overwrites or touches existing tables that already contain rows.
     /// </summary>
-    static async Task SeedBaselineIfEmptyAsync(AppDbContext db)
+    internal static async Task SeedBaselineIfEmptyAsync(AppDbContext db)
     {
         if (!await db.Categories.AnyAsync())
         {
@@ -495,7 +495,7 @@ public static class AppDataSeeder
     /// KHÔNG fallback Id số. Đồng thời sửa CategoryId cho SP đã gán sai trước đây.
     /// Không cần migration vì insert runtime.
     /// </summary>
-    static async Task SeedExtendedCatalogAsync(AppDbContext db)
+    internal static async Task SeedExtendedCatalogAsync(AppDbContext db)
     {
         // Đảm bảo category theo tên (alias = tên khác cùng nghĩa trong DB người dùng)
         async Task<int> EnsureCat(string exact, string[]? aliases, string desc, int sort)

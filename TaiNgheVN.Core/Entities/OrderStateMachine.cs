@@ -86,6 +86,28 @@ public static class OrderStateMachine
     public static bool IsValidTransition(OrderStatus from, OrderStatus to) =>
         NextStatuses(from).Contains(to);
 
+    /// <summary>
+    /// True khi đơn đang Pending, thanh toán chuyển khoản và khách đã báo chuyển khoản
+    /// (PendingConfirmation) — Admin có thể đối soát xác nhận hoặc từ chối (kèm hủy đơn).
+    /// </summary>
+    public static bool CanRejectBankTransferClaim(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return order.Status == OrderStatus.Pending
+            && order.PaymentMethod == PaymentMethod.BankTransfer
+            && order.PaymentStatus == PaymentStatus.PendingConfirmation;
+    }
+
+    /// <summary>
+    /// True khi đơn đã hủy nhưng tiền khách đã thu trước đó cần được hoàn (RefundPending).
+    /// </summary>
+    public static bool CanConfirmCancelRefund(Order order)
+    {
+        ArgumentNullException.ThrowIfNull(order);
+        return order.Status == OrderStatus.Cancelled
+            && order.PaymentStatus == PaymentStatus.RefundPending;
+    }
+
     public static string GetStatusName(OrderStatus status) => status switch
     {
         OrderStatus.Pending => "Chờ xử lý",

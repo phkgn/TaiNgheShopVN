@@ -436,8 +436,16 @@
             }
 
             // Đồng bộ các control bộ lọc theo URL hiện tại (khi Back/Forward)
-            function syncControlsFromUrl() {
-                var params = new URLSearchParams(window.location.search);
+            function syncControlsFromUrl(url) {
+                var search = window.location.search;
+                if (url) {
+                    try {
+                        search = new URL(url, window.location.origin).search;
+                    } catch (_) {
+                        search = window.location.search;
+                    }
+                }
+                var params = new URLSearchParams(search);
                 var kw = filterForm.querySelector('input[name="keyword"]');
                 if (kw) kw.value = params.get('keyword') || '';
                 var cat = filterForm.querySelector('select[name="category"]');
@@ -460,6 +468,34 @@
                 });
                 var ps = document.getElementById('pageSizeSelector');
                 if (ps && params.get('pageSize')) ps.value = params.get('pageSize');
+            }
+
+            // Đồng bộ heading, quick pills, chip bộ lọc đang áp dụng và document.title từ response AJAX.
+            function syncPageChrome(doc, url) {
+                var curHead = document.querySelector('.catalog-head');
+                var newHead = doc.querySelector('.catalog-head');
+                if (curHead && newHead) {
+                    curHead.innerHTML = newHead.innerHTML;
+                } else {
+                    var curH1 = document.querySelector('.catalog-page h1');
+                    var newH1 = doc.querySelector('.catalog-page h1');
+                    if (curH1 && newH1) curH1.textContent = newH1.textContent;
+                }
+
+                if (doc.title) document.title = doc.title;
+
+                var curFilters = document.querySelector('.catalog-active-filters');
+                var newFilters = doc.querySelector('.catalog-active-filters');
+                if (curFilters && newFilters) {
+                    curFilters.outerHTML = newFilters.outerHTML;
+                } else if (!curFilters && newFilters) {
+                    var layout = document.querySelector('.catalog-layout');
+                    if (layout) layout.insertAdjacentHTML('beforebegin', newFilters.outerHTML);
+                } else if (curFilters && !newFilters) {
+                    curFilters.remove();
+                }
+
+                syncControlsFromUrl(url);
             }
 
             function fetchGrid(url, opts) {
@@ -500,12 +536,12 @@
                                 var curCount = gridContainer.querySelector('.catalog-toolbar__count');
                                 var newCount = newGrid.querySelector('.catalog-toolbar__count');
                                 if (curCount && newCount) curCount.textContent = newCount.textContent;
-                                syncToolbarFromControls(true);
                             } else {
                                 gridContainer.innerHTML = newGrid.innerHTML;
-                                positionSortThumb(gridContainer.querySelector('.catalog-sort-pills'), false);
                             }
                             gridContainer.classList.remove('opacity-50');
+                            syncPageChrome(doc, url);
+                            syncToolbarFromControls(true);
                             bindLoadMore();
                         }
 
@@ -553,8 +589,9 @@
             }
 
             window.addEventListener('popstate', function () {
-                syncControlsFromUrl();
-                fetchGrid(new URL(window.location.href), { skipHistory: true });
+                var url = new URL(window.location.href);
+                syncControlsFromUrl(url);
+                fetchGrid(url, { skipHistory: true });
             });
 
             filterForm.addEventListener('submit', function (e) {

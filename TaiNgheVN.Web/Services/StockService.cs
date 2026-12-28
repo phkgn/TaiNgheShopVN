@@ -423,7 +423,7 @@ public class StockService
     /// không thuộc sản phẩm, variantId không hợp lệ, hoặc điều chỉnh product-level trên sản phẩm
     /// có biến thể; ném <see cref="ArgumentOutOfRangeException"/> khi newStock âm.
     /// </summary>
-    public async Task<StockAdjustResult> AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note)
+    public async Task<StockAdjustResult> AdjustAsync(int productId, int variantId, int newStock, string performedBy, string? userId, string? note, bool invalidateCache = true)
     {
         if (newStock < 0)
             throw new ArgumentOutOfRangeException(nameof(newStock), "Tồn kho không được âm.");
@@ -446,7 +446,7 @@ public class StockService
             var oldP = p.Stock;
             p.SyncStockFromVariants();
             p.ConcurrencyStamp = NewConcurrencyStamp();
-            InvalidateSuggestCache();
+            if (invalidateCache) InvalidateSuggestCache();
             return new StockAdjustResult(p.Id, v.Id, oldV, newStock, oldP, p.Stock);
         }
 
@@ -458,7 +458,7 @@ public class StockService
         AddLog(p.Id, null, newStock - old, old, newStock, StockChangeType.Adjust, null, performedBy, userId, note);
         p.Stock = newStock;
         p.ConcurrencyStamp = NewConcurrencyStamp();
-        InvalidateSuggestCache();
+        if (invalidateCache) InvalidateSuggestCache();
         return new StockAdjustResult(p.Id, 0, old, newStock, old, newStock);
     }
 }

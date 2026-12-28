@@ -128,6 +128,8 @@ public class OrdersController : Controller
         long? newPaidAmount = null;
         string? newProviderTransactionId = null;
         string? paymentLogNote = null;
+        long? cancelRefundObligation = null;
+        string? cancelledPaidOldPaymentStatus = null;
 
         if (isFulfillmentTransition)
         {
@@ -232,6 +234,17 @@ public class OrdersController : Controller
                     .SetProperty(t => t.Status, PaymentTransactionStatus.Failed)
                     .SetProperty(t => t.CompletedAt, (DateTime?)cancelledAtUtc)
                     .SetProperty(t => t.Note, "Đơn hàng đã hủy; giao dịch chờ thanh toán bị hủy."));
+
+            // Đơn đã thu tiền (Paid) bị hủy: giữ nguyên PaidAmount/PaidAtUtc làm lịch sử,
+            // chuyển PaymentStatus sang RefundPending để ghi nhận nghĩa vụ hoàn tiền thay vì
+            // để đơn Cancelled/Paid với RefundedAmount = 0 (A3).
+            if (order.PaymentStatus == PaymentStatus.Paid)
+            {
+                cancelledPaidOldPaymentStatus = order.PaymentStatus.ToString();
+                cancelRefundObligation = order.PaidAmount ?? order.DiscountedTotal;
+                order.PaymentStatus = PaymentStatus.RefundPending;
+                paymentLogNote = $"Đơn đã thanh toán bị hủy — phát sinh nghĩa vụ hoàn tiền {cancelRefundObligation.Value:N0}₫ cho khách.";
+            }
         }
 
         // Chỉ cộng điểm thành viên khi đơn được giao thành công (Delivered) — chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy
@@ -264,6 +277,22 @@ public class OrdersController : Controller
         {
             // Audit cùng SaveChanges/transaction với Order + OrderLog + kho/điểm/coupon.
             _audit.AddStatusChange("Order", orderId.ToString(), oldStatus.ToString(), newStatus.ToString(), currentUser?.Id, performedBy);
+            if (cancelRefundObligation.HasValue)
+            {
+                _audit.AddLog(
+                    "CancelPaidOrderRefundObligation",
+                    "Order",
+                    orderId.ToString(),
+                    new { PaymentStatus = cancelledPaidOldPaymentStatus },
+                    new
+                    {
+                        PaymentStatus = nameof(PaymentStatus.RefundPending),
+                        RefundObligationVnd = cancelRefundObligation.Value,
+                        OrderStatus = nameof(OrderStatus.Cancelled)
+                    },
+                    currentUser?.Id,
+                    performedBy);
+            }
             await _db.SaveChangesAsync();
             if (tx is not null) await tx.CommitAsync();
         }
@@ -278,6 +307,278 @@ public class OrdersController : Controller
         if (newStatus == OrderStatus.Cancelled && oldStatus != OrderStatus.Cancelled)
             TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext);
         TempData["Success"] = $"Đã cập nhật đơn hàng #{order.Id} → {GetStatusName(newStatus)}.";
+        return RedirectToAction(nameof(Details), new { id = orderId });
+    }
+
+    // POST: /Admin/Orders/RejectBankTransfer — Admin từ chối xác nhận khách đã chuyển khoản
+    // (A2: khách bấm nhầm "Tôi đã chuyển khoản" làm đơn kẹt ở PendingConfirmation).
+    // reason bắt buộc; cancelOrder = true sẽ hủy đơn kèm hoàn kho/coupon/retire giao dịch Pending.
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectBankTransfer(int orderId, string? reason, bool cancelOrder = false)
+    {
+        var order = await _db.Orders
+            .Include(o => o.OrderItems).ThenInclude(oi => oi.Product)
+            .FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return NotFound();
+
+        if (!OrderStateMachine.CanRejectBankTransferClaim(order))
+        {
+            TempData["Error"] = "Chỉ có thể từ chối xác nhận chuyển khoản khi đơn đang chờ xử lý, thanh toán chuyển khoản và đang chờ xác nhận chuyển khoản.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var trimmedReason = reason?.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+        {
+            TempData["Error"] = "Vui lòng nhập lý do từ chối xác nhận chuyển khoản.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+        if (trimmedReason.Length > 300)
+        {
+            TempData["Error"] = "Lý do từ chối tối đa 300 ký tự.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        var performedBy = TextLimit.Truncate(
+            currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin",
+            OrderLog.PerformedByMaxLength);
+        var nowUtc = DateTime.UtcNow;
+        var newStatus = cancelOrder ? OrderStatus.Cancelled : OrderStatus.Pending;
+
+        await using var tx = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        try
+        {
+            if (_db.Database.IsRelational())
+            {
+                var updated = await _db.Orders
+                    .Where(o => o.Id == orderId
+                        && o.Status == OrderStatus.Pending
+                        && o.PaymentMethod == PaymentMethod.BankTransfer
+                        && o.PaymentStatus == PaymentStatus.PendingConfirmation)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.TransferNotifiedAtUtc, (DateTime?)null)
+                        .SetProperty(o => o.PaymentStatus, PaymentStatus.Failed)
+                        .SetProperty(o => o.Status, newStatus));
+                if (updated == 0)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    TempData["Error"] = "Trạng thái đơn hàng vừa được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+                await _db.Entry(order).ReloadAsync();
+            }
+            else
+            {
+                if (!OrderStateMachine.CanRejectBankTransferClaim(order))
+                {
+                    TempData["Error"] = "Trạng thái đơn hàng vừa được thay đổi bởi thao tác khác. Vui lòng kiểm tra lại.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+                order.TransferNotifiedAtUtc = null;
+                order.PaymentStatus = PaymentStatus.Failed;
+                order.Status = newStatus;
+            }
+
+            if (cancelOrder)
+            {
+                await _stock.ReturnOnCancelAsync(order, performedBy, currentUser?.Id);
+
+                if (!string.IsNullOrEmpty(order.CouponCode))
+                    await TaiNgheVN.Web.Services.CouponUsageReconciler.ReconcileCouponAsync(_db, order.CouponCode);
+
+                if (_db.Database.IsRelational())
+                {
+                    await _db.PaymentTransactions
+                        .Where(t => t.OrderId == orderId
+                            && t.Status == PaymentTransactionStatus.Pending)
+                        .ExecuteUpdateAsync(s => s
+                            .SetProperty(t => t.Status, PaymentTransactionStatus.Failed)
+                            .SetProperty(t => t.CompletedAt, (DateTime?)nowUtc)
+                            .SetProperty(t => t.Note, "Đơn hàng đã hủy do từ chối xác nhận chuyển khoản; giao dịch chờ thanh toán bị hủy."));
+                }
+                else
+                {
+                    var pendingTxs = await _db.PaymentTransactions
+                        .Where(t => t.OrderId == orderId && t.Status == PaymentTransactionStatus.Pending)
+                        .ToListAsync();
+                    foreach (var pending in pendingTxs)
+                    {
+                        pending.Status = PaymentTransactionStatus.Failed;
+                        pending.CompletedAt = nowUtc;
+                        pending.Note = "Đơn hàng đã hủy do từ chối xác nhận chuyển khoản; giao dịch chờ thanh toán bị hủy.";
+                    }
+                }
+            }
+
+            _db.OrderLogs.Add(new OrderLog
+            {
+                OrderId = orderId,
+                OldStatus = OrderStatus.Pending,
+                NewStatus = newStatus,
+                PerformedBy = performedBy,
+                UserId = currentUser?.Id,
+                Timestamp = nowUtc,
+                Note = TextLimit.Truncate(
+                    cancelOrder
+                        ? $"Admin từ chối xác nhận chuyển khoản và hủy đơn. Lý do: {trimmedReason}"
+                        : $"Admin từ chối xác nhận chuyển khoản. Lý do: {trimmedReason}",
+                    OrderLog.NoteMaxLength)
+            });
+
+            _audit.AddLog(
+                "RejectBankTransfer",
+                "Order",
+                orderId.ToString(),
+                new { Status = nameof(OrderStatus.Pending), PaymentStatus = nameof(PaymentStatus.PendingConfirmation) },
+                new
+                {
+                    Status = newStatus.ToString(),
+                    PaymentStatus = nameof(PaymentStatus.Failed),
+                    Reason = trimmedReason,
+                    CancelOrder = cancelOrder
+                },
+                currentUser?.Id,
+                performedBy);
+
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            TempData["Error"] = "Không thể lưu thay đổi từ chối xác nhận chuyển khoản. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        if (cancelOrder)
+            TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext);
+
+        TempData["Success"] = cancelOrder
+            ? $"Đã từ chối xác nhận chuyển khoản và hủy đơn #{orderId}."
+            : $"Đã từ chối xác nhận chuyển khoản cho đơn #{orderId}.";
+        return RedirectToAction(nameof(Details), new { id = orderId });
+    }
+
+    // POST: /Admin/Orders/ConfirmCancelRefund — xác nhận đã hoàn tiền cho đơn đã hủy
+    // nhưng trước đó đã thu tiền (PaymentStatus = RefundPending) (A3).
+    [HttpPost, ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmCancelRefund(int orderId, string? refundMethod, string? refundTransactionRef)
+    {
+        var order = await _db.Orders.FirstOrDefaultAsync(o => o.Id == orderId);
+        if (order is null) return NotFound();
+
+        if (!OrderStateMachine.CanConfirmCancelRefund(order))
+        {
+            TempData["Error"] = "Chỉ có thể xác nhận hoàn tiền cho đơn đã hủy đang ở trạng thái chờ hoàn tiền.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var method = refundMethod?.Trim();
+        if (string.IsNullOrWhiteSpace(method))
+        {
+            TempData["Error"] = "Vui lòng nhập phương thức hoàn tiền.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+        if (method.Length > ReturnRequest.RefundMethodMaxLength)
+        {
+            TempData["Error"] = $"Phương thức hoàn tiền tối đa {ReturnRequest.RefundMethodMaxLength} ký tự.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var txRef = string.IsNullOrWhiteSpace(refundTransactionRef) ? null : refundTransactionRef.Trim();
+        if (txRef is not null && txRef.Length > ReturnRequest.RefundTransactionRefMaxLength)
+        {
+            TempData["Error"] = $"Mã giao dịch hoàn tiền tối đa {ReturnRequest.RefundTransactionRefMaxLength} ký tự.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        var currentUser = await _db.Users.FindAsync(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value);
+        var performedBy = TextLimit.Truncate(
+            currentUser?.FullName ?? currentUser?.Email ?? User.Identity?.Name ?? "Admin",
+            OrderLog.PerformedByMaxLength);
+        var oldPaymentStatus = order.PaymentStatus.ToString();
+        var previousRefundedAmount = order.RefundedAmount;
+        var refundAmount = order.PaidAmount ?? order.DiscountedTotal;
+        var nowUtc = DateTime.UtcNow;
+
+        await using var tx = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
+
+        try
+        {
+            if (_db.Database.IsRelational())
+            {
+                var updated = await _db.Orders
+                    .Where(o => o.Id == orderId
+                        && o.Status == OrderStatus.Cancelled
+                        && o.PaymentStatus == PaymentStatus.RefundPending)
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(o => o.RefundedAmount, refundAmount)
+                        .SetProperty(o => o.PaymentStatus, PaymentStatus.Refunded));
+                if (updated == 0)
+                {
+                    if (tx is not null) await tx.RollbackAsync();
+                    TempData["Error"] = "Trạng thái hoàn tiền vừa được cập nhật bởi thao tác khác. Vui lòng kiểm tra lại.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+                await _db.Entry(order).ReloadAsync();
+            }
+            else
+            {
+                if (!OrderStateMachine.CanConfirmCancelRefund(order))
+                {
+                    TempData["Error"] = "Trạng thái hoàn tiền vừa được cập nhật bởi thao tác khác. Vui lòng kiểm tra lại.";
+                    return RedirectToAction(nameof(Details), new { id = orderId });
+                }
+                order.RefundedAmount = refundAmount;
+                order.PaymentStatus = PaymentStatus.Refunded;
+            }
+
+            var refPart = txRef is null ? string.Empty : $", Mã GD hoàn: {txRef}";
+            _db.OrderLogs.Add(new OrderLog
+            {
+                OrderId = orderId,
+                OldStatus = OrderStatus.Cancelled,
+                NewStatus = OrderStatus.Cancelled,
+                PerformedBy = performedBy,
+                UserId = currentUser?.Id,
+                Timestamp = nowUtc,
+                Note = TextLimit.Truncate(
+                    $"Admin xác nhận đã hoàn tiền {refundAmount:N0}₫ cho đơn đã hủy (Phương thức: {method}{refPart}).",
+                    OrderLog.NoteMaxLength)
+            });
+
+            _audit.AddLog(
+                "ConfirmCancelRefund",
+                "Order",
+                orderId.ToString(),
+                new { PaymentStatus = oldPaymentStatus, RefundedAmount = previousRefundedAmount },
+                new
+                {
+                    PaymentStatus = nameof(PaymentStatus.Refunded),
+                    RefundedAmount = refundAmount,
+                    RefundMethod = method,
+                    RefundTransactionRef = txRef
+                },
+                currentUser?.Id,
+                performedBy);
+
+            await _db.SaveChangesAsync();
+            if (tx is not null) await tx.CommitAsync();
+        }
+        catch (DbUpdateException)
+        {
+            if (tx is not null) await tx.RollbackAsync();
+            TempData["Error"] = "Không thể lưu xác nhận hoàn tiền. Vui lòng kiểm tra lại.";
+            return RedirectToAction(nameof(Details), new { id = orderId });
+        }
+
+        TempData["Success"] = $"Đã xác nhận hoàn tiền {refundAmount:N0}₫ cho đơn #{orderId}.";
         return RedirectToAction(nameof(Details), new { id = orderId });
     }
 

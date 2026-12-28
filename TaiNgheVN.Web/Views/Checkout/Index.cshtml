@@ -3,6 +3,10 @@
 @{
     ViewData["Title"] = "Đặt hàng";
     var itemCount = Model.Items.Sum(i => i.Quantity);
+    var quoteSignature = Model.GetType().GetProperty("QuoteSignature")?.GetValue(Model) as string ?? "";
+    var hasShippingQuote = Model.GetType().GetProperty("HasShippingQuote")?.GetValue(Model) is bool hasQuote
+        ? hasQuote
+        : (Model.ShippingFee > 0 || !string.IsNullOrEmpty(Model.ShippingZone));
 }
 
 <div class="checkout-page">
@@ -48,6 +52,7 @@
     <form asp-action="PlaceOrder" method="post" id="checkoutForm">
         @Html.AntiForgeryToken()
         <input type="hidden" name="idempotencyKey" id="idempotencyKey" value="@ViewBag.IdempotencyKey" />
+        <input type="hidden" name="QuoteSignature" id="checkoutQuoteSignature" value="@quoteSignature" />
 
         <div class="checkout-layout">
             <div>
@@ -230,7 +235,7 @@
 
                 <div class="cart-summary__row">
                     <span>Phí vận chuyển <small id="shipNote" class="text-muted">@(!string.IsNullOrEmpty(Model.ShippingZone) ? $"({Model.ShippingZone} · dự kiến {Model.ShippingEstimatedDays})" : "")</small></span>
-                    <span id="shipFeeEl">@(Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫")</span>
+                    <span id="shipFeeEl">@(hasShippingQuote ? (Model.ShippingFee == 0 ? "Miễn phí" : Model.ShippingFee.ToString("N0") + " ₫") : "Chưa tính phí")</span>
                 </div>
 
                 <div class="cart-summary__row cart-summary__row--total">
@@ -285,28 +290,42 @@
     fullAddrInput.value = parts.join(', ');
   }
 
+  let shipRequestSeq = 0;
+  function showUnquotedShip() {
+    if (shipEl) shipEl.textContent = 'Chưa tính phí';
+    const note = document.getElementById('shipNote');
+    if (note) note.textContent = '';
+  }
+
   async function refreshShip() {
+    const requestSeq = ++shipRequestSeq;
     const province = prov ? prov.value : '';
     const district = dist ? dist.value : '';
-    if (!province || !district) return;
+    if (!province || !district) {
+      showUnquotedShip();
+      return;
+    }
     try {
       const qs = new URLSearchParams({ province, district });
       const res = await fetch('/Checkout/SummaryJson?' + qs.toString(), { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
       let data = null;
       try { data = await res.json(); } catch (e) { data = null; }
+      if (requestSeq !== shipRequestSeq) return;
       const note = document.getElementById('shipNote');
       if (!res.ok || !data || data.success === false) {
-        if (note && data && data.message) note.textContent = data.message;
+        showUnquotedShip();
         return;
       }
-      if (shipEl) shipEl.textContent = data.shipFormatted || '';
+      if (shipEl) shipEl.textContent = data.shipFormatted || 'Chưa tính phí';
       const grandEl = document.getElementById('grandTotalEl');
       if (grandEl && data.grandWithShipFormatted) grandEl.textContent = data.grandWithShipFormatted;
       if (note) {
         const meta = [data.shipZone, data.estimatedDays ? 'dự kiến ' + data.estimatedDays : ''].filter(Boolean).join(' · ');
-        note.textContent = province ? '(' + meta + ')' : '';
+        note.textContent = meta ? '(' + meta + ')' : '';
       }
-    } catch (e) { }
+    } catch (e) {
+      if (requestSeq === shipRequestSeq) showUnquotedShip();
+    }
   }
 
   let locationPicker = null;
@@ -355,21 +374,44 @@
 
   // Coupon at checkout
   const couponButton = document.getElementById('btnCheckoutCoupon');
+  const couponInput = document.getElementById('checkoutCouponInput');
   if (couponButton) {
+    if (couponInput) {
+      couponInput.addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        e.stopPropagation();
+        couponButton.click();
+      });
+    }
     couponButton.addEventListener('click', async () => {
-      const code = document.getElementById('checkoutCouponInput').value;
-      let data = { success: false, message: 'Không thể áp dụng mã giảm giá.' };
+      const placeOrderBtn = document.getElementById('btnPlaceOrder');
+      const code = couponInput ? couponInput.value : '';
+      let willReload = false;
+      if (placeOrderBtn) placeOrderBtn.disabled = true;
+      couponButton.disabled = true;
       try {
-        const res = await fetch('/Cart/ApplyCouponJson', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' },
-          body: new URLSearchParams({ code })
-        });
-        try { data = await res.json(); } catch (e) { data = { success: false, message: 'Có lỗi xảy ra, vui lòng thử lại.' }; }
-        if (!res.ok && !data.message) data.message = 'Có lỗi xảy ra, vui lòng thử lại.';
-      } catch (e) { }
-      if (window.showToast) showToast(data.message, data.success ? 'success' : 'error');
-      if (data.success) setTimeout(() => location.reload(), 600);
+        let data = { success: false, message: 'Không thể áp dụng mã giảm giá.' };
+        try {
+          const res = await fetch('/Cart/ApplyCouponJson', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'RequestVerificationToken': token(), 'X-Requested-With': 'XMLHttpRequest' },
+            body: new URLSearchParams({ code })
+          });
+          try { data = await res.json(); } catch (e) { data = { success: false, message: 'Có lỗi xảy ra, vui lòng thử lại.' }; }
+          if (!res.ok && !data.message) data.message = 'Có lỗi xảy ra, vui lòng thử lại.';
+        } catch (e) { }
+        if (window.showToast) showToast(data.message, data.success ? 'success' : 'error');
+        if (data.success) {
+          willReload = true;
+          setTimeout(() => location.reload(), 600);
+        }
+      } finally {
+        if (!willReload) {
+          couponButton.disabled = false;
+          if (placeOrderBtn) placeOrderBtn.disabled = false;
+        }
+      }
     });
   }
 
