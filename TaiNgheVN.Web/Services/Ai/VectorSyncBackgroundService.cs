@@ -126,14 +126,26 @@ public sealed class VectorSyncBackgroundService : BackgroundService
             catch (Exception ex)
             {
                 job.RetryCount = Math.Max(0, job.RetryCount) + 1;
-                job.Status = VectorSyncStatus.Pending;
                 job.LockedUntilUtc = null;
                 job.LastError = Truncate(ex.Message, VectorSyncOutbox.LastErrorMaxLength);
-                var backoffSeconds = ComputeBackoffSeconds(job.RetryCount, opts);
-                job.NextRetryAtUtc = DateTime.UtcNow.AddSeconds(backoffSeconds);
+
+                var maxRetries = opts.EffectiveMaxRetryCount;
+                if (job.RetryCount >= maxRetries)
+                {
+                    job.Status = VectorSyncStatus.DeadLetter;
+                    job.NextRetryAtUtc = null;
+                }
+                else
+                {
+                    job.Status = VectorSyncStatus.Pending;
+                    var backoffSeconds = ComputeBackoffSeconds(job.RetryCount, opts);
+                    job.NextRetryAtUtc = DateTime.UtcNow.AddSeconds(backoffSeconds);
+                }
 
                 try
                 {
+                    if (db.Entry(job).State == EntityState.Detached)
+                        db.VectorSyncOutbox.Update(job);
                     await db.SaveChangesAsync(cancellationToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -142,13 +154,26 @@ public sealed class VectorSyncBackgroundService : BackgroundService
                     throw;
                 }
 
-                _logger.LogWarning(
-                    ex,
-                    "Đồng bộ vector thất bại cho {EntityType}:{EntityId} (lần thử {RetryCount}); thử lại sau {BackoffSeconds}s.",
-                    job.EntityType,
-                    job.EntityId,
-                    job.RetryCount,
-                    backoffSeconds);
+                if (job.Status == VectorSyncStatus.DeadLetter)
+                {
+                    _logger.LogError(
+                        ex,
+                        "Đồng bộ vector thất bại vĩnh viễn cho {EntityType}:{EntityId} sau {RetryCount} lần — chuyển sang DeadLetter.",
+                        job.EntityType,
+                        job.EntityId,
+                        job.RetryCount);
+                }
+                else
+                {
+                    _logger.LogWarning(
+                        ex,
+                        "Đồng bộ vector thất bại cho {EntityType}:{EntityId} (lần thử {RetryCount}/{MaxRetries}); thử lại sau {NextRetryAtUtc:O}.",
+                        job.EntityType,
+                        job.EntityId,
+                        job.RetryCount,
+                        maxRetries,
+                        job.NextRetryAtUtc);
+                }
 
                 DetachJob(db, job);
                 break;
@@ -255,7 +280,10 @@ public sealed class VectorSyncBackgroundService : BackgroundService
             return;
 
         var hasIncompleteJobs = await db.VectorSyncOutbox.AsNoTracking()
-            .AnyAsync(j => j.Status != VectorSyncStatus.Completed, cancellationToken);
+            .AnyAsync(
+                j => (j.Status == VectorSyncStatus.Pending || j.Status == VectorSyncStatus.Processing)
+                     && j.OccurredAtUtc <= checkpoint.StartedAtUtc.AddSeconds(5),
+                cancellationToken);
         if (hasIncompleteJobs)
             return;
 
@@ -271,22 +299,55 @@ public sealed class VectorSyncBackgroundService : BackgroundService
         AiAssistantOptions opts,
         CancellationToken cancellationToken)
     {
-        var job = await db.VectorSyncOutbox.AsNoTracking()
-            .Where(j => j.Status == VectorSyncStatus.Pending
-                        && (j.NextRetryAtUtc == null || j.NextRetryAtUtc <= now))
-            .OrderBy(j => j.OccurredAtUtc)
-            .ThenBy(j => j.Id)
-            .FirstOrDefaultAsync(cancellationToken);
+        var leaseUntil = now.AddSeconds(Math.Max(1, opts.EffectiveWorkerLeaseSeconds));
 
-        if (job is null)
-            return null;
+        // Atomic claim loop: skip entities that already have an active Processing job,
+        // and transition Pending -> Processing conditionally so two workers cannot claim the same row.
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var candidate = await db.VectorSyncOutbox.AsNoTracking()
+                .Where(j => j.Status == VectorSyncStatus.Pending
+                            && (j.NextRetryAtUtc == null || j.NextRetryAtUtc <= now)
+                            && !db.VectorSyncOutbox.Any(active =>
+                                active.Status == VectorSyncStatus.Processing
+                                && active.EntityType == j.EntityType
+                                && active.EntityId == j.EntityId))
+                .OrderBy(j => j.OccurredAtUtc)
+                .ThenBy(j => j.Id)
+                .FirstOrDefaultAsync(cancellationToken);
 
-        job.Status = VectorSyncStatus.Processing;
-        job.LockedUntilUtc = now.AddSeconds(Math.Max(1, opts.EffectiveWorkerLeaseSeconds));
-        job.NextRetryAtUtc = null;
-        db.VectorSyncOutbox.Update(job);
-        await db.SaveChangesAsync(cancellationToken);
-        return job;
+            if (candidate is null)
+                return null;
+
+            if (db.Database.IsRelational())
+            {
+                var updated = await db.VectorSyncOutbox
+                    .Where(j => j.Id == candidate.Id && j.Status == VectorSyncStatus.Pending)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(j => j.Status, VectorSyncStatus.Processing)
+                        .SetProperty(j => j.LockedUntilUtc, leaseUntil)
+                        .SetProperty(j => j.NextRetryAtUtc, (DateTime?)null),
+                        cancellationToken);
+
+                if (updated == 0)
+                    continue;
+
+                candidate.Status = VectorSyncStatus.Processing;
+                candidate.LockedUntilUtc = leaseUntil;
+                candidate.NextRetryAtUtc = null;
+                db.VectorSyncOutbox.Attach(candidate);
+                return candidate;
+            }
+
+            candidate.Status = VectorSyncStatus.Processing;
+            candidate.LockedUntilUtc = leaseUntil;
+            candidate.NextRetryAtUtc = null;
+            db.VectorSyncOutbox.Update(candidate);
+            await db.SaveChangesAsync(cancellationToken);
+            return candidate;
+        }
+
+        return null;
     }
 
     private static async Task ProcessJobAsync(

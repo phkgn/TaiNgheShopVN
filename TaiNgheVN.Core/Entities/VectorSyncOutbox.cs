@@ -16,7 +16,8 @@ public enum VectorSyncStatus
 {
     Pending = 0,
     Processing = 1,
-    Completed = 2
+    Completed = 2,
+    DeadLetter = 3
 }
 
 public class VectorSyncOutbox

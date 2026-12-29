@@ -261,7 +261,17 @@ public static class ClientIpSecurity
             _second = second ?? throw new ArgumentNullException(nameof(second));
         }
 
-        public override TimeSpan? IdleDuration => TimeSpan.FromMinutes(10);
+        public override TimeSpan? IdleDuration
+        {
+            get
+            {
+                var d1 = _first.IdleDuration;
+                var d2 = _second.IdleDuration;
+                if (d1 is null || d2 is null)
+                    return null;
+                return d1.Value < d2.Value ? d1.Value : d2.Value;
+            }
+        }
 
         public override RateLimiterStatistics? GetStatistics() => null;
 

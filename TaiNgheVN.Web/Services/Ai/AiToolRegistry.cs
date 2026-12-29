@@ -1235,7 +1235,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
 
         var todayLocal = DateTime.UtcNow.ToLocalFromUtc().Date;
         var fromDay = (fromDate ?? todayLocal.AddDays(-29)).Date;
-        var toDay = (toDate ?? todayLocal).Date;
+        var toDay = toDate.HasValue
+            ? toDate.Value.Date
+            : (fromDate.HasValue && fromDate.Value.Date > todayLocal ? fromDate.Value.Date : todayLocal);
         if (fromDay > toDay)
         {
             var swap = fromDay;

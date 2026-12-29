@@ -26,3 +26,6 @@ test-results/
 secret/
 .swarm-board-port
 .sim-lanes/
+__pycache__/
+*.pyc
+TaiNgheVN.Web/App_Data/

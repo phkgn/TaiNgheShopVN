@@ -576,20 +576,24 @@ public sealed class AgenticRagOrchestrator
             ? new { success = true, data = result.Payload, error = (string?)null, citations, productCards }
             : (object)new { success = false, error = result.Error };
 
-        var json = AiToolJson.Serialize(payload);
+        // Redact PII in free-text tool outputs (e.g. Review.Comment, ReturnRequest.Reason) before sending to external LLM.
+        var json = RedactPii(AiToolJson.Serialize(payload));
         var limit = Math.Min(MaxToolMessageCharacters, Math.Max(0, remainingChars));
 
         if (json.Length <= limit)
             return json;
 
-        // Cắt an toàn: luôn trả JSON hợp lệ thay vì cắt giữa chuỗi JSON.
+        // Cắt an toàn nhưng vẫn giữ đoạn preview có ích thay vì xóa sạch dữ liệu trả về.
         if (result.Success)
         {
+            var previewBudget = Math.Max(0, limit - 256);
+            var preview = previewBudget > 0 ? Truncate(json, previewBudget) : string.Empty;
             var compactSuccess = AiToolJson.Serialize(new
             {
                 success = true,
                 error = (string?)null,
-                truncated = true
+                truncated = true,
+                preview
             });
             return compactSuccess.Length <= Math.Max(limit, 128)
                 ? compactSuccess
@@ -599,7 +603,7 @@ public sealed class AgenticRagOrchestrator
         var compactError = AiToolJson.Serialize(new
         {
             success = false,
-            error = Truncate(result.Error, 200),
+            error = Truncate(RedactPii(result.Error ?? string.Empty), 200),
             truncated = true
         });
         return compactError;

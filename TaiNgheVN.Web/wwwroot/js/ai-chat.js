@@ -307,11 +307,12 @@
     return trimmed.split('|').map(function (cell) { return cell.trim(); });
   }
 
-  function isTableSeparatorLine(line) {
+  function isTableSeparatorLine(line, expectedCols) {
     var trimmed = line.trim();
     if (trimmed.indexOf('|') === -1) return false;
     var cells = splitTableRow(trimmed);
     if (cells.length === 0) return false;
+    if (expectedCols !== undefined && cells.length !== expectedCols) return false;
     for (var i = 0; i < cells.length; i++) {
       if (!/^:?-{2,}:?$/.test(cells[i])) return false;
     }
@@ -320,7 +321,7 @@
 
   function isTableRowLine(line) {
     var trimmed = line.trim();
-    return trimmed.indexOf('|') !== -1 && splitTableRow(trimmed).length >= 2;
+    return trimmed.indexOf('|') !== -1 && splitTableRow(trimmed).length >= 1;
   }
 
   function renderRichMarkdown(container, markdown) {
@@ -340,39 +341,40 @@
         continue;
       }
 
-      // Markdown table: header row + separator row + 0..N body rows
-      if (i + 1 < lines.length && isTableRowLine(line) && isTableSeparatorLine(lines[i + 1])) {
+      // Markdown table: header row + matching separator row + 0..N body rows
+      if (i + 1 < lines.length && isTableRowLine(line)) {
         var headers = splitTableRow(line);
-        var tableWrap = createElement('div', 'ai-chat-table-wrap');
-        var table = createElement('table', 'ai-chat-table');
-        var thead = document.createElement('thead');
-        var headTr = document.createElement('tr');
-        for (var h = 0; h < headers.length; h++) {
-          var th = document.createElement('th');
-          appendInlineFormatted(th, headers[h]);
-          headTr.appendChild(th);
-        }
-        thead.appendChild(headTr);
-        table.appendChild(thead);
-
-        var tbody = document.createElement('tbody');
-        i += 2;
-        while (i < lines.length && lines[i].trim() && isTableRowLine(lines[i])) {
-          var rowCells = splitTableRow(lines[i]);
-          var tr = document.createElement('tr');
-          var colCount = Math.max(headers.length, rowCells.length);
-          for (var c = 0; c < colCount; c++) {
-            var td = document.createElement('td');
-            appendInlineFormatted(td, c < rowCells.length ? rowCells[c] : '');
-            tr.appendChild(td);
+        if (headers.length >= 1 && isTableSeparatorLine(lines[i + 1], headers.length)) {
+          var tableWrap = createElement('div', 'ai-chat-table-wrap');
+          var table = createElement('table', 'ai-chat-table');
+          var thead = document.createElement('thead');
+          var headTr = document.createElement('tr');
+          for (var h = 0; h < headers.length; h++) {
+            var th = document.createElement('th');
+            appendInlineFormatted(th, headers[h]);
+            headTr.appendChild(th);
           }
-          tbody.appendChild(tr);
-          i++;
+          thead.appendChild(headTr);
+          table.appendChild(thead);
+
+          var tbody = document.createElement('tbody');
+          i += 2;
+          while (i < lines.length && lines[i].trim() && isTableRowLine(lines[i])) {
+            var rowCells = splitTableRow(lines[i]);
+            var tr = document.createElement('tr');
+            for (var c = 0; c < headers.length; c++) {
+              var td = document.createElement('td');
+              appendInlineFormatted(td, c < rowCells.length ? rowCells[c] : '');
+              tr.appendChild(td);
+            }
+            tbody.appendChild(tr);
+            i++;
+          }
+          table.appendChild(tbody);
+          tableWrap.appendChild(table);
+          container.appendChild(tableWrap);
+          continue;
         }
-        table.appendChild(tbody);
-        tableWrap.appendChild(table);
-        container.appendChild(tableWrap);
-        continue;
       }
 
       // Heading (#, ##, ###)

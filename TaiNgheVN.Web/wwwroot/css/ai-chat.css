@@ -931,3 +931,12 @@ body:has(.ai-chat-fab) #toastContainer { bottom: 84px; }
     border-color: rgba(148, 163, 184, 0.28);
     color: #60B2FF;
 }
+
+/* Hide AI Chat widget when printing any storefront or Admin page */
+@media print {
+    .ai-chat-root,
+    .ai-chat-fab,
+    .ai-chat-panel {
+        display: none !important;
+    }
+}

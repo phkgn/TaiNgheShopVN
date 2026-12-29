@@ -1306,4 +1306,83 @@ public class AgenticRagOfflineHarnessTests
         Assert.Equal(3, allToolMessages.Count);
         Assert.Equal(2, allToolMessages.Count(m => m.Content!.Contains("duplicate_tool_call", StringComparison.Ordinal)));
     }
+
+    [Fact]
+    public async Task QaRegression_FreeTextPiiInReviewCommentAndReturnReason_IsRedactedBeforeSendingToLlm()
+    {
+        await using var env = await CreateEnvAsync();
+        var user = new AppUser
+        {
+            Id = "user-pii-ft",
+            UserName = "user-pii-ft@example.com",
+            Email = "user-pii-ft@example.com",
+            FullName = "PII FreeText"
+        };
+        env.Db.Users.Add(user);
+
+        var product = new Product { Name = "PII FreeText Headphone", Price = 1_500_000, Stock = 5, IsActive = true };
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+
+        env.Db.Reviews.Add(new Review
+        {
+            ProductId = product.Id,
+            UserId = user.Id,
+            Rating = 5,
+            Comment = "Shop liên hệ 0912345678 hoặc email victim.pii@example.com giúp mình nhé",
+            IsApproved = true
+        });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+        var recordingLlm = new ScriptedRecordingLlmClient(
+            new LlmChatResponse
+            {
+                Success = true,
+                ToolCalls = new[] { new LlmToolCall("ft-1", AiToolNames.GetProductDetails, $"{{\"productId\":{product.Id}}}") }
+            },
+            new LlmChatResponse { Success = true, Content = "Sản phẩm có 1 đánh giá 5 sao." });
+
+        var orchestrator = new AgenticRagOrchestrator(recordingLlm, registry);
+        await orchestrator.RunAsync(user.Id, AiEffectiveRole.Customer, "Xem đánh giá tai nghe này");
+
+        var toolPayloadSentToLlm = string.Join("\n", recordingLlm.Requests[1].Messages
+            .Where(m => m.Role == "tool")
+            .Select(m => m.Content ?? string.Empty));
+
+        Assert.DoesNotContain("0912345678", toolPayloadSentToLlm, StringComparison.Ordinal);
+        Assert.DoesNotContain("victim.pii@example.com", toolPayloadSentToLlm, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("[redacted]", toolPayloadSentToLlm, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task QaRegression_Tool11_FutureFromDateOnly_DoesNotIncludeTodayRevenue()
+    {
+        await using var env = await CreateEnvAsync();
+        var user = new AppUser { Id = "u-rev-fut", UserName = "u-rev-fut@example.com", Email = "u-rev-fut@example.com", FullName = "Rev" };
+        env.Db.Users.Add(user);
+        env.Db.Orders.Add(new Order
+        {
+            UserId = user.Id,
+            OrderDate = DateTime.UtcNow,
+            Total = 3_000_000,
+            DiscountedTotal = 3_000_000,
+            Status = OrderStatus.Delivered,
+            PaymentMethod = PaymentMethod.COD,
+            PaymentStatus = PaymentStatus.Paid
+        });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+        var res = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetRevenueSummary,
+            "{\"from\":\"2029-01-15\"}",
+            "admin-1");
+
+        Assert.True(res.Success);
+        using var doc = JsonDocument.Parse(SerializePayload(res));
+        Assert.Equal(0, doc.RootElement.GetProperty("totalNetRevenue").GetInt64());
+        Assert.Equal(0, doc.RootElement.GetProperty("totalOrders").GetInt32());
+    }
 }

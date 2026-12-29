@@ -28,6 +28,7 @@ public class AiAssistantOptions
     public int WorkerPollIntervalSeconds { get; set; } = 5;
     public int WorkerLeaseSeconds { get; set; } = 300;
     public int MaxRetryBackoffSeconds { get; set; } = 300;
+    public int MaxRetryCount { get; set; } = 5;
     public bool EnableWidget { get; set; } = false;
 
     public string EffectiveEmbeddingModel => string.IsNullOrWhiteSpace(EmbeddingModel) ? "bge-m3" : EmbeddingModel.Trim();
@@ -45,4 +46,5 @@ public class AiAssistantOptions
     public int EffectiveWorkerPollIntervalSeconds => WorkerPollIntervalSeconds > 0 ? WorkerPollIntervalSeconds : 5;
     public int EffectiveWorkerLeaseSeconds => WorkerLeaseSeconds > 0 ? WorkerLeaseSeconds : 300;
     public int EffectiveMaxRetryBackoffSeconds => MaxRetryBackoffSeconds > 0 ? MaxRetryBackoffSeconds : 300;
+    public int EffectiveMaxRetryCount => MaxRetryCount > 0 ? MaxRetryCount : 5;
 }
