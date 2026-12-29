@@ -164,3 +164,22 @@ Các hạng mục kỹ thuật bắt buộc xử lý khi chuyển từ SQLite sa
    - Bật hẳn `_AiChatWidget.cshtml`, xóa `_ChatWidget.cshtml`, `Hubs/ChatHub.cs`, `Controllers/ChatController.cs`, `Areas/Admin/Controllers/ChatController.cs`, `Areas/Admin/Views/Chat/*`, `Services/ChatMessaging.cs`, `wwwroot/js/chat.js`, `.admin-chat*` trong `admin.css`, và 7 file test thuần chat (`ISSUE-MSG-001/004/005/008/009/011/012`).
    - Giữ `AdminHub`, giữ 22 test ở `AuditFix_ISSUE-DB-016_Tests.cs` và 7 test ở `AuditFix_ISSUE-MSG-014_Tests.cs` (chỉ cắt phần test chat cũ).
    - Dọn `Program.cs` (bỏ `/hubs/chat`), `SignalRContract.cs`, `_Layout.cshtml` (bỏ `signalr.min.js` storefront), `_AdminLayout.cshtml`, `DemoDataSeeder.cs`, `sw.js`, và tạo migration cuối cùng `DropTable("ChatMessages")` (kèm phương án xuất/lưu trữ lịch sử cũ nếu cần).
+
+---
+
+## 6. Roadmap Mở Rộng (Backlog v2 — Giữ Bộ Hiện Tại Ở Chế Độ Read-Only An Toàn)
+
+> Giữ tổng số tool gọn trong khoảng **14–16 tools** để không làm loãng độ chính xác chọn tool của LLM.
+
+1. **Tool #14 — `get_customer_analytics` (`Admin`):**
+   - Thống kê **top khách mua nhiều nhất (`top_buyers`)** và **top khách hoàn trả/hủy nhiều nhất (`top_returns`)** phục vụ chống gian lận và chăm sóc VIP.
+   - **Bảo mật PII:** Chỉ gửi nhãn ẩn danh (`Khách hàng #1`, hạng thành viên, số đơn, tổng tiền) sang DeepSeek API kèm link nội bộ sang trang quản trị (`/Admin/Users`, `/Admin/Returns`) — không gửi tên, email, SĐT hay `UserId` gốc.
+2. **Xem giỏ hàng & ước tính ship/mã giảm giá (`Customer` — `get_my_cart_summary`):**
+   - Đọc `UserCart` của chính người dùng đang đăng nhập để báo tổng tiền, ước tính phí vận chuyển và kiểm tra điều kiện áp mã giảm giá (`MinOrderAmount`). *(Tùy chọn thêm `add_to_cart`, không tự đặt hàng/thanh toán qua chat).*
+3. **Tra cứu phiếu nhập kho (`Manager` — `get_purchase_orders_and_restock`):**
+   - Đọc `PurchaseOrders` để trả lời câu hỏi nối tiếp Tool #9 (sản phẩm sắp hết kho đã có phiếu nhập nào đang về hay chưa).
+4. **Hiệu quả mã giảm giá & khuyến mãi (`Admin` — `get_coupon_and_promotion_performance`):**
+   - Theo dõi lượt dùng/lượt còn lại của `Coupon` và danh sách sản phẩm có `SaleEndDate` sắp hết hạn.
+5. **Nguyên tắc Human-in-the-Loop cho hành động ghi (Write Actions):**
+   - **Cấm** cho LLM tự động duyệt/chuyển trạng thái đơn hàng hàng loạt (ví dụ `Processing → Shipped`), vì `OrderStateMachine` đi một chiều không có Undo và dễ lệch thực tế kho vận.
+   - Nếu mở hành động ghi trong tương lai: AI chỉ chạy **Dry-run / Preview** liệt kê từng đơn đủ điều kiện kèm **nút bấm xác nhận có tích chọn** để con người trực tiếp thực thi qua endpoint nghiệp vụ chuẩn (có CSRF, phân quyền và ghi `AuditLog` đúng người duyệt).
