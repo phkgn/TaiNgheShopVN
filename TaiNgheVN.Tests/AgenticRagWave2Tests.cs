@@ -158,10 +158,10 @@ public class AgenticRagWave2Tests
         await using var env = await CreateEnvAsync();
         var registry = CreateRegistry(env.Db);
 
-        Assert.Equal(7, registry.GetToolDefinitions(AiEffectiveRole.Customer).Count);
-        Assert.Equal(10, registry.GetToolDefinitions(AiEffectiveRole.Manager).Count);
-        Assert.Equal(13, registry.GetToolDefinitions(AiEffectiveRole.Admin).Count);
-        Assert.Equal(13, registry.GetToolDefinitions(AiEffectiveRole.Admin).Select(t => t.Name).Distinct().Count());
+        Assert.Equal(8, registry.GetToolDefinitions(AiEffectiveRole.Customer).Count);
+        Assert.Equal(12, registry.GetToolDefinitions(AiEffectiveRole.Manager).Count);
+        Assert.Equal(17, registry.GetToolDefinitions(AiEffectiveRole.Admin).Count);
+        Assert.Equal(17, registry.GetToolDefinitions(AiEffectiveRole.Admin).Select(t => t.Name).Distinct().Count());
 
         var blocked = await registry.ExecuteToolAsync(
             AiEffectiveRole.Customer, "get_revenue_summary", "{}", "cust-1");

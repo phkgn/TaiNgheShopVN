@@ -438,7 +438,7 @@ public class AgenticRagOfflineHarnessTests
 
         var multiTools = registry.GetToolDefinitions(multiResolution.Role!.Value).Select(t => t.Name).ToArray();
         var singleTools = registry.GetToolDefinitions(singleResolution.Role!.Value).Select(t => t.Name).ToArray();
-        Assert.Equal(13, multiTools.Length);
+        Assert.Equal(17, multiTools.Length);
         Assert.Equal(singleTools, multiTools);
     }
 
@@ -1384,5 +1384,352 @@ public class AgenticRagOfflineHarnessTests
         using var doc = JsonDocument.Parse(SerializePayload(res));
         Assert.Equal(0, doc.RootElement.GetProperty("totalNetRevenue").GetInt64());
         Assert.Equal(0, doc.RootElement.GetProperty("totalOrders").GetInt32());
+    }
+
+    // =========================================================================
+    // SUITE 6: v2 Backlog Read-Only Tools (#14 - #17)
+    // =========================================================================
+
+    [Fact]
+    public async Task Suite6_Tool14_GetMyCartSummary_ComputesLiveSubtotal_CouponEligibility_AndIsolatesCurrentUser()
+    {
+        await using var env = await CreateEnvAsync();
+        var userA = NewUser("cart-user-a", "Cart User A");
+        userA.MembershipPoints = 2500; // Silver: 3% discount, freeship from 300k
+        var userB = NewUser("cart-user-b", "Cart User B");
+        env.Db.Users.AddRange(userA, userB);
+
+        var activeSaleProduct = new Product
+        {
+            Name = "Sony WF-1000XM5",
+            Brand = "Sony",
+            Price = 5_000_000,
+            SalePrice = 4_000_000,
+            SaleEndDate = DateTime.UtcNow.AddDays(5),
+            Stock = 10,
+            IsActive = true,
+            Variants = new List<ProductVariant>
+            {
+                new() { Color = "Đen", OptionName = "Tiêu chuẩn", PriceType = "extra", ExtraPrice = 200_000, Stock = 5, SKU = "WF-XM5-BLK", IsActive = true }
+            }
+        };
+        var outOfStockProduct = new Product
+        {
+            Name = "Moondrop Chu II",
+            Brand = "Moondrop",
+            Price = 500_000,
+            Stock = 0,
+            IsActive = true
+        };
+        var otherUserProduct = new Product
+        {
+            Name = "Secret Other Cart Item",
+            Brand = "Bose",
+            Price = 9_999_000,
+            Stock = 3,
+            IsActive = true
+        };
+        env.Db.Products.AddRange(activeSaleProduct, outOfStockProduct, otherUserProduct);
+        await env.Db.SaveChangesAsync();
+
+        var activeVariant = activeSaleProduct.Variants.Single();
+        env.Db.UserCarts.AddRange(
+            new UserCart
+            {
+                UserId = userA.Id,
+                Items = new List<UserCartItem>
+                {
+                    new() { ProductId = activeSaleProduct.Id, VariantId = activeVariant.Id, Quantity = 1 },
+                    new() { ProductId = outOfStockProduct.Id, VariantId = null, Quantity = 2 }
+                }
+            },
+            new UserCart
+            {
+                UserId = userB.Id,
+                Items = new List<UserCartItem>
+                {
+                    new() { ProductId = otherUserProduct.Id, VariantId = null, Quantity = 1 }
+                }
+            });
+
+        env.Db.Coupons.AddRange(
+            new Coupon { Code = "SAVE10", DiscountPercent = 10, MaxDiscountAmount = 500_000, MinOrderAmount = 3_000_000, MaxUsage = 100, TimesUsed = 5, ExpiryDate = DateTime.UtcNow.AddDays(10), IsActive = true },
+            new Coupon { Code = "BIGORDER", DiscountPercent = 15, MaxDiscountAmount = 1_000_000, MinOrderAmount = 5_000_000, MaxUsage = 50, TimesUsed = 0, ExpiryDate = DateTime.UtcNow.AddDays(10), IsActive = true },
+            new Coupon { Code = "EXPIRED", DiscountPercent = 50, MaxDiscountAmount = 0, MinOrderAmount = 0, MaxUsage = 10, TimesUsed = 0, ExpiryDate = DateTime.UtcNow.AddDays(-1), IsActive = true });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+        var res = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Customer,
+            AiToolNames.GetMyCartSummary,
+            "{}",
+            userA.Id);
+
+        Assert.True(res.Success, res.Error);
+        var json = SerializePayload(res);
+        Assert.DoesNotContain("Secret Other Cart Item", json, StringComparison.Ordinal);
+
+        using var doc = JsonDocument.Parse(json);
+        var root = doc.RootElement;
+        // Variant effective price = sale 4_000_000 + extra 200_000 = 4_200_000 (out-of-stock item excluded from purchasable subtotal)
+        Assert.Equal(4_200_000L, root.GetProperty("subtotal").GetInt64());
+        Assert.Equal(3, root.GetProperty("itemCount").GetInt32());
+        Assert.True(root.GetProperty("hasUnavailableItems").GetBoolean());
+        Assert.Equal(1, root.GetProperty("unavailableCount").GetInt32());
+
+        var membership = root.GetProperty("membership");
+        Assert.Equal("Silver", membership.GetProperty("level").GetString());
+        Assert.Equal(3, membership.GetProperty("discountPercent").GetInt32());
+        Assert.Equal(300_000L, membership.GetProperty("freeShippingThreshold").GetInt64());
+        Assert.True(membership.GetProperty("qualifiesForFreeShipping").GetBoolean());
+
+        var coupons = root.GetProperty("coupons").EnumerateArray().ToList();
+        Assert.Equal(2, coupons.Count); // EXPIRED excluded
+        var save10 = coupons.Single(c => c.GetProperty("code").GetString() == "SAVE10");
+        Assert.True(save10.GetProperty("isEligibleForCurrentCart").GetBoolean());
+        Assert.Equal(0L, save10.GetProperty("amountNeededToQualify").GetInt64());
+
+        var bigOrder = coupons.Single(c => c.GetProperty("code").GetString() == "BIGORDER");
+        Assert.False(bigOrder.GetProperty("isEligibleForCurrentCart").GetBoolean());
+        Assert.Equal(800_000L, bigOrder.GetProperty("amountNeededToQualify").GetInt64());
+    }
+
+    [Fact]
+    public async Task Suite6_Tool15_GetPurchaseOrdersAndRestock_EnforcesRole_AndStripsStaffPii()
+    {
+        await using var env = await CreateEnvAsync();
+        var product = new Product { Name = "Sennheiser HD 600", Brand = "Sennheiser", Price = 8_000_000, Stock = 1, IsActive = true };
+        env.Db.Products.Add(product);
+        await env.Db.SaveChangesAsync();
+
+        env.Db.PurchaseOrders.AddRange(
+            new PurchaseOrder
+            {
+                SupplierName = "Audio Distributor VN",
+                Status = PurchaseOrderStatus.Draft,
+                TotalQty = 15,
+                TotalCost = 90_000_000,
+                CreatedBy = "secret.staff@tainghevn.test",
+                CreatedById = "staff-uid-9999",
+                CreatedAt = DateTime.UtcNow.AddHours(-2),
+                Items = new List<PurchaseOrderItem>
+                {
+                    new() { ProductId = product.Id, Quantity = 15, CostPrice = 6_000_000 }
+                }
+            },
+            new PurchaseOrder
+            {
+                SupplierName = "Completed Supplier",
+                Status = PurchaseOrderStatus.Completed,
+                TotalQty = 5,
+                TotalCost = 30_000_000,
+                CreatedBy = "admin.secret@tainghevn.test",
+                CreatedById = "admin-uid-8888",
+                CreatedAt = DateTime.UtcNow.AddDays(-3),
+                CompletedAt = DateTime.UtcNow.AddDays(-2),
+                Items = new List<PurchaseOrderItem>
+                {
+                    new() { ProductId = product.Id, Quantity = 5, CostPrice = 6_000_000 }
+                }
+            });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+
+        // Customer blocked
+        var customerRes = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Customer,
+            AiToolNames.GetPurchaseOrdersAndRestock,
+            "{}",
+            "cust-1");
+        Assert.False(customerRes.Success);
+        Assert.Equal("forbidden", customerRes.Error);
+
+        // Manager allowed + filtered by status=Draft + productId
+        var managerRes = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Manager,
+            AiToolNames.GetPurchaseOrdersAndRestock,
+            $"{{\"status\":\"Draft\",\"productId\":{product.Id}}}",
+            "mgr-1");
+        Assert.True(managerRes.Success, managerRes.Error);
+        var managerJson = SerializePayload(managerRes);
+        Assert.DoesNotContain("secret.staff@tainghevn.test", managerJson, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("staff-uid-9999", managerJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("createdBy", managerJson, StringComparison.OrdinalIgnoreCase);
+
+        using var doc = JsonDocument.Parse(managerJson);
+        Assert.Equal(1, doc.RootElement.GetProperty("count").GetInt32());
+        Assert.Equal("/Admin/Inventory", doc.RootElement.GetProperty("inventoryUrl").GetString());
+        var po = doc.RootElement.GetProperty("purchaseOrders")[0];
+        Assert.Equal("Audio Distributor VN", po.GetProperty("supplierName").GetString());
+        Assert.Equal("Draft", po.GetProperty("status").GetString());
+        Assert.Equal(15, po.GetProperty("totalQty").GetInt32());
+
+        // Admin also allowed
+        var adminRes = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetPurchaseOrdersAndRestock,
+            "{\"status\":\"all\"}",
+            "admin-1");
+        Assert.True(adminRes.Success, adminRes.Error);
+        using var adminDoc = JsonDocument.Parse(SerializePayload(adminRes));
+        Assert.Equal(2, adminDoc.RootElement.GetProperty("count").GetInt32());
+    }
+
+    [Fact]
+    public async Task Suite6_Tool16_GetCustomerAnalytics_AdminOnly_RanksAccurately_AndZeroPii()
+    {
+        await using var env = await CreateEnvAsync();
+        var vipUser = NewUser("uid-vip-secret-01", "Nguyễn Văn VIP Secret", "vip.secret@example.com", "0901234567");
+        vipUser.MembershipPoints = 12_000; // Gold
+        var regularUser = NewUser("uid-reg-secret-02", "Trần Thị Regular Secret", "reg.secret@example.com", "0987654321");
+        regularUser.MembershipPoints = 3_000; // Silver
+        var returnerUser = NewUser("uid-ret-secret-03", "Lê Hoàn Trả Secret", "ret.secret@example.com", "0911223344");
+        returnerUser.MembershipPoints = 100; // Bronze
+        env.Db.Users.AddRange(vipUser, regularUser, returnerUser);
+
+        var orderVip1 = new Order { UserId = vipUser.Id, OrderDate = DateTime.UtcNow.AddDays(-2), Total = 10_000_000, DiscountedTotal = 9_500_000, RefundedAmount = 500_000, Status = OrderStatus.Delivered, ShippingName = "VIP Name", ShippingPhone = "0901234567", ShippingAddress = "123 Secret St" };
+        var orderVip2 = new Order { UserId = vipUser.Id, OrderDate = DateTime.UtcNow.AddDays(-1), Total = 5_000_000, DiscountedTotal = 5_000_000, RefundedAmount = 0, Status = OrderStatus.Shipped, ShippingName = "VIP Name", ShippingPhone = "0901234567", ShippingAddress = "123 Secret St" };
+        var orderReg = new Order { UserId = regularUser.Id, OrderDate = DateTime.UtcNow.AddDays(-3), Total = 4_000_000, DiscountedTotal = 4_000_000, RefundedAmount = 0, Status = OrderStatus.Confirmed, ShippingName = "Reg Name", ShippingPhone = "0987654321", ShippingAddress = "456 Secret Ave" };
+        var orderRet1 = new Order { UserId = returnerUser.Id, OrderDate = DateTime.UtcNow.AddDays(-4), Total = 2_000_000, DiscountedTotal = 2_000_000, Status = OrderStatus.Delivered };
+        var orderRetCancelled = new Order { UserId = returnerUser.Id, OrderDate = DateTime.UtcNow.AddDays(-1), Total = 1_500_000, DiscountedTotal = 1_500_000, Status = OrderStatus.Cancelled };
+        env.Db.Orders.AddRange(orderVip1, orderVip2, orderReg, orderRet1, orderRetCancelled);
+        await env.Db.SaveChangesAsync();
+
+        env.Db.ReturnRequests.AddRange(
+            new ReturnRequest { OrderId = orderRet1.Id, UserId = returnerUser.Id, RefundAmount = 1_000_000, Status = ReturnStatus.Completed, RequestedAt = DateTime.UtcNow.AddDays(-2) },
+            new ReturnRequest { OrderId = orderRet1.Id, UserId = returnerUser.Id, RefundAmount = 500_000, Status = ReturnStatus.Approved, RequestedAt = DateTime.UtcNow.AddDays(-1) },
+            new ReturnRequest { OrderId = orderVip1.Id, UserId = vipUser.Id, RefundAmount = 500_000, Status = ReturnStatus.Completed, RequestedAt = DateTime.UtcNow.AddDays(-1) });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+
+        // Blocked for Customer & Manager
+        Assert.Equal("forbidden", (await registry.ExecuteToolAsync(AiEffectiveRole.Customer, AiToolNames.GetCustomerAnalytics, "{}", "cust-1")).Error);
+        Assert.Equal("forbidden", (await registry.ExecuteToolAsync(AiEffectiveRole.Manager, AiToolNames.GetCustomerAnalytics, "{}", "mgr-1")).Error);
+
+        // Admin succeeds
+        var res = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetCustomerAnalytics,
+            "{\"metric\":\"both\",\"days\":30,\"limit\":5}",
+            "admin-1");
+        Assert.True(res.Success, res.Error);
+
+        var json = SerializePayload(res);
+        // STRICT ZERO-PII CHECK
+        foreach (var forbidden in new[]
+        {
+            "uid-vip-secret-01", "uid-reg-secret-02", "uid-ret-secret-03",
+            "Nguyễn Văn VIP Secret", "Trần Thị Regular Secret", "Lê Hoàn Trả Secret",
+            "vip.secret@example.com", "reg.secret@example.com", "ret.secret@example.com",
+            "0901234567", "0987654321", "0911223344",
+            "123 Secret St", "456 Secret Ave"
+        })
+        {
+            Assert.DoesNotContain(forbidden, json, StringComparison.OrdinalIgnoreCase);
+        }
+
+        using var doc = JsonDocument.Parse(json);
+        var topBuyers = doc.RootElement.GetProperty("topBuyers");
+        Assert.Equal("Khách hàng #1", topBuyers[0].GetProperty("label").GetString());
+        Assert.Equal("Gold", topBuyers[0].GetProperty("membershipLevel").GetString());
+        Assert.Equal(2, topBuyers[0].GetProperty("orderCount").GetInt32());
+        // NetRevenue = (9_500_000 - 500_000) + 5_000_000 = 14_000_000
+        Assert.Equal(14_000_000L, topBuyers[0].GetProperty("totalNetSpent").GetInt64());
+        Assert.Equal("/Admin/Users", topBuyers[0].GetProperty("adminUsersUrl").GetString());
+
+        Assert.Equal("Khách hàng #2", topBuyers[1].GetProperty("label").GetString());
+        Assert.Equal(4_000_000L, topBuyers[1].GetProperty("totalNetSpent").GetInt64());
+
+        var topReturns = doc.RootElement.GetProperty("topReturns");
+        Assert.Equal("Khách hàng hoàn #1", topReturns[0].GetProperty("label").GetString());
+        Assert.Equal(2, topReturns[0].GetProperty("returnRequestCount").GetInt32());
+        Assert.Equal(1_500_000L, topReturns[0].GetProperty("totalRefundAmount").GetInt64());
+        Assert.Equal(1, topReturns[0].GetProperty("cancelledOrderCount").GetInt32());
+        Assert.Equal("/Admin/Returns", topReturns[0].GetProperty("adminReturnsUrl").GetString());
+    }
+
+    [Fact]
+    public async Task Suite6_Tool17_GetCouponAndPromotionPerformance_AdminOnly_ReportsUsageAndExpiringSales()
+    {
+        await using var env = await CreateEnvAsync();
+        env.Db.Coupons.AddRange(
+            new Coupon { Code = "SOON5", DiscountPercent = 5, MaxDiscountAmount = 100_000, MinOrderAmount = 500_000, MaxUsage = 10, TimesUsed = 4, ExpiryDate = DateTime.UtcNow.AddDays(3), IsActive = true },
+            new Coupon { Code = "FULL10", DiscountPercent = 10, MaxDiscountAmount = 200_000, MinOrderAmount = 1_000_000, MaxUsage = 5, TimesUsed = 5, ExpiryDate = DateTime.UtcNow.AddDays(30), IsActive = true });
+
+        var expiringPromo = new Product
+        {
+            Name = "Sony WH-1000XM5 Flash Sale",
+            Brand = "Sony",
+            Price = 9_000_000,
+            SalePrice = 7_500_000,
+            SaleEndDate = DateTime.UtcNow.AddDays(2),
+            Stock = 10,
+            IsActive = true
+        };
+        var longPromo = new Product
+        {
+            Name = "Audio-Technica M50x",
+            Brand = "Audio-Technica",
+            Price = 4_000_000,
+            SalePrice = 3_500_000,
+            SaleEndDate = DateTime.UtcNow.AddDays(30),
+            Stock = 8,
+            IsActive = true
+        };
+        var expiredPromo = new Product
+        {
+            Name = "Expired Promo Headphone",
+            Brand = "JBL",
+            Price = 2_000_000,
+            SalePrice = 1_500_000,
+            SaleEndDate = DateTime.UtcNow.AddDays(-1),
+            Stock = 5,
+            IsActive = true
+        };
+        env.Db.Products.AddRange(expiringPromo, longPromo, expiredPromo);
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+
+        // Blocked for Customer & Manager
+        Assert.Equal("forbidden", (await registry.ExecuteToolAsync(AiEffectiveRole.Customer, AiToolNames.GetCouponAndPromotionPerformance, "{}", "cust-1")).Error);
+        Assert.Equal("forbidden", (await registry.ExecuteToolAsync(AiEffectiveRole.Manager, AiToolNames.GetCouponAndPromotionPerformance, "{}", "mgr-1")).Error);
+
+        // Admin succeeds
+        var res = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetCouponAndPromotionPerformance,
+            "{\"expiringWithinDays\":7}",
+            "admin-1");
+        Assert.True(res.Success, res.Error);
+
+        using var doc = JsonDocument.Parse(SerializePayload(res));
+        var coupons = doc.RootElement.GetProperty("coupons").EnumerateArray().ToList();
+        Assert.Equal(2, coupons.Count);
+
+        var soon5 = coupons.Single(c => c.GetProperty("code").GetString() == "SOON5");
+        Assert.Equal(6, soon5.GetProperty("remainingUsage").GetInt32());
+        Assert.True(soon5.GetProperty("isUsableNow").GetBoolean());
+        Assert.True(soon5.GetProperty("isExpiringSoon").GetBoolean());
+        Assert.False(soon5.GetProperty("isExhausted").GetBoolean());
+
+        var full10 = coupons.Single(c => c.GetProperty("code").GetString() == "FULL10");
+        Assert.Equal(0, full10.GetProperty("remainingUsage").GetInt32());
+        Assert.False(full10.GetProperty("isUsableNow").GetBoolean());
+        Assert.False(full10.GetProperty("isExpiringSoon").GetBoolean());
+        Assert.True(full10.GetProperty("isExhausted").GetBoolean());
+
+        var promos = doc.RootElement.GetProperty("activePromotions").EnumerateArray().ToList();
+        Assert.Equal(2, promos.Count); // expiredPromo excluded
+        var flash = promos.Single(p => p.GetProperty("productId").GetInt32() == expiringPromo.Id);
+        Assert.Equal(9_000_000L, flash.GetProperty("regularPrice").GetInt64());
+        Assert.Equal(7_500_000L, flash.GetProperty("salePrice").GetInt64());
+        Assert.True(flash.GetProperty("isExpiringSoon").GetBoolean());
+        Assert.Equal($"/Products/Details/{expiringPromo.Id}", flash.GetProperty("url").GetString());
+
+        var longP = promos.Single(p => p.GetProperty("productId").GetInt32() == longPromo.Id);
+        Assert.False(longP.GetProperty("isExpiringSoon").GetBoolean());
     }
 }

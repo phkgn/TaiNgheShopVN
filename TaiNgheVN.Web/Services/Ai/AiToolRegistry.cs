@@ -25,12 +25,16 @@ public static class AiToolNames
     public const string SearchStorePolicies = "search_store_policies";
     public const string GetMyOrdersAndReturns = "get_my_orders_and_returns";
     public const string GetMyMembershipAndCoupons = "get_my_membership_and_coupons";
+    public const string GetMyCartSummary = "get_my_cart_summary";
     public const string QueryShopOrdersNeedingAction = "query_shop_orders_needing_action";
     public const string GetLowStockProducts = "get_low_stock_products";
     public const string GetPendingReturnsAndReviews = "get_pending_returns_and_reviews";
+    public const string GetPurchaseOrdersAndRestock = "get_purchase_orders_and_restock";
     public const string GetRevenueSummary = "get_revenue_summary";
     public const string GetAuditAndStockLogs = "get_audit_and_stock_logs";
     public const string GetAiSystemStatus = "get_ai_system_status";
+    public const string GetCustomerAnalytics = "get_customer_analytics";
+    public const string GetCouponAndPromotionPerformance = "get_coupon_and_promotion_performance";
 }
 
 public interface IAiToolRegistry
@@ -59,21 +63,25 @@ public sealed class AiToolRegistry : IAiToolRegistry
         AiToolNames.CompareProducts,
         AiToolNames.SearchStorePolicies,
         AiToolNames.GetMyOrdersAndReturns,
-        AiToolNames.GetMyMembershipAndCoupons
+        AiToolNames.GetMyMembershipAndCoupons,
+        AiToolNames.GetMyCartSummary
     };
 
     private static readonly string[] ManagerOnlyToolNames =
     {
         AiToolNames.QueryShopOrdersNeedingAction,
         AiToolNames.GetLowStockProducts,
-        AiToolNames.GetPendingReturnsAndReviews
+        AiToolNames.GetPendingReturnsAndReviews,
+        AiToolNames.GetPurchaseOrdersAndRestock
     };
 
     private static readonly string[] AdminOnlyToolNames =
     {
         AiToolNames.GetRevenueSummary,
         AiToolNames.GetAuditAndStockLogs,
-        AiToolNames.GetAiSystemStatus
+        AiToolNames.GetAiSystemStatus,
+        AiToolNames.GetCustomerAnalytics,
+        AiToolNames.GetCouponAndPromotionPerformance
     };
 
     private static readonly IReadOnlyList<string> CustomerTools =
@@ -228,12 +236,16 @@ public sealed class AiToolRegistry : IAiToolRegistry
             AiToolNames.SearchStorePolicies => await SearchStorePoliciesAsync(args, cancellationToken),
             AiToolNames.GetMyOrdersAndReturns => await GetMyOrdersAndReturnsAsync(args, userId, cancellationToken),
             AiToolNames.GetMyMembershipAndCoupons => await GetMyMembershipAndCouponsAsync(userId, cancellationToken),
+            AiToolNames.GetMyCartSummary => await GetMyCartSummaryAsync(userId, cancellationToken),
             AiToolNames.QueryShopOrdersNeedingAction => await QueryShopOrdersNeedingActionAsync(args, cancellationToken),
             AiToolNames.GetLowStockProducts => await GetLowStockProductsAsync(cancellationToken),
             AiToolNames.GetPendingReturnsAndReviews => await GetPendingReturnsAndReviewsAsync(args, cancellationToken),
+            AiToolNames.GetPurchaseOrdersAndRestock => await GetPurchaseOrdersAndRestockAsync(args, cancellationToken),
             AiToolNames.GetRevenueSummary => await GetRevenueSummaryAsync(args, cancellationToken),
             AiToolNames.GetAuditAndStockLogs => await GetAuditAndStockLogsAsync(args, cancellationToken),
             AiToolNames.GetAiSystemStatus => await GetAiSystemStatusAsync(cancellationToken),
+            AiToolNames.GetCustomerAnalytics => await GetCustomerAnalyticsAsync(args, cancellationToken),
+            AiToolNames.GetCouponAndPromotionPerformance => await GetCouponAndPromotionPerformanceAsync(args, cancellationToken),
             _ => AiToolResult.Fail(toolName, "forbidden")
         };
     }
@@ -1622,6 +1634,611 @@ public sealed class AiToolRegistry : IAiToolRegistry
     }
 
     // ---------------------------------------------------------------------
+    // Tool 14: get_my_cart_summary (Customer+)
+    // ---------------------------------------------------------------------
+    private async Task<AiToolResult> GetMyCartSummaryAsync(
+        string userId,
+        CancellationToken cancellationToken)
+    {
+        const string tool = AiToolNames.GetMyCartSummary;
+
+        if (string.IsNullOrWhiteSpace(userId))
+            return AiToolResult.Fail(tool, "missing_user_context");
+
+        var cart = await _db.UserCarts
+            .AsNoTracking()
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Product)
+            .Include(c => c.Items)
+                .ThenInclude(i => i.Variant)
+            .FirstOrDefaultAsync(c => c.UserId == userId, cancellationToken);
+
+        var membershipPoints = await _db.Users
+            .AsNoTracking()
+            .Where(u => u.Id == userId)
+            .Select(u => (int?)u.MembershipPoints)
+            .FirstOrDefaultAsync(cancellationToken) ?? 0;
+
+        var items = new List<AiCartItemDto>();
+        var citations = new List<AiCitation> { new("Giỏ hàng của tôi", "/Cart", "cart") };
+        var cards = new List<AiProductCard>();
+        var seenProductIds = new HashSet<int>();
+
+        long subtotal = 0;
+        var itemCount = 0;
+        var unavailableCount = 0;
+
+        if (cart?.Items is { Count: > 0 })
+        {
+            foreach (var item in cart.Items.OrderBy(i => i.AddedDate).ThenBy(i => i.Id))
+            {
+                var product = item.Product;
+                var variant = item.Variant;
+                var quantity = Math.Max(0, item.Quantity);
+                itemCount += quantity;
+
+                long unitPrice = 0;
+                int availableStock = 0;
+                bool isAvailable;
+                string? unavailableReason = null;
+
+                if (product is null || !product.IsActive)
+                {
+                    isAvailable = false;
+                    unavailableReason = "product_unavailable";
+                }
+                else if (item.VariantId.HasValue)
+                {
+                    if (variant is null || !variant.IsActive)
+                    {
+                        isAvailable = false;
+                        unavailableReason = "variant_unavailable";
+                    }
+                    else
+                    {
+                        unitPrice = product.GetVariantEffectivePrice(variant);
+                        availableStock = Math.Max(0, variant.Stock);
+                        if (availableStock <= 0)
+                        {
+                            isAvailable = false;
+                            unavailableReason = "out_of_stock";
+                        }
+                        else if (quantity > availableStock)
+                        {
+                            isAvailable = false;
+                            unavailableReason = "insufficient_stock";
+                        }
+                        else
+                        {
+                            isAvailable = true;
+                        }
+                    }
+                }
+                else
+                {
+                    unitPrice = product.CurrentPrice;
+                    availableStock = Math.Max(0, product.Stock);
+                    if (availableStock <= 0)
+                    {
+                        isAvailable = false;
+                        unavailableReason = "out_of_stock";
+                    }
+                    else if (quantity > availableStock)
+                    {
+                        isAvailable = false;
+                        unavailableReason = "insufficient_stock";
+                    }
+                    else
+                    {
+                        isAvailable = true;
+                    }
+                }
+
+                var lineTotal = unitPrice * quantity;
+                if (isAvailable)
+                    subtotal += lineTotal;
+                else
+                    unavailableCount++;
+
+                var variantLabel = BuildVariantLabel(variant);
+                var productUrl = $"/Products/Details/{item.ProductId}";
+
+                items.Add(new AiCartItemDto(
+                    item.ProductId,
+                    product?.Name ?? string.Empty,
+                    NormalizeOptionalString(product?.Brand),
+                    item.VariantId,
+                    variantLabel,
+                    quantity,
+                    unitPrice,
+                    lineTotal,
+                    availableStock,
+                    isAvailable,
+                    unavailableReason,
+                    productUrl));
+
+                if (product is not null && product.IsActive && seenProductIds.Add(product.Id))
+                {
+                    citations.Add(new AiCitation(product.Name ?? string.Empty, productUrl, "product"));
+                    cards.Add(BuildProductCard(product));
+                }
+            }
+        }
+
+        var level = MembershipHelper.GetLevel(membershipPoints);
+        var discountPercent = MembershipHelper.GetDiscountPercent(level);
+        var maxDiscountCap = MembershipHelper.GetMaxDiscountCap(level);
+        var freeShippingThreshold = MembershipHelper.GetFreeShippingThreshold(level);
+        var estimatedMembershipDiscount = OrderMath.MembershipDiscountAmount(subtotal, level);
+        var qualifiesForFreeShipping = subtotal > 0 && (freeShippingThreshold <= 0 || subtotal >= freeShippingThreshold);
+        var amountNeededForFreeShipping = freeShippingThreshold <= 0
+            ? 0L
+            : Math.Max(0L, freeShippingThreshold - subtotal);
+
+        var membership = new AiCartMembershipDto(
+            level.ToString(),
+            MembershipHelper.GetDisplayName(level),
+            discountPercent,
+            maxDiscountCap,
+            estimatedMembershipDiscount,
+            freeShippingThreshold,
+            qualifiesForFreeShipping,
+            amountNeededForFreeShipping);
+
+        var nowUtc = DateTime.UtcNow;
+        var couponRows = await _db.Coupons
+            .AsNoTracking()
+            .Where(Coupon.IsUsableAt(nowUtc))
+            .OrderBy(c => c.MinOrderAmount)
+            .ThenBy(c => c.ExpiryDate)
+            .ThenBy(c => c.Code)
+            .Take(MaxOutputListCap)
+            .Select(c => new
+            {
+                c.Code,
+                c.DiscountPercent,
+                c.MaxDiscountAmount,
+                c.MinOrderAmount,
+                c.ExpiryDate
+            })
+            .ToListAsync(cancellationToken);
+
+        var coupons = couponRows
+            .Select(c =>
+            {
+                var isEligible = subtotal > 0 && subtotal >= c.MinOrderAmount;
+                var needed = Math.Max(0L, c.MinOrderAmount - subtotal);
+                var estimatedDiscount = isEligible
+                    ? OrderMath.CouponDiscountAmount(subtotal, c.DiscountPercent, c.MaxDiscountAmount)
+                    : 0L;
+                return new AiCartCouponEligibilityDto(
+                    c.Code,
+                    c.DiscountPercent,
+                    c.MaxDiscountAmount,
+                    c.MinOrderAmount,
+                    c.ExpiryDate.HasValue ? c.ExpiryDate.Value.AsUtc() : null,
+                    isEligible,
+                    needed,
+                    estimatedDiscount);
+            })
+            .ToList();
+
+        return AiToolResult.Ok(
+            tool,
+            new
+            {
+                isEmpty = items.Count == 0,
+                itemCount,
+                lineCount = items.Count,
+                subtotal,
+                hasUnavailableItems = unavailableCount > 0,
+                unavailableCount,
+                items,
+                membership,
+                coupons,
+                cartUrl = "/Cart"
+            },
+            citations.Take(MaxOutputListCap),
+            cards.Take(MaxOutputListCap));
+    }
+
+    // ---------------------------------------------------------------------
+    // Tool 15: get_purchase_orders_and_restock (Manager+)
+    // ---------------------------------------------------------------------
+    private async Task<AiToolResult> GetPurchaseOrdersAndRestockAsync(
+        JsonElement args,
+        CancellationToken cancellationToken)
+    {
+        const string tool = AiToolNames.GetPurchaseOrdersAndRestock;
+
+        var statusRaw = NormalizeOptionalString(GetOptionalString(args, "status")) ?? "all";
+        PurchaseOrderStatus? statusFilter = null;
+        if (!string.Equals(statusRaw, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!Enum.TryParse<PurchaseOrderStatus>(statusRaw, ignoreCase: true, out var parsed)
+                || !Enum.IsDefined(typeof(PurchaseOrderStatus), parsed))
+            {
+                throw new ToolArgumentException("Tham số 'status' phải là 'Draft', 'Completed', 'Cancelled' hoặc 'all'.");
+            }
+            statusFilter = parsed;
+        }
+
+        var productId = GetOptionalInt(args, "productId");
+        if (productId is <= 0)
+            throw new ToolArgumentException("Tham số 'productId' phải lớn hơn 0.");
+
+        var limit = Math.Clamp(GetOptionalInt(args, "limit") ?? 10, 1, MaxOutputListCap);
+
+        var query = _db.PurchaseOrders
+            .AsNoTracking()
+            .Include(po => po.Items)
+                .ThenInclude(i => i.Product)
+            .AsQueryable();
+
+        if (statusFilter.HasValue)
+        {
+            var statusValue = statusFilter.Value;
+            query = query.Where(po => po.Status == statusValue);
+        }
+
+        if (productId.HasValue)
+        {
+            var pid = productId.Value;
+            query = query.Where(po => po.Items.Any(i => i.ProductId == pid));
+        }
+
+        var rows = await query
+            .OrderByDescending(po => po.CreatedAt)
+            .ThenByDescending(po => po.Id)
+            .Take(limit)
+            .ToListAsync(cancellationToken);
+
+        var purchaseOrders = rows
+            .Select(po => new AiPurchaseOrderDto(
+                po.Id,
+                po.SupplierName ?? string.Empty,
+                po.Status.ToString(),
+                po.TotalQty,
+                po.TotalCost,
+                po.CreatedAt.AsUtc(),
+                po.CompletedAt.HasValue ? po.CompletedAt.Value.AsUtc() : null,
+                po.Items
+                    .OrderBy(i => i.Id)
+                    .Select(i => new AiPurchaseOrderItemDto(
+                        i.ProductId,
+                        i.Product?.Name ?? string.Empty,
+                        i.VariantId,
+                        i.Quantity,
+                        i.CostPrice))
+                    .ToList()))
+            .ToList();
+
+        return AiToolResult.Ok(
+            tool,
+            new
+            {
+                filters = new
+                {
+                    status = statusFilter?.ToString() ?? "all",
+                    productId,
+                    limit
+                },
+                count = purchaseOrders.Count,
+                purchaseOrders,
+                inventoryUrl = "/Admin/Inventory"
+            },
+            new[] { new AiCitation("Quản lý tồn kho & phiếu nhập", "/Admin/Inventory", "admin") });
+    }
+
+    // ---------------------------------------------------------------------
+    // Tool 16: get_customer_analytics (Admin only, ZERO PII)
+    // ---------------------------------------------------------------------
+    private async Task<AiToolResult> GetCustomerAnalyticsAsync(
+        JsonElement args,
+        CancellationToken cancellationToken)
+    {
+        const string tool = AiToolNames.GetCustomerAnalytics;
+
+        var metricRaw = (NormalizeOptionalString(GetOptionalString(args, "metric")) ?? "both").ToLowerInvariant();
+        if (metricRaw is not ("top_buyers" or "top_returns" or "both"))
+            throw new ToolArgumentException("Tham số 'metric' phải là 'top_buyers', 'top_returns' hoặc 'both'.");
+
+        var days = GetOptionalInt(args, "days") ?? 30;
+        if (days < 0)
+            throw new ToolArgumentException("Tham số 'days' phải lớn hơn hoặc bằng 0 (0 = toàn bộ thời gian).");
+
+        var limit = Math.Clamp(GetOptionalInt(args, "limit") ?? 5, 1, 10);
+
+        DateTime? cutoffUtc = days > 0
+            ? DateTime.UtcNow.ToLocalFromUtc().Date.AddDays(-(days - 1)).StoreDateStartUtc()
+            : null;
+
+        var includeBuyers = metricRaw is "top_buyers" or "both";
+        var includeReturns = metricRaw is "top_returns" or "both";
+
+        var buyerBuckets = new List<(string UserId, int OrderCount, long TotalNetSpent)>();
+        if (includeBuyers)
+        {
+            var ordersQuery = _db.Orders
+                .AsNoTracking()
+                .Where(o => o.UserId != null
+                            && o.UserId != ""
+                            && (o.Status == OrderStatus.Confirmed
+                                || o.Status == OrderStatus.Processing
+                                || o.Status == OrderStatus.Shipped
+                                || o.Status == OrderStatus.Delivered));
+
+            if (cutoffUtc.HasValue)
+            {
+                var startUtc = cutoffUtc.Value;
+                ordersQuery = ordersQuery.Where(o => o.OrderDate >= startUtc);
+            }
+
+            var orderRows = await ordersQuery
+                .Select(o => new { UserId = o.UserId!, o.DiscountedTotal, o.RefundedAmount })
+                .ToListAsync(cancellationToken);
+
+            buyerBuckets = orderRows
+                .GroupBy(o => o.UserId, StringComparer.Ordinal)
+                .Select(g => (
+                    UserId: g.Key,
+                    OrderCount: g.Count(),
+                    TotalNetSpent: g.Sum(x => NetRevenue(x.DiscountedTotal, x.RefundedAmount))))
+                .OrderByDescending(x => x.TotalNetSpent)
+                .ThenByDescending(x => x.OrderCount)
+                .ThenBy(x => x.UserId, StringComparer.Ordinal)
+                .Take(limit)
+                .ToList();
+        }
+
+        var returnBuckets = new List<(string UserId, int ReturnRequestCount, long TotalRefundAmount, int CancelledOrderCount, long TotalCancelledAmount)>();
+        if (includeReturns)
+        {
+            var returnQuery = _db.ReturnRequests
+                .AsNoTracking()
+                .Where(r => r.UserId != null && r.UserId != "");
+
+            var cancelledQuery = _db.Orders
+                .AsNoTracking()
+                .Where(o => o.UserId != null && o.UserId != "" && o.Status == OrderStatus.Cancelled);
+
+            if (cutoffUtc.HasValue)
+            {
+                var startUtc = cutoffUtc.Value;
+                returnQuery = returnQuery.Where(r => r.RequestedAt >= startUtc);
+                cancelledQuery = cancelledQuery.Where(o => o.OrderDate >= startUtc);
+            }
+
+            var returnRows = await returnQuery
+                .Select(r => new { r.UserId, r.RefundAmount })
+                .ToListAsync(cancellationToken);
+
+            var cancelledRows = await cancelledQuery
+                .Select(o => new { UserId = o.UserId!, o.DiscountedTotal })
+                .ToListAsync(cancellationToken);
+
+            var map = new Dictionary<string, (int ReturnCount, long RefundSum, int CancelCount, long CancelSum)>(StringComparer.Ordinal);
+            foreach (var r in returnRows)
+            {
+                map.TryGetValue(r.UserId, out var acc);
+                map[r.UserId] = (acc.ReturnCount + 1, acc.RefundSum + Math.Max(0L, r.RefundAmount), acc.CancelCount, acc.CancelSum);
+            }
+            foreach (var c in cancelledRows)
+            {
+                map.TryGetValue(c.UserId, out var acc);
+                map[c.UserId] = (acc.ReturnCount, acc.RefundSum, acc.CancelCount + 1, acc.CancelSum + Math.Max(0L, c.DiscountedTotal));
+            }
+
+            returnBuckets = map
+                .Select(kv => (
+                    UserId: kv.Key,
+                    ReturnRequestCount: kv.Value.ReturnCount,
+                    TotalRefundAmount: kv.Value.RefundSum,
+                    CancelledOrderCount: kv.Value.CancelCount,
+                    TotalCancelledAmount: kv.Value.CancelSum))
+                .OrderByDescending(x => x.ReturnRequestCount)
+                .ThenByDescending(x => x.TotalRefundAmount + x.TotalCancelledAmount)
+                .ThenByDescending(x => x.CancelledOrderCount)
+                .ThenBy(x => x.UserId, StringComparer.Ordinal)
+                .Take(limit)
+                .ToList();
+        }
+
+        var involvedUserIds = buyerBuckets.Select(b => b.UserId)
+            .Concat(returnBuckets.Select(r => r.UserId))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        var pointsByUserId = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (involvedUserIds.Count > 0)
+        {
+            var userPoints = await _db.Users
+                .AsNoTracking()
+                .Where(u => involvedUserIds.Contains(u.Id))
+                .Select(u => new { u.Id, u.MembershipPoints })
+                .ToListAsync(cancellationToken);
+            foreach (var up in userPoints)
+                pointsByUserId[up.Id] = up.MembershipPoints;
+        }
+
+        List<AiTopBuyerDto>? topBuyers = null;
+        if (includeBuyers)
+        {
+            topBuyers = new List<AiTopBuyerDto>(buyerBuckets.Count);
+            for (var i = 0; i < buyerBuckets.Count; i++)
+            {
+                var b = buyerBuckets[i];
+                pointsByUserId.TryGetValue(b.UserId, out var pts);
+                var level = MembershipHelper.GetLevel(pts);
+                topBuyers.Add(new AiTopBuyerDto(
+                    $"Khách hàng #{i + 1}",
+                    level.ToString(),
+                    MembershipHelper.GetDisplayName(level),
+                    b.OrderCount,
+                    b.TotalNetSpent,
+                    "/Admin/Users"));
+            }
+        }
+
+        List<AiTopReturnCustomerDto>? topReturns = null;
+        if (includeReturns)
+        {
+            topReturns = new List<AiTopReturnCustomerDto>(returnBuckets.Count);
+            for (var i = 0; i < returnBuckets.Count; i++)
+            {
+                var r = returnBuckets[i];
+                pointsByUserId.TryGetValue(r.UserId, out var pts);
+                var level = MembershipHelper.GetLevel(pts);
+                topReturns.Add(new AiTopReturnCustomerDto(
+                    $"Khách hàng hoàn #{i + 1}",
+                    level.ToString(),
+                    MembershipHelper.GetDisplayName(level),
+                    r.ReturnRequestCount,
+                    r.TotalRefundAmount,
+                    r.CancelledOrderCount,
+                    "/Admin/Returns"));
+            }
+        }
+
+        var citations = new List<AiCitation>();
+        if (includeBuyers)
+            citations.Add(new AiCitation("Quản lý người dùng", "/Admin/Users", "admin"));
+        if (includeReturns)
+            citations.Add(new AiCitation("Quản lý đổi trả", "/Admin/Returns", "admin"));
+
+        return AiToolResult.Ok(
+            tool,
+            new
+            {
+                metric = metricRaw,
+                days,
+                limit,
+                topBuyers,
+                topReturns,
+                note = "Dữ liệu khách hàng được ẩn danh hoàn toàn (không PII). Vui lòng mở /Admin/Users hoặc /Admin/Returns để xem thông tin chi tiết."
+            },
+            citations);
+    }
+
+    // ---------------------------------------------------------------------
+    // Tool 17: get_coupon_and_promotion_performance (Admin only)
+    // ---------------------------------------------------------------------
+    private async Task<AiToolResult> GetCouponAndPromotionPerformanceAsync(
+        JsonElement args,
+        CancellationToken cancellationToken)
+    {
+        const string tool = AiToolNames.GetCouponAndPromotionPerformance;
+
+        var rawDays = GetOptionalInt(args, "expiringWithinDays");
+        if (rawDays is < 1)
+            throw new ToolArgumentException("Tham số 'expiringWithinDays' phải lớn hơn hoặc bằng 1.");
+
+        var expiringWithinDays = Math.Clamp(rawDays ?? 7, 1, 90);
+        var nowUtc = DateTime.UtcNow;
+        var soonCutoffUtc = nowUtc.AddDays(expiringWithinDays);
+
+        var couponRows = await _db.Coupons
+            .AsNoTracking()
+            .OrderByDescending(c => c.IsActive)
+            .ThenBy(c => c.ExpiryDate == null ? 1 : 0)
+            .ThenBy(c => c.ExpiryDate)
+            .ThenBy(c => c.Code)
+            .ToListAsync(cancellationToken);
+
+        var coupons = couponRows
+            .Select(c =>
+            {
+                var expiryUtc = c.ExpiryDate.HasValue ? c.ExpiryDate.Value.AsUtc() : (DateTime?)null;
+                int? remainingUsage = c.MaxUsage > 0 ? Math.Max(0, c.MaxUsage - c.TimesUsed) : null;
+                var isExhausted = c.MaxUsage > 0 && c.TimesUsed >= c.MaxUsage;
+                var isUsableNow = c.IsValidAt(nowUtc);
+                var isExpiringSoon = c.IsActive
+                    && expiryUtc.HasValue
+                    && expiryUtc.Value > nowUtc
+                    && expiryUtc.Value <= soonCutoffUtc;
+
+                return new AiCouponPerformanceDto(
+                    c.Code,
+                    c.DiscountPercent,
+                    c.MaxDiscountAmount,
+                    c.MinOrderAmount,
+                    c.TimesUsed,
+                    c.MaxUsage,
+                    remainingUsage,
+                    expiryUtc,
+                    c.IsActive,
+                    isUsableNow,
+                    isExpiringSoon,
+                    isExhausted);
+            })
+            .ToList();
+
+        var promoProducts = await _db.Products
+            .AsNoTracking()
+            .Include(p => p.Variants)
+            .Where(p => p.IsActive
+                        && p.SalePrice != null
+                        && p.SalePrice > 0
+                        && p.SalePrice < p.Price
+                        && (p.SaleEndDate == null || p.SaleEndDate > nowUtc))
+            .OrderBy(p => p.SaleEndDate == null ? 1 : 0)
+            .ThenBy(p => p.SaleEndDate)
+            .ThenBy(p => p.Id)
+            .Take(MaxOutputListCap)
+            .ToListAsync(cancellationToken);
+
+        var activePromotions = new List<AiActivePromotionDto>(promoProducts.Count);
+        var citations = new List<AiCitation> { new("Quản lý mã giảm giá", "/Admin/Coupons", "admin") };
+        var cards = new List<AiProductCard>(promoProducts.Count);
+
+        foreach (var p in promoProducts)
+        {
+            var saleEndUtc = p.SaleEndDate.HasValue ? p.SaleEndDate.Value.AsUtc() : (DateTime?)null;
+            var isExpiringSoon = saleEndUtc.HasValue
+                && saleEndUtc.Value > nowUtc
+                && saleEndUtc.Value <= soonCutoffUtc;
+            var url = $"/Products/Details/{p.Id}";
+
+            activePromotions.Add(new AiActivePromotionDto(
+                p.Id,
+                p.Name ?? string.Empty,
+                NormalizeOptionalString(p.Brand),
+                p.Price,
+                p.SalePrice!.Value,
+                saleEndUtc,
+                isExpiringSoon,
+                url));
+
+            citations.Add(new AiCitation(p.Name ?? string.Empty, url, "product"));
+            cards.Add(BuildProductCard(p));
+        }
+
+        return AiToolResult.Ok(
+            tool,
+            new
+            {
+                expiringWithinDays,
+                couponCount = coupons.Count,
+                activePromotionCount = activePromotions.Count,
+                coupons,
+                activePromotions
+            },
+            citations.Take(MaxOutputListCap),
+            cards.Take(MaxOutputListCap));
+    }
+
+    private static string? BuildVariantLabel(ProductVariant? variant)
+    {
+        if (variant is null) return null;
+        var parts = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(variant.Color))
+            parts.Add(variant.Color.Trim());
+        if (!string.IsNullOrWhiteSpace(variant.OptionName))
+            parts.Add(variant.OptionName.Trim());
+        return parts.Count > 0 ? string.Join(" / ", parts) : null;
+    }
+
+    // ---------------------------------------------------------------------
     // Shared mapping / sanitizing helpers
     // ---------------------------------------------------------------------
     private static (long PriceFrom, long PriceTo, int Stock, bool InStock, int DiscountPercent) GetPricingAndStock(
@@ -2113,6 +2730,30 @@ public sealed class AiToolRegistry : IAiToolRegistry
                 Name = AiToolNames.GetAiSystemStatus,
                 Description = "Dành cho Admin: kiểm tra trạng thái hệ thống AI chỉ đọc gồm Ollama, Qdrant, hàng đợi đồng bộ vector và checkpoint lập chỉ mục ban đầu.",
                 ParametersJsonSchema = """{"type":"object","properties":{},"additionalProperties":false}"""
+            },
+            new LlmToolDefinition
+            {
+                Name = AiToolNames.GetMyCartSummary,
+                Description = "Xem giỏ hàng hiện tại của chính người dùng đang đăng nhập: danh sách sản phẩm với giá sống, tạm tính, cảnh báo sản phẩm hết hàng/ngừng bán, ngưỡng freeship & chiết khấu theo hạng thành viên, và các mã giảm giá khả dụng kèm điều kiện đơn tối thiểu.",
+                ParametersJsonSchema = """{"type":"object","properties":{},"additionalProperties":false}"""
+            },
+            new LlmToolDefinition
+            {
+                Name = AiToolNames.GetPurchaseOrdersAndRestock,
+                Description = "Dành cho Manager/Admin: tra cứu các phiếu nhập kho (PurchaseOrders) và chi tiết dòng hàng nhập theo trạng thái hoặc mã sản phẩm để kiểm tra hàng sắp về kho.",
+                ParametersJsonSchema = """{"type":"object","properties":{"status":{"type":"string","enum":["Draft","Completed","Cancelled","all"],"default":"all","description":"Lọc theo trạng thái phiếu nhập (Draft, Completed, Cancelled, all)."},"productId":{"type":"integer","minimum":1,"description":"Lọc phiếu nhập có chứa mã sản phẩm cụ thể."},"limit":{"type":"integer","minimum":1,"maximum":20,"default":10,"description":"Số phiếu nhập tối đa (1-20)."}},"additionalProperties":false}"""
+            },
+            new LlmToolDefinition
+            {
+                Name = AiToolNames.GetCustomerAnalytics,
+                Description = "Dành cho Admin: thống kê ẩn danh (không PII) top khách hàng mua nhiều nhất theo doanh thu thuần và/hoặc top khách hàng đổi trả/hủy đơn nhiều nhất, kèm liên kết trang quản trị.",
+                ParametersJsonSchema = """{"type":"object","properties":{"metric":{"type":"string","enum":["top_buyers","top_returns","both"],"default":"both","description":"Loại thống kê: top_buyers, top_returns hoặc both."},"days":{"type":"integer","minimum":0,"default":30,"description":"Số ngày gần nhất (0 = toàn bộ thời gian)."},"limit":{"type":"integer","minimum":1,"maximum":10,"default":5,"description":"Số khách hàng tối đa mỗi bảng xếp hạng (1-10)."}},"additionalProperties":false}"""
+            },
+            new LlmToolDefinition
+            {
+                Name = AiToolNames.GetCouponAndPromotionPerformance,
+                Description = "Dành cho Admin: theo dõi hiệu quả sử dụng mã giảm giá (lượt đã dùng, lượt còn lại, trạng thái hết hạn/sắp hết hạn) và danh sách sản phẩm đang khuyến mãi kèm ngày kết thúc sale.",
+                ParametersJsonSchema = """{"type":"object","properties":{"expiringWithinDays":{"type":"integer","minimum":1,"maximum":90,"default":7,"description":"Số ngày tới để đánh dấu mã giảm giá/khuyến mãi sắp hết hạn (1-90, mặc định 7)."}},"additionalProperties":false}"""
             }
         };
 
@@ -2316,3 +2957,95 @@ internal sealed record AiCheckpointDto(
     DateTime StartedAtUtc,
     DateTime? CompletedAtUtc,
     bool IsCompleted);
+
+internal sealed record AiCartItemDto(
+    int ProductId,
+    string ProductName,
+    string? Brand,
+    int? VariantId,
+    string? VariantLabel,
+    int Quantity,
+    long UnitPrice,
+    long LineTotal,
+    int AvailableStock,
+    bool IsAvailable,
+    string? UnavailableReason,
+    string Url);
+
+internal sealed record AiCartMembershipDto(
+    string Level,
+    string LevelDisplayName,
+    int DiscountPercent,
+    long MaxDiscountCap,
+    long EstimatedMembershipDiscount,
+    long FreeShippingThreshold,
+    bool QualifiesForFreeShipping,
+    long AmountNeededForFreeShipping);
+
+internal sealed record AiCartCouponEligibilityDto(
+    string Code,
+    int DiscountPercent,
+    long MaxDiscountAmount,
+    long MinOrderAmount,
+    DateTime? ExpiryDate,
+    bool IsEligibleForCurrentCart,
+    long AmountNeededToQualify,
+    long EstimatedCouponDiscount);
+
+internal sealed record AiPurchaseOrderItemDto(
+    int ProductId,
+    string ProductName,
+    int? VariantId,
+    int Quantity,
+    long CostPrice);
+
+internal sealed record AiPurchaseOrderDto(
+    int Id,
+    string SupplierName,
+    string Status,
+    int TotalQty,
+    long TotalCost,
+    DateTime CreatedAt,
+    DateTime? CompletedAt,
+    IReadOnlyList<AiPurchaseOrderItemDto> Items);
+
+internal sealed record AiTopBuyerDto(
+    string Label,
+    string MembershipLevel,
+    string MembershipDisplayName,
+    int OrderCount,
+    long TotalNetSpent,
+    string AdminUsersUrl);
+
+internal sealed record AiTopReturnCustomerDto(
+    string Label,
+    string MembershipLevel,
+    string MembershipDisplayName,
+    int ReturnRequestCount,
+    long TotalRefundAmount,
+    int CancelledOrderCount,
+    string AdminReturnsUrl);
+
+internal sealed record AiCouponPerformanceDto(
+    string Code,
+    int DiscountPercent,
+    long MaxDiscountAmount,
+    long MinOrderAmount,
+    int TimesUsed,
+    int MaxUsage,
+    int? RemainingUsage,
+    DateTime? ExpiryDate,
+    bool IsActive,
+    bool IsUsableNow,
+    bool IsExpiringSoon,
+    bool IsExhausted);
+
+internal sealed record AiActivePromotionDto(
+    int ProductId,
+    string Name,
+    string? Brand,
+    long RegularPrice,
+    long SalePrice,
+    DateTime? SaleEndDate,
+    bool IsExpiringSoon,
+    string Url);
