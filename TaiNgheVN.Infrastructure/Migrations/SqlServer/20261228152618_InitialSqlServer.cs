@@ -280,7 +280,7 @@ namespace TaiNgheVN.Infrastructure.Migrations.SqlServer
                 {
                     Id = table.Column<int>(type: "int", nullable: false)
                         .Annotation("SqlServer:Identity", "1, 1"),
-                    RoomId = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
+                    RoomId = table.Column<string>(type: "nvarchar(450)", maxLength: 450, nullable: false),
                     SenderId = table.Column<string>(type: "nvarchar(450)", nullable: false),
                     SenderName = table.Column<string>(type: "nvarchar(100)", maxLength: 100, nullable: false),
                     IsFromAdmin = table.Column<bool>(type: "bit", nullable: false),
