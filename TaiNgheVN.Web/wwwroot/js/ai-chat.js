@@ -513,7 +513,10 @@
     var locked = sending || disabled;
     if (input) input.disabled = locked;
     if (sendBtn) sendBtn.disabled = locked;
-    if (newBtn) newBtn.disabled = locked || newBusy;
+    if (newBtn) {
+      newBtn.disabled = disabled || newBusy;
+      newBtn.textContent = sending ? 'Dừng trả lời' : 'Cuộc trò chuyện mới';
+    }
     if (reindexBtn) reindexBtn.disabled = locked || reindexing;
     if (suggestionsBox) {
       var buttons = suggestionsBox.querySelectorAll('button.ai-chat-suggestion');
@@ -879,10 +882,15 @@
       });
     }
 
-    requestPromise.catch(function () {
+    requestPromise.catch(function (err) {
       if (assistantWrap && assistantWrap.parentNode) assistantWrap.parentNode.removeChild(assistantWrap);
-      setStatus('Không kết nối được tới trợ lý AI. Vui lòng kiểm tra mạng và thử lại.');
+      if (err && err.name === 'AbortError') {
+        setStatus('Đã dừng phản hồi.');
+      } else {
+        setStatus('Không kết nối được tới trợ lý AI. Vui lòng kiểm tra mạng và thử lại.');
+      }
     }).then(function () {
+      if (newBtn) newBtn._abortActiveStream = null;
       sending = false;
       updateControls();
       scrollToBottom();
@@ -897,7 +905,13 @@
   }
 
   function startNewConversation() {
-    if (!newBtn || disabled || sending || newBusy) return;
+    if (!newBtn || disabled || newBusy) return;
+    if (sending) {
+      if (typeof newBtn._abortActiveStream === 'function') {
+        newBtn._abortActiveStream();
+      }
+      return;
+    }
     newBusy = true;
     updateControls();
     setStatus('Đang tạo cuộc trò chuyện mới...');

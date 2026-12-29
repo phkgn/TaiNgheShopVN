@@ -625,7 +625,8 @@ public sealed class AiToolRegistry : IAiToolRegistry
                 product.Name ?? string.Empty,
                 NormalizeOptionalString(product.Brand),
                 product.Category?.Name,
-                FlattenSpecs(product.TechSpecsJson),
+                FlattenSpecs(product.TechSpecsJson)
+                    .ToDictionary(kv => kv.Key, kv => AiUntrusted.Wrap(kv.Value, 300), StringComparer.Ordinal),
                 pricing.PriceFrom,
                 pricing.PriceTo,
                 pricing.Stock,

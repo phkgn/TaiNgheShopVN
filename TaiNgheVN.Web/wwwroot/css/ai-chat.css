@@ -609,7 +609,7 @@
     color: #AEB6C2;
 }
 
-body:has(.ai-chat-fab) #toastContainer { bottom: 84px; }
+body:has(.ai-chat-fab) #toastContainer { bottom: calc(84px + var(--float-lift, 0px)); }
 
 @media (max-width: 520px) {
     .ai-chat-fab {
