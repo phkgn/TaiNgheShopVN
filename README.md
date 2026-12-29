@@ -3,7 +3,7 @@
 Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng bằng **ASP.NET Core 8 MVC + Blazor Server**, kiến trúc **Clean Architecture (3 layers + Tests)**, hỗ trợ **Dual-DB (SQLite & MS SQL Server)** qua **Entity Framework Core 8**, **ASP.NET Identity**, **SignalR (`AdminHub`)**, **REST API (JWT + Swagger)** và **Agentic RAG Chatbot (DeepSeek + Ollama `bge-m3` + Qdrant)**.
 
 - **Địa chỉ cửa hàng mặc định:** `31 Trịnh Đình Thảo, Quận Tân Phú, TP. Hồ Chí Minh` (cấu hình tập trung qua mục `Store` trong `appsettings.json`).
-- **URL mặc định (Development):** `http://localhost:5037` (hoặc `http://127.0.0.1:5199` khi chạy qua `scripts/start-dev-ai.ps1`)
+- **URL mặc định (Development):** `http://localhost:5037`
 
 ---
 
@@ -164,7 +164,7 @@ $env:ForwardedHeaders__KnownProxies__0 = "127.0.0.1"
 ### Khởi động nhanh toàn bộ stack AI + SQL Server (1 lệnh trên Windows)
 
 ```powershell
-# Tự kiểm tra/khởi động MSSQL$SQLEXPRESS, Qdrant (6333), Ollama (11434) và TaiNgheVN.Web (5199)
+# Tự kiểm tra/khởi động MSSQL$SQLEXPRESS, Qdrant (6333), Ollama (11434) và TaiNgheVN.Web (5037)
 .\scripts\start-dev-ai.ps1
 ```
 

@@ -4,10 +4,10 @@
 .EXAMPLE
     .\scripts\start-dev-ai.ps1
     .\scripts\start-dev-ai.ps1 -UseSqlite
-    .\scripts\start-dev-ai.ps1 -Url "http://127.0.0.1:5199"
+    .\scripts\start-dev-ai.ps1 -Url "http://localhost:5037"
 #>
 param(
-    [string]$Url = "http://127.0.0.1:5199",
+    [string]$Url = "http://localhost:5037",
     [switch]$UseSqlite,
     [string]$QdrantDir = $(if ($env:QDRANT_DIR) { $env:QDRANT_DIR } else { Join-Path $env:USERPROFILE ".local\qdrant" })
 )
