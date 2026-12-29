@@ -139,7 +139,6 @@ public static class DemoDataSeeder
         await EnsureSubscribersAsync(db);
         await EnsurePurchaseOrdersAsync(db);
         await EnsureStockLogsAsync(db);
-        await EnsureChatAsync(db, users);
         await EnsureWishlistAndCartsAsync(db, users);
         await EnsureBannersAsync(db);
         await EnsureAuditLogsAsync(db);
@@ -1007,89 +1006,6 @@ public static class DemoDataSeeder
         }
 
         await db.SaveChangesAsync();
-    }
-
-    private static async Task EnsureChatAsync(AppDbContext db, List<AppUser> users)
-    {
-        var admin = await db.Users.FirstOrDefaultAsync(u => u.Email == "admin@tainghe.vn");
-        if (admin is null)
-            throw new InvalidOperationException("DemoDataSeeder.EnsureChatAsync requires the seeded admin@tainghe.vn account so admin chat replies satisfy ChatMessages.SenderId FK.");
-        var adminName = admin.FullName;
-        var adminId = admin.Id;
-        var roomUsers = users.Take(4).ToList();
-        if (roomUsers.Count == 0) return;
-        var now = DateTime.UtcNow;
-
-        var scripts = new[]
-        {
-            new[]
-            {
-                ("Shop ơi, Sony WH-1000XM5 còn hàng màu đen không ạ?", false),
-                ("Dạ còn ạ, bên em còn 24 chiếc. Anh/chị cần tư vấn thêm không ạ?", true),
-                ("Tai nghe này bảo hành bao lâu vậy shop?", false),
-                ("Bảo hành 12 tháng chính hãng, đổi trả 7 ngày nếu lỗi ạ.", true),
-                ("Mình đặt hôm nay thì mấy ngày nhận được?", false)
-            },
-            new[]
-            {
-                ("Bên mình có bán eartips size L cho AirPods Pro 2 không?", false),
-                ("Dạ có ạ, shop còn SpinFit và Comply. Anh/chị đang dùng size nào ạ?", true),
-                ("Mình đang dùng size M, muốn thử size L xem có êm hơn không.", false),
-                ("Dạ anh/chị ghé shop hoặc đặt online, bên em hỗ trợ đổi size trong 7 ngày ạ.", true),
-                ("Ok để mình đặt luôn.", false)
-            },
-            new[]
-            {
-                ("Đơn #35 của mình đã giao chưa shop?", false),
-                ("Dạ đơn đã bàn giao cho đơn vị vận chuyển, dự kiến chiều nay giao ạ.", true),
-                ("Cảm ơn shop, mình nhận được rồi. Tai nghe nghe rất ổn.", false)
-            },
-            new[]
-            {
-                ("Shop tư vấn giúp mình tai nghe chống ồn dưới 5 triệu với ạ.", false),
-                ("Dạ anh/chị tham khảo Soundcore Liberty 4 Pro hoặc EarFun Air Pro 4 ạ.", true),
-                ("Con nào pin lâu hơn ạ?", false),
-                ("EarFun Air Pro 4 pin khoảng 9 giờ, kèm case thì 32 giờ ạ.", true),
-                ("Để mình xem thêm rồi chốt, cảm ơn shop.", false)
-            }
-        };
-
-        // Marker idempotent theo từng phòng (RoomId = UserId khách demo): chỉ seed script
-        // khi phòng chưa có tin nhắn nào, nên restart Development không nhân bản lịch sử và
-        // không ghép hội thoại mẫu đè lên hội thoại thật đã có.
-        var roomIds = roomUsers.Select(u => u.Id).ToList();
-        var roomsWithHistory = (await db.ChatMessages
-                .Where(c => roomIds.Contains(c.RoomId))
-                .Select(c => c.RoomId)
-                .Distinct()
-                .ToListAsync())
-            .ToHashSet(StringComparer.Ordinal);
-
-        var added = 0;
-        for (var room = 0; room < roomUsers.Count && room < scripts.Length; room++)
-        {
-            var user = roomUsers[room];
-            if (roomsWithHistory.Contains(user.Id)) continue;
-
-            var script = scripts[room];
-            for (var m = 0; m < script.Length; m++)
-            {
-                var (message, fromAdmin) = script[m];
-                db.ChatMessages.Add(new ChatMessage
-                {
-                    RoomId = user.Id,
-                    SenderId = fromAdmin ? adminId : user.Id,
-                    SenderName = fromAdmin ? adminName : user.FullName,
-                    IsFromAdmin = fromAdmin,
-                    Message = message,
-                    IsRead = fromAdmin,
-                    SentAt = now.AddDays(-room - 1).AddMinutes(m * 4)
-                });
-                added++;
-            }
-        }
-
-        if (added > 0) await db.SaveChangesAsync();
     }
 
     private static async Task EnsureWishlistAndCartsAsync(AppDbContext db, List<AppUser> users)

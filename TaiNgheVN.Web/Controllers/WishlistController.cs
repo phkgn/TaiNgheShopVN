@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using TaiNgheVN.Core.Entities;
@@ -179,6 +180,15 @@ public class WishlistController : Controller
                 && sqlite.SqliteErrorCode == 19 // SQLITE_CONSTRAINT
                 && sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
                 && sqlite.Message.Contains("WishlistItems", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            // SQL Server: 2601 (unique index) / 2627 (unique key constraint). The table only
+            // has one composite unique index besides its PK, so matching the table name is exact.
+            if (current is SqlException sqlServer
+                && (sqlServer.Number == 2601 || sqlServer.Number == 2627)
+                && sqlServer.Message.Contains("WishlistItems", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

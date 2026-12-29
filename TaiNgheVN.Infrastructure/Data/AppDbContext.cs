@@ -8,6 +8,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
+    /// <summary>
+    /// Provider-neutral constructor used by provider-specific derived contexts
+    /// (for example <see cref="SqlServerAppDbContext"/>).
+    /// </summary>
+    protected AppDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<Product> Products => Set<Product>();
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<OrderItem> OrderItems => Set<OrderItem>();
@@ -29,20 +35,37 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<UserAddress> UserAddresses => Set<UserAddress>();
     public DbSet<ReturnRequest> ReturnRequests => Set<ReturnRequest>();
     public DbSet<ReturnRequestItem> ReturnRequestItems => Set<ReturnRequestItem>();
-    public DbSet<ChatMessage> ChatMessages => Set<ChatMessage>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
     public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();
+    public DbSet<VectorSyncOutbox> VectorSyncOutbox => Set<VectorSyncOutbox>();
+    public DbSet<VectorSyncCheckpoint> VectorSyncCheckpoints => Set<VectorSyncCheckpoint>();
+    public DbSet<AiChatMessage> AiChatMessages => Set<AiChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder); // Required for Identity tables
+
+        // Provider-specific query/schema fragments must stay valid on both SQLite and SQL Server.
+        // SQLite keeps its original model exactly (quotes with ", NOCASE collation, TEXT column types,
+        // all Cascade delete behaviors); SQL Server uses [brackets], database-default string types
+        // and removes secondary cascade branches that SQL Server rejects with error 1785.
+        var isSqlite = Database.IsSqlite();
+        var isSqlServer = Database.IsSqlServer();
+        if (!isSqlite && !isSqlServer)
+        {
+            throw new InvalidOperationException(
+                $"Unsupported database provider '{Database.ProviderName}'. AppDbContext supports SQLite and SQL Server only.");
+        }
+
+        // Quote identifiers for raw SQL fragments (check constraints and filtered index predicates).
+        string Col(string column) => isSqlite ? $"\"{column}\"" : $"[{column}]";
 
         // ---------- AppUser ----------
         modelBuilder.Entity<AppUser>(e =>
         {
             e.ToTable("AspNetUsers", t =>
             {
-                t.HasCheckConstraint("CK_AspNetUsers_Points_NonNegative", "\"MembershipPoints\" >= 0 AND \"PointsDebt\" >= 0");
+                t.HasCheckConstraint("CK_AspNetUsers_Points_NonNegative", $"{Col("MembershipPoints")} >= 0 AND {Col("PointsDebt")} >= 0");
             });
             e.Property(u => u.FullName).IsRequired().HasMaxLength(100);
             e.Property(u => u.Address).HasMaxLength(300);
@@ -66,12 +89,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(p => p.Id);
             e.ToTable("Products", t =>
             {
-                t.HasCheckConstraint("CK_Products_Price_NonNegative", "\"Price\" >= 0");
-                t.HasCheckConstraint("CK_Products_Stock_NonNegative", "\"Stock\" >= 0");
+                t.HasCheckConstraint("CK_Products_Price_NonNegative", $"{Col("Price")} >= 0");
+                t.HasCheckConstraint("CK_Products_Stock_NonNegative", $"{Col("Stock")} >= 0");
             });
             e.Property(p => p.Name).IsRequired().HasMaxLength(Product.NameMaxLength);
             e.Property(p => p.Brand).HasMaxLength(Product.BrandMaxLength);
-            e.Property(p => p.TechSpecsJson).HasColumnType("TEXT");
+            // SQLite stores unbounded strings as TEXT explicitly; SQL Server uses its default nvarchar(max).
+            if (isSqlite)
+                e.Property(p => p.TechSpecsJson).HasColumnType("TEXT");
             e.Property(p => p.ImageUrl).HasMaxLength(Product.ImageUrlMaxLength);
             e.Property(p => p.IsActive).HasDefaultValue(true);
             e.Property(p => p.ConcurrencyStamp)
@@ -110,8 +135,15 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .HasDefaultValue(PaymentStatus.Unpaid);
             e.Property(o => o.ProviderTransactionId).HasMaxLength(100);
             e.Property(o => o.ProviderOrderId).HasMaxLength(100);
-            e.HasIndex(o => o.ProviderTransactionId).IsUnique();
-            e.HasIndex(o => o.ProviderOrderId).IsUnique();
+            var providerTransactionIndex = e.HasIndex(o => o.ProviderTransactionId).IsUnique();
+            var providerOrderIndex = e.HasIndex(o => o.ProviderOrderId).IsUnique();
+            if (isSqlServer)
+            {
+                // SQL Server unique indexes treat NULL as a value (SQLite treats NULLs as distinct),
+                // so nullable unique columns/keys must be filtered to preserve "unique only when present".
+                providerTransactionIndex.HasFilter($"{Col("ProviderTransactionId")} IS NOT NULL");
+                providerOrderIndex.HasFilter($"{Col("ProviderOrderId")} IS NOT NULL");
+            }
 
             e.Property(o => o.ShippingName).HasMaxLength(100);
             e.Property(o => o.ShippingAddress).HasMaxLength(300);
@@ -125,7 +157,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(o => o.CouponCode).HasMaxLength(50);
             e.Property(o => o.IdempotencyKey).HasMaxLength(64);
             e.Property(o => o.RefundedAmount).HasDefaultValue(0L);
-            e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
+            var orderIdempotencyIndex = e.HasIndex(o => new { o.UserId, o.IdempotencyKey }).IsUnique();
+            if (isSqlServer)
+            {
+                orderIdempotencyIndex.HasFilter(
+                    $"{Col("UserId")} IS NOT NULL AND {Col("IdempotencyKey")} IS NOT NULL");
+            }
             // ISSUE-PAYMENT-007: bounded cleanup query filters Pending online orders by deadline.
             e.HasIndex(o => new { o.Status, o.PaymentExpiresAtUtc });
             e.HasIndex(o => o.OrderDate);
@@ -169,8 +206,8 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(oi => oi.Id);
             e.ToTable("OrderItems", t =>
             {
-                t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", "\"Quantity\" > 0");
-                t.HasCheckConstraint("CK_OrderItems_ReturnedQuantity_Range", "\"ReturnedQuantity\" >= 0 AND \"ReturnedQuantity\" <= \"Quantity\"");
+                t.HasCheckConstraint("CK_OrderItems_Quantity_Positive", $"{Col("Quantity")} > 0");
+                t.HasCheckConstraint("CK_OrderItems_ReturnedQuantity_Range", $"{Col("ReturnedQuantity")} >= 0 AND {Col("ReturnedQuantity")} <= {Col("Quantity")}");
             });
 
             e.Property(oi => oi.ProductName)
@@ -222,7 +259,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Coupon>(e =>
         {
             e.HasKey(c => c.Id);
-            e.Property(c => c.Code).IsRequired().HasMaxLength(Coupon.CodeMaxLength).UseCollation("NOCASE");
+            var code = e.Property(c => c.Code).IsRequired().HasMaxLength(Coupon.CodeMaxLength);
+            if (isSqlite)
+                code.UseCollation("NOCASE");
             e.HasIndex(c => c.Code).IsUnique();
             e.Ignore(c => c.IsValid);
         });
@@ -250,7 +289,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(r => r.Id);
             e.ToTable("Reviews", t =>
             {
-                t.HasCheckConstraint("CK_Reviews_Rating_Range", "\"Rating\" >= 1 AND \"Rating\" <= 5");
+                t.HasCheckConstraint("CK_Reviews_Rating_Range", $"{Col("Rating")} >= 1 AND {Col("Rating")} <= 5");
             });
             e.Property(r => r.Comment).HasMaxLength(Review.CommentMaxLength);
             e.HasIndex(r => new { r.UserId, r.ProductId }).IsUnique();
@@ -289,7 +328,9 @@ public class AppDbContext : IdentityDbContext<AppUser>
         modelBuilder.Entity<Subscriber>(e =>
         {
             e.HasKey(s => s.Id);
-            e.Property(s => s.Email).IsRequired().HasMaxLength(Subscriber.EmailMaxLength).UseCollation("NOCASE");
+            var email = e.Property(s => s.Email).IsRequired().HasMaxLength(Subscriber.EmailMaxLength);
+            if (isSqlite)
+                email.UseCollation("NOCASE");
             e.HasIndex(s => s.Email).IsUnique();
         });
 
@@ -299,12 +340,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(v => v.Id);
             e.ToTable("ProductVariants", t =>
             {
-                t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", "\"Price\" >= 0");
-                t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", "\"Stock\" >= 0");
+                t.HasCheckConstraint("CK_ProductVariants_Price_NonNegative", $"{Col("Price")} >= 0");
+                t.HasCheckConstraint("CK_ProductVariants_Stock_NonNegative", $"{Col("Stock")} >= 0");
             });
             e.Property(v => v.Color).IsRequired().HasMaxLength(50);
             e.Property(v => v.OptionName).IsRequired().HasMaxLength(100);
-            e.Property(v => v.SKU).IsRequired().HasMaxLength(50).UseCollation("NOCASE");
+            var sku = e.Property(v => v.SKU).IsRequired().HasMaxLength(50);
+            if (isSqlite)
+                sku.UseCollation("NOCASE");
             e.Property(v => v.IsActive).HasDefaultValue(true);
             e.HasIndex(v => v.SKU).IsUnique();
 
@@ -330,13 +373,14 @@ public class AppDbContext : IdentityDbContext<AppUser>
         {
             e.HasKey(ci => ci.Id);
             // Filtered unique indexes enforce uniqueness for both base products (VariantId IS NULL)
-            // and variant items (VariantId IS NOT NULL) in SQLite where NULL != NULL.
+            // and variant items (VariantId IS NOT NULL) where NULL != NULL (SQLite).
+            // SQL Server supports filtered indexes as well; its identifiers are bracket-quoted.
             e.HasIndex(ci => new { ci.UserCartId, ci.ProductId }, "UX_UserCartItems_Cart_Product_NoVariant")
              .IsUnique()
-             .HasFilter("\"VariantId\" IS NULL");
+             .HasFilter($"{Col("VariantId")} IS NULL");
             e.HasIndex(ci => new { ci.UserCartId, ci.ProductId, ci.VariantId }, "UX_UserCartItems_Cart_Product_Variant")
              .IsUnique()
-             .HasFilter("\"VariantId\" IS NOT NULL");
+             .HasFilter($"{Col("VariantId")} IS NOT NULL");
             e.HasOne(ci => ci.UserCart)
              .WithMany(c => c.Items)
              .HasForeignKey(ci => ci.UserCartId)
@@ -345,10 +389,13 @@ public class AppDbContext : IdentityDbContext<AppUser>
              .WithMany()
              .HasForeignKey(ci => ci.ProductId)
              .OnDelete(DeleteBehavior.Cascade);
+            // SQL Server error 1785: Product -> UserCartItem (Cascade) and
+            // Product -> ProductVariant -> UserCartItem would be two cascade paths to the same table.
+            // Keep the direct Product ownership cascade and demote the variant branch to NO ACTION.
             e.HasOne(ci => ci.Variant)
              .WithMany()
              .HasForeignKey(ci => ci.VariantId)
-             .OnDelete(DeleteBehavior.Cascade);
+             .OnDelete(isSqlite ? DeleteBehavior.Cascade : DeleteBehavior.NoAction);
         });
 
         // ---------- StockLog ----------
@@ -362,7 +409,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.Property(s => s.Note).HasMaxLength(StockLog.NoteMaxLength);
             e.Property(s => s.Type).HasConversion<string>().HasMaxLength(20);
             e.HasOne(s => s.Product).WithMany().HasForeignKey(s => s.ProductId).OnDelete(DeleteBehavior.SetNull);
-            e.HasOne(s => s.Variant).WithMany().HasForeignKey(s => s.VariantId).OnDelete(DeleteBehavior.SetNull);
+            // SQL Server error 1785: Product -> StockLog (SET NULL) and
+            // Product -> ProductVariant (Cascade) -> StockLog (SET NULL) are two cascading paths
+            // from Product to StockLog. Keep the primary Product reference nullable-on-delete and
+            // demote the variant reference to NO ACTION (history row keeps ProductId).
+            e.HasOne(s => s.Variant).WithMany().HasForeignKey(s => s.VariantId)
+             .OnDelete(isSqlite ? DeleteBehavior.SetNull : DeleteBehavior.NoAction);
         });
 
         // ---------- PurchaseOrder ----------
@@ -406,7 +458,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             // (SQLite filtered unique index). Regular UserId lookups still use IX_UserAddresses_UserId.
             e.HasIndex(a => a.UserId, "UX_UserAddresses_UserId_Default")
                 .IsUnique()
-                .HasFilter("\"IsDefault\" = 1");
+                .HasFilter($"{Col("IsDefault")} = 1");
             e.Property(a => a.ReceiverName).IsRequired().HasMaxLength(UserAddress.ReceiverNameMaxLength);
             e.Property(a => a.Phone).IsRequired().HasMaxLength(UserAddress.PhoneMaxLength);
             e.Property(a => a.Detail).IsRequired().HasMaxLength(UserAddress.DetailMaxLength);
@@ -419,7 +471,12 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(r => r.Id);
             e.HasIndex(r => r.OrderId);
             e.HasIndex(r => r.UserId);
-            e.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique();
+            var returnIdempotencyIndex = e.HasIndex(r => new { r.UserId, r.IdempotencyKey }).IsUnique();
+            if (isSqlServer)
+            {
+                // SQL Server unique indexes treat NULL as equal; keep SQLite's "multiple NULL keys allowed".
+                returnIdempotencyIndex.HasFilter($"{Col("IdempotencyKey")} IS NOT NULL");
+            }
             e.Property(r => r.Reason).IsRequired().HasMaxLength(ReturnRequest.ReasonMaxLength);
             e.Property(r => r.IdempotencyKey).HasMaxLength(64);
             e.Property(r => r.AdminNote).HasMaxLength(ReturnRequest.AdminNoteMaxLength);
@@ -438,7 +495,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasKey(ri => ri.Id);
             e.ToTable("ReturnRequestItems", t =>
             {
-                t.HasCheckConstraint("CK_ReturnRequestItems_Quantity_Positive", "\"Quantity\" > 0");
+                t.HasCheckConstraint("CK_ReturnRequestItems_Quantity_Positive", $"{Col("Quantity")} > 0");
             });
             e.HasIndex(ri => new { ri.ReturnRequestId, ri.OrderItemId }).IsUnique();
             e.HasOne(ri => ri.ReturnRequest)
@@ -469,28 +526,69 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasOne(t => t.ReturnRequest).WithMany().HasForeignKey(t => t.ReturnRequestId).OnDelete(DeleteBehavior.SetNull);
         });
 
-        // ---------- ChatMessage ----------
-        modelBuilder.Entity<ChatMessage>(e =>
+        // ---------- AiChatMessage ----------
+        modelBuilder.Entity<AiChatMessage>(e =>
         {
             e.HasKey(m => m.Id);
-            e.HasIndex(m => m.RoomId);
-            e.HasIndex(m => m.SenderId);
-            e.Property(m => m.RoomId).IsRequired().HasMaxLength(ChatMessage.RoomIdMaxLength);
-            e.Property(m => m.SenderId).IsRequired();
-            e.Property(m => m.SenderName).HasMaxLength(ChatMessage.SenderNameMaxLength);
-            e.Property(m => m.Message).IsRequired().HasMaxLength(ChatMessage.MessageMaxLength);
+            e.Property(m => m.UserId)
+             .IsRequired()
+             .HasMaxLength(AiChatMessage.UserIdMaxLength);
+            e.Property(m => m.EffectiveRole)
+             .IsRequired()
+             .HasMaxLength(AiChatMessage.EffectiveRoleMaxLength);
+            e.Property(m => m.SenderRole)
+             .IsRequired()
+             .HasMaxLength(AiChatMessage.SenderRoleMaxLength);
+            e.Property(m => m.Content)
+             .IsRequired()
+             .HasMaxLength(AiChatMessage.ContentMaxLength);
+            e.Property(m => m.CitationsJson).HasMaxLength(AiChatMessage.CitationsJsonMaxLength);
+            e.Property(m => m.CreatedAtUtc).IsRequired();
+            e.HasIndex(m => new { m.UserId, m.EffectiveRole, m.Id });
+            e.HasOne<AppUser>()
+             .WithMany()
+             .HasForeignKey(m => m.UserId)
+             .OnDelete(DeleteBehavior.Cascade);
+        });
 
-            // ISSUE-MSG-011: both references must be real users; room history and messages
-            // sent by a deleted account cascade with the user. SenderName remains a snapshot
-            // for the rows that still exist.
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(m => m.RoomId)
-                .OnDelete(DeleteBehavior.Cascade);
-            e.HasOne<AppUser>()
-                .WithMany()
-                .HasForeignKey(m => m.SenderId)
-                .OnDelete(DeleteBehavior.Cascade);
+        // ---------- VectorSyncOutbox ----------
+        modelBuilder.Entity<VectorSyncOutbox>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.ToTable("VectorSyncOutbox");
+            e.Property(x => x.EntityType)
+             .HasConversion<string>()
+             .IsRequired()
+             .HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.EntityTypeMaxLength);
+            e.Property(x => x.EntityId)
+             .IsRequired()
+             .HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.EntityIdMaxLength);
+            e.Property(x => x.Action)
+             .HasConversion<string>()
+             .IsRequired()
+             .HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.ActionMaxLength);
+            e.Property(x => x.ContentHash).HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.HashMaxLength);
+            e.Property(x => x.MetadataHash).HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.HashMaxLength);
+            e.Property(x => x.OccurredAtUtc).IsRequired();
+            e.Property(x => x.Status)
+             .HasConversion<string>()
+             .IsRequired()
+             .HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.StatusMaxLength);
+            e.Property(x => x.RetryCount).HasDefaultValue(0);
+            e.Property(x => x.LastError).HasMaxLength(TaiNgheVN.Core.Entities.VectorSyncOutbox.LastErrorMaxLength);
+            e.HasIndex(x => new { x.Status, x.NextRetryAtUtc, x.OccurredAtUtc });
+            e.HasIndex(x => new { x.EntityType, x.EntityId, x.OccurredAtUtc });
+        });
+
+        // ---------- VectorSyncCheckpoint ----------
+        modelBuilder.Entity<VectorSyncCheckpoint>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.ToTable("VectorSyncCheckpoints");
+            e.Property(x => x.Name).IsRequired().HasMaxLength(VectorSyncCheckpoint.NameMaxLength);
+            e.HasIndex(x => x.Name).IsUnique();
+            e.Property(x => x.StartedAtUtc).IsRequired();
+            e.Property(x => x.CompletedAtUtc);
         });
     }
 }

@@ -1,8 +1,11 @@
+@using Microsoft.Extensions.Options
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.AiAssistantOptions> AiAssistantOptions
 <!DOCTYPE html>
 <html lang="vi">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="~/" />
     <title>@ViewData["Title"] - Quản trị TaiNgheVN</title>
     <meta name="robots" content="noindex,nofollow" />
     <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet" />
@@ -22,6 +25,7 @@
     <link rel="stylesheet" href="~/css/base.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/components.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/admin.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/ai-chat.css" asp-append-version="true" />
 </head>
 <body class="admin-body">
     <div class="admin-prism-glare" aria-hidden="true"></div>
@@ -74,9 +78,6 @@
                     </a>
                     <a class="admin-nav__link @(currentController == "Returns" ? "active" : "")" asp-area="Admin" asp-controller="Returns" asp-action="Index">
                         <i class="bi bi-arrow-repeat"></i> Đổi trả
-                    </a>
-                    <a class="admin-nav__link @(currentController == "Chat" ? "active" : "")" asp-area="Admin" asp-controller="Chat" asp-action="Index">
-                        <i class="bi bi-chat-dots"></i> Hỗ trợ
                     </a>
                 </div>
 
@@ -192,6 +193,11 @@
     </div>
 
     <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
+
+    @if (AiAssistantOptions.Value.EnableWidget)
+    {
+        <partial name="_AiChatWidget" />
+    }
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
@@ -402,6 +408,10 @@
             }
         });
     </script>
+    @if (ViewData["UseBlazor"] as bool? == true)
+    {
+        <script src="~/_framework/blazor.server.js"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

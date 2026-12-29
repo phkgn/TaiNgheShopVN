@@ -1,5 +1,6 @@
 @using TaiNgheVN.Core.Models
 @inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.StoreOptions> StoreOpts
+@inject Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.AiAssistantOptions> AiAssistantOptions
 @inject Microsoft.AspNetCore.Hosting.IWebHostEnvironment Env
 @{
     var store = StoreOpts.Value;
@@ -14,15 +15,13 @@
     var colorPalettes = new[] { "ocean", "teal", "emerald", "indigo", "rose", "amber" };
     var forcedPalette = Context.Request.Query["palette"].ToString();
     var palette = Array.IndexOf(colorPalettes, forcedPalette) >= 0 ? forcedPalette : "ocean";
-    var showChatWidget = currentController != "Cart" && currentController != "Checkout"
-        && User.Identity?.IsAuthenticated == true
-        && !User.IsInRole("Admin") && !User.IsInRole("Manager");
 }
 <!DOCTYPE html>
 <html lang="vi" data-palette="@palette">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <base href="~/" />
     <title>@ViewData["Title"] - TaiNgheVN</title>
     <meta name="description" content="TaiNgheVN — Cửa hàng tai nghe chính hãng: Sony, Apple, Samsung, Bose. Giá tốt, bảo hành 12 tháng, đổi trả 7 ngày." />
     <meta name="theme-color" content="#030816" />
@@ -245,7 +244,10 @@
 
     <div id="toastContainer" aria-live="polite" aria-atomic="true"></div>
 
-    <partial name="_ChatWidget" />
+    @if (AiAssistantOptions.Value.EnableWidget)
+    {
+        <partial name="_AiChatWidget" />
+    }
 
     <button id="btnBackToTop" title="Quay lại đầu trang" aria-label="Quay lại đầu trang" class="icon-btn">
         <i class="bi bi-arrow-up"></i>
@@ -326,11 +328,6 @@
 
     <script src="~/lib/jquery/dist/jquery.min.js"></script>
     <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
-    @if (showChatWidget)
-    {
-        <script src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
-        <script src="~/js/chat.js" asp-append-version="true"></script>
-    }
     <script nonce="@Context.GetCspNonce()">
         (function () {
             var toggle = document.querySelector('[data-menu-toggle]');
@@ -343,7 +340,7 @@
             }
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function () {
-                    navigator.serviceWorker.register('/sw.js?v=6').catch(function () { });
+                    navigator.serviceWorker.register('/sw.js?v=7').catch(function () { });
                 });
             }
         })();
@@ -353,6 +350,10 @@
         <script src="~/lib/lenis/lenis.min.js" asp-append-version="true"></script>
     }
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (ViewData["UseBlazor"] as bool? == true)
+    {
+        <script src="~/_framework/blazor.server.js"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

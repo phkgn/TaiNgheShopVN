@@ -153,6 +153,10 @@ public class AuditFix_ISSUE_AUTH_006_SourceContractTests
                     foundLocal++;
                     var relative = src.StartsWith("~/", StringComparison.Ordinal) ? src[2..] : src.TrimStart('/');
                     relative = relative.Split('?', '#')[0];
+                    if (string.Equals(relative, "_framework/blazor.server.js", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
                     var full = Path.Combine(WebRoot, "wwwroot", relative.Replace('/', Path.DirectorySeparatorChar));
                     if (!File.Exists(full))
                     {

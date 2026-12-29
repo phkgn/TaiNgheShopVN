@@ -225,7 +225,10 @@ public sealed class ProductImportService
                     return Fail("Không có dòng hợp lệ nào để ghi. Vui lòng sửa các dòng lỗi và upload lại.");
                 }
 
-                await ApplyAsync(validation, imagePlan, savedUrls, snapshot.DataFileName, userId, performedBy);
+                var affectedProductIds = await ApplyAsync(validation, imagePlan, savedUrls, snapshot.DataFileName, userId, performedBy);
+                foreach (var productId in affectedProductIds)
+                    _db.EnqueueProductSync(productId, VectorSyncAction.Upsert);
+                await _db.SaveChangesAsync();
                 if (transaction is not null) await transaction.CommitAsync();
 
                 CatalogSuggestCache.Invalidate(_httpContextAccessor?.HttpContext);
@@ -242,7 +245,8 @@ public sealed class ProductImportService
                     ResultFileName = $"product-import-result-{DateTime.Now:yyyyMMdd-HHmmss}.csv",
                     CreatedRows = validation.Rows.Count(r => r.IsValid && r.Action is ImportRowAction.CreateProduct or ImportRowAction.CreateVariant),
                     UpdatedRows = validation.Rows.Count(r => r.IsValid && r.Action == ImportRowAction.UpdateVariant),
-                    SkippedRows = validation.Rows.Count(r => !r.IsValid)
+                    SkippedRows = validation.Rows.Count(r => !r.IsValid),
+                    AffectedProductIds = affectedProductIds
                 };
             }
             catch (Exception ex)
@@ -264,7 +268,7 @@ public sealed class ProductImportService
         }
     }
 
-    private async Task ApplyAsync(
+    private async Task<IReadOnlyList<int>> ApplyAsync(
         ProductImportValidationResult validation,
         ProductImportImagePlan imagePlan,
         IReadOnlyDictionary<string, string> savedUrls,
@@ -461,6 +465,12 @@ public sealed class ProductImportService
             userId,
             performedBy);
         await _db.SaveChangesAsync();
+
+        return existingProductIds
+            .Concat(newProductMap.Values.Where(p => p.Id > 0).Select(p => p.Id))
+            .Distinct()
+            .OrderBy(id => id)
+            .ToList();
     }
 
     private static ProductVariant BuildNewVariant(ImportRowPlan row, Product product) => new()

@@ -242,13 +242,13 @@ public class AuditFix_ISSUE_STOCK_010_Tests
         Assert.DoesNotContain("review.CreatedDate.ToString(", details);
 
         var adminIndex = ReadRepoFile(
-            "TaiNgheVN.Web", "Areas", "Admin", "Views", "Reviews", "Index.cshtml");
+            "TaiNgheVN.Web", "Components", "Admin", "ReviewModeration.razor");
         Assert.Contains(
             "@r.CreatedDate.ToLocalFromUtc().ToString(\"dd/MM/yyyy HH:mm\")",
             adminIndex);
         Assert.DoesNotContain("r.CreatedDate.ToString(", adminIndex);
 
-        // Full audit: no Razor view renders a review CreatedDate without UTC -> store-local conversion.
+        // Full audit: no Razor view or Blazor component renders a review CreatedDate without UTC -> store-local conversion.
         var detailsDir = Path.GetDirectoryName(ResolveRepoFile(
             "TaiNgheVN.Web", "Views", "Products", "Details.cshtml"))!;
         var webRoot = Directory.GetParent(Directory.GetParent(detailsDir)!.FullName)!.FullName;
@@ -256,6 +256,8 @@ public class AuditFix_ISSUE_STOCK_010_Tests
                 Path.Combine(webRoot, "Views"), "*.cshtml", SearchOption.AllDirectories)
             .Concat(Directory.EnumerateFiles(
                 Path.Combine(webRoot, "Areas", "Admin", "Views"), "*.cshtml", SearchOption.AllDirectories))
+            .Concat(Directory.EnumerateFiles(
+                Path.Combine(webRoot, "Components"), "*.razor", SearchOption.AllDirectories))
             .ToList();
         Assert.NotEmpty(viewFiles);
 
@@ -267,6 +269,8 @@ public class AuditFix_ISSUE_STOCK_010_Tests
             foreach (var line in File.ReadLines(file))
             {
                 if (!line.Contains("CreatedDate", StringComparison.Ordinal)) continue;
+                if (!line.Contains("ToString", StringComparison.Ordinal)
+                    && !line.Contains("@", StringComparison.Ordinal)) continue;
                 if (!line.Contains("review", StringComparison.OrdinalIgnoreCase)
                     && !relative.Contains("Review", StringComparison.OrdinalIgnoreCase)) continue;
 
@@ -281,8 +285,7 @@ public class AuditFix_ISSUE_STOCK_010_Tests
         Assert.Empty(rawReviewDateLines);
         Assert.Contains(convertedReviewDateLines, l => l.Contains("Products\\Details.cshtml")
             || l.Contains("Products/Details.cshtml"));
-        Assert.Contains(convertedReviewDateLines, l => l.Contains("Reviews\\Index.cshtml")
-            || l.Contains("Reviews/Index.cshtml"));
+        Assert.Contains(convertedReviewDateLines, l => l.Contains("ReviewModeration.razor"));
 
         // No JSON/API controller exposes a review date field that could bypass the store-local UI contract.
         var apiDir = Path.Combine(webRoot, "Controllers", "Api");

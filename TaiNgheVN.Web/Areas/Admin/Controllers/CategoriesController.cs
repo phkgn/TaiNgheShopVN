@@ -96,6 +96,8 @@ public class CategoriesController : Controller
         var existing = await _db.Categories.FindAsync(id);
         if (existing is null) return NotFound();
 
+        await using var tx = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+
         var oldSnap = Snapshot(existing);
         existing.Name = category.Name;
         existing.Description = category.Description;
@@ -103,7 +105,16 @@ public class CategoriesController : Controller
 
         _audit.AddLog("Update", "Category", existing.Id.ToString(), oldSnap,
             Snapshot(existing), CurrentUserId, CurrentUserName);
+
+        var affectedProductIds = await _db.Products
+            .Where(p => p.CategoryId == id)
+            .Select(p => p.Id)
+            .ToListAsync();
+        foreach (var productId in affectedProductIds)
+            _db.EnqueueProductSync(productId, VectorSyncAction.Upsert);
+
         await _db.SaveChangesAsync();
+        if (tx is not null) await tx.CommitAsync();
         TempData["Success"] = "Cập nhật danh mục thành công!";
         return RedirectToAction(nameof(Index));
     }

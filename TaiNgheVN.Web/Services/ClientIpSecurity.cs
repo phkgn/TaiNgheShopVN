@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Claims;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
@@ -137,6 +138,25 @@ public static class ClientIpSecurity
         return ip is null ? UnknownClientIp : Normalize(ip).ToString();
     }
 
+    /// <summary>
+    /// Partition key cho các rate-limit policy của AI Chat: ưu tiên UserId khi request đã
+    /// được xác thực (chạy sau UseAuthentication), nếu không thì fallback về client IP.
+    /// </summary>
+    public static string ResolveAiPartitionKey(HttpContext http)
+    {
+        var user = http.User;
+        if (user?.Identity?.IsAuthenticated == true)
+        {
+            var userId = user.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrWhiteSpace(userId))
+                userId = user.FindFirstValue("sub");
+            if (!string.IsNullOrWhiteSpace(userId))
+                return $"user:{userId.Trim()}";
+        }
+
+        return $"ip:{ResolveClientIp(http)}";
+    }
+
     public static void ConfigureRateLimiter(RateLimiterOptions options, IConfiguration configuration)
     {
         var rateLimitingEnabled = configuration.GetValue("RateLimiting:Enabled", true);
@@ -194,6 +214,132 @@ public static class ClientIpSecurity
             });
         });
 
+        // AI Chat: 20 lượt/phút cho mỗi user (fallback IP) và tối đa 2 request đồng thời.
+        // ASP.NET Core chỉ cho phép một EnableRateLimitingAttribute trên mỗi endpoint (AllowMultiple=false),
+        // nên policy "ai-chat" áp dụng đồng thời cả cửa sổ cố định lẫn giới hạn đồng thời.
+        options.AddPolicy("ai-chat", http =>
+        {
+            if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+            var partitionKey = ResolveAiPartitionKey(http);
+            return RateLimitPartition.Get(partitionKey, _ => new CombinedRateLimiter(
+                new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = 20,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0
+                }),
+                new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+                {
+                    PermitLimit = 2,
+                    QueueLimit = 0
+                })));
+        });
+
+        options.AddPolicy("ai-chat-concurrency", http =>
+        {
+            if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
+            return RateLimitPartition.GetConcurrencyLimiter(ResolveAiPartitionKey(http), _ => new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 2,
+                QueueLimit = 0
+            });
+        });
+    }
+
+    /// <summary>
+    /// Ghép hai RateLimiter độc lập (ví dụ fixed-window + concurrency) cho một partition.
+    /// Lease chỉ được cấp khi cả hai limiter đều cấp; giải phóng cả hai khi lease bị dispose.
+    /// </summary>
+    private sealed class CombinedRateLimiter : RateLimiter
+    {
+        private readonly RateLimiter _first;
+        private readonly RateLimiter _second;
+
+        public CombinedRateLimiter(RateLimiter first, RateLimiter second)
+        {
+            _first = first ?? throw new ArgumentNullException(nameof(first));
+            _second = second ?? throw new ArgumentNullException(nameof(second));
+        }
+
+        public override TimeSpan? IdleDuration => TimeSpan.FromMinutes(10);
+
+        public override RateLimiterStatistics? GetStatistics() => null;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount)
+        {
+            var firstLease = _first.AttemptAcquire(permitCount);
+            if (!firstLease.IsAcquired)
+                return firstLease;
+
+            var secondLease = _second.AttemptAcquire(permitCount);
+            if (secondLease.IsAcquired)
+                return new CombinedLease(firstLease, secondLease);
+
+            firstLease.Dispose();
+            return secondLease;
+        }
+
+        protected override async ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken)
+        {
+            var firstLease = await _first.AcquireAsync(permitCount, cancellationToken);
+            if (!firstLease.IsAcquired)
+                return firstLease;
+
+            var secondLease = await _second.AcquireAsync(permitCount, cancellationToken);
+            if (secondLease.IsAcquired)
+                return new CombinedLease(firstLease, secondLease);
+
+            firstLease.Dispose();
+            return secondLease;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                _first.Dispose();
+                _second.Dispose();
+            }
+
+            base.Dispose(disposing);
+        }
+
+        private sealed class CombinedLease : RateLimitLease
+        {
+            private readonly RateLimitLease _first;
+            private readonly RateLimitLease _second;
+            private bool _disposed;
+
+            public CombinedLease(RateLimitLease first, RateLimitLease second)
+            {
+                _first = first;
+                _second = second;
+            }
+
+            public override bool IsAcquired => _first.IsAcquired && _second.IsAcquired;
+
+            public override IEnumerable<string> MetadataNames =>
+                _first.MetadataNames.Concat(_second.MetadataNames).Distinct(StringComparer.Ordinal);
+
+            public override bool TryGetMetadata(string metadataName, out object? metadata)
+            {
+                if (_first.TryGetMetadata(metadataName, out metadata))
+                    return true;
+                return _second.TryGetMetadata(metadataName, out metadata);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing && !_disposed)
+                {
+                    _disposed = true;
+                    _first.Dispose();
+                    _second.Dispose();
+                }
+
+                base.Dispose(disposing);
+            }
+        }
     }
 
     private static IPAddress Normalize(IPAddress ip) => ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip;
