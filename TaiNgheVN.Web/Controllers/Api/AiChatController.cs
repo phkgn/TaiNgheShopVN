@@ -344,10 +344,17 @@ public class AiChatController : ControllerBase
         }
 
         AgenticRagResult result;
+        var streamedDirectly = false;
         try
         {
-            result = await _orchestrator.RunAsync(
+            result = await _orchestrator.RunStreamAsync(
                 new AgenticRagRequest(userId, role, message, history),
+                onStatus: statusText => WriteSseEventAsync(Response, new { type = "status", text = statusText }, cancellationToken),
+                onContentDelta: async token =>
+                {
+                    streamedDirectly = true;
+                    await WriteSseEventAsync(Response, new { type = "delta", text = token }, cancellationToken);
+                },
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -401,12 +408,15 @@ public class AiChatController : ControllerBase
             return;
         }
 
-        // Stream answer token-by-token (word/newline chunks) for smooth progressive UI rendering.
-        foreach (var token in SplitStreamTokens(answer))
+        // If the provider did not stream deltas directly (e.g. fallback message or non-streaming fake), emit token chunks cleanly.
+        if (!streamedDirectly)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            await WriteSseEventAsync(Response, new { type = "delta", text = token }, cancellationToken);
-            await Task.Delay(14, cancellationToken);
+            foreach (var token in SplitStreamTokens(answer))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                await WriteSseEventAsync(Response, new { type = "delta", text = token }, cancellationToken);
+                await Task.Delay(12, cancellationToken);
+            }
         }
 
         await WriteSseEventAsync(Response, new

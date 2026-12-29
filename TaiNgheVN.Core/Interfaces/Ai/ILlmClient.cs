@@ -45,4 +45,24 @@ public sealed class LlmChatResponse
 public interface ILlmClient
 {
     Task<LlmChatResponse> ChatAsync(LlmChatRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Streams content tokens as they arrive from the LLM provider when supported.
+    /// Default implementation falls back to <see cref="ChatAsync"/> so test fakes remain compatible.
+    /// </summary>
+    async Task<LlmChatResponse> ChatStreamAsync(
+        LlmChatRequest request,
+        Func<string, Task>? onContentDelta,
+        CancellationToken cancellationToken = default)
+    {
+        var response = await ChatAsync(request, cancellationToken).ConfigureAwait(false);
+        if (response.Success
+            && (response.ToolCalls is null || response.ToolCalls.Count == 0)
+            && !string.IsNullOrEmpty(response.Content)
+            && onContentDelta is not null)
+        {
+            await onContentDelta(response.Content).ConfigureAwait(false);
+        }
+        return response;
+    }
 }

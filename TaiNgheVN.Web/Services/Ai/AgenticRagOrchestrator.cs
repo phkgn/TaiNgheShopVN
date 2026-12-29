@@ -107,9 +107,23 @@ public sealed class AgenticRagOrchestrator
         CancellationToken cancellationToken = default)
         => RunAsync(new AgenticRagRequest(userId, role, userMessage, history), cancellationToken);
 
-    public async Task<AgenticRagResult> RunAsync(
+    public Task<AgenticRagResult> RunAsync(
         AgenticRagRequest request,
         CancellationToken cancellationToken = default)
+        => RunInternalAsync(request, onStatus: null, onContentDelta: null, cancellationToken);
+
+    public Task<AgenticRagResult> RunStreamAsync(
+        AgenticRagRequest request,
+        Func<string, Task>? onStatus,
+        Func<string, Task>? onContentDelta,
+        CancellationToken cancellationToken = default)
+        => RunInternalAsync(request, onStatus, onContentDelta, cancellationToken);
+
+    private async Task<AgenticRagResult> RunInternalAsync(
+        AgenticRagRequest request,
+        Func<string, Task>? onStatus,
+        Func<string, Task>? onContentDelta,
+        CancellationToken cancellationToken)
     {
         if (request is null)
             return Fallback(InvalidRequestMessage);
@@ -171,12 +185,15 @@ public sealed class AgenticRagOrchestrator
                 LlmChatResponse? response;
                 try
                 {
-                    response = await _llmClient.ChatAsync(new LlmChatRequest
+                    var llmReq = new LlmChatRequest
                     {
                         Messages = messages.ToArray(),
                         Tools = toolDefinitions,
                         Model = _options.EffectiveDeepSeekModel
-                    }, linkedToken);
+                    };
+                    response = onContentDelta is not null
+                        ? await _llmClient.ChatStreamAsync(llmReq, onContentDelta, linkedToken)
+                        : await _llmClient.ChatAsync(llmReq, linkedToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -231,10 +248,13 @@ public sealed class AgenticRagOrchestrator
                     return new AgenticRagResult(
                         content,
                         citations.ToArray(),
-                        productCards.ToArray(),
+                        SelectRelevantProductCards(content, productCards),
                         toolsUsed.ToArray(),
                         IsFallback: false);
                 }
+
+                if (onStatus is not null)
+                    await onStatus("Đang tra cứu dữ liệu cửa hàng...");
 
                 var toolCallSnapshot = toolCalls.ToArray();
                 messages.Add(new LlmMessage
@@ -607,6 +627,40 @@ public sealed class AgenticRagOrchestrator
             truncated = true
         });
         return compactError;
+    }
+
+    private const int MaxReturnedProductCards = 6;
+
+    /// <summary>
+    /// Ưu tiên các thẻ sản phẩm thực sự được nhắc trong câu trả lời cuối (theo tên hoặc đường dẫn /Products/Details/{id})
+    /// và giới hạn tối đa 6 thẻ để tránh đính kèm hàng chục ứng viên phụ từ câu lọc rộng.
+    /// </summary>
+    private static AiProductCard[] SelectRelevantProductCards(string answerContent, List<AiProductCard> allCards)
+    {
+        if (allCards is null || allCards.Count == 0)
+            return Array.Empty<AiProductCard>();
+
+        if (string.IsNullOrWhiteSpace(answerContent))
+            return allCards.Take(MaxReturnedProductCards).ToArray();
+
+        var mentioned = new List<AiProductCard>();
+        var others = new List<AiProductCard>();
+        foreach (var card in allCards)
+        {
+            var matched = (!string.IsNullOrWhiteSpace(card.Url)
+                           && answerContent.Contains(card.Url, StringComparison.OrdinalIgnoreCase))
+                          || (!string.IsNullOrWhiteSpace(card.Name)
+                              && answerContent.Contains(card.Name, StringComparison.OrdinalIgnoreCase));
+            if (matched)
+                mentioned.Add(card);
+            else
+                others.Add(card);
+        }
+
+        if (mentioned.Count > 0)
+            return mentioned.Take(MaxReturnedProductCards).ToArray();
+
+        return others.Take(MaxReturnedProductCards).ToArray();
     }
 
     private static string BuildCanonicalCallKey(string toolName, string? argumentsJson)

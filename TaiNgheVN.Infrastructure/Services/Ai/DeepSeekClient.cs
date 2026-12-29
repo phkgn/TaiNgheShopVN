@@ -127,7 +127,215 @@ public sealed class DeepSeekClient : ILlmClient
         }
     }
 
-    private string BuildRequestJson(LlmChatRequest request)
+    public async Task<LlmChatResponse> ChatStreamAsync(
+        LlmChatRequest request,
+        Func<string, Task>? onContentDelta,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var apiKey = string.IsNullOrWhiteSpace(_options.DeepSeekApiKey) ? string.Empty : _options.DeepSeekApiKey.Trim();
+        if (apiKey.Length == 0)
+        {
+            _logger?.LogWarning("DeepSeekApiKey chưa được cấu hình — không gọi DeepSeek API (stream).");
+            return Failure(
+                "DeepSeek API key chưa được cấu hình. Đặt AiAssistant:DeepSeekApiKey " +
+                "(hoặc biến môi trường AiAssistant__DeepSeekApiKey / user-secrets) rồi thử lại.");
+        }
+
+        var configuredBaseUrl = string.IsNullOrWhiteSpace(_options.DeepSeekBaseUrl)
+            ? DefaultBaseUrl
+            : _options.DeepSeekBaseUrl.Trim();
+        configuredBaseUrl = configuredBaseUrl.TrimEnd('/');
+        if (!Uri.TryCreate(configuredBaseUrl + "/chat/completions", UriKind.Absolute, out var endpoint))
+        {
+            _logger?.LogWarning("DeepSeekBaseUrl không hợp lệ: '{BaseUrl}'.", configuredBaseUrl);
+            return Failure($"DeepSeekBaseUrl không hợp lệ: '{configuredBaseUrl}'.");
+        }
+
+        var timeoutSeconds = _options.LlmTimeoutSeconds > 0 ? _options.LlmTimeoutSeconds : 60;
+        var timeout = TimeSpan.FromSeconds(timeoutSeconds);
+
+        string requestJson;
+        try
+        {
+            requestJson = BuildRequestJson(request, stream: true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger?.LogWarning(ex, "Không thể tạo JSON request gửi DeepSeek API (stream).");
+            return Failure("Không thể tạo request gửi DeepSeek API: " + ex.Message);
+        }
+
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(timeout);
+
+        try
+        {
+            using var httpRequest = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            httpRequest.Headers.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+            httpRequest.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("text/event-stream"));
+            httpRequest.Content = new StringContent(requestJson, Encoding.UTF8, "application/json");
+
+            using var response = await _http.SendAsync(
+                httpRequest,
+                HttpCompletionOption.ResponseHeadersRead,
+                timeoutCts.Token).ConfigureAwait(false);
+
+            if (!response.IsSuccessStatusCode)
+            {
+                var errorBody = await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
+                var failure = MapErrorResponse(response, errorBody);
+                _logger?.LogWarning(
+                    "DeepSeek API (stream) trả lỗi HTTP {StatusCode} (rateLimited={RateLimited}, quotaExceeded={QuotaExceeded}).",
+                    (int)response.StatusCode,
+                    failure.IsRateLimited,
+                    failure.IsQuotaExceeded);
+                return failure;
+            }
+
+            await using var bodyStream = await response.Content.ReadAsStreamAsync(timeoutCts.Token).ConfigureAwait(false);
+            using var reader = new StreamReader(bodyStream, Encoding.UTF8);
+
+            var contentBuilder = new StringBuilder();
+            var toolCallAccumulators = new SortedDictionary<int, (string Id, string Name, StringBuilder Args)>();
+            string? finishReason = null;
+
+            while (!reader.EndOfStream)
+            {
+                timeoutCts.Token.ThrowIfCancellationRequested();
+                var line = await reader.ReadLineAsync(timeoutCts.Token).ConfigureAwait(false);
+                if (line is null)
+                    break;
+                if (!line.StartsWith("data:", StringComparison.Ordinal))
+                    continue;
+
+                var data = line["data:".Length..].Trim();
+                if (data.Length == 0)
+                    continue;
+                if (string.Equals(data, "[DONE]", StringComparison.Ordinal))
+                    break;
+
+                try
+                {
+                    using var doc = JsonDocument.Parse(data);
+                    var root = doc.RootElement;
+                    if (!root.TryGetProperty("choices", out var choices)
+                        || choices.ValueKind != JsonValueKind.Array
+                        || choices.GetArrayLength() == 0)
+                    {
+                        continue;
+                    }
+
+                    var choice = choices[0];
+                    if (choice.TryGetProperty("finish_reason", out var finishEl)
+                        && finishEl.ValueKind == JsonValueKind.String)
+                    {
+                        finishReason = finishEl.GetString();
+                    }
+
+                    if (!choice.TryGetProperty("delta", out var delta) || delta.ValueKind != JsonValueKind.Object)
+                        continue;
+
+                    if (delta.TryGetProperty("content", out var contentEl)
+                        && contentEl.ValueKind == JsonValueKind.String)
+                    {
+                        var token = contentEl.GetString();
+                        if (!string.IsNullOrEmpty(token))
+                        {
+                            contentBuilder.Append(token);
+                            if (onContentDelta is not null)
+                                await onContentDelta(token).ConfigureAwait(false);
+                        }
+                    }
+
+                    if (delta.TryGetProperty("tool_calls", out var tcArray)
+                        && tcArray.ValueKind == JsonValueKind.Array)
+                    {
+                        foreach (var tc in tcArray.EnumerateArray())
+                        {
+                            var idx = tc.TryGetProperty("index", out var idxEl) && idxEl.TryGetInt32(out var parsedIdx)
+                                ? parsedIdx
+                                : toolCallAccumulators.Count;
+
+                            if (!toolCallAccumulators.TryGetValue(idx, out var acc))
+                                acc = (string.Empty, string.Empty, new StringBuilder());
+
+                            if (tc.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                            {
+                                var idPart = idEl.GetString();
+                                if (!string.IsNullOrEmpty(idPart))
+                                    acc.Id += idPart;
+                            }
+
+                            if (tc.TryGetProperty("function", out var fnEl) && fnEl.ValueKind == JsonValueKind.Object)
+                            {
+                                if (fnEl.TryGetProperty("name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String)
+                                {
+                                    var namePart = nameEl.GetString();
+                                    if (!string.IsNullOrEmpty(namePart))
+                                        acc.Name += namePart;
+                                }
+                                if (fnEl.TryGetProperty("arguments", out var argsEl) && argsEl.ValueKind == JsonValueKind.String)
+                                {
+                                    var argsPart = argsEl.GetString();
+                                    if (!string.IsNullOrEmpty(argsPart))
+                                        acc.Args.Append(argsPart);
+                                }
+                            }
+
+                            toolCallAccumulators[idx] = acc;
+                        }
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Skip malformed SSE frame gracefully
+                }
+            }
+
+            var toolCalls = toolCallAccumulators.Count > 0
+                ? toolCallAccumulators.Values
+                    .Select((acc, i) => new LlmToolCall(
+                        string.IsNullOrWhiteSpace(acc.Id) ? $"call_{i}" : acc.Id,
+                        acc.Name,
+                        acc.Args.Length > 0 ? acc.Args.ToString() : "{}"))
+                    .ToArray()
+                : Array.Empty<LlmToolCall>();
+
+            return new LlmChatResponse
+            {
+                Success = true,
+                Content = contentBuilder.Length > 0 ? contentBuilder.ToString() : null,
+                ToolCalls = toolCalls,
+                FinishReason = finishReason
+            };
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException ex)
+        {
+            _logger?.LogWarning(ex, "DeepSeek API (stream) timeout sau {TimeoutSeconds}s.", timeoutSeconds);
+            return Failure($"DeepSeek API không phản hồi trong {timeoutSeconds} giây (timeout).", isTimeout: true);
+        }
+        catch (HttpRequestException ex)
+        {
+            _logger?.LogWarning(ex, "Lỗi mạng khi gọi DeepSeek API (stream).");
+            if (IsTimeoutException(ex))
+                return Failure($"DeepSeek API không phản hồi trong {timeoutSeconds} giây (timeout).", isTimeout: true);
+            return Failure("Không thể kết nối đến DeepSeek API. Vui lòng kiểm tra kết nối mạng và cấu hình AiAssistant:DeepSeekBaseUrl.");
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogWarning(ex, "Lỗi không mong đợi khi gọi DeepSeek API (stream).");
+            return Failure("Lỗi không mong đợi khi gọi DeepSeek API: " + ex.Message);
+        }
+    }
+
+    private string BuildRequestJson(LlmChatRequest request, bool stream = false)
     {
         var sourceMessages = request.Messages ?? Array.Empty<LlmMessage>();
         var messages = new object[sourceMessages.Count];
@@ -141,7 +349,7 @@ public sealed class DeepSeekClient : ILlmClient
         {
             ["model"] = string.IsNullOrWhiteSpace(request.Model) ? _options.EffectiveDeepSeekModel : request.Model.Trim(),
             ["messages"] = messages,
-            ["stream"] = false
+            ["stream"] = stream
         };
 
         if (request.Tools is { Count: > 0 })
