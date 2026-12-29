@@ -392,20 +392,11 @@ public class AuditFix_ISSUE_PRICING_005_Tests
         Product product,
         string recipientEmail)
     {
-        var pricedLineType = typeof(CheckoutController).GetNestedType("PricedLine", BindingFlags.NonPublic);
-        Assert.NotNull(pricedLineType);
-        var ctor = pricedLineType!.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single(c => c.GetParameters().Length == 5);
-        var line = ctor.Invoke(new object?[]
+        var firstItem = order.OrderItems.First();
+        var lines = new List<TaiNgheVN.Web.Services.Checkout.CheckoutPricedLine>
         {
-            product,
-            order.OrderItems.First().VariantId ?? 0,
-            order.OrderItems.First().VariantInfo,
-            order.OrderItems.First().Quantity,
-            order.OrderItems.First().UnitPrice
-        });
-        var lines = (System.Collections.IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pricedLineType))!;
-        lines.Add(line);
+            new(product, firstItem.VariantId ?? 0, firstItem.VariantInfo, firstItem.Quantity, firstItem.UnitPrice)
+        };
 
         var method = typeof(CheckoutController).GetMethod(
             "SendOrderConfirmationEmailAsync", BindingFlags.NonPublic | BindingFlags.Instance);

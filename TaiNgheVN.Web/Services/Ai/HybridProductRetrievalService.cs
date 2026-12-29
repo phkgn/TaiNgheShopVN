@@ -70,11 +70,15 @@ public sealed class HybridProductRetrievalService : IHybridProductRetrievalServi
         var seen = new HashSet<int>();
 
         // a) SQL exact matches (tên sản phẩm hoặc SKU biến thể đang hoạt động).
-        var exactProducts = await QueryWithIncludes()
-            .Where(p => p.IsActive)
-            .Where(p => p.Name.ToLower().Contains(queryLower)
-                || p.Variants.Any(v => v.IsActive
-                    && (v.SKU.ToLower() == queryLower || v.SKU.ToLower().Contains(queryLower))))
+        var exactProducts = await ApplySqlLiveFilters(
+                QueryWithIncludes()
+                    .Where(p => p.Name.ToLower().Contains(queryLower)
+                        || p.Variants.Any(v => v.IsActive
+                            && (v.SKU.ToLower() == queryLower || v.SKU.ToLower().Contains(queryLower)))),
+                maxBudget,
+                brandFilter,
+                categoryId,
+                inStockOnly)
             .Take(MaxSqlCandidates)
             .ToListAsync(cancellationToken);
 
@@ -110,9 +114,12 @@ public sealed class HybridProductRetrievalService : IHybridProductRetrievalServi
             if (tokens.Count > 0)
             {
                 var predicate = BuildFallbackPredicate(tokens);
-                var fallbackProducts = await QueryWithIncludes()
-                    .Where(p => p.IsActive)
-                    .Where(predicate)
+                var fallbackProducts = await ApplySqlLiveFilters(
+                        QueryWithIncludes().Where(predicate),
+                        maxBudget,
+                        brandFilter,
+                        categoryId,
+                        inStockOnly)
                     .Take(MaxSqlCandidates)
                     .ToListAsync(cancellationToken);
 
@@ -140,6 +147,61 @@ public sealed class HybridProductRetrievalService : IHybridProductRetrievalServi
             .AsNoTracking()
             .Include(p => p.Category)
             .Include(p => p.Variants);
+
+    /// <summary>
+    /// Đẩy các bộ lọc live (IsActive, brand, categoryId, inStockOnly, maxBudget trên cùng biến thể)
+    /// và thứ tự sắp xếp xác định (Id) xuống SQL trước Take(MaxSqlCandidates) để tránh cắt sót
+    /// sản phẩm phù hợp khi danh mục vượt quá 60 sản phẩm.
+    /// </summary>
+    private static IQueryable<Product> ApplySqlLiveFilters(
+        IQueryable<Product> query,
+        long? maxBudget,
+        string? brandFilter,
+        int? categoryId,
+        bool inStockOnly)
+    {
+        query = query.Where(p => p.IsActive);
+
+        if (brandFilter is not null)
+        {
+            var brandLower = brandFilter.ToLowerInvariant();
+            query = query.Where(p => p.Brand != null && p.Brand.Trim().ToLower() == brandLower);
+        }
+
+        if (categoryId.HasValue)
+        {
+            var cid = categoryId.Value;
+            query = query.Where(p => p.CategoryId == cid);
+        }
+
+        if (inStockOnly || maxBudget.HasValue)
+        {
+            var nowUtc = DateTime.UtcNow;
+            var budget = maxBudget;
+            query = query.Where(p =>
+                p.Variants.Any()
+                    ? p.Variants.Any(v =>
+                        v.IsActive
+                        && (!inStockOnly || v.Stock > 0)
+                        && (!budget.HasValue
+                            || ((v.PriceType == "base"
+                                    ? (p.SalePrice.HasValue && p.SalePrice.Value > 0 && p.SalePrice.Value < p.Price
+                                       && (!p.SaleEndDate.HasValue || p.SaleEndDate.Value > nowUtc)
+                                        ? p.SalePrice.Value : p.Price)
+                                    : v.PriceType == "extra"
+                                        ? ((p.SalePrice.HasValue && p.SalePrice.Value > 0 && p.SalePrice.Value < p.Price
+                                            && (!p.SaleEndDate.HasValue || p.SaleEndDate.Value > nowUtc)
+                                            ? p.SalePrice.Value : p.Price) + v.ExtraPrice)
+                                        : v.Price) <= budget.Value)))
+                    : (!inStockOnly || p.Stock > 0)
+                      && (!budget.HasValue
+                          || ((p.SalePrice.HasValue && p.SalePrice.Value > 0 && p.SalePrice.Value < p.Price
+                               && (!p.SaleEndDate.HasValue || p.SaleEndDate.Value > nowUtc)
+                                ? p.SalePrice.Value : p.Price) <= budget.Value)));
+        }
+
+        return query.OrderBy(p => p.Id);
+    }
 
     private async Task TrySemanticMergeAsync(
         string query,

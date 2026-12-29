@@ -378,13 +378,15 @@ public class AuditFix_ISSUE_ORDER_007_Tests
     [Fact]
     public void CheckoutController_Source_SetsOrderDateFromUtcTimeProvider()
     {
-        var source = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");
+        var controllerSource = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");
+        var placementSource = ReadRepoFile("TaiNgheVN.Web", "Services", "Checkout", "CheckoutOrderPlacementService.cs");
 
-        Assert.Contains("var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;", source);
-        Assert.Contains("OrderDate = nowUtc,", source);
-        Assert.DoesNotContain("OrderDate = DateTime.UtcNow", source);
-        Assert.DoesNotContain("OrderDate = DateTime.Now", source);
-        Assert.DoesNotContain("DateTime.Now", source);
+        Assert.Contains("var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;", placementSource);
+        Assert.Contains("OrderDate = nowUtc,", placementSource);
+        Assert.DoesNotContain("OrderDate = DateTime.UtcNow", placementSource);
+        Assert.DoesNotContain("OrderDate = DateTime.Now", placementSource);
+        Assert.DoesNotContain("DateTime.Now", placementSource);
+        Assert.DoesNotContain("DateTime.Now", controllerSource);
     }
 
     // =========================================================================

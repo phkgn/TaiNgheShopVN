@@ -220,6 +220,20 @@ builder.Services.AddSingleton<TaiNgheVN.Web.Services.IBackgroundEmailQueue>(sp =
     sp.GetRequiredService<TaiNgheVN.Web.Services.BackgroundEmailQueue>());
 builder.Services.AddHostedService(sp =>
     sp.GetRequiredService<TaiNgheVN.Web.Services.BackgroundEmailQueue>());
+builder.Services.AddScoped<TaiNgheVN.Web.Services.Checkout.CheckoutPricingService>();
+builder.Services.AddScoped(sp => new TaiNgheVN.Web.Services.Checkout.CheckoutOrderPlacementService(
+    sp.GetRequiredService<TaiNgheVN.Infrastructure.Data.AppDbContext>(),
+    sp.GetRequiredService<TaiNgheVN.Core.Interfaces.IOrderRepository>(),
+    sp.GetRequiredService<TaiNgheVN.Web.Services.StockService>(),
+    sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.PaymentOptions>>().Value,
+    sp.GetService<TimeProvider>() ?? TimeProvider.System,
+    sp.GetRequiredService<ILogger<TaiNgheVN.Web.Services.Checkout.CheckoutOrderPlacementService>>()));
+builder.Services.AddScoped(sp => new TaiNgheVN.Web.Services.Checkout.CheckoutNotificationService(
+    sp.GetRequiredService<Microsoft.AspNetCore.SignalR.IHubContext<TaiNgheVN.Web.Hubs.AdminHub>>(),
+    sp.GetRequiredService<TaiNgheVN.Core.Interfaces.IEmailSender>(),
+    sp.GetService<TaiNgheVN.Web.Services.IBackgroundEmailQueue>(),
+    sp.GetService<TimeProvider>() ?? TimeProvider.System,
+    sp.GetRequiredService<ILogger<TaiNgheVN.Web.Services.Checkout.CheckoutNotificationService>>()));
 
 // ----- Perf: compression + caching + CSS/JS bundling -----
 builder.Services.AddResponseCompression(o => { o.EnableForHttps = true; });

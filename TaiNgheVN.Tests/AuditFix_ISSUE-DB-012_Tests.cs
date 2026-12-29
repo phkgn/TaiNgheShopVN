@@ -182,8 +182,10 @@ public class AuditFix_ISSUE_DB_012_Tests
         Assert.Contains("UtcToStoreLocal():yyyyMMdd", orders);
 
         var checkout = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");
+        var checkoutNotification = ReadRepoFile("TaiNgheVN.Web", "Services", "Checkout", "CheckoutNotificationService.cs");
         Assert.DoesNotContain("DateTime.Now", checkout);
-        Assert.Contains("UtcToStoreLocal().ToString(\"HH:mm dd/MM\")", checkout);
+        Assert.DoesNotContain("DateTime.Now", checkoutNotification);
+        Assert.Contains("UtcToStoreLocal().ToString(\"HH:mm dd/MM\")", checkoutNotification);
     }
 
     [Fact]

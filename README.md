@@ -1,9 +1,9 @@
 # TaiNgheVN — E-Commerce Platform chuyên Tai Nghe Chính Hãng
 
-Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng bằng **ASP.NET Core 8 MVC**, kiến trúc **Clean Architecture (3 layers + Tests)**, **Entity Framework Core 8 (SQLite)**, **ASP.NET Identity**, **SignalR**, và **REST API (JWT + Swagger)**.
+Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng bằng **ASP.NET Core 8 MVC + Blazor Server**, kiến trúc **Clean Architecture (3 layers + Tests)**, hỗ trợ **Dual-DB (SQLite & MS SQL Server)** qua **Entity Framework Core 8**, **ASP.NET Identity**, **SignalR (`AdminHub`)**, **REST API (JWT + Swagger)** và **Agentic RAG Chatbot (DeepSeek + Ollama `bge-m3` + Qdrant)**.
 
 - **Địa chỉ cửa hàng mặc định:** `31 Trịnh Đình Thảo, Quận Tân Phú, TP. Hồ Chí Minh` (cấu hình tập trung qua mục `Store` trong `appsettings.json`).
-- **URL mặc định (Development):** `http://localhost:5037`
+- **URL mặc định (Development):** `http://localhost:5037` (hoặc `http://127.0.0.1:5199` khi chạy qua `scripts/start-dev-ai.ps1`)
 
 ---
 
@@ -11,10 +11,10 @@ Website thương mại điện tử bán lẻ tai nghe chính hãng xây dựng 
 
 ```text
 TaiNgheVN.sln
-├── TaiNgheVN.Core/            # Domain layer: Entities, Interfaces, Models, Pricing (OrderMath, CartPricing, ShippingFeeCalculator, ReturnRefundCalculator), OrderStateMachine, Security/HtmlSanitizer, Validation/VnPhone
-├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext, EF Migrations (SQLite), ExtendedCatalogSeed, Repositories, SmtpEmailSender, LocalFileEmailSender, LocalFileStorageService
-├── TaiNgheVN.Web/             # Presentation & API: MVC Controllers, Areas/Admin, Controllers/Api, Data (AppDataSeeder, DemoDataSeeder), Hubs (AdminHub, ChatHub), Services (ProductImport, ProductSuggestionService, BackgroundEmailQueue, PendingOrderExpiryHostedService, DatabaseHealthCheck, ReportExporter, ClientIpSecurity, CspPolicy...), Razor Views (_Pagination, _QuickView, _ProductCard, _VariantBadge), wwwroot
-└── TaiNgheVN.Tests/           # xUnit automated test suite (unit & integration tests)
+├── TaiNgheVN.Core/            # Domain layer: Entities (incl. AiChatMessage, VectorSyncOutbox, EmailOutboxMessage), Interfaces, Models, Pricing (OrderMath, CartPricing, ShippingFeeCalculator, ReturnRefundCalculator), OrderStateMachine, Security/HtmlSanitizer, Validation/VnPhone
+├── TaiNgheVN.Infrastructure/  # Data & Adapters: AppDbContext (SQLite) + SqlServerAppDbContext (MS SQL Server), EF Migrations (SQLite & SqlServer), ExtendedCatalogSeed, Repositories, SmtpEmailSender, LocalFileEmailSender, LocalFileStorageService
+├── TaiNgheVN.Web/             # Presentation, Blazor & API: MVC Controllers, Areas/Admin, Components (Blazor), Controllers/Api, Data (AppDataSeeder, DemoDataSeeder), Hubs (AdminHub), Services/Ai (AgenticRagOrchestrator, AiToolRegistry 17 tools, HybridProductRetrievalService, PolicyRetrievalService, VectorSyncBackgroundService, DeepSeekClient, OllamaEmbeddingService, QdrantVectorStore), Services/Checkout, Services/BackgroundEmailQueue (persistent EmailOutbox), wwwroot
+└── TaiNgheVN.Tests/           # xUnit automated test suite (1,555+ tests: unit, integration, Agentic RAG harness, SQL Server migration smoke tests)
 ```
 
 ---
@@ -40,7 +40,16 @@ TaiNgheVN.sln
   - **COD** (Thanh toán khi nhận hàng — luôn khả dụng).
   - **Chuyển khoản ngân hàng (VietQR `img.vietqr.io`):** Sinh mã QR chuẩn Napas247 điền sẵn STK, số tiền và nội dung `TAINGHEVN {OrderId}`; nút báo đã chuyển khoản gửi thông báo realtime sang Admin. **Production/Staging bắt buộc cấu hình** `VietQR:AccountNo` & `VietQR:AccountName` (thiếu sẽ từ chối `BankTransfer` trước khi tạo đơn, **không** fallback `PaymentSimulator`); chỉ **Development** mới cho phép fallback `PaymentSimulator`. (MoMo đã ngừng hỗ trợ cho đơn mới.)
   - **Tự động hủy đơn quá hạn:** Background worker `PendingOrderExpiryHostedService` tự động hủy các đơn `BankTransfer` đang `Pending` quá hạn `Payment:PendingExpiryMinutes` (mặc định `20` phút), hoàn kho và trả lượt coupon.
-  - **Gửi email xác nhận bất đồng bộ:** Email xác nhận đơn hàng qua Gmail SMTP được đẩy vào `BackgroundEmailQueue` (`Channel<QueuedEmail>`) chạy ngầm để trang đặt hàng phản hồi tức thì.
+  - **Gửi email xác nhận bền vững:** Email xác nhận đơn hàng qua Gmail SMTP được lưu vào bảng `EmailOutbox` và xử lý nền bởi `BackgroundEmailQueue` với cơ chế retry có giới hạn và trạng thái `DeadLetter` (không mất email khi restart hoặc lỗi mạng tạm thời).
+
+### 1b. Trợ lý AI — Agentic RAG Chatbot
+- **Kiến trúc Hybrid Local RAG + Cloud LLM:** Embedding tiếng Việt/đa ngôn ngữ chạy cục bộ bằng **Ollama (`bge-m3`, 1024 chiều)**, Vector DB chạy cục bộ bằng **Qdrant (`localhost:6333`)**, suy luận & gọi tool bằng **DeepSeek API** (hỗ trợ SSE streaming từng token qua `POST /api/ai-chat/messages/stream`).
+- **17 công cụ chỉ đọc (Read-only) phân quyền 3 cấp (RBAC theo DB `Admin > Manager > Customer`):**
+  - **Customer (8 tools):** tìm kiếm ngữ nghĩa + lọc catalog, xem chi tiết/so sánh sản phẩm, tra cứu chính sách shop, xem giỏ hàng, đơn hàng/đổi trả, hạng thành viên & mã giảm giá của chính mình.
+  - **Manager (12 tools):** kế thừa Customer + danh sách đơn cần xử lý toàn shop, cảnh báo tồn kho thấp, đổi trả & đánh giá chờ duyệt, phiếu nhập kho (`PurchaseOrders`).
+  - **Admin (17 tools):** kế thừa Manager + thống kê doanh thu thuần (theo khoảng ngày hoặc `allTime=true`), nhật ký kiểm toán/tồn kho, trạng thái hệ thống AI, phân tích khách hàng ẩn danh (0 PII), hiệu quả mã giảm giá & khuyến mãi.
+- **Đồng bộ bền vững & Tự động fallback:** Mọi thao tác sửa sản phẩm/danh mục ghi `VectorSyncOutbox` trong cùng transaction SQL; khi Qdrant hoặc Ollama tắt, chatbot tự động chuyển sang truy vấn SQL/SSOT.
+- **Bảo mật & UI:** Bắt buộc đăng nhập, kiểm tra CSRF, phân vùng lịch sử theo `(UserId, EffectiveRole)`, ẩn PII trên cả đầu vào lẫn dữ liệu tool, giao diện widget mở rộng (`_AiChatWidget.cshtml` + `ai-chat.js` 0% `innerHTML`), tự ẩn khi in (`@media print`).
 
 ### 2. Tài khoản & Bảo mật
 - ASP.NET Identity, **2FA Authenticator (TOTP)** + recovery codes, kiểm tra `SecurityStamp` mỗi `30` giây để thu hồi session nhanh khi bị khóa hoặc hạ quyền, và stealth `404` khi truy cập trái phép.
@@ -53,7 +62,7 @@ TaiNgheVN.sln
 - **Quản lý nghiệp vụ:**
   - Sản phẩm: **Import/Export hàng loạt theo SKU (CSV/XLSX)** kèm bước xem trước (`ImportPreview`, kiểm tra fingerprint tránh ghi đè dữ liệu cũ) và upload **ZIP ảnh / nhiều file ảnh** (`ProductImportService`), **tạo ma trận biến thể (variant matrix generator)** khi chỉnh sửa sản phẩm. Phân quyền chặt chẽ: `Manager` chỉ được tạo biến thể mới với `Stock = 0`; mọi thao tác thay đổi tồn kho phải qua `Admin` (Kho / Phiếu nhập).
   - Danh mục, Banner, Đơn hàng + **In hóa đơn A4 (`PrintInvoice`)** (kèm dòng VAT đã bao gồm theo `Store:VatRatePercent`), Tồn kho & Phiếu nhập (`StockLog`, `PurchaseOrder`), Đổi trả RMA (`ReturnRequest` — tự tính tiền hoàn không gồm phí ship, thu hồi điểm & nhập lại kho), Coupon (+ xuất CSV), Đánh giá, Người dùng & Phân quyền, Subscriber (`SubscribersController`), AuditLog.
-  - Chat hỗ trợ khách hàng realtime (`ChatHub`, giao diện liquid glass), Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)** (`ReportExporter`).
+  - Xuất báo cáo **Excel (ClosedXML) & PDF (QuestPDF)** (`ReportExporter`) theo khoảng ngày hoặc **Toàn bộ thời gian** (`allTime=true`), cùng cảnh báo đơn mới realtime qua SignalR (`AdminHub`).
 - **REST API (`/api/*` + `/swagger` ở Development) & Health Check:**
   - `POST /api/auth/token`
   - `GET /api/products`, `GET /api/products/{id}`, `GET /api/products/suggest`
@@ -63,7 +72,7 @@ TaiNgheVN.sln
 
 ### 4. Tối ưu hiệu năng & Tài nguyên
 - **Hình ảnh WebP:** Toàn bộ 128 ảnh sản phẩm & banner trong `wwwroot/user-uploads/` đã chuẩn hóa sang `.webp` (giữ nền trong suốt, giảm từ ~48,1 MB xuống ~6,0 MB; tổng `wwwroot` ~8,3 MB).
-- **Bundling & tải có điều kiện:** 7 file CSS storefront được gộp và nén thành 1 bundle `/css/storefront.bundle.css` qua `LigerShark.WebOptimizer.Core` kết hợp HTTP Response Compression; `lenis.min.js` chỉ nạp ở trang chủ; `signalr.min.js` và `chat.js` chỉ nạp khi widget chat hiển thị; Service Worker (`sw.js` `v17`) cache app shell gọn nhẹ.
+- **Bundling & tải có điều kiện:** 7 file CSS storefront được gộp và nén thành 1 bundle `/css/storefront.bundle.css` qua `LigerShark.WebOptimizer.Core` kết hợp HTTP Response Compression; `lenis.min.js` chỉ nạp ở trang chủ; `ai-chat.js` chỉ nạp cho người dùng đã đăng nhập; Service Worker (`sw.js` `v18`) cache app shell gọn nhẹ.
 - **Truy vấn & Khởi tạo:** Trang chủ đẩy `.Take(8)` xuống SQL (`GetInStockAsync(8)`) kết hợp MemoryCache 5 phút; logic seed dữ liệu tách riêng vào `AppDataSeeder.cs` giúp `Program.cs` gọn sạch.
 
 ---
@@ -152,19 +161,33 @@ $env:ForwardedHeaders__KnownProxies__0 = "127.0.0.1"
 - Khi `ForwardedHeaders:Enabled=false` mà vẫn có proxy phía trước, mọi request sẽ bị tính chung partition theo IP proxy
   (dễ bị 429 oan) — hãy khai báo đúng proxy tin cậy thay vì bật tin mọi peer.
 
+### Khởi động nhanh toàn bộ stack AI + SQL Server (1 lệnh trên Windows)
+
+```powershell
+# Tự kiểm tra/khởi động MSSQL$SQLEXPRESS, Qdrant (6333), Ollama (11434) và TaiNgheVN.Web (5199)
+.\scripts\start-dev-ai.ps1
+```
+
 ---
 
 ## Chạy kiểm thử tự động & EF Migrations
 
 ```powershell
-# Chạy toàn bộ unit & integration tests
-dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj
+# Chạy toàn bộ unit & integration tests (SQLite)
+dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj -c Release
 
-# Tạo EF Core migration mới (bộ migrations hiện tại build cho SQLite)
-dotnet ef migrations add <MigrationName> --project TaiNgheVN.Infrastructure --startup-project TaiNgheVN.Web
+# Chạy smoke test migration & seeder trực tiếp trên MS SQL Server
+$env:RUN_SQLSERVER_TESTS = "true"
+dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj -c Release --filter "FullyQualifiedName~SqlServerMigrationSmokeTests"
+
+# Tạo EF Core migration cho SQLite
+dotnet ef migrations add <MigrationName> --context AppDbContext --project TaiNgheVN.Infrastructure --startup-project TaiNgheVN.Web --output-dir Migrations
+
+# Tạo EF Core migration cho MS SQL Server
+dotnet ef migrations add <MigrationName> --context SqlServerAppDbContext --project TaiNgheVN.Infrastructure --startup-project TaiNgheVN.Web --output-dir Migrations/SqlServer
 ```
 
-> **Lưu ý về Database:** Bộ EF Migrations hiện tại được thiết kế cho **SQLite** (`TaiNgheVN.db`). Nếu chuyển sang PostgreSQL hoặc SQL Server khi deploy quy mô lớn, cần tạo lại bộ migrations tương ứng cho provider đích.
+> **Hỗ trợ Dual-DB (SQLite & MS SQL Server):** Ứng dụng hỗ trợ chạy trên cả **SQLite** (mặc định qua `AppDbContext`) và **MS SQL Server** (cấu hình `Database:Provider = "SqlServer"` qua `SqlServerAppDbContext`, đã có sẵn bộ migration riêng tại `TaiNgheVN.Infrastructure/Migrations/SqlServer` và job CI tự động kiểm chứng trên SQL Server 2022).
 
 > **Vị trí DB canonical:** ở môi trường dev là `TaiNgheVN.Web/TaiNgheVN.db`. `ConnectionStrings:DefaultConnection = "Data Source=TaiNgheVN.db"` là đường dẫn tương đối và được ứng dụng chuẩn hóa theo app content root (`TaiNgheVN.Web` khi chạy source/build, thư mục app khi publish) — không phụ thuộc CWD, nên chạy từ repo root hay `TaiNgheVN.Web` đều dùng cùng một file. Khi deploy/Docker hãy đặt đường dẫn tuyệt đối qua `ConnectionStrings__DefaultConnection` (Docker mặc định `/app/data/TaiNgheVN.db`). Không dùng/tạo file `TaiNgheVN.db` ở repo root; nếu còn bản cũ, xóa hoặc chuyển ra ngoài đường dẫn chạy.
 

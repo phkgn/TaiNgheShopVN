@@ -39,6 +39,7 @@ public class AppDbContext : IdentityDbContext<AppUser>
     public DbSet<PointTransaction> PointTransactions => Set<PointTransaction>();
     public DbSet<VectorSyncOutbox> VectorSyncOutbox => Set<VectorSyncOutbox>();
     public DbSet<VectorSyncCheckpoint> VectorSyncCheckpoints => Set<VectorSyncCheckpoint>();
+    public DbSet<EmailOutboxMessage> EmailOutbox => Set<EmailOutboxMessage>();
     public DbSet<AiChatMessage> AiChatMessages => Set<AiChatMessage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -589,6 +590,24 @@ public class AppDbContext : IdentityDbContext<AppUser>
             e.HasIndex(x => x.Name).IsUnique();
             e.Property(x => x.StartedAtUtc).IsRequired();
             e.Property(x => x.CompletedAtUtc);
+        });
+
+        // ---------- EmailOutbox ----------
+        modelBuilder.Entity<EmailOutboxMessage>(e =>
+        {
+            e.HasKey(x => x.Id);
+            e.ToTable("EmailOutbox");
+            e.Property(x => x.ToEmail).IsRequired().HasMaxLength(EmailOutboxMessage.ToEmailMaxLength);
+            e.Property(x => x.Subject).IsRequired().HasMaxLength(EmailOutboxMessage.SubjectMaxLength);
+            e.Property(x => x.HtmlBody).IsRequired();
+            e.Property(x => x.Status)
+             .HasConversion<string>()
+             .IsRequired()
+             .HasMaxLength(EmailOutboxMessage.StatusMaxLength);
+            e.Property(x => x.RetryCount).HasDefaultValue(0);
+            e.Property(x => x.CreatedAtUtc).IsRequired();
+            e.Property(x => x.LastError).HasMaxLength(EmailOutboxMessage.LastErrorMaxLength);
+            e.HasIndex(x => new { x.Status, x.NextRetryAtUtc, x.CreatedAtUtc });
         });
     }
 }

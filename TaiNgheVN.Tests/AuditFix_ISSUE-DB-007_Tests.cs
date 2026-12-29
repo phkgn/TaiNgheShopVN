@@ -993,13 +993,10 @@ public class AuditFix_ISSUE_DB_007_Tests
             }
         };
 
-        var pricedLineType = typeof(CheckoutController).GetNestedType("PricedLine", BindingFlags.NonPublic);
-        Assert.NotNull(pricedLineType);
-        var ctor = pricedLineType!.GetConstructors(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
-            .Single(c => c.GetParameters().Length == 5);
-        var line = ctor.Invoke(new object?[] { product, 0, null, 2, 1_500_000L });
-        var lines = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(pricedLineType))!;
-        lines.Add(line);
+        var lines = new List<TaiNgheVN.Web.Services.Checkout.CheckoutPricedLine>
+        {
+            new(product, 0, null, 2, 1_500_000L)
+        };
 
         var method = typeof(CheckoutController).GetMethod(
             "SendOrderConfirmationEmailAsync", BindingFlags.NonPublic | BindingFlags.Instance);

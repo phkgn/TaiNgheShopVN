@@ -497,9 +497,11 @@ public class AuditFix_ISSUE_MSG_014_Tests
         Assert.Equal(42, payload.RootElement.GetProperty("orderId").GetInt32());
         Assert.Equal("Khách Checkout", payload.RootElement.GetProperty("customerName").GetString());
 
-        // Both CheckoutController admin notification call sites (PlaceOrder/Json path and VietQR transfer notice)
-        // must reference the shared contract rather than literals.
-        var checkoutSource = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs");
+        // Both CheckoutController admin notification call sites (PlaceOrder/Json via CheckoutNotificationService
+        // and VietQR transfer notice) must reference the shared contract rather than literals.
+        var checkoutSource = ReadRepoFile("TaiNgheVN.Web", "Controllers", "CheckoutController.cs")
+            + "\n"
+            + ReadRepoFile("TaiNgheVN.Web", "Services", "Checkout", "CheckoutNotificationService.cs");
         var contractCalls = Regex.Matches(
             checkoutSource,
             Regex.Escape("Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder"));

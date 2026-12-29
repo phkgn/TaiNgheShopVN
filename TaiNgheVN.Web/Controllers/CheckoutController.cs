@@ -26,6 +26,7 @@ using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Hubs;
 using TaiNgheVN.Web.Models;
 using TaiNgheVN.Web.Services;
+using TaiNgheVN.Web.Services.Checkout;
 using PaymentState = TaiNgheVN.Core.Entities.PaymentStatus;
 
 namespace TaiNgheVN.Web.Controllers;
@@ -48,6 +49,9 @@ public class CheckoutController : Controller
     private readonly IWebHostEnvironment _env;
     private readonly Services.VnLocationsService _locations;
     private readonly IBackgroundEmailQueue? _emailQueue;
+    private readonly CheckoutPricingService _pricingService;
+    private readonly CheckoutOrderPlacementService _orderPlacementService;
+    private readonly CheckoutNotificationService _notificationService;
 
     public CheckoutController(
         IProductRepository productRepo,
@@ -64,7 +68,10 @@ public class CheckoutController : Controller
         IOptions<PaymentOptions>? paymentOptions = null,
         TimeProvider? timeProvider = null,
         Services.VnLocationsService? locations = null,
-        IBackgroundEmailQueue? emailQueue = null)
+        IBackgroundEmailQueue? emailQueue = null,
+        CheckoutPricingService? pricingService = null,
+        CheckoutOrderPlacementService? orderPlacementService = null,
+        CheckoutNotificationService? notificationService = null)
     {
         _productRepo = productRepo;
         _orderRepo = orderRepo;
@@ -81,6 +88,11 @@ public class CheckoutController : Controller
         _env = env;
         _locations = locations ?? new Services.VnLocationsService(env, NullLogger<Services.VnLocationsService>.Instance);
         _emailQueue = emailQueue;
+        _pricingService = pricingService ?? new CheckoutPricingService(_db);
+        _orderPlacementService = orderPlacementService ?? new CheckoutOrderPlacementService(
+            _db, _orderRepo, _stock, _paymentOptions, _timeProvider, _logger);
+        _notificationService = notificationService ?? new CheckoutNotificationService(
+            _adminHub, _emailSender, _emailQueue, _timeProvider, _logger);
     }
 
     private const int MaxIdempotencyKeyLength = 64;
@@ -99,40 +111,14 @@ public class CheckoutController : Controller
         long couponDiscountAmount,
         long shippingFee,
         long grandTotal)
-    {
-        var sorted = items
-            .OrderBy(i => i.ProductId)
-            .ThenBy(i => i.VariantId)
-            .ThenBy(i => i.Quantity)
-            .ThenBy(i => i.UnitPrice)
-            .ToList();
-
-        var sb = new StringBuilder();
-        foreach (var item in sorted)
-        {
-            sb.Append(item.ProductId.ToString(CultureInfo.InvariantCulture)).Append('|')
-              .Append(item.VariantId.ToString(CultureInfo.InvariantCulture)).Append('|')
-              .Append(item.Quantity.ToString(CultureInfo.InvariantCulture)).Append('|')
-              .Append(item.UnitPrice.ToString(CultureInfo.InvariantCulture)).Append('\n');
-        }
-        sb.Append("totals|")
-          .Append(subtotal.ToString(CultureInfo.InvariantCulture)).Append('|')
-          .Append(membershipDiscountPercent.ToString(CultureInfo.InvariantCulture)).Append('|')
-          .Append(couponCode ?? string.Empty).Append('|')
-          .Append(couponDiscountAmount.ToString(CultureInfo.InvariantCulture)).Append('|')
-          .Append(shippingFee.ToString(CultureInfo.InvariantCulture)).Append('|')
-          .Append(grandTotal.ToString(CultureInfo.InvariantCulture));
-
-        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString()));
-        return Convert.ToHexString(hash).ToLowerInvariant();
-    }
+        => CheckoutPricingService.ComputeQuoteSignature(
+            items, subtotal, membershipDiscountPercent, couponCode, couponDiscountAmount, shippingFee, grandTotal);
 
     private static string ComputeQuoteSignature(
-        List<PricedLine> lines, long subtotal, int membershipDiscountPercent, string? couponCode,
+        List<CheckoutPricedLine> lines, long subtotal, int membershipDiscountPercent, string? couponCode,
         long couponDiscountAmount, long shippingFee, long grandTotal)
-        => ComputeQuoteSignature(
-            lines.Select(l => (ProductId: l.Product.Id, l.VariantId, l.Quantity, l.UnitPrice)),
-            subtotal, membershipDiscountPercent, couponCode, couponDiscountAmount, shippingFee, grandTotal);
+        => CheckoutPricingService.ComputeQuoteSignature(
+            lines, subtotal, membershipDiscountPercent, couponCode, couponDiscountAmount, shippingFee, grandTotal);
 
     private static string? NormalizeIdempotencyKey(string? rawKey)
     {
@@ -156,9 +142,8 @@ public class CheckoutController : Controller
             ? normalizedKey
             : Guid.NewGuid().ToString("N");
 
-    private async Task<Order?> FindOrderByIdempotencyKeyAsync(string userId, string idempotencyKey)
-        => await _db.Orders.AsNoTracking()
-            .FirstOrDefaultAsync(o => o.UserId == userId && o.IdempotencyKey == idempotencyKey);
+    private Task<Order?> FindOrderByIdempotencyKeyAsync(string userId, string idempotencyKey)
+        => _orderPlacementService.FindOrderByIdempotencyKeyAsync(userId, idempotencyKey);
 
     private static string ComposeShippingAddress(string? detail, string? ward, string? district, string? province)
         => CheckoutShippingValidation.ComposeAddress(detail, ward, district, province);
@@ -413,85 +398,13 @@ public class CheckoutController : Controller
         return View(vm);
     }
 
-    private sealed record PricedLine(Product Product, int VariantId, string? VariantInfo, int Quantity, long UnitPrice);
-
-    /// <summary>
-    /// Tính lại giá từ DB cho từng dòng giỏ (không tin UnitPrice lưu ở session),
-    /// đồng thời chặn dòng không chọn biến thể với sản phẩm có biến thể / số lượng âm.
-    /// </summary>
-    private async Task<(List<PricedLine>? lines, long subtotal, string? error)> PriceCartAsync(List<TaiNgheVN.Core.Models.CartItem> items)
-    {
-        var lines = new List<PricedLine>();
-        long subtotal = 0;
-
-        var productIds = items.Select(i => i.ProductId).Distinct().ToList();
-        var products = productIds.Count == 0
-            ? new Dictionary<int, Product>()
-            : await _db.Products
-                .Include(p => p.Variants)
-                .Where(p => productIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id);
-
-        foreach (var ci in items)
-        {
-            if (ci.Quantity <= 0) return (null, 0, "Số lượng sản phẩm trong giỏ không hợp lệ.");
-            products.TryGetValue(ci.ProductId, out var product);
-            if (product is null) return (null, 0, $"Sản phẩm \"{ci.ProductName}\" không còn tồn tại.");
-
-            var resolved = CartPricing.Resolve(product, ci.VariantId);
-            if (!resolved.IsValid)
-            {
-                if (ci.VariantId > 0 && resolved.VariantInfo == CartPricing.MissingVariantInfo)
-                    return (null, 0, $"Biến thể của \"{product.Name}\" không còn tồn tại.");
-                if (ci.VariantId == 0 && product.Variants.Count > 0)
-                    return (null, 0, $"Vui lòng chọn biến thể cho \"{product.Name}\".");
-                return (null, 0, resolved.Error ?? "Giỏ hàng không hợp lệ.");
-            }
-
-            lines.Add(new PricedLine(product, ci.VariantId, resolved.VariantInfo, ci.Quantity, resolved.UnitPrice));
-            subtotal += resolved.UnitPrice * ci.Quantity;
-        }
-        return (lines, subtotal, null);
-    }
-
-    /// <summary>
-    /// Removes/decrements only the exact ordered (ProductId, VariantId, Quantity) lines from the
-    /// user's persisted cart. Runs inside the order transaction so order + stock + coupon + cart
-    /// cleanup commit or roll back together, and items added concurrently remain untouched.
-    /// </summary>
-    private async Task RemoveOrderedItemsFromUserCartAsync(string userId, List<PricedLine> lines)
-    {
-        if (lines.Count == 0) return;
-
-        var cart = await _db.UserCarts
-            .Include(c => c.Items)
-            .FirstOrDefaultAsync(c => c.UserId == userId);
-        if (cart is null || cart.Items.Count == 0) return;
-
-        var orderedQuantities = lines
-            .GroupBy(l => (l.Product.Id, VariantId: l.VariantId > 0 ? l.VariantId : 0))
-            .ToDictionary(g => g.Key, g => g.Sum(x => x.Quantity));
-
-        var changed = false;
-        foreach (var item in cart.Items.ToList())
-        {
-            var key = (item.ProductId, VariantId: item.VariantId ?? 0);
-            if (!orderedQuantities.TryGetValue(key, out var orderedQty) || orderedQty <= 0) continue;
-
-            if (item.Quantity <= orderedQty)
-                _db.UserCartItems.Remove(item);
-            else
-                item.Quantity -= orderedQty;
-            changed = true;
-        }
-
-        if (changed)
-            cart.UpdatedDate = _timeProvider.GetUtcNow().UtcDateTime;
-    }
+    private Task<(List<CheckoutPricedLine>? lines, long subtotal, string? error)> PriceCartAsync(
+        List<TaiNgheVN.Core.Models.CartItem> items)
+        => _pricingService.PriceCartAsync(items);
 
     private void ClearCartAfterCommittedOrderBestEffort()
     {
-        // DB-backed carts are cleared atomically inside CreateOrderAsync; never re-run a full
+        // DB-backed carts are cleared atomically inside CheckoutOrderPlacementService; never re-run a full
         // ClearCartDb() that could wipe items another tab added after the order snapshot.
         if (_cart is not DbCartService)
         {
@@ -517,210 +430,20 @@ public class CheckoutController : Controller
         }
     }
 
-    private async Task<(Order? order, string? error, bool isReplay)> CreateOrderAsync(
-        AppUser user, List<PricedLine> lines, long subtotal, int discountPercent, long membershipDiscount,
+    private Task<(Order? order, string? error, bool isReplay)> CreateOrderAsync(
+        AppUser user, List<CheckoutPricedLine> lines, long subtotal, int discountPercent, long membershipDiscount,
         Coupon? coupon, long couponDiscount, long shippingFee,
         string shippingName, string shippingAddress, string shippingPhone, PaymentMethod payMethod,
         string? idempotencyKey,
         string? shippingProvince = null, string? shippingDistrict = null,
         string? shippingZone = null, string? shippingEstimatedDays = null)
-    {
-        // ISSUE-PRICING-009: phòng thủ nhiều lớp trước khi mở transaction/trừ kho/tiêu coupon.
-        // Giá hiệu lực từng dòng đã được PriceCartAsync kiểm tra > 0; chặn thêm subtotal hoặc
-        // tổng tiền hàng sau giảm giá <= 0 để không bao giờ tạo đơn 0₫/âm kèm trừ kho/points.
-        if (lines.Count == 0 || subtotal <= 0)
-            return (null, "Giá trị đơn hàng không hợp lệ. Vui lòng kiểm tra lại giỏ hàng.", false);
-
-        long goodsTotal = OrderMath.GrandTotal(subtotal, membershipDiscount, couponDiscount);
-        if (goodsTotal <= 0)
-            return (null, "Tổng tiền hàng sau giảm giá phải lớn hơn 0₫. Vui lòng kiểm tra lại mã giảm giá.", false);
-
-        long finalShippingFee = Math.Max(0L, shippingFee);
-        long grandTotal = goodsTotal + finalShippingFee;
-
-        var orderItems = lines.Select(l =>
-        {
-            var variant = l.VariantId > 0 ? l.Product.Variants.FirstOrDefault(v => v.Id == l.VariantId) : null;
-            return new OrderItem
-            {
-                ProductId = l.Product.Id,
-                ProductName = l.Product.Name.Length > OrderItem.ProductNameMaxLength
-                    ? l.Product.Name[..OrderItem.ProductNameMaxLength]
-                    : l.Product.Name,
-                Sku = variant?.SKU,
-                VariantId = l.VariantId > 0 ? l.VariantId : null,
-                VariantInfo = l.VariantInfo,
-                Quantity = l.Quantity,
-                UnitPrice = l.UnitPrice
-            };
-        }).ToList();
-
-        // Tích điểm chỉ tính trên tiền hàng sau giảm (không tích điểm trên phí vận chuyển)
-        var pointsEarned = (int)(goodsTotal / 10_000);
-        var nowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-        var order = new Order
-        {
-            OrderDate = nowUtc,
-            Status = OrderStatus.Pending,
-            Total = subtotal,
-            DiscountedTotal = grandTotal,
-            DiscountPercent = discountPercent,
-            MembershipDiscountAmount = membershipDiscount,
-            CouponCode = coupon?.Code,
-            CouponDiscountPercent = coupon?.DiscountPercent ?? 0,
-            CouponDiscountAmount = couponDiscount,
-            ShippingFee = finalShippingFee,
-            PointsEarned = pointsEarned,
-            UserId = user.Id,
-            ShippingName = shippingName,
-            ShippingAddress = shippingAddress,
-            ShippingPhone = shippingPhone,
-            ShippingProvince = shippingProvince,
-            ShippingDistrict = shippingDistrict,
-            ShippingZone = shippingZone,
-            ShippingEstimatedDays = shippingEstimatedDays,
-            PaymentMethod = payMethod,
-            PaymentStatus = PaymentStatusHelper.InitialStatus(payMethod),
-            // ISSUE-PAYMENT-007: đơn online Pending giữ kho/coupon có hạn thanh toán hữu hạn;
-            // COD không có expiry (null) và không bao giờ bị job hết hạn hủy.
-            PaymentExpiresAtUtc = payMethod == PaymentMethod.COD
-                ? null
-                : nowUtc.Add(_paymentOptions.GetPendingExpiryTtl()),
-            IdempotencyKey = idempotencyKey,
-            OrderItems = orderItems
-        };
-
-        // Serializable (SQLite BEGIN IMMEDIATE) lấy write lock trước khi kiểm tra key: request
-        // thứ hai cùng key phải chờ request đầu commit rồi đọc thấy đơn cũ thay vì trừ kho lần nữa.
-        await using var transaction = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        try
-        {
-            if (idempotencyKey is not null)
-            {
-                var existing = await _db.Orders.AsNoTracking()
-                    .FirstOrDefaultAsync(o => o.UserId == user.Id && o.IdempotencyKey == idempotencyKey);
-                if (existing is not null)
-                {
-                    await transaction.RollbackAsync();
-                    return (existing, null, true);
-                }
-            }
-
-            // ISSUE-DB-015: địa chỉ tự lưu khi checkout được chuẩn bị trước transaction nên
-            // cờ IsDefault có thể đã cũ. Đánh giá lại bên trong write transaction để không tạo
-            // 2 default / không vi phạm filtered unique index khi 2 checkout đồng thời.
-            var pendingAddresses = _db.ChangeTracker.Entries<UserAddress>()
-                .Where(e => e.State == EntityState.Added)
-                .Select(e => e.Entity)
-                .ToList();
-            foreach (var group in pendingAddresses.GroupBy(a => a.UserId))
-            {
-                var hasDefault = await _db.UserAddresses
-                    .AnyAsync(a => a.UserId == group.Key && a.IsDefault);
-                foreach (var pending in group)
-                {
-                    if (!hasDefault)
-                    {
-                        pending.IsDefault = true;
-                        hasDefault = true;
-                    }
-                    else
-                    {
-                        pending.IsDefault = false;
-                    }
-                }
-            }
-
-            // Trừ kho nguyên tử trong transaction (tránh oversell khi đặt hàng đồng thời)
-            foreach (var line in lines)
-            {
-                var product = line.Product;
-                var (ok, err) = await _stock.DeductForSaleAsync(product, line.VariantId, line.Quantity, "Order(pending)", user.FullName ?? user.Email ?? "customer", user.Id);
-                if (!ok)
-                {
-                    await transaction.RollbackAsync();
-                    return (null, err ?? $"\"{product.Name}\" đã hết hàng trong lúc xử lý. Vui lòng thử lại.", false);
-                }
-            }
-
-            // Trừ lượt coupon nguyên tử trong transaction (tránh vượt MaxUsage do request đồng thời)
-            if (coupon is not null)
-            {
-                var couponNowUtc = _timeProvider.GetUtcNow().UtcDateTime;
-                if (_db.Database.IsRelational())
-                {
-                    var couponUpdated = await _db.Coupons
-                        .Where(c => c.Id == coupon.Id)
-                        .Where(Coupon.IsUsableAt(couponNowUtc))
-                        .ExecuteUpdateAsync(s => s.SetProperty(c => c.TimesUsed, c => c.TimesUsed + 1));
-                    if (couponUpdated == 0)
-                    {
-                        await transaction.RollbackAsync();
-                        return (null, CartSummaryService.InvalidCouponMessage, false);
-                    }
-                }
-                else
-                {
-                    await _db.Entry(coupon).ReloadAsync();
-                    if (!coupon.IsValidAt(couponNowUtc))
-                    {
-                        await transaction.RollbackAsync();
-                        return (null, CartSummaryService.InvalidCouponMessage, false);
-                    }
-                    coupon.TimesUsed++;
-                }
-            }
-
-            // Điểm thành viên (PointsEarned) được lưu trên Order và chỉ cộng vào AppUser.MembershipPoints
-            // khi đơn chuyển sang trạng thái Delivered (chống trục lợi đặt đơn COD ảo nâng hạng VIP rồi hủy).
-
-            // ISSUE-ORDER-008: mọi đơn tạo từ Checkout phải có log khởi tạo Pending trong cùng
-            // transaction với Order/OrderItems/StockLog, cùng contract với DemoDataSeeder.AddOrderLogs.
-            var performedBy = NormalizeShortText(user.FullName, OrderLog.PerformedByMaxLength)
-                ?? NormalizeShortText(user.Email, OrderLog.PerformedByMaxLength)
-                ?? "customer";
-            order.OrderLogs.Add(new OrderLog
-            {
-                Timestamp = order.OrderDate,
-                PerformedBy = performedBy,
-                UserId = user.Id,
-                OldStatus = null,
-                NewStatus = OrderStatus.Pending,
-                Note = "Đơn hàng được tạo."
-            });
-
-            await RemoveOrderedItemsFromUserCartAsync(user.Id, lines);
-
-            await _orderRepo.AddAsync(order);
-            await _db.SaveChangesAsync();
-            // Gán lại ReferenceId cho các StockLog vừa tạo (lúc trừ kho chưa có OrderId)
-            foreach (var log in _db.StockLogs.Local.Where(l => l.ReferenceId == "Order(pending)").ToList())
-                log.ReferenceId = $"Order#{order.Id}";
-            await _db.SaveChangesAsync();
-            await transaction.CommitAsync();
-            // ISSUE-CATALOG-016: đơn đã trừ kho (StockService.DeductForSaleAsync) → invalidate suggest sau commit.
-            TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext);
-        }
-        catch (DbUpdateException ex) when (idempotencyKey is not null)
-        {
-            await transaction.RollbackAsync();
-            _db.ChangeTracker.Clear();
-            // Unique index (UserId, IdempotencyKey) fallback: request đồng thời đã commit trước.
-            var existing = await _db.Orders.AsNoTracking()
-                .FirstOrDefaultAsync(o => o.UserId == user.Id && o.IdempotencyKey == idempotencyKey);
-            if (existing is not null)
-                return (existing, null, true);
-            _logger.LogError(ex, "Failed to create order for user {UserId}", user.Id);
-            return (null, "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.", false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to create order for user {UserId}", user.Id);
-            await transaction.RollbackAsync();
-            return (null, "Đã xảy ra lỗi khi xử lý đơn hàng. Vui lòng thử lại.", false);
-        }
-        return (order, null, false);
-    }
+        => _orderPlacementService.CreateOrderAsync(
+            user, lines, subtotal, discountPercent, membershipDiscount,
+            coupon, couponDiscount, shippingFee,
+            shippingName, shippingAddress, shippingPhone, payMethod,
+            idempotencyKey,
+            shippingProvince, shippingDistrict, shippingZone, shippingEstimatedDays,
+            onAfterCommit: () => TaiNgheVN.Web.Services.CatalogSuggestCache.Invalidate(HttpContext));
 
     // POST: Checkout/PlaceOrder
     [HttpPost, ValidateAntiForgeryToken, EnableRateLimiting("checkout")]
@@ -1021,88 +744,13 @@ public class CheckoutController : Controller
     /// notifications so payload fields (itemCount, paymentMethod, totals, time) never drift.
     /// </summary>
     private object BuildAdminNewOrderPayload(Order order, string? customerNameSuffix = null)
-    {
-        var customerName = string.IsNullOrWhiteSpace(customerNameSuffix)
-            ? order.ShippingName
-            : order.ShippingName + customerNameSuffix;
-        return new
-        {
-            orderId = order.Id,
-            customerName,
-            total = order.DiscountedTotal,
-            totalFormatted = order.DiscountedTotal.ToString("N0") + " ₫",
-            itemCount = order.OrderItems.Count,
-            paymentMethod = order.PaymentMethod.ToString(),
-            time = _timeProvider.GetUtcNow().UtcDateTime.UtcToStoreLocal().ToString("HH:mm dd/MM")
-        };
-    }
+        => _notificationService.BuildAdminNewOrderPayload(order, customerNameSuffix);
 
-    private async Task NotifyAdminNewOrderAsync(Order order)
-    {
-        try
-        {
-            var notification = BuildAdminNewOrderPayload(order);
-            await _adminHub.Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder, notification);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "SignalR NewOrder notification failed for order #{OrderId}", order.Id);
-        }
-    }
+    private Task NotifyAdminNewOrderAsync(Order order)
+        => _notificationService.NotifyAdminNewOrderAsync(order);
 
-    private async Task SendOrderConfirmationEmailAsync(Order order, List<PricedLine> lines, string? recipientEmail)
-    {
-        if (string.IsNullOrWhiteSpace(recipientEmail)) return;
-        try
-        {
-            static string E(string? s) => WebUtility.HtmlEncode(s ?? string.Empty);
-            var itemsHtml = string.Join("", order.OrderItems.Select(oi =>
-            {
-                var productName = lines.FirstOrDefault(l => l.Product.Id == oi.ProductId && l.VariantId == (oi.VariantId ?? 0))?.Product.Name ?? "SP";
-                var variantLabel = !string.IsNullOrEmpty(oi.VariantInfo) ? $" <small>({E(oi.VariantInfo)})</small>" : "";
-                return $"<tr><td>{E(productName)}{variantLabel}</td><td align='center'>{oi.Quantity}</td><td align='right'>{oi.UnitPrice:N0} ₫</td></tr>";
-            }));
-            var shipLine = order.ShippingFee == 0 ? "Miễn phí" : $"{order.ShippingFee:N0} ₫";
-            var memberDiscount = OrderMath.EffectiveMembershipDiscount(order);
-            var couponDiscount = OrderMath.EffectiveCouponDiscount(order);
-            var memberDiscountLine = order.DiscountPercent > 0 || memberDiscount > 0
-                ? $"<p><strong>Giảm giá thành viên ({order.DiscountPercent}%):</strong> -{memberDiscount:N0} ₫</p>"
-                : string.Empty;
-            var couponDiscountLine = order.CouponDiscountPercent > 0
-                || !string.IsNullOrWhiteSpace(order.CouponCode)
-                || couponDiscount > 0
-                ? $"<p><strong>Mã giảm giá {E(order.CouponCode)} ({order.CouponDiscountPercent}%):</strong> -{couponDiscount:N0} ₫</p>"
-                : string.Empty;
-            var emailHtml = $"""
-            <h2>Xác nhận đơn hàng #{order.Id}</h2>
-            <p>Xin chào <strong>{E(order.ShippingName)}</strong>,</p>
-            <p>Đơn hàng của bạn đã được đặt thành công!</p>
-            <table border="1" cellpadding="8" cellspacing="0" style="border-collapse:collapse; width:100%;">
-                <tr style="background:#f0f0f0;"><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th></tr>
-                {itemsHtml}
-            </table>
-            <p><strong>Tạm tính:</strong> {order.Total:N0} ₫</p>
-            {memberDiscountLine}
-            {couponDiscountLine}
-            <p><strong>Phí vận chuyển:</strong> {shipLine}</p>
-            <p><strong>Tổng thanh toán:</strong> {order.DiscountedTotal:N0} ₫</p>
-            <p><strong>Thanh toán:</strong> {E(PaymentMethodHelper.GetDisplayName(order.PaymentMethod))}</p>
-            <p>Giao đến: {E(order.ShippingAddress)} — SĐT: {E(order.ShippingPhone)}</p>
-            <hr/><p style="color:#888; font-size:12px;">TaiNgheVN — Email tự động, vui lòng không trả lời.</p>
-            """;
-            var subject = $"Đơn hàng #{order.Id} đã được đặt";
-            if (_emailQueue is not null && _emailSender is SmtpEmailSender)
-            {
-                _emailQueue.TryEnqueue(new QueuedEmail(recipientEmail, subject, emailHtml));
-                return;
-            }
-            await _emailSender.SendEmailAsync(recipientEmail, subject, emailHtml);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Order confirmation email failed for order #{OrderId}", order.Id);
-        }
-    }
+    private Task SendOrderConfirmationEmailAsync(Order order, List<CheckoutPricedLine> lines, string? recipientEmail)
+        => _notificationService.SendOrderConfirmationEmailAsync(order, lines, recipientEmail);
 
     // DTO cho PlaceOrder JSON (ISSUE-CART-010: mirror CheckoutViewModel/UserAddress bounds)
     public class PlaceOrderJsonDto
@@ -1138,38 +786,9 @@ public class CheckoutController : Controller
         public string? QuoteSignature { get; set; }
     }
 
-    private async Task<object> BuildCheckoutSummary(
+    private Task<object> BuildCheckoutSummary(
         List<TaiNgheVN.Core.Models.CartItem> items, TaiNgheVN.Core.Entities.AppUser? user)
-    {
-        var membershipLevel = user?.MembershipLevel ?? MembershipLevel.Bronze;
-        var summaryService = new Services.CartSummaryService(_db, HttpContext.Session);
-        var result = await summaryService.BuildAsync(items, membershipLevel);
-        var summary = result.Summary;
-        var grand = summary.GoodsTotal;
-        return new
-        {
-            success = true,
-            itemCount = items.Sum(i => i.Quantity),
-            subtotal = summary.Subtotal,
-            subtotalFormatted = summary.Subtotal.ToString("N0") + " ₫",
-            discountPercent = summary.MembershipDiscountPercent,
-            discountAmount = summary.MembershipDiscountAmount,
-            discountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
-            membershipDiscountPercent = summary.MembershipDiscountPercent,
-            membershipDiscountAmount = summary.MembershipDiscountAmount,
-            membershipDiscountFormatted = summary.MembershipDiscountAmount.ToString("N0") + " ₫",
-            couponCode = summary.CouponCode,
-            couponDiscountPercent = summary.CouponDiscountPercent,
-            couponMaxDiscountAmount = summary.CouponMaxDiscountAmount,
-            couponDiscountAmount = summary.CouponDiscountAmount,
-            couponDiscountFormatted = summary.CouponDiscountAmount.ToString("N0") + " ₫",
-            goodsTotal = summary.GoodsTotal,
-            goodsTotalFormatted = summary.GoodsTotal.ToString("N0") + " ₫",
-            shippingIncluded = false,
-            grandTotal = grand,
-            grandTotalFormatted = grand.ToString("N0") + " ₫"
-        };
-    }
+        => _pricingService.BuildCheckoutSummaryAsync(items, user, HttpContext.Session);
 
     // GET: Checkout/SummaryJson — cho recalc live (kèm phí ship theo Tỉnh/Thành + Quận/Huyện từ kho Tân Phú)
     [HttpGet]

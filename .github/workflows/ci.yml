@@ -16,3 +16,31 @@ jobs:
       - run: dotnet restore TaiNgheVN.sln
       - run: dotnet build TaiNgheVN.sln --no-restore -c Release
       - run: dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --no-build -c Release
+
+  sqlserver-migration-smoke:
+    runs-on: ubuntu-latest
+    services:
+      mssql:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: "CiStrongPassword!2026"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'CiStrongPassword!2026' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet restore TaiNgheVN.sln
+      - run: dotnet build TaiNgheVN.sln --no-restore -c Release
+      - name: Run SQL Server migration & seeder smoke tests
+        env:
+          RUN_SQLSERVER_TESTS: "true"
+          SQLSERVER_TEST_CONNECTION: "Server=127.0.0.1,1433;Database=TaiNgheVN_CiSmoke;User Id=sa;Password=CiStrongPassword!2026;TrustServerCertificate=True;Encrypt=False"
+        run: dotnet test TaiNgheVN.Tests/TaiNgheVN.Tests.csproj --no-build -c Release --filter "FullyQualifiedName~SqlServerMigrationSmokeTests"
