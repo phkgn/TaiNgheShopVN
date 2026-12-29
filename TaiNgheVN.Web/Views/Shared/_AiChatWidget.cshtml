@@ -65,9 +65,14 @@
                         <strong>Trợ lý AI TaiNgheVN</strong>
                         <span id="aiChatRoleBadge" class="ai-chat-role-badge">@roleLabel</span>
                     </div>
-                    <button type="button" id="aiChatClose" class="ai-chat-close" aria-label="Đóng trợ lý AI">
-                        <i class="bi bi-x-lg" aria-hidden="true"></i>
-                    </button>
+                    <div class="ai-chat-header__actions">
+                        <button type="button" id="aiChatExpand" class="ai-chat-icon-btn" aria-pressed="false" aria-label="Phóng to khung chat" title="Phóng to / Thu gọn">
+                            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" id="aiChatClose" class="ai-chat-close" aria-label="Đóng trợ lý AI">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
                 </header>
 
                 <div id="aiChatMessages" class="ai-chat-messages" aria-live="polite" data-lenis-prevent>

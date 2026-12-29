@@ -261,6 +261,198 @@ public class AiChatController : ControllerBase
         });
     }
 
+    [HttpPost("messages/stream")]
+    [Authorize]
+    [ValidateAntiForgeryToken]
+    [EnableRateLimiting("ai-chat")]
+    public async Task PostMessageStream(
+        [FromBody] ChatRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var rawMessage = request?.Message;
+        if (string.IsNullOrWhiteSpace(rawMessage))
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            await Response.WriteAsJsonAsync(new { success = false, message = "Vui lòng nhập nội dung câu hỏi." }, cancellationToken);
+            return;
+        }
+
+        var message = rawMessage.Trim();
+        if (message.Length > AiChatMessage.ContentMaxLength)
+        {
+            Response.StatusCode = StatusCodes.Status400BadRequest;
+            await Response.WriteAsJsonAsync(new { success = false, message = $"Nội dung câu hỏi tối đa {AiChatMessage.ContentMaxLength} ký tự." }, cancellationToken);
+            return;
+        }
+
+        var resolution = await ResolveRoleAsync(cancellationToken);
+        if (!TryGetAllowedPartition(resolution, out var role, out var userId))
+        {
+            Response.StatusCode = StatusCodes.Status403Forbidden;
+            await Response.WriteAsJsonAsync(new { success = false, message = resolution.ErrorMessage ?? "Không có quyền truy cập." }, cancellationToken);
+            return;
+        }
+
+        var partitionRole = role.ToString();
+
+        Response.StatusCode = StatusCodes.Status200OK;
+        Response.Headers.ContentType = "text/event-stream; charset=utf-8";
+        Response.Headers.CacheControl = "no-cache";
+        Response.Headers["X-Accel-Buffering"] = "no";
+
+        static async Task WriteSseEventAsync(HttpResponse response, object payload, CancellationToken ct)
+        {
+            var json = JsonSerializer.Serialize(payload, new JsonSerializerOptions
+            {
+                PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+            });
+            await response.WriteAsync("data: " + json + "\n\n", ct);
+            await response.Body.FlushAsync(ct);
+        }
+
+        await WriteSseEventAsync(Response, new { type = "status", text = "Đang tra cứu dữ liệu..." }, cancellationToken);
+
+        IReadOnlyList<AiHistoryMessage> history;
+        try
+        {
+            var recentRows = await _db.AiChatMessages.AsNoTracking()
+                .Where(m => m.UserId == userId && m.EffectiveRole == partitionRole)
+                .OrderByDescending(m => m.Id)
+                .Take(AgenticRagOrchestrator.MaxHistoryMessages)
+                .Select(m => new { m.SenderRole, m.Content })
+                .ToListAsync(cancellationToken);
+            recentRows.Reverse();
+
+            var historyList = new List<AiHistoryMessage>(recentRows.Count);
+            foreach (var row in recentRows)
+            {
+                var senderRole = (row.SenderRole ?? string.Empty).Trim().ToLowerInvariant();
+                if ((senderRole == "user" || senderRole == "assistant") && !string.IsNullOrWhiteSpace(row.Content))
+                    historyList.Add(new AiHistoryMessage(senderRole, row.Content));
+            }
+            history = historyList;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "AiChatController: không tải được lịch sử hội thoại (stream).");
+            await WriteSseEventAsync(Response, new { type = "error", message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." }, cancellationToken);
+            return;
+        }
+
+        AgenticRagResult result;
+        try
+        {
+            result = await _orchestrator.RunAsync(
+                new AgenticRagRequest(userId, role, message, history),
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "AiChatController: orchestrator xử lý câu hỏi thất bại (stream).");
+            await WriteSseEventAsync(Response, new { type = "error", message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." }, cancellationToken);
+            return;
+        }
+
+        var answer = string.IsNullOrWhiteSpace(result.Message)
+            ? "Xin lỗi, tôi chưa có câu trả lời phù hợp."
+            : result.Message;
+
+        var now = DateTime.UtcNow;
+        var userEntity = new AiChatMessage
+        {
+            UserId = userId,
+            EffectiveRole = partitionRole,
+            SenderRole = "user",
+            Content = TruncateForStorage(message, AiChatMessage.ContentMaxLength),
+            CitationsJson = null,
+            CreatedAtUtc = now
+        };
+        var assistantEntity = new AiChatMessage
+        {
+            UserId = userId,
+            EffectiveRole = partitionRole,
+            SenderRole = "assistant",
+            Content = TruncateForStorage(answer, AiChatMessage.ContentMaxLength),
+            CitationsJson = SerializeCitationsWithinLimit(result.Citations, AiChatMessage.CitationsJsonMaxLength),
+            CreatedAtUtc = DateTime.UtcNow
+        };
+
+        try
+        {
+            _db.AiChatMessages.AddRange(userEntity, assistantEntity);
+            await _db.SaveChangesAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "AiChatController: không lưu được lịch sử hội thoại (stream).");
+            await WriteSseEventAsync(Response, new { type = "error", message = "Đã xảy ra lỗi hệ thống. Vui lòng thử lại sau." }, cancellationToken);
+            return;
+        }
+
+        // Stream answer token-by-token (word/newline chunks) for smooth progressive UI rendering.
+        foreach (var token in SplitStreamTokens(answer))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await WriteSseEventAsync(Response, new { type = "delta", text = token }, cancellationToken);
+            await Task.Delay(14, cancellationToken);
+        }
+
+        await WriteSseEventAsync(Response, new
+        {
+            type = "done",
+            success = true,
+            message = answer,
+            answer,
+            citations = result.Citations,
+            productCards = result.ProductCards,
+            toolsUsed = result.ToolsUsed,
+            effectiveRole = partitionRole,
+            createdAtUtc = assistantEntity.CreatedAtUtc.AsUtc()
+        }, cancellationToken);
+    }
+
+    private static IEnumerable<string> SplitStreamTokens(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            yield break;
+
+        var i = 0;
+        var len = text.Length;
+        while (i < len)
+        {
+            var start = i;
+            if (text[i] == '\n')
+            {
+                i++;
+                yield return "\n";
+                continue;
+            }
+
+            // Group up to 1–2 short words or ~6–12 chars per token chunk for crisp, fluid streaming.
+            var chunkEnd = Math.Min(len, start + 10);
+            while (i < chunkEnd && text[i] != '\n')
+                i++;
+            while (i < len && !char.IsWhiteSpace(text[i]) && (i - start) < 18)
+                i++;
+            while (i < len && text[i] == ' ')
+                i++;
+
+            yield return text[start..i];
+        }
+    }
+
     [HttpDelete("messages")]
     [Authorize]
     [ValidateAntiForgeryToken]
