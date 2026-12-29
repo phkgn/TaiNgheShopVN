@@ -30,12 +30,17 @@ public class ReportsController : Controller
     private static bool CountsAsNetValidRevenue(Order order) =>
         ValidRevenue.Contains(order.Status) && order.Status != OrderStatus.Cancelled;
 
-    private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime from, DateTime to)
+    private async Task<(List<RevenueRow> rev, List<InventoryRow> inv, List<DebtRow> debts)> BuildAsync(DateTime? from, DateTime? to)
     {
-        var fromUtc = from.Date.StoreDateStartUtc();
-        var toUtcExclusive = to.Date.AddDays(1).StoreDateStartUtc();
-        var orders = await _db.Orders
-            .Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive)
+        var ordersQuery = _db.Orders.AsQueryable();
+        if (from.HasValue && to.HasValue)
+        {
+            var fromUtc = from.Value.Date.StoreDateStartUtc();
+            var toUtcExclusive = to.Value.Date.AddDays(1).StoreDateStartUtc();
+            ordersQuery = ordersQuery.Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive);
+        }
+
+        var orders = await ordersQuery
             .Include(o => o.OrderLogs)
             .ToListAsync();
 
@@ -98,12 +103,33 @@ public class ReportsController : Controller
         return (f, t);
     }
 
-    // GET: /Admin/Reports?from=&to=
-    public async Task<IActionResult> Index(DateTime? from, DateTime? to)
+    // GET: /Admin/Reports?from=&to=&allTime=
+    public async Task<IActionResult> Index(DateTime? from, DateTime? to, bool allTime = false)
     {
-        var (f, t) = NormalizeRange(from, to);
-        var (rev, inv, debts) = await BuildAsync(f, t);
-        ViewBag.From = f.ToString("yyyy-MM-dd"); ViewBag.To = t.ToString("yyyy-MM-dd");
+        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
+        List<RevenueRow> rev;
+        List<InventoryRow> inv;
+        List<DebtRow> debts;
+        DateTime f;
+        DateTime t;
+
+        if (allTime)
+        {
+            (rev, inv, debts) = await BuildAsync(null, null);
+            f = rev.Count > 0 ? rev.First().Date : localToday;
+            t = rev.Count > 0 ? rev.Last().Date : localToday;
+        }
+        else
+        {
+            (f, t) = NormalizeRange(from, to);
+            (rev, inv, debts) = await BuildAsync(f, t);
+        }
+
+        ViewBag.AllTime = allTime;
+        ViewBag.From = allTime ? string.Empty : f.ToString("yyyy-MM-dd");
+        ViewBag.To = allTime ? string.Empty : t.ToString("yyyy-MM-dd");
+        ViewBag.EffectiveFrom = f.ToString("yyyy-MM-dd");
+        ViewBag.EffectiveTo = t.ToString("yyyy-MM-dd");
         ViewBag.TotalRevenue = rev.Sum(x => x.Revenue);
         ViewBag.TotalOrders = rev.Sum(x => x.Orders);
         ViewBag.TotalDebt = debts.Sum(x => x.Amount);
@@ -116,21 +142,57 @@ public class ReportsController : Controller
 
     [HttpGet]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> ExportExcel(DateTime? from, DateTime? to)
+    public async Task<IActionResult> ExportExcel(DateTime? from, DateTime? to, bool allTime = false)
     {
-        var (f, t) = NormalizeRange(from, to);
-        var (rev, inv, debts) = await BuildAsync(f, t);
+        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
+        DateTime f;
+        DateTime t;
+        List<RevenueRow> rev;
+        List<InventoryRow> inv;
+        List<DebtRow> debts;
+
+        if (allTime)
+        {
+            (rev, inv, debts) = await BuildAsync(null, null);
+            f = rev.Count > 0 ? rev.First().Date : localToday;
+            t = rev.Count > 0 ? rev.Last().Date : localToday;
+        }
+        else
+        {
+            (f, t) = NormalizeRange(from, to);
+            (rev, inv, debts) = await BuildAsync(f, t);
+        }
+
         var bytes = _exporter.ToExcel(rev, inv, debts, f, t);
-        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx");
+        var fileName = allTime ? $"baocao-toan-bo-{localToday:yyyyMMdd}.xlsx" : $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.xlsx";
+        return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", fileName);
     }
 
     [HttpGet]
     [Authorize(Roles = "Admin")]
-    public async Task<IActionResult> ExportPdf(DateTime? from, DateTime? to)
+    public async Task<IActionResult> ExportPdf(DateTime? from, DateTime? to, bool allTime = false)
     {
-        var (f, t) = NormalizeRange(from, to);
-        var (rev, inv, debts) = await BuildAsync(f, t);
+        var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
+        DateTime f;
+        DateTime t;
+        List<RevenueRow> rev;
+        List<InventoryRow> inv;
+        List<DebtRow> debts;
+
+        if (allTime)
+        {
+            (rev, inv, debts) = await BuildAsync(null, null);
+            f = rev.Count > 0 ? rev.First().Date : localToday;
+            t = rev.Count > 0 ? rev.Last().Date : localToday;
+        }
+        else
+        {
+            (f, t) = NormalizeRange(from, to);
+            (rev, inv, debts) = await BuildAsync(f, t);
+        }
+
         var bytes = _exporter.ToPdf(rev, inv, debts, f, t);
-        return File(bytes, "application/pdf", $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.pdf");
+        var fileName = allTime ? $"baocao-toan-bo-{localToday:yyyyMMdd}.pdf" : $"baocao-{f:yyyyMMdd}-{t:yyyyMMdd}.pdf";
+        return File(bytes, "application/pdf", fileName);
     }
 }

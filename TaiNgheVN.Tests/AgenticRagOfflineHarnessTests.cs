@@ -1386,6 +1386,92 @@ public class AgenticRagOfflineHarnessTests
         Assert.Equal(0, doc.RootElement.GetProperty("totalOrders").GetInt32());
     }
 
+    [Fact]
+    public async Task Suite5_GetRevenueSummary_AndReportsController_AllTimeTrue_IncludesMultiYearHistoricalRevenue()
+    {
+        await using var env = await CreateEnvAsync();
+        var user = new AppUser { Id = "u-rev-all", UserName = "u-rev-all@example.com", Email = "u-rev-all@example.com", FullName = "Rev All" };
+        env.Db.Users.Add(user);
+
+        var oldDate = new DateTime(2023, 5, 10, 8, 0, 0, DateTimeKind.Utc);
+        var recentDate = DateTime.UtcNow.AddDays(-2);
+
+        env.Db.Orders.AddRange(
+            new Order
+            {
+                UserId = user.Id,
+                OrderDate = oldDate,
+                Total = 5_000_000,
+                DiscountedTotal = 4_800_000,
+                RefundedAmount = 300_000,
+                Status = OrderStatus.Delivered,
+                PaymentMethod = PaymentMethod.BankTransfer,
+                PaymentStatus = PaymentStatus.Paid
+            },
+            new Order
+            {
+                UserId = user.Id,
+                OrderDate = recentDate,
+                Total = 2_000_000,
+                DiscountedTotal = 2_000_000,
+                RefundedAmount = 0,
+                Status = OrderStatus.Confirmed,
+                PaymentMethod = PaymentMethod.COD,
+                PaymentStatus = PaymentStatus.Pending
+            },
+            new Order
+            {
+                UserId = user.Id,
+                OrderDate = oldDate,
+                Total = 9_000_000,
+                DiscountedTotal = 9_000_000,
+                Status = OrderStatus.Cancelled,
+                PaymentMethod = PaymentMethod.COD,
+                PaymentStatus = PaymentStatus.Failed
+            });
+        await env.Db.SaveChangesAsync();
+
+        var registry = CreateRegistry(env.Db);
+
+        // Default (allTime=false, no from/to) returns only last 30 days (2_000_000)
+        var defaultRes = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetRevenueSummary,
+            "{}",
+            "admin-1");
+        Assert.True(defaultRes.Success);
+        using (var defaultDoc = JsonDocument.Parse(SerializePayload(defaultRes)))
+        {
+            Assert.False(defaultDoc.RootElement.GetProperty("period").GetProperty("allTime").GetBoolean());
+            Assert.Equal(2_000_000L, defaultDoc.RootElement.GetProperty("totalNetRevenue").GetInt64());
+            Assert.Equal(1, defaultDoc.RootElement.GetProperty("totalOrders").GetInt32());
+        }
+
+        // allTime=true returns full multi-year net revenue: (4_800_000 - 300_000) + 2_000_000 = 6_500_000
+        var allTimeRes = await registry.ExecuteToolAsync(
+            AiEffectiveRole.Admin,
+            AiToolNames.GetRevenueSummary,
+            "{\"allTime\":true}",
+            "admin-1");
+        Assert.True(allTimeRes.Success);
+        using (var allTimeDoc = JsonDocument.Parse(SerializePayload(allTimeRes)))
+        {
+            var period = allTimeDoc.RootElement.GetProperty("period");
+            Assert.True(period.GetProperty("allTime").GetBoolean());
+            Assert.Equal("2023-05-10", period.GetProperty("from").GetString());
+            Assert.Equal(6_500_000L, allTimeDoc.RootElement.GetProperty("totalNetRevenue").GetInt64());
+            Assert.Equal(2, allTimeDoc.RootElement.GetProperty("totalOrders").GetInt32());
+        }
+
+        // Sibling: Admin ReportsController allTime=true returns identical all-time total
+        var reportsController = new TaiNgheVN.Web.Areas.Admin.Controllers.ReportsController(env.Db, new ReportExporter());
+        var viewResult = Assert.IsType<Microsoft.AspNetCore.Mvc.ViewResult>(
+            await reportsController.Index(null, null, allTime: true));
+        Assert.Equal(true, reportsController.ViewBag.AllTime);
+        Assert.Equal(6_500_000L, (long)reportsController.ViewBag.TotalRevenue);
+        Assert.Equal(2, (int)reportsController.ViewBag.TotalOrders);
+    }
+
     // =========================================================================
     // SUITE 6: v2 Backlog Read-Only Tools (#14 - #17)
     // =========================================================================

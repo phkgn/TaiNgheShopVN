@@ -413,7 +413,8 @@ public sealed class AgenticRagOrchestrator
     {
         var roleName = role.ToString();
         var adminAnalyticsGuidance = role == AiEffectiveRole.Admin
-            ? "\n11. Khi Admin hỏi về top khách hàng mua nhiều nhất hoặc top khách hàng đổi trả/hủy đơn nhiều nhất, hãy gọi tool `get_customer_analytics` (trả về nhãn ẩn danh như 'Khách hàng #1', 'Khách hàng hoàn #1' kèm link /Admin/Users hoặc /Admin/Returns; KHÔNG từ chối kiểu 'Admin không thể xem')."
+            ? "\n11. Khi Admin hỏi về top khách hàng mua nhiều nhất hoặc top khách hàng đổi trả/hủy đơn nhiều nhất, hãy gọi tool `get_customer_analytics` (trả về nhãn ẩn danh như 'Khách hàng #1', 'Khách hàng hoàn #1' kèm link /Admin/Users hoặc /Admin/Returns; KHÔNG từ chối kiểu 'Admin không thể xem'; nếu hỏi toàn bộ thời gian thì truyền `days: 0`)." +
+              "\n12. Khi Admin hỏi tổng doanh thu toàn bộ, từ trước đến nay hoặc mọi thời đại (không nêu khoảng ngày cụ thể), hãy gọi `get_revenue_summary` với `allTime: true` để cộng hết toàn bộ đơn hợp lệ trong database thay vì mặc định 30 ngày."
             : string.Empty;
 
         return

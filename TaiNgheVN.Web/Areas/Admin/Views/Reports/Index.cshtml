@@ -15,25 +15,35 @@
     var inventoryRows = ViewBag.Inventory as List<InventoryRow> ?? new List<InventoryRow>();
     var debtRows = ViewBag.Debts as List<DebtRow> ?? new List<DebtRow>();
 
+    bool allTime = ViewBag.AllTime is bool isAllTime && isAllTime;
     var fromRaw = ViewBag.From as string;
     var toRaw = ViewBag.To as string;
+    var effectiveFromRaw = ViewBag.EffectiveFrom as string ?? fromRaw;
+    var effectiveToRaw = ViewBag.EffectiveTo as string ?? toRaw;
     var localToday = DateTime.UtcNow.ToLocalFromUtc().Date;
-    var fromDate = DateTime.TryParse(fromRaw, out var parsedFrom) ? parsedFrom : localToday.AddDays(-29);
-    var toDate = DateTime.TryParse(toRaw, out var parsedTo) ? parsedTo : localToday;
+    var fromDate = DateTime.TryParse(effectiveFromRaw, out var parsedFrom) ? parsedFrom : localToday.AddDays(-29);
+    var toDate = DateTime.TryParse(effectiveToRaw, out var parsedTo) ? parsedTo : localToday;
 }
 
 <div class="admin-page-head">
     <div>
         <h1>Báo cáo</h1>
-        <p>@fromDate.ToString("dd/MM/yyyy") — @toDate.ToString("dd/MM/yyyy")</p>
+        @if (allTime)
+        {
+            <p>Toàn bộ thời gian @(revenueRows.Any() ? $"({fromDate:dd/MM/yyyy} — {toDate:dd/MM/yyyy})" : "")</p>
+        }
+        else
+        {
+            <p>@fromDate.ToString("dd/MM/yyyy") — @toDate.ToString("dd/MM/yyyy")</p>
+        }
     </div>
     <div class="admin-page-head__actions">
         @if (User.IsInRole("Admin"))
         {
-            <a asp-action="ExportExcel" asp-route-from="@fromRaw" asp-route-to="@toRaw" class="btn btn-secondary btn-sm">
+            <a asp-action="ExportExcel" asp-route-from="@(allTime ? null : fromRaw)" asp-route-to="@(allTime ? null : toRaw)" asp-route-allTime="@(allTime ? "true" : null)" class="btn btn-secondary btn-sm">
                 <i class="bi bi-file-earmark-spreadsheet"></i> Xuất Excel
             </a>
-            <a asp-action="ExportPdf" asp-route-from="@fromRaw" asp-route-to="@toRaw" class="btn btn-secondary btn-sm">
+            <a asp-action="ExportPdf" asp-route-from="@(allTime ? null : fromRaw)" asp-route-to="@(allTime ? null : toRaw)" asp-route-allTime="@(allTime ? "true" : null)" class="btn btn-secondary btn-sm">
                 <i class="bi bi-file-earmark-pdf"></i> Xuất PDF
             </a>
         }
@@ -48,7 +58,8 @@
     <button type="submit" class="btn btn-secondary btn-sm">
         <i class="bi bi-search"></i> Xem
     </button>
-    <a asp-action="Index" class="btn btn-ghost btn-sm">30 ngày gần nhất</a>
+    <a asp-action="Index" class="btn @(allTime ? "btn-ghost" : "btn-secondary") btn-sm">30 ngày gần nhất</a>
+    <a asp-action="Index" asp-route-allTime="true" class="btn @(allTime ? "btn-primary" : "btn-ghost") btn-sm">Toàn bộ thời gian</a>
     <span class="admin-toolbar__spacer"></span>
     @if (!User.IsInRole("Admin"))
     {

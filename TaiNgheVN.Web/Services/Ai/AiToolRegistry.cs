@@ -1226,23 +1226,28 @@ public sealed class AiToolRegistry : IAiToolRegistry
     {
         const string tool = AiToolNames.GetRevenueSummary;
 
+        var allTime = GetOptionalBool(args, "allTime") ?? false;
+
         DateTime? fromDate = null;
         DateTime? toDate = null;
 
-        var fromRaw = NormalizeOptionalString(GetOptionalString(args, "from"));
-        if (fromRaw is not null)
+        if (!allTime)
         {
-            if (!TryParseStoreDate(fromRaw, out var parsedFrom))
-                throw new ToolArgumentException("Tham số 'from' phải có định dạng ngày hợp lệ (yyyy-MM-dd).");
-            fromDate = parsedFrom;
-        }
+            var fromRaw = NormalizeOptionalString(GetOptionalString(args, "from"));
+            if (fromRaw is not null)
+            {
+                if (!TryParseStoreDate(fromRaw, out var parsedFrom))
+                    throw new ToolArgumentException("Tham số 'from' phải có định dạng ngày hợp lệ (yyyy-MM-dd).");
+                fromDate = parsedFrom;
+            }
 
-        var toRaw = NormalizeOptionalString(GetOptionalString(args, "to"));
-        if (toRaw is not null)
-        {
-            if (!TryParseStoreDate(toRaw, out var parsedTo))
-                throw new ToolArgumentException("Tham số 'to' phải có định dạng ngày hợp lệ (yyyy-MM-dd).");
-            toDate = parsedTo;
+            var toRaw = NormalizeOptionalString(GetOptionalString(args, "to"));
+            if (toRaw is not null)
+            {
+                if (!TryParseStoreDate(toRaw, out var parsedTo))
+                    throw new ToolArgumentException("Tham số 'to' phải có định dạng ngày hợp lệ (yyyy-MM-dd).");
+                toDate = parsedTo;
+            }
         }
 
         var todayLocal = DateTime.UtcNow.ToLocalFromUtc().Date;
@@ -1257,16 +1262,20 @@ public sealed class AiToolRegistry : IAiToolRegistry
             toDay = swap;
         }
 
-        var fromUtc = fromDay.StoreDateStartUtc();
-        var toUtcExclusive = toDay.AddDays(1).StoreDateStartUtc();
+        var ordersQuery = _db.Orders.AsNoTracking()
+            .Where(o => o.Status == OrderStatus.Confirmed
+                        || o.Status == OrderStatus.Processing
+                        || o.Status == OrderStatus.Shipped
+                        || o.Status == OrderStatus.Delivered);
 
-        var orderRows = await _db.Orders.AsNoTracking()
-            .Where(o => o.OrderDate >= fromUtc
-                        && o.OrderDate < toUtcExclusive
-                        && (o.Status == OrderStatus.Confirmed
-                            || o.Status == OrderStatus.Processing
-                            || o.Status == OrderStatus.Shipped
-                            || o.Status == OrderStatus.Delivered))
+        if (!allTime)
+        {
+            var fromUtc = fromDay.StoreDateStartUtc();
+            var toUtcExclusive = toDay.AddDays(1).StoreDateStartUtc();
+            ordersQuery = ordersQuery.Where(o => o.OrderDate >= fromUtc && o.OrderDate < toUtcExclusive);
+        }
+
+        var orderRows = await ordersQuery
             .Select(o => new
             {
                 o.Id,
@@ -1368,14 +1377,38 @@ public sealed class AiToolRegistry : IAiToolRegistry
             })
             .ToList();
 
+        string? periodFrom;
+        string? periodTo;
+        if (allTime)
+        {
+            if (orderRows.Count > 0)
+            {
+                var minDate = orderRows.Min(o => o.OrderDate).ToLocalFromUtc().Date;
+                var maxDate = orderRows.Max(o => o.OrderDate).ToLocalFromUtc().Date;
+                periodFrom = minDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                periodTo = maxDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            }
+            else
+            {
+                periodFrom = null;
+                periodTo = null;
+            }
+        }
+        else
+        {
+            periodFrom = fromDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            periodTo = toDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        }
+
         return AiToolResult.Ok(
             tool,
             new
             {
                 period = new
                 {
-                    from = fromDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
-                    to = toDay.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    allTime,
+                    from = periodFrom,
+                    to = periodTo
                 },
                 totalNetRevenue,
                 totalOrders,
@@ -2716,8 +2749,8 @@ public sealed class AiToolRegistry : IAiToolRegistry
             new LlmToolDefinition
             {
                 Name = AiToolNames.GetRevenueSummary,
-                Description = "Dành cho Admin: thống kê doanh thu thuần, số đơn, giá trị đơn trung bình và top sản phẩm bán chạy theo khoảng ngày (giờ Việt Nam). Doanh thu thuần đã trừ phần hoàn tiền.",
-                ParametersJsonSchema = """{"type":"object","properties":{"from":{"type":"string","description":"Ngày bắt đầu theo định dạng yyyy-MM-dd (mặc định 30 ngày gần nhất)."},"to":{"type":"string","description":"Ngày kết thúc theo định dạng yyyy-MM-dd (mặc định hôm nay)."}},"additionalProperties":false}"""
+                Description = "Dành cho Admin: thống kê doanh thu thuần, số đơn, giá trị đơn trung bình và top sản phẩm bán chạy theo khoảng ngày (giờ Việt Nam) hoặc toàn bộ thời gian (allTime=true). Doanh thu thuần đã trừ phần hoàn tiền.",
+                ParametersJsonSchema = """{"type":"object","properties":{"allTime":{"type":"boolean","default":false,"description":"Đặt true để thống kê toàn bộ doanh thu từ trước đến nay trong database (không giới hạn 30 ngày, bỏ qua from/to). Mặc định false."},"from":{"type":"string","description":"Ngày bắt đầu theo định dạng yyyy-MM-dd (mặc định 30 ngày gần nhất khi allTime=false)."},"to":{"type":"string","description":"Ngày kết thúc theo định dạng yyyy-MM-dd (mặc định hôm nay khi allTime=false)."}},"additionalProperties":false}"""
             },
             new LlmToolDefinition
             {
