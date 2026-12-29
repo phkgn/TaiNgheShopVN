@@ -20,6 +20,8 @@
 
   <ItemGroup>
     <Content Include="..\TaiNgheVN.Web\Data\vn-locations.json" Link="Data\vn-locations.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Data\ai-eval-calibration.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Data\ai-eval-heldout.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

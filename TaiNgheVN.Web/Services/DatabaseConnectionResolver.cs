@@ -1,3 +1,4 @@
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 
 namespace TaiNgheVN.Web.Services;
@@ -63,6 +64,45 @@ public static class DatabaseConnectionResolver
         var applicationRoot = ResolveApplicationRoot(appBaseDirectory);
         builder.DataSource = Path.GetFullPath(Path.Combine(applicationRoot, builder.DataSource));
         return builder.ToString();
+    }
+
+    /// <summary>
+    /// Validates a SQL Server connection string without rewriting server/database values
+    /// (SQL Server names are not file paths and must never be resolved against the app root).
+    /// </summary>
+    public static string ResolveSqlServerConnectionString(string? connectionString)
+    {
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection chưa được cấu hình. " +
+                "Đặt ConnectionStrings__DefaultConnection hoặc ConnectionStrings:DefaultConnection trong appsettings.json.");
+        }
+
+        SqlConnectionStringBuilder builder;
+        try
+        {
+            builder = new SqlConnectionStringBuilder(connectionString);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection không phải chuỗi kết nối SQL Server hợp lệ.", ex);
+        }
+
+        if (string.IsNullOrWhiteSpace(builder.DataSource))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection phải chỉ định Server/Data Source hợp lệ cho SQL Server.");
+        }
+
+        if (string.IsNullOrWhiteSpace(builder.InitialCatalog) && string.IsNullOrWhiteSpace(builder.AttachDBFilename))
+        {
+            throw new InvalidOperationException(
+                "ConnectionStrings:DefaultConnection phải chỉ định Database/Initial Catalog hợp lệ cho SQL Server.");
+        }
+
+        return builder.ConnectionString;
     }
 
     private static bool IsRelativeFilePath(string dataSource)

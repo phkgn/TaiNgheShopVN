@@ -98,6 +98,7 @@ public class ProductsController : Controller
 
         product.IsActive = !product.IsActive;
         product.ConcurrencyStamp = Guid.NewGuid().ToString();
+        _db.EnqueueProductSync(product.Id, VectorSyncAction.Upsert);
         await _db.SaveChangesAsync();
 
         CatalogSuggestCache.Invalidate(HttpContext);

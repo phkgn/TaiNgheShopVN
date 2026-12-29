@@ -151,15 +151,13 @@ public class AuditFix_ISSUE_DB_020_Tests
     public void ReviewsIndexView_PagerUsesClampedPrevNextLinks()
     {
         var view = File.ReadAllText(ResolveRepoFile(
-            "TaiNgheVN.Web", "Areas", "Admin", "Views", "Reviews", "Index.cshtml"));
-        var pager = File.ReadAllText(ResolveRepoFile(
-            "TaiNgheVN.Web", "Views", "Shared", "_Pagination.cshtml"));
+            "TaiNgheVN.Web", "Components", "Admin", "ReviewModeration.razor"));
 
-        Assert.Contains("~/Views/Shared/_Pagination.cshtml", view);
-        Assert.Contains("var prevPage = Math.Max(1, Model.CurrentPage - 1);", pager);
-        Assert.Contains("var nextPage = Math.Min(Model.TotalPages, Model.CurrentPage + 1);", pager);
-        Assert.Contains("Model.PageUrl(prevPage)", pager);
-        Assert.Contains("Model.PageUrl(nextPage)", pager);
+        Assert.Contains("AdminPagination.Create", view);
+        Assert.Contains("_page <= 1", view);
+        Assert.Contains("_page >= _totalPages", view);
+        Assert.Contains("GoToPageAsync(_page - 1)", view);
+        Assert.Contains("GoToPageAsync(_page + 1)", view);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage - 1)\"", view);
         Assert.DoesNotContain("asp-route-page=\"@(currentPage + 1)\"", view);
     }

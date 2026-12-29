@@ -10,7 +10,6 @@ using Microsoft.AspNetCore.Mvc.Abstractions;
 using Microsoft.AspNetCore.Mvc.Routing;
 using Microsoft.AspNetCore.Mvc.ViewFeatures;
 using Microsoft.AspNetCore.Routing;
-using Microsoft.AspNetCore.SignalR;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
@@ -23,11 +22,9 @@ using TaiNgheVN.Core.Models;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Web.Controllers;
-using TaiNgheVN.Web.Hubs;
 using TaiNgheVN.Web.Services;
 using AdminBannersController = TaiNgheVN.Web.Areas.Admin.Controllers.BannersController;
 using AdminCategoriesController = TaiNgheVN.Web.Areas.Admin.Controllers.CategoriesController;
-using AdminChatController = TaiNgheVN.Web.Areas.Admin.Controllers.ChatController;
 using AdminCouponsController = TaiNgheVN.Web.Areas.Admin.Controllers.CouponsController;
 using AdminInventoryController = TaiNgheVN.Web.Areas.Admin.Controllers.InventoryController;
 
@@ -294,29 +291,6 @@ public class AuditFix_ISSUE_DB_016_Tests
     }
 
     [Fact]
-    public void AllLayers_ShareChatMessageLengths_AndViewsUseMessageConst()
-    {
-        AssertPublicIntConst(typeof(ChatMessage), "RoomIdMaxLength", 100);
-        AssertPublicIntConst(typeof(ChatMessage), "SenderNameMaxLength", 100);
-        AssertPublicIntConst(typeof(ChatMessage), "MessageMaxLength", 2000);
-        AssertPublicIntConst(typeof(ChatMessaging), "MaxRoomIdLength", 100);
-        AssertPublicIntConst(typeof(ChatMessaging), "MaxMessageLength", 2000);
-        AssertPublicIntConst(typeof(ChatMessaging), "MaxSenderNameLength", 100);
-
-        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
-            .UseSqlite("DataSource=:memory:").Options);
-        var entity = db.Model.FindEntityType(typeof(ChatMessage))!;
-        Assert.Equal(100, entity.FindProperty(nameof(ChatMessage.RoomId))!.GetMaxLength());
-        Assert.Equal(100, entity.FindProperty(nameof(ChatMessage.SenderName))!.GetMaxLength());
-        Assert.Equal(2000, entity.FindProperty(nameof(ChatMessage.Message))!.GetMaxLength());
-
-        var widget = ReadRepoFile("TaiNgheVN.Web", "Views", "Shared", "_ChatWidget.cshtml");
-        var adminChat = ReadRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Chat", "Index.cshtml");
-        Assert.Contains("maxlength=\"@ChatMessage.MessageMaxLength\"", widget);
-        Assert.Contains("maxlength=\"@ChatMessage.MessageMaxLength\"", adminChat);
-    }
-
-    [Fact]
     public void AllLayers_ShareProductMetadataMaxLengths_AndViewsDeclareMaxlength()
     {
         AssertPublicIntConst(typeof(Product), "NameMaxLength", 200);
@@ -365,7 +339,7 @@ public class AuditFix_ISSUE_DB_016_Tests
         Assert.Equal(50, log.FindProperty(nameof(StockLog.ReferenceId))!.GetMaxLength());
         Assert.Equal(500, log.FindProperty(nameof(StockLog.Note))!.GetMaxLength());
 
-        var index = ReadRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Inventory", "Index.cshtml");
+        var index = ReadRepoFile("TaiNgheVN.Web", "Components", "Admin", "InventoryManager.razor");
         var createPo = ReadRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Inventory", "CreatePO.cshtml");
         Assert.Contains("maxlength=\"@StockLog.NoteMaxLength\"", index);
         Assert.Contains("maxlength=\"@PurchaseOrder.SupplierNameMaxLength\"", createPo);
@@ -869,186 +843,6 @@ public class AuditFix_ISSUE_DB_016_Tests
             Assert.False(controller.ModelState.IsValid);
             Assert.Equal(before, await env.Db.Coupons.AsNoTracking().CountAsync());
         }
-    }
-
-    // -------------------------------------------------------------------------
-    // ChatHub / Admin HTTP chat boundary + sender-name truncation
-    // -------------------------------------------------------------------------
-
-    private sealed class RecordingHubClients : IHubCallerClients, IHubClients
-    {
-        public List<(string Target, string Method, object?[] Args)> Sent { get; } = new();
-
-        private sealed class Proxy : IClientProxy
-        {
-            private readonly RecordingHubClients _owner;
-            private readonly string _target;
-            public Proxy(RecordingHubClients owner, string target) { _owner = owner; _target = target; }
-            public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
-            {
-                _owner.Sent.Add((_target, method, args));
-                return Task.CompletedTask;
-            }
-        }
-
-        private IClientProxy ProxyFor(string target) => new Proxy(this, target);
-        public IClientProxy Caller => ProxyFor("Caller");
-        public IClientProxy Others => ProxyFor("Others");
-        public IClientProxy All => ProxyFor("All");
-        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => ProxyFor("AllExcept");
-        public IClientProxy Client(string connectionId) => ProxyFor("Client:" + connectionId);
-        public IClientProxy Clients(IReadOnlyList<string> connectionIds) => ProxyFor("Clients");
-        public IClientProxy Group(string groupName) => ProxyFor("Group:" + groupName);
-        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => ProxyFor("GroupExcept:" + groupName);
-        public IClientProxy Groups(IReadOnlyList<string> groupNames) => ProxyFor("Groups");
-        public IClientProxy User(string userId) => ProxyFor("User:" + userId);
-        public IClientProxy Users(IReadOnlyList<string> userIds) => ProxyFor("Users");
-        public IClientProxy OthersInGroup(string groupName) => ProxyFor("OthersInGroup:" + groupName);
-    }
-
-    private sealed class RecordingGroupManager : IGroupManager
-    {
-        public Task AddToGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-        public Task RemoveFromGroupAsync(string connectionId, string groupName, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
-    }
-
-    private sealed class FakeHubContext : IHubContext<ChatHub>
-    {
-        public RecordingHubClients Recording { get; } = new();
-        public IHubClients Clients => Recording;
-        public IGroupManager Groups { get; } = new RecordingGroupManager();
-    }
-
-    private sealed class FakeHubCallerContext : HubCallerContext
-    {
-        public FakeHubCallerContext(string? userId, ClaimsPrincipal user)
-        {
-            ConnectionId = "conn-db016";
-            UserIdentifier = userId;
-            User = user;
-        }
-
-        public override string ConnectionId { get; }
-        public override string? UserIdentifier { get; }
-        public override ClaimsPrincipal? User { get; }
-        public override IDictionary<object, object?> Items { get; } = new Dictionary<object, object?>();
-        public override Microsoft.AspNetCore.Http.Features.IFeatureCollection Features { get; } = new Microsoft.AspNetCore.Http.Features.FeatureCollection();
-        public override CancellationToken ConnectionAborted { get; } = CancellationToken.None;
-        public override void Abort() { }
-    }
-
-    private static ChatHub CreateHub(AppDbContext db, string userId, string? userName, params string[] roles)
-    {
-        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId) };
-        if (!string.IsNullOrEmpty(userName)) claims.Add(new Claim(ClaimTypes.Name, userName));
-        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
-        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"));
-        return new ChatHub(db)
-        {
-            Context = new FakeHubCallerContext(userId, principal),
-            Clients = new RecordingHubClients(),
-            Groups = new RecordingGroupManager()
-        };
-    }
-
-    private static AdminChatController CreateAdminChatController(
-        AppDbContext db, IHubContext<ChatHub> hub, string userId, string? userName, params string[] roles)
-    {
-        var claims = new List<Claim> { new(ClaimTypes.NameIdentifier, userId) };
-        if (!string.IsNullOrEmpty(userName)) claims.Add(new Claim(ClaimTypes.Name, userName));
-        claims.AddRange(roles.Select(role => new Claim(ClaimTypes.Role, role)));
-        return new AdminChatController(db, hub)
-        {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext
-                {
-                    User = new ClaimsPrincipal(new ClaimsIdentity(claims, "TestAuth"))
-                }
-            }
-        };
-    }
-
-    [Fact]
-    public async Task ChatHub_MessageBoundary_2000Accepted_2001Rejected()
-    {
-        await using var env = await DbEnv.CreateAsync();
-        await AddUserAsync(env.Db, NewId("cust"), "Khách Hàng");
-        var hub = CreateHub(env.Db, (await env.Db.Users.AsNoTracking().SingleAsync()).Id, null, "Customer");
-
-        var overlong = await Assert.ThrowsAsync<HubException>(() => hub.SendMessage("", new string('m', 2001)));
-        Assert.Contains("2000", overlong.Message);
-        Assert.Equal(0, await env.Db.ChatMessages.AsNoTracking().CountAsync());
-
-        var accepted = new string('m', 2000);
-        await hub.SendMessage("", accepted);
-        var saved = await env.Db.ChatMessages.AsNoTracking().SingleAsync();
-        Assert.Equal(2000, saved.Message.Length);
-        Assert.Equal(accepted, saved.Message);
-    }
-
-    [Fact]
-    public async Task ChatHub_TruncatesDerivedSenderNameTo100_ForCustomerAndAdmin()
-    {
-        await using var env = await DbEnv.CreateAsync();
-        var customer = await AddUserAsync(env.Db, NewId("cust"), new string('c', 150));
-        var admin = await AddUserAsync(env.Db, NewId("admin"), new string('a', 150));
-
-        var customerHub = CreateHub(env.Db, customer.Id, customer.UserName, "Customer");
-        await customerHub.SendMessage("", "Xin chào");
-
-        var adminHub = CreateHub(env.Db, admin.Id, admin.UserName, "Admin");
-        await adminHub.SendMessage(customer.Id, "Phản hồi");
-
-        var rows = await env.Db.ChatMessages.AsNoTracking().OrderBy(m => m.Id).ToListAsync();
-        Assert.Equal(2, rows.Count);
-        Assert.All(rows, row => Assert.Equal(100, row.SenderName.Length));
-        Assert.Equal(new string('c', 100), rows[0].SenderName);
-        Assert.Equal(new string('a', 100), rows[1].SenderName);
-    }
-
-    [Fact]
-    public async Task ChatHub_AcceptsRoomId100_AndRejects101()
-    {
-        await using var env = await DbEnv.CreateAsync();
-        var id100 = new string('r', 100);
-        var id101 = new string('q', 101);
-        await AddUserAsync(env.Db, id100, "Khách 100");
-        await AddUserAsync(env.Db, id101, "Khách 101");
-
-        var hub100 = CreateHub(env.Db, id100, "khach100@db016.test", "Customer");
-        await hub100.SendMessage("", "Tin hợp lệ");
-        var hub101 = CreateHub(env.Db, id101, "khach101@db016.test", "Customer");
-        var ex = await Assert.ThrowsAsync<HubException>(() => hub101.SendMessage("", "Tin quá dài"));
-        Assert.Contains("100", ex.Message);
-
-        var saved = await env.Db.ChatMessages.AsNoTracking().SingleAsync();
-        Assert.Equal(id100, saved.RoomId);
-        Assert.Equal(100, saved.RoomId.Length);
-    }
-
-    [Fact]
-    public async Task AdminHttpSend_EnforcesBoundaries_AndTruncatesSenderName()
-    {
-        await using var env = await DbEnv.CreateAsync();
-        var admin = await AddUserAsync(env.Db, NewId("admin"), new string('a', 150));
-        var customer = await AddUserAsync(env.Db, new string('c', 100), "Khách Dài");
-        var hub = new FakeHubContext();
-        var controller = CreateAdminChatController(env.Db, hub, admin.Id, admin.UserName, "Admin");
-
-        var accepted = await controller.Send(customer.Id, new string('m', 2000));
-        Assert.IsType<JsonResult>(accepted);
-        var rejected = await controller.Send(customer.Id, new string('m', 2001));
-        Assert.IsType<BadRequestObjectResult>(rejected);
-        var overlongRoom = await controller.Send(new string('r', 101), "Xin chào");
-        Assert.IsType<BadRequestObjectResult>(overlongRoom);
-
-        var saved = await env.Db.ChatMessages.AsNoTracking().SingleAsync();
-        Assert.Equal(2000, saved.Message.Length);
-        Assert.Equal(100, saved.SenderName.Length);
-        Assert.Equal(new string('a', 100), saved.SenderName);
     }
 
     // -------------------------------------------------------------------------

@@ -244,7 +244,7 @@ public class AuditFix_ISSUE_STOCK_005_Tests
         Assert.Contains("StockService.HasLowStockAlert", adminProducts);
 
         var inventory = File.ReadAllText(ResolveRepoFile(
-            "TaiNgheVN.Web", "Areas", "Admin", "Views", "Inventory", "Index.cshtml"));
+            "TaiNgheVN.Web", "Components", "Admin", "InventoryManager.razor"));
         Assert.Contains("StockService.IsLowStock", inventory);
 
         var dashboard = File.ReadAllText(ResolveRepoFile(
@@ -263,7 +263,7 @@ public class AuditFix_ISSUE_STOCK_005_Tests
         Assert.Contains("StockService.IsLowStock", details);
 
         var compare = File.ReadAllText(ResolveRepoFile(
-            "TaiNgheVN.Web", "Views", "Compare", "Index.cshtml"));
+            "TaiNgheVN.Web", "Components", "Compare", "CompareBoard.razor"));
         Assert.DoesNotContain("pStock > 10", compare);
         Assert.Contains("StockService.IsLowStock", compare);
     }

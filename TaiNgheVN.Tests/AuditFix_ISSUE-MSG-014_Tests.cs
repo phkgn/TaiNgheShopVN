@@ -27,7 +27,6 @@ using TaiNgheVN.Infrastructure.Services;
 using TaiNgheVN.Web.Controllers;
 using TaiNgheVN.Web.Hubs;
 using TaiNgheVN.Web.Services;
-using AdminChatController = TaiNgheVN.Web.Areas.Admin.Controllers.ChatController;
 using AdminDashboardController = TaiNgheVN.Web.Areas.Admin.Controllers.DashboardController;
 using AdminOrdersController = TaiNgheVN.Web.Areas.Admin.Controllers.OrdersController;
 
@@ -194,26 +193,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
         return new DbEnv { Connection = connection, Db = db };
     }
 
-    private static async Task<AppUser> SeedUserAsync(AppDbContext db, string id, string fullName)
-    {
-        var email = id + "@test.local";
-        var user = new AppUser
-        {
-            Id = id,
-            UserName = email,
-            NormalizedUserName = email.ToUpperInvariant(),
-            Email = email,
-            NormalizedEmail = email.ToUpperInvariant(),
-            EmailConfirmed = true,
-            FullName = fullName,
-            SecurityStamp = Guid.NewGuid().ToString("N"),
-            ConcurrencyStamp = Guid.NewGuid().ToString("N")
-        };
-        db.Users.Add(user);
-        await db.SaveChangesAsync();
-        return user;
-    }
-
     private static ClaimsPrincipal Principal(string userId, params string[] roles)
     {
         var claims = new List<Claim>
@@ -258,19 +237,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
         return (string)field!.GetRawConstantValue()!;
     }
 
-    private static string ContractRoomGroup(Type contractType, string userId)
-    {
-        var method = contractType.GetMethod(
-            "RoomGroup",
-            BindingFlags.Public | BindingFlags.Static,
-            binder: null,
-            types: new[] { typeof(string) },
-            modifiers: null);
-        Assert.True(method is not null && method.ReturnType == typeof(string),
-            $"{ContractTypeName}.RoomGroup(string) must be a public static helper returning the room group name.");
-        return (string)method!.Invoke(null, new object[] { userId })!;
-    }
-
     private static string ResolveRepoRoot()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
@@ -307,16 +273,8 @@ public class AuditFix_ISSUE_MSG_014_Tests
         var contract = GetContractType();
 
         Assert.Equal("Admins", GetContractString(contract, "AdminGroup"));
-        Assert.Equal("Staff", GetContractString(contract, "StaffGroup"));
-        Assert.Equal("room:", GetContractString(contract, "RoomGroupPrefix"));
-        Assert.Equal("room:cust-123", ContractRoomGroup(contract, "cust-123"));
-        Assert.Equal("room:", ContractRoomGroup(contract, string.Empty));
-
         Assert.Equal("NewOrder", GetContractString(contract, "NewOrder"));
         Assert.Equal("NotificationsRead", GetContractString(contract, "NotificationsRead"));
-        Assert.Equal("ReceiveMessage", GetContractString(contract, "ReceiveMessage"));
-        Assert.Equal("ChatNotify", GetContractString(contract, "ChatNotify"));
-        Assert.Equal("ChatRead", GetContractString(contract, "ChatRead"));
     }
 
     // -------------------------------------------------------------------------
@@ -329,7 +287,7 @@ public class AuditFix_ISSUE_MSG_014_Tests
         var repoRoot = ResolveRepoRoot();
         var serverProjects = new[] { "TaiNgheVN.Web", "TaiNgheVN.Core", "TaiNgheVN.Infrastructure" };
         var hardcodedLiteral = new Regex(
-            "\"(?:Admins|Staff|NewOrder|NotificationsRead|ReceiveMessage|ChatNotify|ChatRead)\"|\"room:",
+            "\"(?:Admins|NewOrder|NotificationsRead)\"",
             RegexOptions.Compiled);
 
         var violations = new List<string>();
@@ -365,15 +323,9 @@ public class AuditFix_ISSUE_MSG_014_Tests
     public void ClientAssets_KeepExactWireGroupAndEventNames()
     {
         var adminLayout = ReadRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Shared", "_AdminLayout.cshtml");
-        var adminChat = ReadRepoFile("TaiNgheVN.Web", "Areas", "Admin", "Views", "Chat", "Index.cshtml");
-        var customerChat = ReadRepoFile("TaiNgheVN.Web", "wwwroot", "js", "chat.js");
 
         Assert.Contains("connection.on('NewOrder'", adminLayout);
         Assert.Contains("connection.on('NotificationsRead'", adminLayout);
-        Assert.Contains("conn.on('ReceiveMessage'", adminChat);
-        Assert.Contains("conn.on('ChatNotify'", adminChat);
-        Assert.Contains("conn.on('ChatRead'", adminChat);
-        Assert.Contains("conn.on('ReceiveMessage'", customerChat);
     }
 
     // -------------------------------------------------------------------------
@@ -403,85 +355,6 @@ public class AuditFix_ISSUE_MSG_014_Tests
         var authorize = typeof(AdminHub).GetCustomAttribute<AuthorizeAttribute>();
         Assert.NotNull(authorize);
         Assert.Equal("Admin,Manager", authorize!.Roles);
-    }
-
-    [Fact]
-    public async Task ChatHub_OnConnected_AddsRoomGroup_AndStaffGroupOnlyForStaff()
-    {
-        await using var env = await CreateDbAsync();
-        var contract = GetContractType();
-        var staffGroup = GetContractString(contract, "StaffGroup");
-        Assert.Equal("Staff", staffGroup);
-
-        var customerGroups = new RecordingGroupManager();
-        var customerHub = new ChatHub(env.Db)
-        {
-            Context = new FakeHubCallerContext("conn-customer", "cust-1", Principal("cust-1", "Customer")),
-            Groups = customerGroups,
-            Clients = new RecordingHubClients()
-        };
-        await customerHub.OnConnectedAsync();
-        Assert.Contains(("conn-customer", ContractRoomGroup(contract, "cust-1")), customerGroups.Added);
-        Assert.Contains(("conn-customer", "room:cust-1"), customerGroups.Added);
-        Assert.DoesNotContain(customerGroups.Added, g => g.GroupName == staffGroup);
-
-        var staffGroups = new RecordingGroupManager();
-        var staffHub = new ChatHub(env.Db)
-        {
-            Context = new FakeHubCallerContext("conn-staff", "admin-1", Principal("admin-1", "Admin")),
-            Groups = staffGroups,
-            Clients = new RecordingHubClients()
-        };
-        await staffHub.OnConnectedAsync();
-        Assert.Contains(("conn-staff", ContractRoomGroup(contract, "admin-1")), staffGroups.Added);
-        Assert.Contains(("conn-staff", staffGroup), staffGroups.Added);
-    }
-
-    [Fact]
-    public async Task ChatHub_SendAndStaffMarkRead_BroadcastContractEventsToContractGroups()
-    {
-        await using var env = await CreateDbAsync();
-        await SeedUserAsync(env.Db, "cust-1", "Khách Một");
-        await SeedUserAsync(env.Db, "admin-1", "Quản Trị");
-
-        var contract = GetContractType();
-        var staffGroup = GetContractString(contract, "StaffGroup");
-        var receiveMessage = GetContractString(contract, "ReceiveMessage");
-        var chatNotify = GetContractString(contract, "ChatNotify");
-        var chatRead = GetContractString(contract, "ChatRead");
-        var roomGroup = ContractRoomGroup(contract, "cust-1");
-
-        var clients = new RecordingHubClients();
-        var customerHub = new ChatHub(env.Db)
-        {
-            Context = new FakeHubCallerContext("conn-customer", "cust-1", Principal("cust-1", "Customer")),
-            Groups = new RecordingGroupManager(),
-            Clients = clients
-        };
-
-        await customerHub.SendMessage(string.Empty, "Xin chào");
-
-        var roomEcho = Assert.Single(clients.Sent, s => s.Method == receiveMessage);
-        Assert.Equal("Group:" + roomGroup, roomEcho.Target);
-        Assert.Equal("Group:room:cust-1", roomEcho.Target);
-
-        var staffNotify = Assert.Single(clients.Sent, s => s.Method == chatNotify);
-        Assert.Equal("Group:" + staffGroup, staffNotify.Target);
-        Assert.Equal("Group:Staff", staffNotify.Target);
-
-        clients.Clear();
-        var staffHub = new ChatHub(env.Db)
-        {
-            Context = new FakeHubCallerContext("conn-staff", "admin-1", Principal("admin-1", "Admin")),
-            Groups = new RecordingGroupManager(),
-            Clients = clients
-        };
-
-        await staffHub.MarkRead("cust-1");
-
-        var readBroadcast = Assert.Single(clients.Sent, s => s.Method == chatRead);
-        Assert.Equal("Group:" + staffGroup, readBroadcast.Target);
-        Assert.Equal("Group:Staff", readBroadcast.Target);
     }
 
     // -------------------------------------------------------------------------
@@ -632,64 +505,5 @@ public class AuditFix_ISSUE_MSG_014_Tests
             Regex.Escape("Clients.Group(SignalRContract.AdminGroup).SendAsync(SignalRContract.NewOrder"));
         Assert.True(contractCalls.Count >= 2,
             "CheckoutController must route both admin new-order notifications through SignalRContract group/event constants.");
-    }
-
-    [Fact]
-    public async Task AdminChatController_MarkReadAndSend_BroadcastContractGroupsAndEvents()
-    {
-        await using var env = await CreateDbAsync();
-        await SeedUserAsync(env.Db, "cust-1", "Khách Một");
-        await SeedUserAsync(env.Db, "admin-1", "Quản Trị");
-
-        var contract = GetContractType();
-        var staffGroup = GetContractString(contract, "StaffGroup");
-        var receiveMessage = GetContractString(contract, "ReceiveMessage");
-        var chatNotify = GetContractString(contract, "ChatNotify");
-        var chatRead = GetContractString(contract, "ChatRead");
-        var roomGroup = ContractRoomGroup(contract, "cust-1");
-
-        env.Db.ChatMessages.Add(new ChatMessage
-        {
-            RoomId = "cust-1",
-            SenderId = "cust-1",
-            SenderName = "Khách Một",
-            Message = "Chưa đọc",
-            IsFromAdmin = false,
-            IsRead = false
-        });
-        await env.Db.SaveChangesAsync();
-
-        var hub = new FakeHubContext<ChatHub>();
-        var controller = new AdminChatController(env.Db, hub)
-        {
-            ControllerContext = new ControllerContext
-            {
-                HttpContext = new DefaultHttpContext
-                {
-                    User = Principal("admin-1", "Admin")
-                }
-            }
-        };
-
-        var markReadResult = await controller.MarkRead("cust-1");
-        Assert.IsType<JsonResult>(markReadResult);
-        var readBroadcast = Assert.Single(hub.Recording.Sent, s => s.Method == chatRead);
-        Assert.Equal("Group:" + staffGroup, readBroadcast.Target);
-        Assert.Equal("Group:Staff", readBroadcast.Target);
-        Assert.Equal("ChatRead", readBroadcast.Method);
-
-        hub.Recording.Clear();
-        var sendResult = await controller.Send("cust-1", "Shop trả lời");
-        Assert.IsType<JsonResult>(sendResult);
-
-        var roomEcho = Assert.Single(hub.Recording.Sent, s => s.Method == receiveMessage);
-        Assert.Equal("Group:" + roomGroup, roomEcho.Target);
-        Assert.Equal("Group:room:cust-1", roomEcho.Target);
-        Assert.Equal("ReceiveMessage", roomEcho.Method);
-
-        var staffNotify = Assert.Single(hub.Recording.Sent, s => s.Method == chatNotify);
-        Assert.Equal("Group:" + staffGroup, staffNotify.Target);
-        Assert.Equal("Group:Staff", staffNotify.Target);
-        Assert.Equal("ChatNotify", staffNotify.Method);
     }
 }

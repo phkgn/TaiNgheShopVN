@@ -1812,3 +1812,23 @@ document.addEventListener('DOMContentLoaded', function () {
         bootPhotoScan();
     }
 })();
+
+// ===== BLAZOR HYBRID INTEROP =====
+window.taingheBlazor = {
+    syncCompareCookie: function (ids) {
+        var list = Array.isArray(ids)
+            ? ids.map(function (id) { return parseInt(id, 10); }).filter(function (id) { return Number.isInteger(id) && id > 0; })
+            : [];
+        if (list.length === 0) {
+            document.cookie = 'CompareProducts=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/; SameSite=Lax';
+        } else {
+            document.cookie = 'CompareProducts=' + encodeURIComponent(JSON.stringify(list)) + '; max-age=604800; path=/; SameSite=Lax';
+        }
+        if (typeof updateCompareBadge === 'function') updateCompareBadge();
+        if (typeof syncCompareButtons === 'function') syncCompareButtons();
+        var bar = document.getElementById('stickyCompareBar');
+        if (bar && list.length === 0) {
+            bar.classList.remove('show', 'visible');
+        }
+    }
+};

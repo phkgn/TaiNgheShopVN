@@ -2,7 +2,7 @@
    Chỉ cache tài nguyên tĩnh (css/js/ảnh/font); mọi GET động (JSON, partial,
    /Products/Variants, /Products/QuickView, /Products/SearchSuggest, /Products/RecentlyViewed...)
    luôn đi mạng để không trả dữ liệu cũ. */
-const CACHE = 'tainghevn-shell-v17';
+const CACHE = 'tainghevn-shell-v18';
 const SHELL = [
   '/',
   '/css/storefront.bundle.css',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
 
   // Không bao giờ can thiệp request AJAX/JSON hoặc khu vực động/riêng tư.
-  const dynamicPrefixes = ['/Admin', '/api', '/hubs', '/Account', '/Checkout', '/Chat', '/Cart', '/Wishlist', '/Orders', '/Returns', '/Products', '/Compare'];
+  const dynamicPrefixes = ['/Admin', '/api', '/hubs', '/Account', '/Checkout', '/Cart', '/Wishlist', '/Orders', '/Returns', '/Products', '/Compare'];
   const isAjax = e.request.headers.get('X-Requested-With') === 'XMLHttpRequest'
     || (e.request.headers.get('accept') || '').includes('application/json');
   if (isAjax || dynamicPrefixes.some((p) => url.pathname.startsWith(p)) || url.pathname.endsWith('Json')) {

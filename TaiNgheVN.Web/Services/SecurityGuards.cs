@@ -13,7 +13,8 @@ public static class SecurityGuards
         req.Path.StartsWithSegments("/api", StringComparison.OrdinalIgnoreCase)
         || req.Path.StartsWithSegments("/hubs", StringComparison.OrdinalIgnoreCase)
         || string.Equals(req.Headers.XRequestedWith, "XMLHttpRequest", StringComparison.OrdinalIgnoreCase)
-        || req.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase);
+        || req.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase)
+        || req.Headers.Accept.ToString().Contains("text/event-stream", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Stealth Admin (Anti-Route-Enumeration):

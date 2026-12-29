@@ -9,10 +9,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TaiNgheVN.Core.Entities;
 using TaiNgheVN.Core.Interfaces;
+using TaiNgheVN.Core.Interfaces.Ai;
 using TaiNgheVN.Infrastructure.Data;
 using TaiNgheVN.Infrastructure.Repositories;
 using TaiNgheVN.Infrastructure.Services;
+using TaiNgheVN.Infrastructure.Services.Ai;
 using TaiNgheVN.Web.Services;
+using TaiNgheVN.Web.Services.Ai;
 using TaiNgheVN.Web.Services.ProductImport;
 
 // ISSUE-DB-010: resolve the app root deterministically from the Web assembly location instead of
@@ -57,21 +60,33 @@ if (!builder.Environment.IsDevelopment())
     builder.Logging.AddJsonConsole();
 }
 
-// ----- Database (EF Migrations hiện tại build cho SQLite; chặn cấu hình provider không tương thích sớm) -----
-var provider = builder.Configuration.GetValue<string>("DatabaseProvider") ?? "Sqlite";
-var connectionString = DatabaseConnectionResolver.ResolveSqliteConnectionString(
-    builder.Configuration.GetConnectionString("DefaultConnection"),
-    appBaseDirectory);
+// ----- Database (hỗ trợ Sqlite mặc định và SqlServer; mỗi provider có bộ EF Migrations riêng) -----
+var configuredProvider = builder.Configuration.GetValue<string>("DatabaseProvider");
+var provider = string.IsNullOrWhiteSpace(configuredProvider) ? "Sqlite" : configuredProvider.Trim();
+var connectionStringSection = builder.Configuration.GetConnectionString("DefaultConnection");
 
-if (!string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+if (string.Equals(provider, "Sqlite", StringComparison.OrdinalIgnoreCase))
+{
+    var sqliteConnectionString = DatabaseConnectionResolver.ResolveSqliteConnectionString(
+        connectionStringSection,
+        appBaseDirectory);
+    builder.Services.AddDbContext<AppDbContext>(options =>
+        options.UseSqlite(sqliteConnectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
+               .AddInterceptors(new SqlitePragmaConnectionInterceptor()));
+}
+else if (string.Equals(provider, "SqlServer", StringComparison.OrdinalIgnoreCase))
+{
+    var sqlServerConnectionString = DatabaseConnectionResolver.ResolveSqlServerConnectionString(connectionStringSection);
+    // Controllers/Identity/DatabaseHealthCheck inject AppDbContext; resolve the SQL Server
+    // implementation (SqlServerAppDbContext) so startup Migrate() applies the SQL Server migrations.
+    builder.Services.AddDbContext<AppDbContext, SqlServerAppDbContext>(options =>
+        options.UseSqlServer(sqlServerConnectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery)));
+}
+else
 {
     throw new NotSupportedException(
-        $"DatabaseProvider='{provider}' chưa được hỗ trợ bởi bộ EF Migrations hiện tại (chỉ hỗ trợ Sqlite). Hãy tạo migrations riêng cho provider đích trước khi chuyển.");
+        $"DatabaseProvider='{provider}' không được hỗ trợ. Chỉ hỗ trợ: Sqlite, SqlServer.");
 }
-
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(connectionString, o => o.UseQuerySplittingBehavior(QuerySplittingBehavior.SplitQuery))
-           .AddInterceptors(new SqlitePragmaConnectionInterceptor()));
 
 // ----- DataProtection Keys (persist ra volume trong Docker để restart không làm văng session/antiforgery) -----
 var dpKeysPath = builder.Configuration["DataProtection:KeysPath"];
@@ -140,9 +155,7 @@ builder.Services.ConfigureApplicationCookie(options =>
 
     // Prevent redirect for SignalR/API/AJAX(JSON) requests — return proper status codes
     static bool WantsJsonOrAjax(HttpRequest req) =>
-        req.Path.StartsWithSegments("/hubs")
-        || req.Headers.XRequestedWith == "XMLHttpRequest"
-        || (req.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase));
+        TaiNgheVN.Web.Services.SecurityGuards.IsJsonOrAjaxRequest(req);
 
     options.Events.OnRedirectToLogin = context =>
     {
@@ -221,7 +234,8 @@ builder.Services.AddWebOptimizer(pipeline =>
         "css/base.css",
         "css/components.css",
         "css/storefront.css",
-        "css/page-transition.css");
+        "css/page-transition.css",
+        "css/ai-chat.css");
 });
 
 // ----- Session (for shopping cart) -----
@@ -248,6 +262,33 @@ builder.Services.AddHostedService<TaiNgheVN.Web.Services.PendingOrderExpiryHoste
 builder.Services.AddScoped<TaiNgheVN.Web.Services.ReportExporter>();
 builder.Services.AddScoped<ProductImportPreviewStore>();
 builder.Services.AddScoped<ProductImportService>();
+
+// ----- AI Assistant (Agentic RAG): embeddings, Qdrant, LLM client, retrieval & vector sync worker -----
+builder.Services.Configure<TaiNgheVN.Core.Models.AiAssistantOptions>(
+    builder.Configuration.GetSection(TaiNgheVN.Core.Models.AiAssistantOptions.SectionName));
+builder.Services.PostConfigure<TaiNgheVN.Core.Models.AiAssistantOptions>(o =>
+{
+    if (string.IsNullOrWhiteSpace(o.DeepSeekApiKey))
+        o.DeepSeekApiKey = builder.Configuration["DeepSeek:ApiKey"] ?? string.Empty;
+});
+builder.Services.AddHttpClient<IEmbeddingService, OllamaEmbeddingService>(c => c.Timeout = Timeout.InfiniteTimeSpan);
+builder.Services.AddHttpClient<IVectorStore, QdrantVectorStore>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddSingleton<FakeLlmClient>();
+builder.Services.AddHttpClient<DeepSeekClient>(c => c.Timeout = Timeout.InfiniteTimeSpan);
+builder.Services.AddScoped<ILlmClient>(sp =>
+{
+    var opts = sp.GetRequiredService<Microsoft.Extensions.Options.IOptions<TaiNgheVN.Core.Models.AiAssistantOptions>>().Value;
+    return opts.UseFakeLlm ? sp.GetRequiredService<FakeLlmClient>() : sp.GetRequiredService<DeepSeekClient>();
+});
+builder.Services.AddSingleton<AiDocumentBuilder>();
+builder.Services.AddScoped<IHybridProductRetrievalService, HybridProductRetrievalService>();
+builder.Services.AddScoped<IPolicyRetrievalService, PolicyRetrievalService>();
+builder.Services.AddScoped<VectorIndexingService>();
+builder.Services.AddHostedService<VectorSyncBackgroundService>();
+builder.Services.AddScoped<IAiRoleResolver, AiRoleResolver>();
+builder.Services.AddScoped<IAiToolRegistry, AiToolRegistry>();
+builder.Services.AddScoped<AgenticRagOrchestrator>();
+
 builder.Services.AddScoped<TaiNgheVN.Web.Services.ProductSuggestionService>();
 builder.Services.AddSingleton<TaiNgheVN.Web.Services.JwtService>();
 builder.Services.AddSingleton<TaiNgheVN.Web.Services.VnLocationsService>();
@@ -368,6 +409,10 @@ builder.Services.AddSwaggerGen(options =>
 // Add services to the container.
 builder.Services.AddControllersWithViews();
 builder.Services.AddSignalR();
+builder.Services.AddServerSideBlazor(options =>
+{
+    options.DetailedErrors = builder.Environment.IsDevelopment();
+});
 
 var app = builder.Build();
 
@@ -375,8 +420,9 @@ var app = builder.Build();
 {
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-    var sqliteDataSource = db.Database.GetDbConnection().DataSource;
-    Console.WriteLine($"[Database] SQLite Data Source: {sqliteDataSource}");
+    var dataSource = db.Database.GetDbConnection().DataSource;
+    var resolvedProvider = db.Database.IsSqlServer() ? "SqlServer" : db.Database.IsSqlite() ? "Sqlite" : db.Database.ProviderName;
+    Console.WriteLine($"[Database] Provider: {resolvedProvider}, Data Source: {dataSource}");
     db.Database.Migrate();          // Chỉ áp dụng migration mới, KHÔNG xóa dữ liệu cũ
     if (db.Database.IsSqlite())
     {
@@ -525,14 +571,16 @@ app.UseStaticFiles(new StaticFileOptions
 app.UseWhen(
     ctx => !ctx.Request.Path.StartsWithSegments("/api")
         && !ctx.Request.Path.StartsWithSegments("/hubs")
+        && !ctx.Request.Path.StartsWithSegments("/_blazor")
+        && !ctx.Request.Path.StartsWithSegments("/_framework")
         && ctx.Request.Headers.XRequestedWith != "XMLHttpRequest"
         && !ctx.Request.Headers.Accept.ToString().Contains("application/json", StringComparison.OrdinalIgnoreCase),
     branch => branch.UseStatusCodePagesWithReExecute("/Home/Error", "?code={0}"));
 
 app.UseRouting();
-app.UseRateLimiter();
 
 app.UseAuthentication();
+app.UseRateLimiter();
 
 // Stealth Admin (Anti-Route-Enumeration): khách vãng lai hoặc user không đủ quyền vào /Admin/*
 // sẽ nhận 404 Not Found (y hệt URL không tồn tại), không lộ 302 Login hay 403 AccessDenied.
@@ -565,6 +613,6 @@ app.MapControllerRoute(
     pattern: "{controller=Home}/{action=Index}/{id?}");
 
 app.MapHub<TaiNgheVN.Web.Hubs.AdminHub>("/hubs/admin");
-app.MapHub<TaiNgheVN.Web.Hubs.ChatHub>("/hubs/chat");
+app.MapBlazorHub();
 
 app.Run();

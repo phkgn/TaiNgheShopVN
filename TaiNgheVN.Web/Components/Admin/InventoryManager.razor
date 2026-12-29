@@ -1,0 +1,476 @@
+@inject IServiceScopeFactory ScopeFactory
+@inject AuthenticationStateProvider AuthStateProvider
+
+@if (!_authorized)
+{
+    <div class="alert alert-danger" role="alert">
+        <i class="bi bi-shield-exclamation"></i> Bạn không có quyền truy cập trang quản lý kho.
+    </div>
+}
+else
+{
+    @if (!string.IsNullOrEmpty(_statusMessage))
+    {
+        <div class="alert alert-success alert-dismissible fade show" role="alert">
+            <i class="bi bi-check-circle"></i> @_statusMessage
+            <button type="button" class="btn-close" aria-label="Đóng" @onclick="() => _statusMessage = null"></button>
+        </div>
+    }
+    @if (!string.IsNullOrEmpty(_errorMessage))
+    {
+        <div class="alert alert-danger alert-dismissible fade show" role="alert">
+            <i class="bi bi-exclamation-circle"></i> @_errorMessage
+            <button type="button" class="btn-close" aria-label="Đóng" @onclick="() => _errorMessage = null"></button>
+        </div>
+    }
+
+    @if (_isAdmin && _adjustTargets.Count > 0)
+    {
+        <section class="admin-card mb-4">
+            <div class="admin-card__head">
+                <h2>Điều chỉnh tồn kho</h2>
+                <span class="text-muted small">Kiểm kê thủ công — ghi log + nhật ký</span>
+            </div>
+            <div class="admin-card__body">
+                <div class="admin-toolbar">
+                    <select class="form-select form-select-sm"
+                            aria-label="Chọn sản phẩm / biến thể"
+                            @bind="_selectedTarget">
+                        @foreach (var t in _adjustTargets)
+                        {
+                            <option value="@t.Key">@t.Label — kho: @t.Stock</option>
+                        }
+                    </select>
+                    <input type="number"
+                           min="0"
+                           class="form-control form-control-sm"
+                           placeholder="Tồn mới"
+                           aria-label="Tồn kho mới"
+                           @bind="_newStock" />
+                    <input type="text"
+                           class="form-control form-control-sm"
+                           placeholder="Lý do / ghi chú"
+                           maxlength="@StockLog.NoteMaxLength"
+                           aria-label="Ghi chú điều chỉnh"
+                           @bind="_adjustNote" />
+                    <button type="button"
+                            class="btn btn-primary btn-sm"
+                            disabled="@_busy"
+                            @onclick="AdjustStockAsync">
+                        <i class="bi bi-sliders"></i> Lưu điều chỉnh
+                    </button>
+                </div>
+            </div>
+        </section>
+    }
+
+    @if (_lowStock.Count > 0)
+    {
+        <div class="alert alert-warning" role="alert">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <i class="bi bi-exclamation-triangle"></i>
+                <strong>Sắp hết hàng (dưới @StockService.LowStockThreshold)</strong>
+                <span class="badge bg-warning">@_lowStock.Count sản phẩm</span>
+            </div>
+            <ul class="mb-0 ps-3">
+                @foreach (var p in _lowStock)
+                {
+                    var lowVariants = p.HasVariants
+                        ? p.Variants.Where(v => StockService.IsLowStock(v.Stock)).ToList()
+                        : new List<ProductVariant>();
+                    <li>
+                        <a href="/Products/Edit/@p.Id">@p.Name</a>
+                        @if (p.HasVariants)
+                        {
+                            <span class="text-muted">— @string.Join(", ", lowVariants.Select(v => $"{v.Color}/{v.OptionName}: còn {v.Stock}"))</span>
+                        }
+                        else
+                        {
+                            <span class="text-muted">— còn @p.EffectiveStock</span>
+                        }
+                    </li>
+                }
+            </ul>
+        </div>
+    }
+
+    <div class="admin-toolbar">
+        <select class="form-select form-select-sm"
+                aria-label="Lọc theo sản phẩm"
+                value="@(_filterProductId?.ToString() ?? "")"
+                @onchange="OnProductFilterChangedAsync">
+            <option value="">Tất cả sản phẩm</option>
+            @foreach (var p in _products)
+            {
+                <option value="@p.Id">@p.Name (kho: @p.EffectiveStock)</option>
+            }
+        </select>
+
+        <select class="form-select form-select-sm"
+                aria-label="Lọc theo loại biến động"
+                value="@(_filterType?.ToString() ?? "")"
+                @onchange="OnTypeFilterChangedAsync">
+            <option value="">Mọi loại biến động</option>
+            @foreach (var t in Enum.GetValues<StockChangeType>())
+            {
+                <option value="@t">@GetTypeLabel(t)</option>
+            }
+        </select>
+
+        @if (_filterProductId.HasValue || _filterType.HasValue)
+        {
+            <button type="button" class="btn btn-ghost btn-sm" disabled="@_busy" @onclick="ResetFiltersAsync">
+                Xóa lọc
+            </button>
+        }
+        <span class="admin-toolbar__spacer"></span>
+        <span class="text-muted small">@_totalRows dòng</span>
+    </div>
+
+    @if (_logs.Count > 0)
+    {
+        <div class="admin-table-wrap">
+            <table class="admin-table">
+                <thead>
+                    <tr>
+                        <th>#</th>
+                        <th>Thời gian</th>
+                        <th>Sản phẩm</th>
+                        <th>Biến thể</th>
+                        <th>Thay đổi</th>
+                        <th>Tồn trước → sau</th>
+                        <th>Loại</th>
+                        <th>Tham chiếu</th>
+                        <th>Người thực hiện</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var l in _logs)
+                    {
+                        var typeBadge = l.Type switch
+                        {
+                            StockChangeType.Import => "bg-success",
+                            StockChangeType.Sale => "bg-info",
+                            StockChangeType.CancelReturn => "bg-warning",
+                            _ => "bg-secondary"
+                        };
+                        <tr>
+                            <td class="text-muted tnum">#@l.Id</td>
+                            <td class="text-nowrap">@l.CreatedAt.ToLocalFromUtc().ToString("dd/MM/yyyy HH:mm")</td>
+                            <td>@(l.Product?.Name ?? $"SP#{l.ProductId}")</td>
+                            <td>@(l.Variant?.SKU ?? (l.VariantId.HasValue ? $"V#{l.VariantId}" : "—"))</td>
+                            <td>
+                                <span class="badge @(l.ChangeQty >= 0 ? "bg-success" : "bg-danger")">
+                                    @(l.ChangeQty >= 0 ? "+" : "")@l.ChangeQty
+                                </span>
+                            </td>
+                            <td class="tnum">@l.OldStock → <strong>@l.NewStock</strong></td>
+                            <td><span class="badge @typeBadge">@GetTypeLabel(l.Type)</span></td>
+                            <td>@(l.ReferenceId ?? "—")</td>
+                            <td>
+                                @l.PerformedBy
+                                @if (!string.IsNullOrWhiteSpace(l.Note))
+                                {
+                                    <small class="text-muted d-block">@l.Note</small>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        @if (_totalPages > 1)
+        {
+            <nav class="d-flex justify-content-between align-items-center mt-3 flex-wrap gap-2" aria-label="Phân trang kho hàng">
+                <span class="text-muted small">Trang @_page / @_totalPages</span>
+                <div class="btn-group btn-group-sm">
+                    <button type="button"
+                            class="btn btn-secondary"
+                            disabled="@(_busy || _page <= 1)"
+                            @onclick="() => GoToPageAsync(_page - 1)">
+                        Trước
+                    </button>
+                    @foreach (var p in GetVisiblePages())
+                    {
+                        <button type="button"
+                                class="btn @(p == _page ? "btn-primary" : "btn-secondary")"
+                                disabled="@_busy"
+                                @onclick="() => GoToPageAsync(p)">
+                            @p
+                        </button>
+                    }
+                    <button type="button"
+                            class="btn btn-secondary"
+                            disabled="@(_busy || _page >= _totalPages)"
+                            @onclick="() => GoToPageAsync(_page + 1)">
+                        Sau
+                    </button>
+                </div>
+            </nav>
+        }
+    }
+    else
+    {
+        <div class="admin-table-wrap">
+            <div class="admin-empty">
+                <p class="mb-2">Chưa có biến động kho nào.</p>
+                @if (_filterProductId.HasValue || _filterType.HasValue)
+                {
+                    <button type="button" class="btn btn-secondary btn-sm" @onclick="ResetFiltersAsync">
+                        Xóa bộ lọc
+                    </button>
+                }
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private const int PageSize = 20;
+
+    [Parameter] public int? InitialProductId { get; set; }
+    [Parameter] public StockChangeType? InitialType { get; set; }
+    [Parameter] public int InitialPage { get; set; } = 1;
+    [Parameter] public bool CanAdjust { get; set; }
+
+    private sealed record AdjustTarget(string Key, int ProductId, int VariantId, string Label, int Stock);
+
+    private bool _authorized;
+    private bool _isAdmin;
+    private bool _busy;
+    private int? _filterProductId;
+    private StockChangeType? _filterType;
+    private int _page = 1;
+    private int _totalPages = 1;
+    private int _totalRows;
+
+    private List<Product> _products = new();
+    private List<Product> _lowStock = new();
+    private List<StockLog> _logs = new();
+    private List<AdjustTarget> _adjustTargets = new();
+
+    private string _selectedTarget = string.Empty;
+    private int? _newStock;
+    private string? _adjustNote;
+    private string? _statusMessage;
+    private string? _errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+        var user = auth.User;
+        _isAdmin = user.IsInRole("Admin");
+        _authorized = _isAdmin || user.IsInRole("Manager");
+        if (!_authorized) return;
+
+        _filterProductId = InitialProductId;
+        _filterType = InitialType;
+        _page = Math.Max(1, InitialPage);
+
+        await LoadDataAsync();
+    }
+
+    private async Task LoadDataAsync()
+    {
+        using var scope = ScopeFactory.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var stockService = scope.ServiceProvider.GetRequiredService<StockService>();
+
+        var q = db.StockLogs.AsNoTracking()
+            .Include(s => s.Product)
+            .Include(s => s.Variant)
+            .AsQueryable();
+
+        if (_filterProductId.HasValue)
+            q = q.Where(s => s.ProductId == _filterProductId.Value);
+        if (_filterType.HasValue)
+            q = q.Where(s => s.Type == _filterType.Value);
+
+        var total = await q.CountAsync();
+        var pager = AdminPagination.Create(_page, total, PageSize);
+        _page = pager.Page;
+        _totalPages = pager.TotalPages;
+        _totalRows = pager.TotalCount;
+
+        _logs = await q.OrderByDescending(s => s.Id)
+            .Skip(pager.Skip)
+            .Take(PageSize)
+            .ToListAsync();
+
+        _products = await db.Products.AsNoTracking()
+            .Include(p => p.Variants)
+            .OrderBy(p => p.Name)
+            .ToListAsync();
+
+        _lowStock = await stockService.GetLowStockAsync();
+
+        var targets = new List<AdjustTarget>();
+        foreach (var p in _products)
+        {
+            if (p.Variants is { Count: > 0 })
+            {
+                foreach (var v in p.Variants)
+                    targets.Add(new AdjustTarget($"{p.Id}:{v.Id}", p.Id, v.Id, $"{p.Name} — {v.Color}/{v.OptionName} ({v.SKU})", v.Stock));
+            }
+            else
+            {
+                targets.Add(new AdjustTarget($"{p.Id}:0", p.Id, 0, $"{p.Name} (toàn sản phẩm)", p.EffectiveStock));
+            }
+        }
+        _adjustTargets = targets;
+        if (string.IsNullOrEmpty(_selectedTarget) || !_adjustTargets.Any(t => t.Key == _selectedTarget))
+            _selectedTarget = _adjustTargets.FirstOrDefault()?.Key ?? string.Empty;
+    }
+
+    private async Task OnProductFilterChangedAsync(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        _filterProductId = int.TryParse(raw, out var id) && id > 0 ? id : null;
+        _page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task OnTypeFilterChangedAsync(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString();
+        _filterType = Enum.TryParse<StockChangeType>(raw, out var t) ? t : null;
+        _page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task ResetFiltersAsync()
+    {
+        _filterProductId = null;
+        _filterType = null;
+        _page = 1;
+        await LoadDataAsync();
+    }
+
+    private async Task GoToPageAsync(int page)
+    {
+        if (page < 1 || page > _totalPages || page == _page) return;
+        _page = page;
+        await LoadDataAsync();
+    }
+
+    private async Task AdjustStockAsync()
+    {
+        if (_busy) return;
+        _busy = true;
+        _statusMessage = null;
+        _errorMessage = null;
+
+        try
+        {
+            var auth = await AuthStateProvider.GetAuthenticationStateAsync();
+            var user = auth.User;
+            if (!user.IsInRole("Admin"))
+            {
+                _errorMessage = "Chỉ Admin mới được phép điều chỉnh tồn kho.";
+                return;
+            }
+
+            if (!_newStock.HasValue || _newStock.Value < 0)
+            {
+                _errorMessage = "Tồn kho mới phải là số nguyên không âm.";
+                return;
+            }
+
+            var parts = (_selectedTarget ?? "").Split(':');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out var productId) || !int.TryParse(parts[1], out var variantId) || productId <= 0)
+            {
+                _errorMessage = "Vui lòng chọn sản phẩm hoặc biến thể hợp lệ.";
+                return;
+            }
+
+            var note = string.IsNullOrWhiteSpace(_adjustNote) ? null : _adjustNote.Trim();
+            if (note is not null && note.Length > StockLog.NoteMaxLength)
+            {
+                _errorMessage = $"Ghi chú điều chỉnh tối đa {StockLog.NoteMaxLength} ký tự.";
+                return;
+            }
+
+            var userId = user.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? "";
+            var userName = user.Identity?.Name ?? "Admin";
+
+            using var scope = ScopeFactory.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var stockService = scope.ServiceProvider.GetRequiredService<StockService>();
+            var audit = scope.ServiceProvider.GetRequiredService<AuditLogger>();
+            var memoryCache = scope.ServiceProvider.GetService<IMemoryCache>();
+
+            var relational = db.Database.IsRelational();
+            await using var tx = relational
+                ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable)
+                : null;
+
+            StockAdjustResult adjusted;
+            try
+            {
+                adjusted = await stockService.AdjustAsync(productId, variantId, _newStock.Value, userName, userId, note);
+                audit.AddLog("Update", "Product", adjusted.ProductId.ToString(),
+                    new
+                    {
+                        ProductId = adjusted.ProductId,
+                        VariantId = adjusted.VariantId,
+                        OldStock = adjusted.OldStock,
+                        OldProductStock = adjusted.OldProductStock
+                    },
+                    new
+                    {
+                        ProductId = adjusted.ProductId,
+                        VariantId = adjusted.VariantId,
+                        NewStock = adjusted.NewStock,
+                        NewProductStock = adjusted.NewProductStock,
+                        Note = note
+                    },
+                    userId, userName);
+                await db.SaveChangesAsync();
+                if (tx is not null) await tx.CommitAsync();
+            }
+            catch (InvalidOperationException ex)
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                db.ChangeTracker.Clear();
+                _errorMessage = ex.Message;
+                return;
+            }
+            catch
+            {
+                if (tx is not null) await tx.RollbackAsync();
+                db.ChangeTracker.Clear();
+                _errorMessage = "Không thể điều chỉnh tồn kho. Vui lòng thử lại.";
+                return;
+            }
+
+            CatalogSuggestCache.Invalidate(memoryCache);
+            _filterProductId = adjusted.ProductId;
+            _page = 1;
+            _newStock = null;
+            _adjustNote = null;
+            await LoadDataAsync();
+            _statusMessage = $"Đã điều chỉnh tồn kho ({adjusted.OldStock} → {adjusted.NewStock}) + ghi log.";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private IEnumerable<int> GetVisiblePages()
+    {
+        var start = Math.Max(1, _page - 2);
+        var end = Math.Min(_totalPages, _page + 2);
+        return Enumerable.Range(start, end - start + 1);
+    }
+
+    private static string GetTypeLabel(StockChangeType t) => t switch
+    {
+        StockChangeType.Import => "Nhập hàng",
+        StockChangeType.Sale => "Bán hàng",
+        StockChangeType.CancelReturn => "Hoàn kho",
+        StockChangeType.Adjust => "Điều chỉnh",
+        _ => t.ToString()
+    };
+}

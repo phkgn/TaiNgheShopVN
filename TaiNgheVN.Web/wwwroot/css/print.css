@@ -161,6 +161,7 @@
     html, body { background: #FFFFFF !important; }
     body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
     .no-print { display: none !important; }
+    .ai-chat-fab, .ai-chat-panel { display: none !important; }
     .invoice-page {
         width: auto;
         max-width: none;

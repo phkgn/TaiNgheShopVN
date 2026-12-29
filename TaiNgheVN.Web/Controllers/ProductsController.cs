@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.Data.SqlClient;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -401,6 +402,9 @@ public class ProductsController : Controller
                 await _db.SaveChangesAsync();
             }
 
+            _db.EnqueueProductSync(product.Id, VectorSyncAction.Upsert);
+            await _db.SaveChangesAsync();
+
             if (transaction is not null) await transaction.CommitAsync();
         }
         catch (DbUpdateException ex) when (IsForeignKeyConstraintViolation(ex))
@@ -693,6 +697,27 @@ public class ProductsController : Controller
             }
 
             // ===== Handle Variants (đã bind + validate ở trên) =====
+            // SQL Server keeps UserCartItem.ProductId Cascade but makes UserCartItem.VariantId
+            // NoAction (multiple cascade paths via ProductVariant), and makes StockLog.VariantId
+            // NoAction as well (Product -> StockLog SET NULL vs Product -> ProductVariant CASCADE
+            // -> StockLog SET NULL). SQLite cascades cart lines and sets StockLog.VariantId NULL.
+            // Mirror that outcome explicitly inside this transaction for both providers.
+            if (variantsToDelete.Count > 0)
+            {
+                var deletedVariantIds = variantsToDelete.Select(v => v.Id).ToList();
+                var cartItemsForDeletedVariants = await _db.UserCartItems
+                    .Where(ci => ci.VariantId.HasValue && deletedVariantIds.Contains(ci.VariantId.Value))
+                    .ToListAsync();
+                if (cartItemsForDeletedVariants.Count > 0)
+                    _db.UserCartItems.RemoveRange(cartItemsForDeletedVariants);
+
+                var stockLogsForDeletedVariants = await _db.StockLogs
+                    .Where(s => s.VariantId.HasValue && deletedVariantIds.Contains(s.VariantId.Value))
+                    .ToListAsync();
+                foreach (var stockLog in stockLogsForDeletedVariants)
+                    stockLog.VariantId = null;
+            }
+
             // Delete variants not in the incoming form (đã chặn xóa variant còn tồn > 0 ở trên)
             foreach (var dv in variantsToDelete) existing.Variants.Remove(dv);
             _db.ProductVariants.RemoveRange(variantsToDelete);
@@ -767,6 +792,9 @@ public class ProductsController : Controller
             var newSnap = new { existing.Price, existing.SalePrice, existing.Stock, existing.Name };
             _audit.AddProductChange(existing.Id, oldSnap, newSnap, userId, User.Identity?.Name);
             await _repo.SaveChangesAsync();
+
+            _db.EnqueueProductSync(existing.Id, VectorSyncAction.Upsert);
+            await _db.SaveChangesAsync();
 
             if (transaction is not null) await transaction.CommitAsync();
         }
@@ -984,15 +1012,43 @@ public class ProductsController : Controller
                 filesToDelete.Add(img.ImageUrl);
         }
 
-        _repo.Delete(product);
+        await using var transaction = _db.Database.IsRelational()
+            ? await _db.Database.BeginTransactionAsync()
+            : null;
         try
         {
+            // SQLite cascades UserCartItems on product/variant delete and sets StockLog.VariantId
+            // NULL when a variant is deleted. SQL Server keeps UserCartItem.ProductId Cascade and
+            // StockLog.ProductId SetNull, but UserCartItem.VariantId / StockLog.VariantId are
+            // NoAction (multiple cascade paths via ProductVariant). Mirror the SQLite outcome
+            // explicitly first inside the same transaction so both providers behave identically.
+            var cartItems = await _db.UserCartItems
+                .Where(ci => ci.ProductId == id
+                    || (ci.VariantId.HasValue && _db.ProductVariants.Any(v => v.Id == ci.VariantId.Value && v.ProductId == id)))
+                .ToListAsync();
+            var variantStockLogs = await _db.StockLogs
+                .Where(s => s.VariantId.HasValue
+                    && _db.ProductVariants.Any(v => v.Id == s.VariantId.Value && v.ProductId == id))
+                .ToListAsync();
+            if (cartItems.Count > 0 || variantStockLogs.Count > 0)
+            {
+                if (cartItems.Count > 0)
+                    _db.UserCartItems.RemoveRange(cartItems);
+                foreach (var stockLog in variantStockLogs)
+                    stockLog.VariantId = null;
+                await _db.SaveChangesAsync();
+            }
+
+            _repo.Delete(product);
+            _db.EnqueueProductSync(id, VectorSyncAction.Delete);
             await _repo.SaveChangesAsync();
+            if (transaction is not null) await transaction.CommitAsync();
         }
         catch (DbUpdateException ex) when (IsForeignKeyConstraintViolation(ex))
         {
             // Race: tham chiếu Restrict được tạo sau bước kiểm tra guard. Không xóa file,
             // không invalidate cache và trả thông báo nghiệp vụ thay vì 500.
+            if (transaction is not null) await transaction.RollbackAsync();
             _db.ChangeTracker.Clear();
             _logger?.LogWarning(ex, "Không thể xóa sản phẩm {ProductId} do tham chiếu FK Restrict.", id);
             TempData["Error"] = "Không thể xóa sản phẩm đã có đơn hàng hoặc phiếu nhập kho.";
@@ -1014,13 +1070,23 @@ public class ProductsController : Controller
             {
                 return true;
             }
+
+            // SQL Server error 547 also covers CHECK constraints, so require the FK/reference wording.
+            if (current is SqlException sqlServer
+                && sqlServer.Number == 547
+                && (sqlServer.Message.Contains("REFERENCE constraint", StringComparison.OrdinalIgnoreCase)
+                    || sqlServer.Message.Contains("FOREIGN KEY constraint", StringComparison.OrdinalIgnoreCase)))
+            {
+                return true;
+            }
         }
         return false;
     }
 
     /// <summary>
-    /// ISSUE-STOCK-008: chỉ nhận đúng vi phạm unique index Reviews(UserId, ProductId) của SQLite
-    /// (error 19 + UNIQUE constraint failed + đúng bảng/cột). Không nuốt FK hay lỗi DB khác.
+    /// ISSUE-STOCK-008: chỉ nhận đúng vi phạm unique index Reviews(UserId, ProductId)
+    /// (SQLite: error 19 + UNIQUE constraint failed; SQL Server: 2601/2627 trên Reviews).
+    /// Không nuốt FK hay lỗi DB khác.
     /// </summary>
     private static bool IsReviewUniqueConstraintViolation(DbUpdateException ex)
     {
@@ -1031,6 +1097,15 @@ public class ProductsController : Controller
                 && sqlite.Message.Contains("UNIQUE constraint failed", StringComparison.OrdinalIgnoreCase)
                 && sqlite.Message.Contains("Reviews.UserId", StringComparison.OrdinalIgnoreCase)
                 && sqlite.Message.Contains("Reviews.ProductId", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+
+            if (current is SqlException sqlServer
+                && (sqlServer.Number == 2601 || sqlServer.Number == 2627)
+                && sqlServer.Message.Contains("Reviews", StringComparison.OrdinalIgnoreCase)
+                && sqlServer.Message.Contains("UserId", StringComparison.OrdinalIgnoreCase)
+                && sqlServer.Message.Contains("ProductId", StringComparison.OrdinalIgnoreCase))
             {
                 return true;
             }

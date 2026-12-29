@@ -1,0 +1,107 @@
+@using Microsoft.AspNetCore.Identity
+@using TaiNgheVN.Core.Entities
+@inject SignInManager<AppUser> SignInManager
+@{
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? string.Empty;
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? string.Empty;
+
+    var isAccount = string.Equals(currentController, "Account", StringComparison.OrdinalIgnoreCase);
+    var hideWidget = (isAccount && (
+            string.Equals(currentAction, "Login", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(currentAction, "Register", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(currentAction, "LoginWith2fa", StringComparison.OrdinalIgnoreCase)))
+        || string.Equals(currentController, "Cart", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(currentController, "Checkout", StringComparison.OrdinalIgnoreCase);
+
+    var isAuthed = User.Identity?.IsAuthenticated == true;
+
+    var role = "Customer";
+    var roleLabel = "Khách hàng";
+    if (User.IsInRole("Admin"))
+    {
+        role = "Admin";
+        roleLabel = "Quản trị viên";
+    }
+    else if (User.IsInRole("Manager"))
+    {
+        role = "Manager";
+        roleLabel = "Quản lý";
+    }
+
+    var returnPath = Context.Request.PathBase.Add(Context.Request.Path).Value ?? "/";
+    var returnUrl = returnPath + Context.Request.QueryString.ToString();
+    var loginUrl = "/Account/Login?returnUrl=" + Uri.EscapeDataString(returnUrl);
+}
+@if (!hideWidget)
+{
+    <div id="aiChatRoot" class="ai-chat-root" data-authenticated="@(isAuthed ? "true" : "false")" data-role="@role" data-role-label="@roleLabel" data-login-url="@loginUrl">
+        <button type="button" class="ai-chat-fab" id="aiChatFab" aria-controls="aiChatPanel" aria-expanded="false" aria-label="Mở trợ lý AI">
+            <i class="bi bi-stars" aria-hidden="true"></i>
+        </button>
+
+        <section id="aiChatPanel" class="ai-chat-panel" hidden aria-label="Trợ lý AI TaiNgheVN">
+            @if (!isAuthed)
+            {
+                <header class="ai-chat-header">
+                    <div class="ai-chat-header__title">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <strong>Trợ lý AI TaiNgheVN</strong>
+                    </div>
+                    <button type="button" id="aiChatClose" class="ai-chat-close" aria-label="Đóng trợ lý AI">
+                        <i class="bi bi-x-lg" aria-hidden="true"></i>
+                    </button>
+                </header>
+                <div class="ai-chat-guest">
+                    <p>Xin chào! Tôi là trợ lý AI TaiNgheVN — tư vấn sản phẩm, chính sách, đơn hàng và ưu đãi.</p>
+                    <a class="btn btn-primary ai-chat-login-btn" href="@loginUrl">Đăng nhập</a>
+                    <p class="ai-chat-guest__note">Bạn cần đăng nhập để trò chuyện cùng trợ lý AI.</p>
+                </div>
+            }
+            else
+            {
+                <header class="ai-chat-header">
+                    <div class="ai-chat-header__title">
+                        <i class="bi bi-stars" aria-hidden="true"></i>
+                        <strong>Trợ lý AI TaiNgheVN</strong>
+                        <span id="aiChatRoleBadge" class="ai-chat-role-badge">@roleLabel</span>
+                    </div>
+                    <div class="ai-chat-header__actions">
+                        <button type="button" id="aiChatExpand" class="ai-chat-icon-btn" aria-pressed="false" aria-label="Phóng to khung chat" title="Phóng to / Thu gọn">
+                            <i class="bi bi-arrows-angle-expand" aria-hidden="true"></i>
+                        </button>
+                        <button type="button" id="aiChatClose" class="ai-chat-close" aria-label="Đóng trợ lý AI">
+                            <i class="bi bi-x-lg" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                </header>
+
+                <div id="aiChatMessages" class="ai-chat-messages" aria-live="polite" data-lenis-prevent>
+                    <div class="ai-chat-msg ai-chat-msg--assistant">
+                        <div class="ai-chat-msg__text">Xin chào! Tôi là trợ lý AI TaiNgheVN. Hỏi tôi về sản phẩm, so sánh tai nghe, chính sách đổi trả, đơn hàng hoặc ưu đãi của bạn.</div>
+                    </div>
+                </div>
+
+                <div id="aiChatSuggestions" class="ai-chat-suggestions" aria-label="Câu hỏi gợi ý"></div>
+
+                <p class="ai-chat-notice">Không nhập thông tin cá nhân nhạy cảm như mật khẩu, số thẻ, CCCD...</p>
+
+                <form id="aiChatForm" class="ai-chat-form">
+                    <textarea id="aiChatInput" class="ai-chat-input" rows="1" maxlength="2000" placeholder="Nhập câu hỏi..." aria-label="Nội dung câu hỏi"></textarea>
+                    <button type="submit" id="aiChatSend" class="btn btn-primary ai-chat-send" aria-label="Gửi câu hỏi">
+                        <i class="bi bi-send" aria-hidden="true"></i>
+                    </button>
+                </form>
+
+                <div class="ai-chat-footer">
+                    <button type="button" id="aiChatNew" class="btn btn-sm btn-outline-secondary">Cuộc trò chuyện mới</button>
+                    @if (role == "Admin")
+                    {
+                        <button type="button" id="aiChatReindex" class="btn btn-sm btn-outline-primary">Đồng bộ dữ liệu AI (Re-index)</button>
+                    }
+                    <span id="aiChatStatus" class="ai-chat-status" role="status" aria-live="polite"></span>
+                </div>
+            }
+        </section>
+    </div>
+    <script src="~/js/ai-chat.js" asp-append-version="true"></script>
+}

@@ -120,6 +120,7 @@ public sealed class ProductImportConfirmResult
     public int CreatedRows { get; init; }
     public int UpdatedRows { get; init; }
     public int SkippedRows { get; init; }
+    public IReadOnlyList<int> AffectedProductIds { get; init; } = Array.Empty<int>();
 }
 
 public enum ImportRowAction

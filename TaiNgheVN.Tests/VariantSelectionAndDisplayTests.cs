@@ -157,7 +157,7 @@ public class VariantSelectionAndDisplayTests
         Assert.DoesNotContain("defaultVariant", cardView);
         Assert.Contains("data-has-variants=", cardView);
 
-        var compareView = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Views", "Compare", "Index.cshtml"));
+        var compareView = File.ReadAllText(ResolveRepoFile("TaiNgheVN.Web", "Components", "Compare", "CompareBoard.razor"));
         Assert.DoesNotContain("defaultVariant", compareView);
         Assert.Contains("data-has-variants=", compareView);
     }
