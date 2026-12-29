@@ -58,21 +58,6 @@ public sealed class AgenticRagOrchestrator
     private const string ToolBudgetFallbackMessage =
         "Câu hỏi này cần quá nhiều bước tra cứu. Vui lòng hỏi cụ thể hơn để tôi hỗ trợ nhanh hơn.";
 
-    // Chỉ khử các dạng PII phổ biến, đủ gọn và có timeout để không thành điểm nghẽn/ReDoS.
-    private static readonly TimeSpan PiiRegexTimeout = TimeSpan.FromMilliseconds(250);
-    private static readonly Regex EmailRegex = new(
-        @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}",
-        RegexOptions.Compiled, PiiRegexTimeout);
-    private static readonly Regex CardNumberRegex = new(
-        @"(?<!\d)\d(?:[\s.\-]?\d){11,18}(?!\d)",
-        RegexOptions.Compiled, PiiRegexTimeout);
-    private static readonly Regex VietnamPhoneRegex = new(
-        @"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)",
-        RegexOptions.Compiled, PiiRegexTimeout);
-    private static readonly Regex LongDigitSequenceRegex = new(
-        @"(?<!\d)\d{9,11}(?!\d)",
-        RegexOptions.Compiled, PiiRegexTimeout);
-
     private readonly ILlmClient _llmClient;
     private readonly IAiToolRegistry _toolRegistry;
     private readonly AiAssistantOptions _options;
@@ -110,19 +95,21 @@ public sealed class AgenticRagOrchestrator
     public Task<AgenticRagResult> RunAsync(
         AgenticRagRequest request,
         CancellationToken cancellationToken = default)
-        => RunInternalAsync(request, onStatus: null, onContentDelta: null, cancellationToken);
+        => RunInternalAsync(request, onStatus: null, onContentDelta: null, onStreamReset: null, cancellationToken);
 
     public Task<AgenticRagResult> RunStreamAsync(
         AgenticRagRequest request,
         Func<string, Task>? onStatus,
         Func<string, Task>? onContentDelta,
-        CancellationToken cancellationToken = default)
-        => RunInternalAsync(request, onStatus, onContentDelta, cancellationToken);
+        CancellationToken cancellationToken = default,
+        Func<Task>? onStreamReset = null)
+        => RunInternalAsync(request, onStatus, onContentDelta, onStreamReset, cancellationToken);
 
     private async Task<AgenticRagResult> RunInternalAsync(
         AgenticRagRequest request,
         Func<string, Task>? onStatus,
         Func<string, Task>? onContentDelta,
+        Func<Task>? onStreamReset,
         CancellationToken cancellationToken)
     {
         if (request is null)
@@ -182,6 +169,15 @@ public sealed class AgenticRagOrchestrator
             {
                 linkedToken.ThrowIfCancellationRequested();
 
+                var emittedDeltaInTurn = false;
+                Func<string, Task>? turnDeltaHandler = onContentDelta is null
+                    ? null
+                    : async token =>
+                    {
+                        emittedDeltaInTurn = true;
+                        await onContentDelta(token);
+                    };
+
                 LlmChatResponse? response;
                 try
                 {
@@ -191,8 +187,8 @@ public sealed class AgenticRagOrchestrator
                         Tools = toolDefinitions,
                         Model = _options.EffectiveDeepSeekModel
                     };
-                    response = onContentDelta is not null
-                        ? await _llmClient.ChatStreamAsync(llmReq, onContentDelta, linkedToken)
+                    response = turnDeltaHandler is not null
+                        ? await _llmClient.ChatStreamAsync(llmReq, turnDeltaHandler, linkedToken)
                         : await _llmClient.ChatAsync(llmReq, linkedToken);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -202,17 +198,20 @@ public sealed class AgenticRagOrchestrator
                 catch (OperationCanceledException)
                 {
                     _logger?.LogWarning("AgenticRagOrchestrator: LLM call bị timeout sau {Seconds}s.", timeout.TotalSeconds);
+                    if (emittedDeltaInTurn && onStreamReset is not null) await onStreamReset();
                     return Fallback(TimeoutFallbackMessage, citations, productCards, toolsUsed);
                 }
                 catch (Exception ex)
                 {
                     _logger?.LogError(ex, "AgenticRagOrchestrator: lỗi không mong đợi khi gọi LLM.");
+                    if (emittedDeltaInTurn && onStreamReset is not null) await onStreamReset();
                     return Fallback(GenericFallbackMessage, citations, productCards, toolsUsed);
                 }
 
                 if (response is null)
                 {
                     _logger?.LogWarning("AgenticRagOrchestrator: LLM trả response null.");
+                    if (emittedDeltaInTurn && onStreamReset is not null) await onStreamReset();
                     return Fallback(GenericFallbackMessage, citations, productCards, toolsUsed);
                 }
 
@@ -232,6 +231,7 @@ public sealed class AgenticRagOrchestrator
                             : response.IsQuotaExceeded
                                 ? QuotaExceededFallbackMessage
                                 : GenericFallbackMessage;
+                    if (emittedDeltaInTurn && onStreamReset is not null) await onStreamReset();
                     return Fallback(failureMessage, citations, productCards, toolsUsed);
                 }
 
@@ -242,6 +242,7 @@ public sealed class AgenticRagOrchestrator
                     if (string.IsNullOrWhiteSpace(content))
                     {
                         _logger?.LogWarning("AgenticRagOrchestrator: LLM trả nội dung rỗng không kèm tool call.");
+                        if (emittedDeltaInTurn && onStreamReset is not null) await onStreamReset();
                         return Fallback(GenericFallbackMessage, citations, productCards, toolsUsed);
                     }
 
@@ -252,6 +253,11 @@ public sealed class AgenticRagOrchestrator
                         toolsUsed.ToArray(),
                         IsFallback: false);
                 }
+
+                // Nếu LLM sinh câu dẫn trước khi gọi tool trong cùng turn, reset buffer SSE để
+                // tránh dính câu dẫn với câu trả lời cuối và tránh lệch lịch sử DB.
+                if (emittedDeltaInTurn && onStreamReset is not null)
+                    await onStreamReset();
 
                 if (onStatus is not null)
                     await onStatus("Đang tra cứu dữ liệu cửa hàng...");
@@ -476,26 +482,7 @@ public sealed class AgenticRagOrchestrator
     }
 
     private static string RedactPii(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-            return string.Empty;
-
-        var result = value;
-        try
-        {
-            result = EmailRegex.Replace(result, PiiRedacted);
-            result = CardNumberRegex.Replace(result, PiiRedacted);
-            result = VietnamPhoneRegex.Replace(result, PiiRedacted);
-            result = LongDigitSequenceRegex.Replace(result, PiiRedacted);
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            // Fail-safe: nếu regex quá chậm thì bỏ qua thay vì treo request.
-            return result;
-        }
-
-        return result;
-    }
+        => AiPiiRedactor.Redact(value);
 
     private static string Truncate(string? value, int maxLength)
     {
@@ -605,8 +592,9 @@ public sealed class AgenticRagOrchestrator
             ? new { success = true, data = result.Payload, error = (string?)null, citations, productCards }
             : (object)new { success = false, error = result.Error };
 
-        // Redact PII in free-text tool outputs (e.g. Review.Comment, ReturnRequest.Reason) before sending to external LLM.
-        var json = RedactPii(AiToolJson.Serialize(payload));
+        // PII trong free-text đã được khử trực tiếp tại nguồn qua AiUntrusted.Wrap/AiPiiRedactor
+        // nên không chạy regex lên raw JSON (tránh phá số doanh thu/tiền VND 9-11 chữ số và email/hotline công khai của shop).
+        var json = AiToolJson.Serialize(payload);
         var limit = Math.Min(MaxToolMessageCharacters, Math.Max(0, remainingChars));
 
         if (json.Length <= limit)

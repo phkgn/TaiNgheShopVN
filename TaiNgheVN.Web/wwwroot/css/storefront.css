@@ -4478,19 +4478,20 @@ body.page-home .site-footer { margin-top: 0; border-top-color: var(--dark-line, 
 
     body:has(.mobile-buy-bar) .sticky-compare-bar { display: none !important; }
 
-    .chat-fab { right: 16px; bottom: calc(16px + var(--float-lift, 0px)); }
+    .ai-chat-fab { right: 16px; bottom: calc(16px + var(--float-lift, 0px)); }
     #btnBackToTop { right: 16px; bottom: calc(78px + var(--float-lift, 0px)); }
-    .chat-panel {
-        right: 16px;
+    .ai-chat-panel {
+        right: 10px;
+        left: 10px;
         bottom: calc(76px + var(--float-lift, 0px));
-        height: min(500px, calc(100vh - 180px - var(--float-lift, 0px)));
-        height: min(500px, calc(100dvh - 180px - var(--float-lift, 0px)));
+        max-height: calc(100vh - 96px - var(--float-lift, 0px));
+        max-height: calc(100dvh - 96px - var(--float-lift, 0px));
     }
     #toastContainer {
         right: 16px;
         bottom: calc(12px + var(--float-lift, 0px));
     }
-    body:has(.chat-fab) #toastContainer { bottom: calc(80px + var(--float-lift, 0px)); }
+    body:has(.ai-chat-fab) #toastContainer { bottom: calc(80px + var(--float-lift, 0px)); }
 
     /* Footer links đủ vùng chạm 40px */
     .site-footer__grid li a,

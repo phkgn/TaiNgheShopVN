@@ -539,8 +539,8 @@ public sealed class AiToolRegistry : IAiToolRegistry
             discountPercent = pricing.DiscountPercent,
             inStock = pricing.InStock,
             stock = pricing.Stock,
-            description = StripHtml(product.Description, 1000),
-            specs,
+            description = AiUntrusted.Wrap(StripHtml(product.Description, 1000), 1000),
+            specs = specs.ToDictionary(kv => kv.Key, kv => AiUntrusted.Wrap(kv.Value, 300), StringComparer.Ordinal),
             variants,
             averageRating,
             reviewCount,
@@ -1073,16 +1073,17 @@ public sealed class AiToolRegistry : IAiToolRegistry
         {
             foreach (var product in products)
             {
-                if (product is null) continue;
+                if (product is null || !product.IsActive) continue;
 
                 var url = $"/Products/Details/{product.Id}";
                 var brand = NormalizeOptionalString(product.Brand);
+                var addedForProduct = false;
 
                 if (product.Variants is { Count: > 0 })
                 {
                     foreach (var variant in product.Variants)
                     {
-                        if (variant is null || variant.Stock >= threshold) continue;
+                        if (variant is null || !variant.IsActive || variant.Stock >= threshold) continue;
                         items.Add(new AiLowStockItemDto(
                             product.Id,
                             product.Name ?? string.Empty,
@@ -1095,6 +1096,7 @@ public sealed class AiToolRegistry : IAiToolRegistry
                             threshold,
                             variant.IsActive,
                             url));
+                        addedForProduct = true;
                     }
                 }
                 else if (product.Stock < threshold)
@@ -1111,9 +1113,10 @@ public sealed class AiToolRegistry : IAiToolRegistry
                         threshold,
                         product.IsActive,
                         url));
+                    addedForProduct = true;
                 }
 
-                if (seenProducts.Add(product.Id))
+                if (addedForProduct && seenProducts.Add(product.Id))
                 {
                     cards.Add(BuildProductCard(product));
                     citations.Add(new AiCitation(product.Name ?? string.Empty, url, "product"));
@@ -1527,6 +1530,7 @@ public sealed class AiToolRegistry : IAiToolRegistry
         var pending = await outboxQuery.CountAsync(x => x.Status == VectorSyncStatus.Pending, cancellationToken);
         var processing = await outboxQuery.CountAsync(x => x.Status == VectorSyncStatus.Processing, cancellationToken);
         var completed = await outboxQuery.CountAsync(x => x.Status == VectorSyncStatus.Completed, cancellationToken);
+        var deadLetter = await outboxQuery.CountAsync(x => x.Status == VectorSyncStatus.DeadLetter, cancellationToken);
 
         var oldestPendingAtUtc = await outboxQuery
             .Where(x => x.Status == VectorSyncStatus.Pending)
@@ -1539,6 +1543,7 @@ public sealed class AiToolRegistry : IAiToolRegistry
             pending,
             processing,
             completed,
+            deadLetter,
             oldestPendingAtUtc.HasValue ? oldestPendingAtUtc.Value.AsUtc() : null);
 
         var checkpointRow = await _db.VectorSyncCheckpoints.AsNoTracking()
@@ -1929,7 +1934,7 @@ public sealed class AiToolRegistry : IAiToolRegistry
         var purchaseOrders = rows
             .Select(po => new AiPurchaseOrderDto(
                 po.Id,
-                po.SupplierName ?? string.Empty,
+                AiUntrusted.Wrap(po.SupplierName, 200),
                 po.Status.ToString(),
                 po.TotalQty,
                 po.TotalCost,
@@ -2029,7 +2034,9 @@ public sealed class AiToolRegistry : IAiToolRegistry
         {
             var returnQuery = _db.ReturnRequests
                 .AsNoTracking()
-                .Where(r => r.UserId != null && r.UserId != "");
+                .Where(r => r.UserId != null
+                            && r.UserId != ""
+                            && r.Status != ReturnStatus.Rejected);
 
             var cancelledQuery = _db.Orders
                 .AsNoTracking()
@@ -2209,11 +2216,8 @@ public sealed class AiToolRegistry : IAiToolRegistry
         var promoProducts = await _db.Products
             .AsNoTracking()
             .Include(p => p.Variants)
-            .Where(p => p.IsActive
-                        && p.SalePrice != null
-                        && p.SalePrice > 0
-                        && p.SalePrice < p.Price
-                        && (p.SaleEndDate == null || p.SaleEndDate > nowUtc))
+            .Where(p => p.IsActive)
+            .Where(Product.IsSaleApplicableAt(nowUtc))
             .OrderBy(p => p.SaleEndDate == null ? 1 : 0)
             .ThenBy(p => p.SaleEndDate)
             .ThenBy(p => p.Id)
@@ -2983,6 +2987,7 @@ internal sealed record AiOutboxStatusDto(
     int Pending,
     int Processing,
     int Completed,
+    int DeadLetter,
     DateTime? OldestPendingAtUtc);
 
 internal sealed record AiCheckpointDto(

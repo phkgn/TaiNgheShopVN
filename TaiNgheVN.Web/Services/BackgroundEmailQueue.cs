@@ -233,8 +233,16 @@ public sealed class BackgroundEmailQueue : BackgroundService, IBackgroundEmailQu
 
     private static TimeSpan ComputeBackoff(int retryCount)
     {
-        var seconds = Math.Min(MaxBackoff.TotalSeconds, 5 * Math.Pow(2, Math.Max(0, retryCount - 1)));
-        return TimeSpan.FromSeconds(seconds);
+        // Chuỗi backoff giãn rộng (15s, 30s, 60s, 180s, 300s) để chịu được sự cố SMTP thoáng qua ~10 phút.
+        var seconds = retryCount switch
+        {
+            <= 1 => 15,
+            2 => 30,
+            3 => 60,
+            4 => 180,
+            _ => 300
+        };
+        return TimeSpan.FromSeconds(Math.Min(MaxBackoff.TotalSeconds, seconds));
     }
 
     private static string TruncateError(string? message)

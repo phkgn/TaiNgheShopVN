@@ -221,16 +221,18 @@ public static class ClientIpSecurity
         {
             if (!rateLimitingEnabled) return RateLimitPartition.GetNoLimiter("disabled");
             var partitionKey = ResolveAiPartitionKey(http);
+            // Đặt ConcurrencyLimiter trước FixedWindowRateLimiter để request bị từ chối do bấm đúp
+            // (vượt 2 request đồng thời) không đốt mất hạn mức 20 lượt/phút.
             return RateLimitPartition.Get(partitionKey, _ => new CombinedRateLimiter(
+                new ConcurrencyLimiter(new ConcurrencyLimiterOptions
+                {
+                    PermitLimit = 2,
+                    QueueLimit = 0
+                }),
                 new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = 20,
                     Window = TimeSpan.FromMinutes(1),
-                    QueueLimit = 0
-                }),
-                new ConcurrencyLimiter(new ConcurrencyLimiterOptions
-                {
-                    PermitLimit = 2,
                     QueueLimit = 0
                 })));
         });

@@ -579,11 +579,18 @@ public sealed class VectorSyncBackgroundService : BackgroundService
 
     private static int ComputeBackoffSeconds(int retryCount, AiAssistantOptions opts)
     {
-        var exponent = Math.Min(Math.Max(0, retryCount), 16);
-        var exponential = (int)Math.Pow(2, exponent);
+        // Chuỗi backoff giãn rộng (15s, 30s, 60s, 180s, 300s) để chịu được sự cố Ollama/Qdrant vài phút
+        // thay vì đẩy sớm sang DeadLetter chỉ sau 34 giây.
+        var schedule = retryCount switch
+        {
+            <= 1 => 15,
+            2 => 30,
+            3 => 60,
+            4 => 180,
+            _ => 300
+        };
         var maxBackoff = Math.Max(1, opts.EffectiveMaxRetryBackoffSeconds);
-        var seconds = Math.Min(Math.Max(5, exponential), maxBackoff);
-        return Math.Max(1, seconds);
+        return Math.Max(1, Math.Min(schedule, maxBackoff));
     }
 
     private static string Truncate(string? value, int maxLength)

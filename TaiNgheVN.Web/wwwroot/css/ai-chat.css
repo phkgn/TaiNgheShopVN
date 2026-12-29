@@ -47,7 +47,7 @@
     position: fixed;
     right: 20px;
     bottom: 20px;
-    z-index: 1045;
+    z-index: 1035;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -94,7 +94,7 @@
     position: fixed;
     right: 20px;
     bottom: 88px;
-    z-index: 1046;
+    z-index: 1036;
     display: flex;
     flex-direction: column;
     width: min(400px, calc(100vw - 24px));
@@ -614,7 +614,7 @@ body:has(.ai-chat-fab) #toastContainer { bottom: 84px; }
 @media (max-width: 520px) {
     .ai-chat-fab {
         right: 14px;
-        bottom: 14px;
+        bottom: calc(14px + var(--float-lift, 0px));
         width: 50px;
         height: 50px;
         font-size: 20px;
@@ -623,10 +623,10 @@ body:has(.ai-chat-fab) #toastContainer { bottom: 84px; }
     .ai-chat-panel {
         right: 10px;
         left: 10px;
-        bottom: 74px;
+        bottom: calc(74px + var(--float-lift, 0px));
         width: auto;
-        max-height: calc(100vh - 88px);
-        max-height: calc(100dvh - 88px);
+        max-height: calc(100vh - 88px - var(--float-lift, 0px));
+        max-height: calc(100dvh - 88px - var(--float-lift, 0px));
         border-radius: 16px;
     }
 

@@ -77,7 +77,14 @@
     if (/[\s\\]/.test(url)) return false;
     if (url.indexOf('//') === 0) return false;
     if (url.toLowerCase().indexOf('javascript:') !== -1) return false;
-    return url.indexOf('/Products/') === 0 || url.indexOf('/Admin/') === 0;
+    return url === '/Cart'
+      || url.indexOf('/Cart?') === 0
+      || url.indexOf('/Products') === 0
+      || url.indexOf('/Home/') === 0
+      || url.indexOf('/Account/') === 0
+      || url.indexOf('/Orders/') === 0
+      || url.indexOf('/Returns/') === 0
+      || url.indexOf('/Admin/') === 0;
   }
 
   function isSafeImageUrl(url) {
@@ -707,13 +714,23 @@
     if (!supportsStream) {
       requestPromise = sendMessageFallbackJson(content, assistantWrap, textEl);
     } else {
+      var activeAbortController = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+      if (newBtn) {
+        newBtn._abortActiveStream = function () {
+          if (activeAbortController) {
+            try { activeAbortController.abort(); } catch (e) { }
+          }
+        };
+      }
+
       requestPromise = fetch('/api/ai-chat/messages/stream', {
         method: 'POST',
         headers: streamHeaders,
         credentials: 'same-origin',
+        signal: activeAbortController ? activeAbortController.signal : undefined,
         body: JSON.stringify({ message: content })
       }).then(function (res) {
-        if (res.status === 404) {
+        if (res.status === 404 || res.status === 405) {
           return sendMessageFallbackJson(content, assistantWrap, textEl);
         }
         if (res.status === 401) {
@@ -741,7 +758,12 @@
             setStatus('Yêu cầu không hợp lệ.');
           });
         }
-        if (!res.ok || !res.body) {
+        if (!res.ok) {
+          if (assistantWrap.parentNode) assistantWrap.parentNode.removeChild(assistantWrap);
+          setStatus('Hệ thống AI đang bận hoặc gặp sự cố tạm thời. Vui lòng thử lại sau.');
+          return null;
+        }
+        if (!res.body) {
           return sendMessageFallbackJson(content, assistantWrap, textEl);
         }
 
@@ -784,6 +806,11 @@
 
           if (evt.type === 'status') {
             if (typing && typing.label && evt.text) typing.label.textContent = asText(evt.text);
+            return;
+          }
+          if (evt.type === 'reset') {
+            accumulated = '';
+            while (textEl.firstChild) textEl.removeChild(textEl.firstChild);
             return;
           }
           if (evt.type === 'delta') {
@@ -968,6 +995,7 @@
     panel.hidden = true;
     fab.setAttribute('aria-expanded', 'false');
     fab.classList.remove('is-open');
+    try { fab.focus(); } catch (e) { }
   }
 
   function setExpanded(expanded) {

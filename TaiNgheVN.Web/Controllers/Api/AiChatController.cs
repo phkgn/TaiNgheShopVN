@@ -355,7 +355,12 @@ public class AiChatController : ControllerBase
                     streamedDirectly = true;
                     await WriteSseEventAsync(Response, new { type = "delta", text = token }, cancellationToken);
                 },
-                cancellationToken);
+                cancellationToken,
+                onStreamReset: async () =>
+                {
+                    streamedDirectly = false;
+                    await WriteSseEventAsync(Response, new { type = "reset" }, cancellationToken);
+                });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

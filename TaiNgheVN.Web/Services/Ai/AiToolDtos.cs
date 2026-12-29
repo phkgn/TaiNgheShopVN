@@ -67,15 +67,66 @@ public static class AiToolJson
 }
 
 /// <summary>
-/// Bọc văn bản tự do (review, lý do đổi trả...) trong thẻ &lt;untrusted_data&gt; để hỗ trợ
-/// giảm rủi ro prompt injection. Chỉ bọc dữ liệu thô, không HTML-encode toàn bộ nội dung,
-/// nhưng chặn mọi chuỗi đóng thẻ để không phá vỡ ranh giới dữ liệu.
+/// Khử thông tin định danh cá nhân (PII) trong văn bản tự do (tin nhắn người dùng, đánh giá,
+/// lý do đổi trả...) trước khi gửi sang LLM bên ngoài. Fail-closed khi regex vượt timeout.
+/// Không bao giờ áp dụng lên chuỗi JSON đã serialize để tránh làm hỏng số tiền VND 9-11 chữ số.
+/// </summary>
+public static class AiPiiRedactor
+{
+    public const string RedactedPlaceholder = "[redacted]";
+
+    private static readonly Regex EmailRegex = new(
+        @"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex CardNumberRegex = new(
+        @"(?<!\d)(?:\d[\s.\-]?){12,19}(?!\d)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex VietnamPhoneRegex = new(
+        @"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    private static readonly Regex LongDigitSequenceRegex = new(
+        @"(?<!\d)\d{9,11}(?!\d)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(200));
+
+    public static string Redact(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return string.Empty;
+
+        var result = value;
+        try
+        {
+            result = EmailRegex.Replace(result, RedactedPlaceholder);
+            result = CardNumberRegex.Replace(result, RedactedPlaceholder);
+            result = VietnamPhoneRegex.Replace(result, RedactedPlaceholder);
+            result = LongDigitSequenceRegex.Replace(result, RedactedPlaceholder);
+            return result;
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            // Fail-closed: nếu regex vượt timeout, ẩn toàn bộ đoạn văn bản thay vì để lọt PII.
+            return RedactedPlaceholder;
+        }
+    }
+}
+
+/// <summary>
+/// Bọc văn bản tự do (review, lý do đổi trả, mô tả...) trong thẻ &lt;untrusted_data&gt; để hỗ trợ
+/// giảm rủi ro prompt injection, đồng thời khử PII trong dữ liệu tự do trước khi gửi LLM.
 /// </summary>
 public static class AiUntrusted
 {
     private static readonly Regex ClosingTagRegex = new(
-        "</untrusted_data>",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        @"</\s*untrusted_data\s*>",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(200));
 
     public static string Wrap(string? value, int maxLength = 1000)
     {
@@ -88,7 +139,8 @@ public static class AiUntrusted
             return string.Empty;
 
         var truncated = TextLimit.Truncate(trimmed, limit);
-        var safe = ClosingTagRegex.Replace(truncated, "&lt;/untrusted_data&gt;");
+        var redacted = AiPiiRedactor.Redact(truncated);
+        var safe = ClosingTagRegex.Replace(redacted, "&lt;/untrusted_data&gt;");
         return string.Concat("<untrusted_data>", safe, "</untrusted_data>");
     }
 }
